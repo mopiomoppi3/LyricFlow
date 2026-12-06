@@ -1,8 +1,12 @@
-# LyricFlow v0.13
+# LyricFlow v0.14
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.14
+- 全クライアント分の試行結果をエラーに表示するよう変更（最後の1件だけでなく、visionOS / iOS / Android それぞれがどう答えたか分かるように）
+- WEB_REMIX の試行を削除（署名タイムスタンプと暗号解読が無いと常に UNPLAYABLE になるため）
 
 ### v0.13
 - visionOS クライアント（NewPipe / BitChord の解決順1番目）を最初に試すよう追加。POトークン不要・容量上限なしと実測されている方式で、googleapis エンドポイントへ専用の形で問い合わせる

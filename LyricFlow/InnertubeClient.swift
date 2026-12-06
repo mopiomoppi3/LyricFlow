@@ -197,10 +197,12 @@ final class InnertubeClient {
         // BitChord's resolver puts first). Measured working with direct
         // URLs, no PO token and no range cap; it answers LOGIN_REQUIRED
         // from datacenter IPs but is tried first on device.
+        var attemptLog: [String] = []
         if let visionURL = try? await visionOSStreamURL(videoId: videoId) {
             lastStreamDiagnostic = "visionOS client (no token needed)"
             return (visionURL, "VISIONOS")
         }
+        attemptLog.append(lastVisionOSNote)
 
         struct Attempt {
             let label: String
@@ -227,12 +229,7 @@ final class InnertubeClient {
                 userAgent: "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
                 client: ["clientName": "ANDROID", "clientVersion": "21.26.364", "androidSdkVersion": 35, "hl": "en", "gl": "US"]
             ),
-            Attempt(
-                label: "WEB_REMIX",
-                urlString: "\(base)/player?key=\(apiKey)",
-                userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
-                client: ["clientName": "WEB_REMIX", "clientVersion": "1.20240111.09.00", "hl": "en", "gl": "US"]
-            )
+
         ]
         // PO token session: without it googlevideo serves only about the
         // first megabyte of a file and then answers 403 (measured on device
@@ -292,15 +289,16 @@ final class InnertubeClient {
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
-                    lastReason = "Client \(attempt.label): playability \(status) \(reason)"
+                    attemptLog.append("\(attempt.label): playability \(status) \(reason)")
                 } else {
-                    lastReason = "Client \(attempt.label): no playable audio/mp4 direct URL (signatureCipher-only or webm/opus formats cannot be played by AVPlayer)"
+                    attemptLog.append("\(attempt.label): no direct audio/mp4 URL (cipher-only or opus)")
                 }
             } catch {
-                lastReason = "Client \(attempt.label): \(error.localizedDescription)"
+                attemptLog.append("\(attempt.label): \(error.localizedDescription)")
             }
         }
-        throw InnertubeError.noStream(lastReason)
+        lastStreamDiagnostic = attemptLog.joined(separator: " | ")
+        throw InnertubeError.noStream(lastStreamDiagnostic)
     }
 
     static let visionOSUserAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
@@ -325,6 +323,8 @@ final class InnertubeClient {
     /// The visionOS player request, exactly as NewPipe shapes it: the
     /// googleapis endpoint with `t`/`id` query parameters, client-name
     /// headers and no API key. Returns the best direct audio/mp4 URL.
+    private var lastVisionOSNote = "visionOS not tried"
+
     private func visionOSStreamURL(videoId: String) async throws -> URL? {
         let t = Self.randomToken(length: 12)
         let cpn = Self.randomToken(length: 16, alphabet: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
@@ -356,12 +356,25 @@ final class InnertubeClient {
         request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String, status != "OK" {
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            lastVisionOSNote = "visionOS: HTTP \(http.statusCode)"
             return nil
         }
-        return bestAudioURL(from: json)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            lastVisionOSNote = "visionOS: non-JSON response"
+            return nil
+        }
+        if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String, status != "OK" {
+            let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
+            lastVisionOSNote = "visionOS: playability \(status) \(reason)"
+            return nil
+        }
+        if let url = bestAudioURL(from: json) {
+            lastVisionOSNote = "visionOS: OK"
+            return url
+        }
+        lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL"
+        return nil
     }
 
     private func bestAudioURL(from json: [String: Any]) -> URL? {
