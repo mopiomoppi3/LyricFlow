@@ -35,9 +35,9 @@ struct PlayerView: View {
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
-                            Spacer()
-                            artworkView(track: track, size: max(geo.size.width - 40, 0))
-                            Spacer()
+                            Spacer().frame(height: geo.size.height * 0.070)
+                            artworkView(track: track, size: max(geo.size.width * 0.879, 0))
+                            Spacer().frame(height: geo.size.height * 0.052)
                             titleBlock(track: track)
                         }
                         if let error = player.errorMessage {
@@ -161,7 +161,7 @@ struct PlayerView: View {
     }
 
     private func titleBlock(track: Track) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(track.title)
@@ -195,7 +195,7 @@ struct PlayerView: View {
                     .foregroundStyle(.white)
             }
         }
-        .padding(.top, 22)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - Lyrics mode header
@@ -216,8 +216,8 @@ struct PlayerView: View {
                     Color.white.opacity(0.12)
                 }
             }
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(width: 60, height: 60)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(track.title)
@@ -236,6 +236,24 @@ struct PlayerView: View {
                     .lineLimit(1)
             }
             Spacer()
+            Button {
+                library.toggleFavorite(track)
+            } label: {
+                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
+                    .font(.system(size: 19))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color.white.opacity(0.15)))
+            }
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color.white.opacity(0.15)))
+            }
         }
         .padding(.vertical, 8)
     }
@@ -302,7 +320,8 @@ struct PlayerView: View {
             .font(.caption)
             .foregroundStyle(.white.opacity(0.55))
         }
-        .padding(.top, 16)
+        .padding(.top, 12)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - Transport
@@ -337,7 +356,8 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.vertical, 8)
+        .padding(.top, 20)
+        .padding(.bottom, 4)
     }
 
     // MARK: - Volume
@@ -353,7 +373,8 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.vertical, 4)
+        .padding(.top, 45)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - Bottom row (lyrics toggle / output / queue)
@@ -368,16 +389,16 @@ struct PlayerView: View {
                 Image(systemName: "quote.bubble")
                     .font(.system(size: 20))
                     .foregroundStyle(showLyrics ? Color.white : Color.white.opacity(0.45))
+                    .frame(width: 44, height: 44)
+                    .background {
+                        if showLyrics {
+                            Circle().fill(Color.white.opacity(0.25))
+                        }
+                    }
             }
             Spacer()
-            VStack(spacing: 2) {
-                RoutePickerView()
-                    .frame(width: 28, height: 28)
-                Text(outputName)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
-            }
+            RoutePickerView()
+                .frame(width: 28, height: 28)
             Spacer()
             Button {
                 showQueue = true
@@ -387,8 +408,9 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
         }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.top, 22)
+        .padding(.bottom, 6)
+        .padding(.horizontal, 48)
         .sheet(isPresented: $showQueue) {
             queueSheet
         }
