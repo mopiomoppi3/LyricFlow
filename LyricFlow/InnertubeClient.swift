@@ -143,40 +143,83 @@ final class InnertubeClient {
 
     // MARK: - Stream URL
 
+    private func postTo(urlString: String, body: [String: Any], userAgent: String) async throws -> [String: Any] {
+        guard let url = URL(string: urlString) else {
+            throw InnertubeError.badResponse("Invalid player URL")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw InnertubeError.badResponse("Player request returned HTTP \(http.statusCode)")
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw InnertubeError.badResponse("Player request returned non-JSON data")
+        }
+        return json
+    }
+
     func streamURL(videoId: String) async throws -> URL {
-        let clients: [(name: String, version: String, extra: [String: Any])] = [
-            ("ANDROID", "20.10.38", ["androidSdkVersion": 30]),
-            ("IOS", "19.09.3", ["deviceModel": "iPhone16,2", "osVersion": "17.0"]),
-            ("WEB_REMIX", "1.20240111.09.00", [:])
+        // Attempt order matters: the iOS YouTube client (via www.youtube.com
+        // with the iOS app key) issues googlevideo URLs that AVPlayer plays
+        // reliably. The music-host ANDROID URLs have failed on device with an
+        // AVPlayer "unknown error", so they are only fallbacks now.
+        struct Attempt {
+            let label: String
+            let urlString: String
+            let userAgent: String
+            let client: [String: Any]
+        }
+        let attempts: [Attempt] = [
+            Attempt(
+                label: "IOS",
+                urlString: "https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",
+                userAgent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+                client: ["clientName": "IOS", "clientVersion": "20.10.4", "deviceModel": "iPhone16,2", "osVersion": "18.3.1.22D72", "hl": "en", "gl": "US"]
+            ),
+            Attempt(
+                label: "ANDROID_MUSIC",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                client: ["clientName": "ANDROID_MUSIC", "clientVersion": "7.27.52", "androidSdkVersion": 30, "hl": "en", "gl": "US"]
+            ),
+            Attempt(
+                label: "ANDROID",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                client: ["clientName": "ANDROID", "clientVersion": "20.10.38", "androidSdkVersion": 30, "hl": "en", "gl": "US"]
+            ),
+            Attempt(
+                label: "WEB_REMIX",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                client: ["clientName": "WEB_REMIX", "clientVersion": "1.20240111.09.00", "hl": "en", "gl": "US"]
+            )
         ]
         var lastReason = "No client returned a streamingData section"
-        for client in clients {
-            var clientDict: [String: Any] = [
-                "clientName": client.name,
-                "clientVersion": client.version,
-                "hl": "en",
-                "gl": "US"
-            ]
-            for (key, value) in client.extra { clientDict[key] = value }
+        for attempt in attempts {
             let body: [String: Any] = [
-                "context": ["client": clientDict],
+                "context": ["client": attempt.client],
                 "videoId": videoId,
                 "contentCheckOk": true,
                 "racyCheckOk": true
             ]
             do {
-                let json = try await post(path: "player", body: body)
+                let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
                 if let url = bestAudioURL(from: json) {
                     return url
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
-                    lastReason = "Client \(client.name): playability \(status) \(reason)"
+                    lastReason = "Client \(attempt.label): playability \(status) \(reason)"
                 } else {
-                    lastReason = "Client \(client.name): streamingData had no direct audio URL (signatureCipher-only formats are not supported in v0.1)"
+                    lastReason = "Client \(attempt.label): no playable audio/mp4 direct URL (signatureCipher-only or webm/opus formats cannot be played by AVPlayer)"
                 }
             } catch {
-                lastReason = "Client \(client.name): \(error.localizedDescription)"
+                lastReason = "Client \(attempt.label): \(error.localizedDescription)"
             }
         }
         throw InnertubeError.noStream(lastReason)
@@ -184,22 +227,21 @@ final class InnertubeClient {
 
     private func bestAudioURL(from json: [String: Any]) -> URL? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
+        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+            return url
+        }
         var candidates: [[String: Any]] = []
         if let formats = streaming["formats"] as? [[String: Any]] { candidates += formats }
         if let adaptive = streaming["adaptiveFormats"] as? [[String: Any]] { candidates += adaptive }
-        // Prefer audio/mp4 with the highest bitrate among entries that carry a direct url.
-        // Entries that only carry signatureCipher are skipped on purpose (v0.1 limitation).
-        let audioFormats = candidates.filter { (($0["mimeType"] as? String) ?? "").hasPrefix("audio") && ($0["url"] as? String) != nil }
-        if !audioFormats.isEmpty {
-            let sorted = audioFormats.sorted { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }
-            let mp4 = sorted.first { (($0["mimeType"] as? String) ?? "").contains("audio/mp4") }
-            let chosen = mp4 ?? sorted.first
-            if let urlString = chosen?["url"] as? String { return URL(string: urlString) }
+        // AVPlayer can only play audio/mp4 (AAC) among YouTube's audio
+        // formats; webm/opus entries must never be selected, they fail with
+        // an "unknown error" on device. Entries that only carry
+        // signatureCipher are skipped (known limitation).
+        let mp4Audio = candidates.filter {
+            (($0["mimeType"] as? String) ?? "").contains("audio/mp4") && ($0["url"] as? String) != nil
         }
-        // Fall back to any direct-url format (muxed video) if no audio-only format exists.
-        let anyDirect = candidates.filter { ($0["url"] as? String) != nil }
-        if let first = anyDirect.sorted(by: { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }).first,
-           let urlString = first["url"] as? String {
+        let sorted = mp4Audio.sorted { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }
+        if let chosen = sorted.first, let urlString = chosen["url"] as? String {
             return URL(string: urlString)
         }
         return nil

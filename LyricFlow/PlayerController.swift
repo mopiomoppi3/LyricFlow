@@ -154,12 +154,20 @@ final class PlayerController: ObservableObject {
         dominantColor = .black
         do {
             let url = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
-            let item = AVPlayerItem(url: url)
+            let asset = AVURLAsset(url: url, options: [
+                AVURLAssetHTTPHeaderFieldsKey: [
+                    "User-Agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+                    "Referer": "https://www.youtube.com/"
+                ]
+            ])
+            let item = AVPlayerItem(asset: asset)
             statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 if item.status == .failed {
+                    let nsError = item.error as NSError?
                     let reason = item.error?.localizedDescription ?? "Unknown playback error"
+                    let detail = nsError.map { " (\($0.domain) \($0.code))" } ?? ""
                     Task { @MainActor in
-                        self?.errorMessage = "Playback failed: \(reason)"
+                        self?.errorMessage = "Playback failed: \(reason)\(detail)"
                         self?.isLoading = false
                     }
                 }
@@ -222,12 +230,24 @@ final class PlayerController: ObservableObject {
             format: .RGBA8,
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
         )
-        return UIColor(
+        let base = UIColor(
             red: CGFloat(bitmap[0]) / 255,
             green: CGFloat(bitmap[1]) / 255,
             blue: CGFloat(bitmap[2]) / 255,
             alpha: 1
         )
+        // Boost saturation so the player gradient reads as a rich artwork
+        // colour (like Apple Music) instead of a washed-out average.
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        if base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
+            return UIColor(
+                hue: hue,
+                saturation: min(1, saturation * 1.45),
+                brightness: min(brightness, 0.85),
+                alpha: 1
+            )
+        }
+        return base
     }
 
     func play() {

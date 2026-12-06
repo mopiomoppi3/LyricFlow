@@ -1,8 +1,13 @@
-# LyricFlow v0.4
+# LyricFlow v0.5
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.5
+
+- 再生失敗 (Playback failed: unknown error) への対策。ストリーム取得の第一候補を iOS 版 YouTube クライアント (www.youtube.com + iOS アプリキー) に変更し、AVPlayer が再生できない webm/opus 形式を候補から完全に除外した。再生リクエストには YouTube iOS アプリの User-Agent と Referer を付けるようにし、失敗時はエラーコード (domain / code) も表示するようにした。
+- プレイヤー背景のグラデーションを本家寄りに調整。ジャケットの平均色の彩度を上げ、上端の白みを抑えて下端をより暗くした。
 
 ### v0.4
 

@@ -78,9 +78,9 @@ struct PlayerView: View {
         let base = player.dominantColor
         return LinearGradient(
             colors: [
-                Color(base.lightened(by: 0.22)),
+                Color(base.lightened(by: 0.05)),
                 Color(base),
-                Color(base.darkened(by: 0.45))
+                Color(base.darkened(by: 0.62))
             ],
             startPoint: .top,
             endPoint: .bottom
