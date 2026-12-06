@@ -34,6 +34,60 @@ struct ContentView: View {
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                nativeChrome
+            } else {
+                legacyChrome
+            }
+        }
+        .tint(accent)
+        .fullScreenCover(isPresented: $player.isFullPlayerPresented) {
+            PlayerView()
+                .preferredColorScheme(.dark)
+        }
+        .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
+    }
+
+    // iOS 26: use the system tab bar, which IS the floating Liquid Glass
+    // bar Apple Music uses, plus the system bottom accessory for the mini
+    // player. Hand-rolled glass imitations looked off next to the real one.
+    @available(iOS 26.0, *)
+    private var nativeChrome: some View {
+        TabView(selection: $selection) {
+            NavigationStack {
+                HomeView()
+            }
+            .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.icon) }
+            .tag(AppTab.home)
+
+            NavigationStack {
+                NewReleasesView()
+            }
+            .tabItem { Label(AppTab.newReleases.title, systemImage: AppTab.newReleases.icon) }
+            .tag(AppTab.newReleases)
+
+            NavigationStack {
+                LibraryView()
+            }
+            .tabItem { Label(AppTab.library.title, systemImage: AppTab.library.icon) }
+            .tag(AppTab.library)
+
+            NavigationStack {
+                SearchView()
+            }
+            .tabItem { Label(AppTab.search.title, systemImage: AppTab.search.icon) }
+            .tag(AppTab.search)
+        }
+        .tabBarBottomAccessory {
+            if player.currentTrack != nil {
+                MiniPlayerAccessory()
+            }
+        }
+    }
+
+    // iOS 17–25 fallback: hidden native bar + hand-rolled floating chrome.
+    private var legacyChrome: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selection) {
                 NavigationStack {
@@ -70,12 +124,77 @@ struct ContentView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
         }
-        .tint(accent)
-        .fullScreenCover(isPresented: $player.isFullPlayerPresented) {
-            PlayerView()
-                .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Mini player content for the iOS 26 tab bar bottom accessory
+// The system supplies the glass background; this is only the content row.
+
+@available(iOS 26.0, *)
+struct MiniPlayerAccessory: View {
+    @EnvironmentObject private var player: PlayerController
+
+    var body: some View {
+        if let track = player.currentTrack {
+            HStack(spacing: 10) {
+                Group {
+                    if let url = track.thumbnailURL {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
+                                Color(.secondarySystemBackground)
+                            }
+                        }
+                    } else {
+                        Color(.secondarySystemBackground)
+                            .overlay {
+                                Image(systemName: "music.note")
+                                    .foregroundStyle(.secondary)
+                            }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if !track.artist.isEmpty {
+                        Text(track.artist)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Button {
+                    player.togglePlayPause()
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title3)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    player.playNext()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.body)
+                        .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .disabled(!player.hasNext)
+            }
+            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                player.isFullPlayerPresented = true
+            }
         }
-        .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
     }
 }
 
@@ -217,9 +336,18 @@ extension View {
     /// floating tab bar (and the mini player when a track is loaded).
     func floatingChromeInset(player: PlayerController) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
+            // On iOS 26 the native tab bar + accessory inset the content
+            // themselves; the manual inset is only for the legacy chrome.
             Color.clear
-                .frame(height: player.currentTrack == nil ? 78 : 142)
+                .frame(height: floatingChromeInsetHeight(player: player))
                 .allowsHitTesting(false)
         }
+    }
+
+    private func floatingChromeInsetHeight(player: PlayerController) -> CGFloat {
+        if #available(iOS 26.0, *) {
+            return 0
+        }
+        return player.currentTrack == nil ? 78 : 142
     }
 }

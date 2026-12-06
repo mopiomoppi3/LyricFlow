@@ -153,14 +153,9 @@ final class PlayerController: ObservableObject {
         artworkImage = nil
         dominantColor = .black
         do {
-            let url = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
-            let asset = AVURLAsset(url: url, options: [
-                "AVURLAssetHTTPHeaderFieldsKey": [
-                    "User-Agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
-                    "Referer": "https://www.youtube.com/"
-                ]
-            ])
-            let item = AVPlayerItem(asset: asset)
+            let remoteURL = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
+            let url = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId)
+            let item = AVPlayerItem(url: url)
             statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 if item.status == .failed {
                     let nsError = item.error as NSError?
@@ -196,6 +191,28 @@ final class PlayerController: ObservableObject {
             isPlaying = false
             errorMessage = "Could not get a playable stream. \(error.localizedDescription)"
         }
+    }
+
+    // AVPlayer's own network stack fails on googlevideo URLs on device
+    // (NSURLErrorDomain -1) even though URLSession reaches the same hosts
+    // without trouble, so download the audio with URLSession first and play
+    // the local file. Files are cached per video in the temp directory.
+    private static func localPlaybackURL(remoteURL: URL, videoId: String) async throws -> URL {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lyricflow-\(videoId).m4a")
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            return fileURL
+        }
+        var request = URLRequest(url: remoteURL)
+        request.setValue("com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+        let (downloadedURL, response) = try await URLSession.shared.download(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw InnertubeError.badResponse("Audio download returned HTTP \(http.statusCode)")
+        }
+        try? FileManager.default.removeItem(at: fileURL)
+        try FileManager.default.moveItem(at: downloadedURL, to: fileURL)
+        return fileURL
     }
 
     private func loadArtwork(for track: Track) async {
@@ -242,8 +259,8 @@ final class PlayerController: ObservableObject {
         if base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
             return UIColor(
                 hue: hue,
-                saturation: min(1, saturation * 1.45),
-                brightness: min(brightness, 0.85),
+                saturation: min(1, saturation * 1.25),
+                brightness: min(brightness * 0.62, 0.55),
                 alpha: 1
             )
         }

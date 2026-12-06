@@ -78,7 +78,7 @@ struct PlayerView: View {
         let base = player.dominantColor
         return LinearGradient(
             colors: [
-                Color(base.lightened(by: 0.05)),
+                Color(base.darkened(by: 0.08)),
                 Color(base),
                 Color(base.darkened(by: 0.62))
             ],
@@ -270,10 +270,10 @@ struct PlayerView: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
-                        .frame(height: 5)
+                        .frame(height: 7)
                     Capsule()
                         .fill(Color.white)
-                        .frame(width: geo.size.width * progressFraction, height: 5)
+                        .frame(width: geo.size.width * progressFraction, height: 7)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())

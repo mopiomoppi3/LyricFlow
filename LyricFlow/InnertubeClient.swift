@@ -342,7 +342,31 @@ final class InnertubeClient {
               let thumbs = thumb["thumbnails"] as? [[String: Any]],
               let last = thumbs.last,
               let url = last["url"] as? String else { return "" }
-        return url
+        return Self.upgradedThumbnailURL(url)
+    }
+
+    // googleusercontent thumbnail URLs end with a size suffix such as
+    // "=w60-h60-l90-rj"; rewrite it to a larger size so artwork stays sharp
+    // in the full-screen player.
+    static func upgradedThumbnailURL(_ url: String) -> String {
+        guard let eq = url.range(of: "=w", options: .backwards) else { return url }
+        let tail = url[eq.lowerBound...]
+        guard tail.contains("-h") else { return url }
+        return String(url[..<eq.lowerBound]) + "=w540-h540-l90-rj"
+    }
+
+    // Topic-style titles arrive as "共犯 - Kyohan": a Japanese title plus an
+    // ASCII transliteration. Apple Music shows only the original title, so
+    // drop the ASCII suffix when the prefix contains non-ASCII characters.
+    static func cleanedTitle(_ raw: String) -> String {
+        guard let range = raw.range(of: " - ", options: .backwards) else { return raw }
+        let prefix = String(raw[..<range.lowerBound])
+        let suffix = String(raw[range.upperBound...])
+        if suffix.isEmpty { return raw }
+        let prefixHasNonASCII = prefix.unicodeScalars.contains { !$0.isASCII }
+        let suffixIsASCII = suffix.unicodeScalars.allSatisfy { $0.isASCII }
+        if prefixHasNonASCII && suffixIsASCII { return prefix }
+        return raw
     }
 
     func parseSongRenderer(_ renderer: [String: Any]) -> Track? {
@@ -353,7 +377,7 @@ final class InnertubeClient {
                   let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
             return runText(column["text"] as? [String: Any])
         }
-        let title = columnText(0)
+        let title = Self.cleanedTitle(columnText(0))
         if title.isEmpty { return nil }
         let second = columnText(1)
         // Some feeds (e.g. Explore) put a view count in the second column
@@ -403,7 +427,7 @@ final class InnertubeClient {
            let thumbs = thumb["thumbnails"] as? [[String: Any]],
            let last = thumbs.last,
            let url = last["url"] as? String {
-            thumbString = url
+            thumbString = Self.upgradedThumbnailURL(url)
         }
         return ReleaseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailURLString: thumbString)
     }
