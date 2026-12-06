@@ -1,8 +1,13 @@
-# LyricFlow v0.15
+# LyricFlow v0.16
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.16
+- 歌詞ハイライトを白に変更
+- visionOS リクエストに visitorData を付与（BitChord の実装どおり。無いと LOGIN_REQUIRED になっていた）
+- URLが取れなかった応答について、形式数（直接URL／暗号化のみ）と SABR かどうかをエラーログに記録
 
 ### v0.15
 - 設定画面を日本語化（見た目／歌詞／エラーログ）

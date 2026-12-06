@@ -296,7 +296,7 @@ final class InnertubeClient {
                     attemptLog.append(entry)
                     AppLog.log(entry)
                 } else {
-                    let entry = "\(attempt.label): no direct audio/mp4 URL (cipher-only or opus)"
+                    let entry = "\(attempt.label): no direct audio/mp4 URL - \(responseShapeNote(json))"
                     attemptLog.append(entry)
                     AppLog.log(entry)
                 }
@@ -335,16 +335,21 @@ final class InnertubeClient {
     private var lastVisionOSNote = "visionOS not tried"
 
     private func visionOSStreamURL(videoId: String) async throws -> URL? {
+        // BitChord's resolver passes the session's visitor data with every
+        // client that accepts it; without it visionOS now answers
+        // LOGIN_REQUIRED ("Sign in to confirm you're not a bot").
+        let visitor = await visitorData()
         let t = Self.randomToken(length: 12)
         let cpn = Self.randomToken(length: 16, alphabet: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         guard let url = URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=\(t)&id=\(videoId)") else { return nil }
-        let client: [String: Any] = [
+        var client: [String: Any] = [
             "clientName": "VISIONOS", "clientVersion": "1.02", "hl": "en", "gl": "US",
             "utcOffsetMinutes": 0, "clientScreen": "WATCH", "platform": "MOBILE",
             "deviceMake": "Apple", "deviceModel": "RealityDevice14,1",
             "osName": "visionOS", "osVersion": "25.6.0.23O471",
             "userAgent": Self.visionOSUserAgent
         ]
+        if let visitor { client["visitorData"] = visitor }
         let body: [String: Any] = [
             "context": [
                 "client": client,
@@ -363,6 +368,7 @@ final class InnertubeClient {
         request.setValue("101", forHTTPHeaderField: "X-YouTube-Client-Name")
         request.setValue("1.02", forHTTPHeaderField: "X-YouTube-Client-Version")
         request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
+        if let visitor { request.setValue(visitor, forHTTPHeaderField: "X-Goog-Visitor-Id") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -382,8 +388,22 @@ final class InnertubeClient {
             lastVisionOSNote = "visionOS: OK"
             return url
         }
-        lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL"
+        lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL - \(responseShapeNote(json))"
         return nil
+    }
+
+    /// What a player response actually offered, for the error log: how
+    /// many formats carry a direct URL vs a signatureCipher, and whether
+    /// the response is SABR-only.
+    private func responseShapeNote(_ json: [String: Any]) -> String {
+        guard let streaming = json["streamingData"] as? [String: Any] else { return "no streamingData" }
+        var all: [[String: Any]] = []
+        if let formats = streaming["formats"] as? [[String: Any]] { all += formats }
+        if let adaptive = streaming["adaptiveFormats"] as? [[String: Any]] { all += adaptive }
+        let withURL = all.filter { ($0["url"] as? String) != nil }.count
+        let withCipher = all.filter { ($0["signatureCipher"] as? String) != nil || ($0["cipher"] as? String) != nil }.count
+        let sabr = (streaming["serverAbrStreamingUrl"] as? String) != nil
+        return "formats \(all.count) (url \(withURL), cipher \(withCipher)), SABR \(sabr ? "yes" : "no")"
     }
 
     private func bestAudioURL(from json: [String: Any]) -> URL? {

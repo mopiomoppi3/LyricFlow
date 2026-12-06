@@ -188,7 +188,7 @@ struct LyricsView: View {
         let tokens = tokenize(line.text)
         let totalChars = max(tokens.reduce(0) { $0 + $1.count }, 1)
         let elapsedChars = fraction * Double(totalChars)
-        let highlight = AppSettings.accentColor(for: accentName)
+        let highlight = Color.white
         var result = Text("")
         var consumed = 0.0
         for token in tokens {
