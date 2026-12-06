@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import CoreImage
 import MediaPlayer
 import UIKit
 
@@ -12,11 +13,15 @@ final class PlayerController: ObservableObject {
     @Published var duration: Double = 0
     @Published var errorMessage: String?
     @Published var isFullPlayerPresented: Bool = false
+    @Published var queue: [Track] = []
+    @Published var dominantColor: UIColor = .black
 
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var artworkImage: UIImage?
+    private var endObserver: NSObjectProtocol?
+    private weak var library: LibraryStore?
 
     init() {
         setupAudioSession()
@@ -75,11 +80,64 @@ final class PlayerController: ObservableObject {
             Task { @MainActor in self.seek(to: positionEvent.positionTime) }
             return .success
         }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            Task { @MainActor in self.playNext() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            Task { @MainActor in self.playPrevious() }
+            return .success
+        }
     }
 
-    func select(_ track: Track, library: LibraryStore) {
+    func select(_ track: Track, library: LibraryStore, queue: [Track] = []) {
+        self.library = library
+        if !queue.isEmpty, queue.contains(where: { $0.videoId == track.videoId }) {
+            self.queue = queue
+        }
         library.recordPlay(track)
         isFullPlayerPresented = true
+        Task { await start(track: track) }
+    }
+
+    // MARK: - Queue navigation
+
+    private var currentQueueIndex: Int? {
+        guard let track = currentTrack else { return nil }
+        return queue.firstIndex { $0.videoId == track.videoId }
+    }
+
+    var hasNext: Bool {
+        guard let index = currentQueueIndex else { return false }
+        return index + 1 < queue.count
+    }
+
+    var hasPrevious: Bool {
+        guard let index = currentQueueIndex else { return false }
+        return index > 0
+    }
+
+    func playNext() {
+        guard let index = currentQueueIndex, index + 1 < queue.count else { return }
+        playFromQueue(queue[index + 1])
+    }
+
+    func playPrevious() {
+        if currentTime > 3 {
+            seek(to: 0)
+            return
+        }
+        guard let index = currentQueueIndex, index > 0 else {
+            seek(to: 0)
+            return
+        }
+        playFromQueue(queue[index - 1])
+    }
+
+    private func playFromQueue(_ track: Track) {
+        library?.recordPlay(track)
         Task { await start(track: track) }
     }
 
@@ -93,6 +151,7 @@ final class PlayerController: ObservableObject {
         currentTime = 0
         duration = Double(track.durationSeconds)
         artworkImage = nil
+        dominantColor = .black
         do {
             let url = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
             let item = AVPlayerItem(url: url)
@@ -106,6 +165,19 @@ final class PlayerController: ObservableObject {
                 }
             }
             player.replaceCurrentItem(with: item)
+            if let endObserver = endObserver {
+                NotificationCenter.default.removeObserver(endObserver)
+            }
+            endObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self = self, self.hasNext else { return }
+                    self.playNext()
+                }
+            }
             player.play()
             isPlaying = true
             isLoading = false
@@ -124,9 +196,38 @@ final class PlayerController: ObservableObject {
            let image = UIImage(data: data) {
             if currentTrack?.videoId == track.videoId {
                 artworkImage = image
+                if let average = Self.averageColor(of: image) {
+                    dominantColor = average
+                }
                 updateNowPlayingInfo()
             }
         }
+    }
+
+    // Average color of the whole image via CIAreaAverage, rendered to a 1x1 bitmap.
+    private static func averageColor(of image: UIImage) -> UIColor? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        let extent = ciImage.extent
+        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: ciImage,
+            kCIInputExtentKey: CIVector(cgRect: extent)
+        ]), let outputImage = filter.outputImage else { return nil }
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        let context = CIContext()
+        context.render(
+            outputImage,
+            toBitmap: &bitmap,
+            rowBytes: 4,
+            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+        )
+        return UIColor(
+            red: CGFloat(bitmap[0]) / 255,
+            green: CGFloat(bitmap[1]) / 255,
+            blue: CGFloat(bitmap[2]) / 255,
+            alpha: 1
+        )
     }
 
     func play() {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SongRow: View {
     var track: Track
+    var queue: [Track] = []
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
 
@@ -34,7 +35,7 @@ struct SongRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            player.select(track, library: library)
+            player.select(track, library: library, queue: queue)
         }
     }
 

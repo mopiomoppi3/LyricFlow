@@ -10,6 +10,7 @@ struct LyricsView: View {
     var track: Track?
     var state: LyricsLoadState
     var currentTime: Double
+    var transparentBackground: Bool = false
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -30,7 +31,16 @@ struct LyricsView: View {
         }
     }
 
+    @ViewBuilder
     private var backgroundView: some View {
+        if transparentBackground {
+            Color.clear
+        } else {
+            blurredBackground
+        }
+    }
+
+    private var blurredBackground: some View {
         GeometryReader { geo in
             ZStack {
                 Color.black

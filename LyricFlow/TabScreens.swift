@@ -35,7 +35,7 @@ struct SearchView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(results) { track in
-                SongRow(track: track)
+                SongRow(track: track, queue: results)
             }
         }
         .navigationTitle("検索")
@@ -83,6 +83,10 @@ struct HomeView: View {
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
 
+    private var recentTracks: [Track] {
+        Array(library.history.prefix(10))
+    }
+
     var body: some View {
         List {
             Section {
@@ -112,16 +116,16 @@ struct HomeView: View {
                     }
                 }
                 ForEach(songs) { track in
-                    SongRow(track: track)
+                    SongRow(track: track, queue: songs)
                 }
             } header: {
                 Text("YouTube Music Home")
             }
 
-            if !library.history.isEmpty {
+            if !recentTracks.isEmpty {
                 Section {
-                    ForEach(Array(library.history.prefix(10))) { track in
-                        SongRow(track: track)
+                    ForEach(recentTracks) { track in
+                        SongRow(track: track, queue: recentTracks)
                     }
                 } header: {
                     Text("Recently Played")
@@ -280,7 +284,7 @@ struct ReleaseTracksView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(tracks) { track in
-                SongRow(track: track)
+                SongRow(track: track, queue: tracks)
             }
         }
         .navigationTitle(item.title)
@@ -319,7 +323,7 @@ struct LibraryView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(library.favorites) { track in
-                    SongRow(track: track)
+                    SongRow(track: track, queue: library.favorites)
                 }
                 .onDelete { offsets in
                     library.removeFavorites(at: offsets)
@@ -334,7 +338,7 @@ struct LibraryView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(library.history) { track in
-                    SongRow(track: track)
+                    SongRow(track: track, queue: library.history)
                 }
                 .onDelete { offsets in
                     library.removeHistory(at: offsets)

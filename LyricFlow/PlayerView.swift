@@ -1,4 +1,7 @@
 import SwiftUI
+import AVFoundation
+import AVKit
+import MediaPlayer
 
 struct PlayerView: View {
     @EnvironmentObject private var player: PlayerController
@@ -6,146 +9,127 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showSettings: Bool = false
-    @State private var seekValue: Double = 0
-    @State private var isSeeking: Bool = false
+    @State private var showQueue: Bool = false
     @State private var showLyrics: Bool = false
+    @State private var isScrubbing: Bool = false
+    @State private var scrubValue: Double = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var outputName: String = "iPhone"
 
     var body: some View {
-        ZStack {
-            playerBackground
-            VStack(spacing: 0) {
-                header
-                if let track = player.currentTrack {
-                    middleArea(track: track)
-                    lyricsToggleRow
-                } else {
-                    Spacer()
-                    Text("Nothing is loaded")
-                        .foregroundStyle(.white.opacity(0.7))
-                    Spacer()
+        GeometryReader { geo in
+            ZStack {
+                backgroundGradient
+                VStack(spacing: 0) {
+                    grabHandle
+                    if let track = player.currentTrack {
+                        if showLyrics {
+                            lyricsHeader(track: track)
+                            LyricsView(
+                                track: track,
+                                state: lyricsState,
+                                currentTime: player.currentTime,
+                                transparentBackground: true
+                            ) { time in
+                                player.seek(to: time)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            Spacer()
+                            artworkView(track: track, size: max(geo.size.width - 48, 0))
+                            Spacer()
+                            titleBlock(track: track)
+                        }
+                        if let error = player.errorMessage {
+                            errorBanner(error)
+                        }
+                        progressSection
+                        transportRow
+                        volumeRow
+                        bottomRow
+                    } else {
+                        Spacer()
+                        Text("Nothing is loaded")
+                            .foregroundStyle(.white.opacity(0.7))
+                        Spacer()
+                    }
                 }
-                controls
+                .padding(.horizontal, 24)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .offset(y: max(dragOffset, 0))
+        .gesture(dragGesture)
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()
         }
-        .onChange(of: player.currentTime) { _, newValue in
-            if !isSeeking { seekValue = newValue }
+        .onAppear { refreshOutputName() }
+        .onChange(of: player.currentTrack?.videoId) { _, _ in
+            refreshOutputName()
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Button {
-                player.isFullPlayerPresented = false
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.title3)
-                    .foregroundStyle(.white)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(player.currentTrack?.title ?? "")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(player.currentTrack?.artist ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(1)
-            }
-            Spacer()
-            if let track = player.currentTrack {
-                Button {
-                    library.toggleFavorite(track)
-                } label: {
-                    Image(systemName: library.isFavorite(track) ? "heart.fill" : "heart")
-                        .font(.title3)
-                        .foregroundStyle(library.isFavorite(track) ? Color.accentColor : Color.white)
-                }
-            }
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.title3)
-                    .foregroundStyle(.white)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
+    // MARK: - Background (dominant-color gradient, Apple Music style)
 
-    // Blurred-artwork background owned by the player root, so it stays behind
-    // the header and controls instead of expanding over them.
-    private var playerBackground: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black
-                if let track = player.currentTrack, let url = track.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: geo.size.width, height: geo.size.height)
-                                .clipped()
-                                .blur(radius: 55)
-                                .opacity(0.6)
-                        default:
-                            Color.black
-                        }
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                }
-                Color.black.opacity(0.45)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
+    private var backgroundGradient: some View {
+        let base = player.dominantColor
+        return LinearGradient(
+            colors: [
+                Color(base.lightened(by: 0.22)),
+                Color(base),
+                Color(base.darkened(by: 0.45))
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.6), value: player.dominantColor)
     }
 
-    // The middle area shows the artwork screen by default; lyrics only appear
-    // when the user turns the lyrics toggle on.
-    @ViewBuilder
-    private func middleArea(track: Track) -> some View {
-        if showLyrics {
-            LyricsView(track: track, state: lyricsState, currentTime: player.currentTime) { time in
-                player.seek(to: time)
-            }
-        } else {
-            artworkView(track: track)
-        }
-    }
+    // MARK: - Grab handle and drag to dismiss
 
-    private func artworkView(track: Track) -> some View {
-        VStack(spacing: 20) {
+    private var grabHandle: some View {
+        HStack {
             Spacer()
-            artworkImage(track)
-            VStack(spacing: 4) {
-                Text(track.title)
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                Text(track.artist)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(1)
-            }
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 36, height: 5)
             Spacer()
         }
-        .padding(.horizontal, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .contentShape(Rectangle())
+        .onTapGesture { dismissPlayer() }
     }
 
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                dragOffset = max(value.translation.height, 0)
+            }
+            .onEnded { value in
+                if value.translation.height > 90 {
+                    dismissPlayer()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        dragOffset = 0
+                    }
+                }
+            }
+    }
+
+    private func dismissPlayer() {
+        player.isFullPlayerPresented = false
+        dismiss()
+    }
+
+    // MARK: - Artwork mode
+
     @ViewBuilder
-    private func artworkImage(_ track: Track) -> some View {
+    private func artworkView(track: Track, size: CGFloat) -> some View {
         Group {
             if let url = track.thumbnailURL {
                 AsyncImage(url: url) { phase in
@@ -160,9 +144,11 @@ struct PlayerView: View {
                 artworkPlaceholder
             }
         }
-        .frame(width: 300, height: 300)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.45), radius: 24, x: 0, y: 12)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.35), radius: 20, x: 0, y: 10)
+        .scaleEffect(player.isPlaying ? 1.0 : 0.84)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
     }
 
     private var artworkPlaceholder: some View {
@@ -174,78 +160,280 @@ struct PlayerView: View {
         }
     }
 
-    private var lyricsToggleRow: some View {
+    private func titleBlock(track: Track) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(track.title)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if player.isLoading {
+                        ProgressView()
+                            .tint(.white)
+                            .scaleEffect(0.8)
+                    }
+                }
+                Text(track.artist)
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                library.toggleFavorite(track)
+            } label: {
+                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
+                    .font(.system(size: 21))
+                    .foregroundStyle(.white)
+            }
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21))
+                    .foregroundStyle(.white)
+            }
+        }
+        .padding(.top, 22)
+    }
+
+    // MARK: - Lyrics mode header
+
+    private func lyricsHeader(track: Track) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let url = track.thumbnailURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        default:
+                            Color.white.opacity(0.12)
+                        }
+                    }
+                } else {
+                    Color.white.opacity(0.12)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(track.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if player.isLoading {
+                        ProgressView()
+                            .tint(.white)
+                            .scaleEffect(0.8)
+                    }
+                }
+                Text(track.artist)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Error banner
+
+    private func errorBanner(_ message: String) -> some View {
+        Text(message)
+            .font(.footnote)
+            .foregroundStyle(.white)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.15))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .padding(.top, 14)
+    }
+
+    // MARK: - Progress bar
+
+    private var displayTime: Double {
+        isScrubbing ? scrubValue : player.currentTime
+    }
+
+    private var progressFraction: Double {
+        guard player.duration > 0 else { return 0 }
+        return min(max(displayTime / player.duration, 0), 1)
+    }
+
+    private var progressSection: some View {
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.25))
+                        .frame(height: 5)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: geo.size.width * progressFraction, height: 5)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            isScrubbing = true
+                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            scrubValue = fraction * max(player.duration, 0)
+                        }
+                        .onEnded { value in
+                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            let target = fraction * max(player.duration, 0)
+                            player.seek(to: target)
+                            scrubValue = target
+                            isScrubbing = false
+                        }
+                )
+            }
+            .frame(height: 20)
+            HStack {
+                Text(Track.formatTime(displayTime))
+                Spacer()
+                Text("-" + Track.formatTime(max(player.duration - displayTime, 0)))
+            }
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.top, 16)
+    }
+
+    // MARK: - Transport
+
+    private var transportRow: some View {
+        HStack {
+            Spacer()
+            Button {
+                player.playPrevious()
+            } label: {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            Button {
+                player.togglePlayPause()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 54))
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            Button {
+                player.playNext()
+            } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.white)
+                    .opacity(player.hasNext ? 1 : 0.3)
+            }
+            .disabled(!player.hasNext)
+            Spacer()
+        }
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Volume
+
+    private var volumeRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.6))
+            VolumeView()
+                .frame(height: 24)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.6))
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: - Bottom row (lyrics toggle / output / queue)
+
+    private var bottomRow: some View {
         HStack {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     showLyrics.toggle()
                 }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "quote.bubble")
-                    Text("歌詞")
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(showLyrics ? Color.black : Color.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(showLyrics ? Color.white : Color.white.opacity(0.18))
-                .clipShape(Capsule())
+                Image(systemName: "quote.bubble")
+                    .font(.system(size: 20))
+                    .foregroundStyle(showLyrics ? Color.white : Color.white.opacity(0.45))
             }
             Spacer()
+            VStack(spacing: 2) {
+                RoutePickerView()
+                    .frame(width: 28, height: 28)
+                Text(outputName)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                showQueue = true
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .sheet(isPresented: $showQueue) {
+            queueSheet
+        }
     }
 
-    private var controls: some View {
-        VStack(spacing: 10) {
-            if player.isLoading {
-                HStack(spacing: 8) {
-                    ProgressView().tint(.white)
-                    Text("Loading stream...")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.7))
+    private var queueSheet: some View {
+        NavigationStack {
+            List {
+                if player.queue.isEmpty {
+                    Text("No queue")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(player.queue) { track in
+                    Button {
+                        player.select(track, library: library, queue: player.queue)
+                        showQueue = false
+                    } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(track.title)
+                                    .lineLimit(1)
+                                Text(track.artist)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if track.videoId == player.currentTrack?.videoId {
+                                Image(systemName: "speaker.wave.2.fill")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
                 }
             }
-            if let error = player.errorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.white)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.35))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            Slider(value: $seekValue, in: 0...max(player.duration, 1)) { editing in
-                isSeeking = editing
-                if !editing {
-                    player.seek(to: seekValue)
-                }
-            }
-            .tint(.white)
-            HStack {
-                Text(Track.formatTime(seekValue))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
-                Spacer()
-                Text("-" + Track.formatTime(max(player.duration - seekValue, 0)))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
-            }
-            Button {
-                player.togglePlayPause()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 56))
-                    .foregroundStyle(.white)
-            }
-            .padding(.bottom, 6)
+            .navigationTitle("Up Next")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 14)
-        .background(Color.black.opacity(0.55))
+    }
+
+    // MARK: - Helpers
+
+    private func refreshOutputName() {
+        outputName = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "iPhone"
     }
 
     private func loadLyrics() async {
@@ -262,6 +450,72 @@ struct PlayerView: View {
             }
         }
     }
+}
+
+// MARK: - Dominant color helpers
+
+extension UIColor {
+    // Blend toward white by amount (0...1).
+    func lightened(by amount: CGFloat) -> UIColor {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return self }
+        let t = min(max(amount, 0), 1)
+        return UIColor(
+            red: r + (1 - r) * t,
+            green: g + (1 - g) * t,
+            blue: b + (1 - b) * t,
+            alpha: a
+        )
+    }
+
+    // Scale brightness down by amount (0...1).
+    func darkened(by amount: CGFloat) -> UIColor {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return self }
+        let factor = max(1 - min(max(amount, 0), 1), 0)
+        return UIColor(red: r * factor, green: g * factor, blue: b * factor, alpha: a)
+    }
+}
+
+// MARK: - UIKit wrappers
+
+struct VolumeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.showsRouteButton = false
+        style(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {
+        style(uiView)
+    }
+
+    private func style(_ view: MPVolumeView) {
+        if let slider = view.subviews.compactMap({ $0 as? UISlider }).first {
+            slider.minimumTrackTintColor = .white
+            slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.25)
+            slider.setThumbImage(UIImage(), for: .normal)
+        }
+    }
+}
+
+struct RoutePickerView: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = .white
+        view.activeTintColor = .white
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
 struct MiniPlayerView: View {
