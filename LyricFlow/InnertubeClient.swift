@@ -2,6 +2,16 @@ import Foundation
 import UIKit
 import WebKit
 
+/// A resolved playable stream: the URL plus what it is (itag / mime /
+/// HLS) and which client identity minted it, for preflight and logging.
+struct ResolvedStream {
+    let url: URL
+    let clientLabel: String
+    let itag: Int?
+    let mimeType: String?
+    let isHLS: Bool
+}
+
 enum InnertubeError: LocalizedError {
     case badResponse(String)
     case noStream(String)
@@ -192,15 +202,15 @@ final class InnertubeClient {
         return saved
     }
 
-    func streamURL(videoId: String) async throws -> (url: URL, clientLabel: String) {
+    func streamURL(videoId: String) async throws -> ResolvedStream {
         // First try: the visionOS client (the identity NewPipe uses and
         // BitChord's resolver puts first). Measured working with direct
         // URLs, no PO token and no range cap; it answers LOGIN_REQUIRED
         // from datacenter IPs but is tried first on device.
         var attemptLog: [String] = []
-        if let visionURL = try? await visionOSStreamURL(videoId: videoId) {
+        if let visionStream = try? await visionOSStreamURL(videoId: videoId) {
             lastStreamDiagnostic = "visionOS client (no token needed)"
-            return (visionURL, "VISIONOS")
+            return visionStream
         }
         attemptLog.append(lastVisionOSNote)
         AppLog.log(lastVisionOSNote)
@@ -279,16 +289,17 @@ final class InnertubeClient {
             }
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
-                if let url = bestAudioURL(from: json) {
-                    AppLog.log("\(attempt.label): playable URL obtained (token: \(sessionToken != nil ? "attached" : "none"))")
+                if let picked = pickStream(from: json) {
+                    AppLog.log("\(attempt.label): playable URL obtained (token: \(sessionToken != nil ? "attached" : "none"), itag \(picked.itag.map(String.init) ?? "-"), \(picked.isHLS ? "HLS" : "direct")")
                     lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(poDiagnostic))"
-                    if let videoToken, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                    var finalURL = picked.url
+                    if let videoToken, !picked.isHLS, var components = URLComponents(url: picked.url, resolvingAgainstBaseURL: false) {
                         var items = components.queryItems ?? []
                         items.append(URLQueryItem(name: "pot", value: videoToken))
                         components.queryItems = items
-                        if let withToken = components.url { return (withToken, attempt.label) }
+                        if let withToken = components.url { finalURL = withToken }
                     }
-                    return (url, attempt.label)
+                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS)
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
@@ -334,7 +345,7 @@ final class InnertubeClient {
     /// headers and no API key. Returns the best direct audio/mp4 URL.
     private var lastVisionOSNote = "visionOS not tried"
 
-    private func visionOSStreamURL(videoId: String) async throws -> URL? {
+    private func visionOSStreamURL(videoId: String) async throws -> ResolvedStream? {
         // BitChord's resolver passes the session's visitor data with every
         // client that accepts it; without it visionOS now answers
         // LOGIN_REQUIRED ("Sign in to confirm you're not a bot").
@@ -384,9 +395,9 @@ final class InnertubeClient {
             lastVisionOSNote = "visionOS: playability \(status) \(reason)"
             return nil
         }
-        if let url = bestAudioURL(from: json) {
+        if let picked = pickStream(from: json) {
             lastVisionOSNote = "visionOS: OK"
-            return url
+            return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS)
         }
         lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL - \(responseShapeNote(json))"
         return nil
@@ -406,8 +417,15 @@ final class InnertubeClient {
         return "formats \(all.count) (url \(withURL), cipher \(withCipher)), SABR \(sabr ? "yes" : "no")"
     }
 
-    private func bestAudioURL(from json: [String: Any]) -> URL? {
+    /// Picks the stream to play. An HLS manifest, when offered, goes to
+    /// AVPlayer first (it is the iOS-native delivery and avoids the
+    /// "cannot open" failures of raw files); otherwise the highest-bitrate
+    /// direct audio/mp4 format.
+    private func pickStream(from json: [String: Any]) -> (url: URL, itag: Int?, mimeType: String?, isHLS: Bool)? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
+        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+            return (url, nil, "application/vnd.apple.mpegurl", true)
+        }
         var candidates: [[String: Any]] = []
         if let formats = streaming["formats"] as? [[String: Any]] { candidates += formats }
         if let adaptive = streaming["adaptiveFormats"] as? [[String: Any]] { candidates += adaptive }
@@ -419,14 +437,8 @@ final class InnertubeClient {
             (($0["mimeType"] as? String) ?? "").contains("audio/mp4") && ($0["url"] as? String) != nil
         }
         let sorted = mp4Audio.sorted { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }
-        if let chosen = sorted.first, let urlString = chosen["url"] as? String {
-            return URL(string: urlString)
-        }
-        // HLS only as a last resort: the manifest must be played by
-        // AVPlayer directly, never downloaded as if it were the audio
-        // (saving the m3u8 text as .m4a fails with AVError -11829).
-        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
-            return url
+        if let chosen = sorted.first, let urlString = chosen["url"] as? String, let url = URL(string: urlString) {
+            return (url, chosen["itag"] as? Int, chosen["mimeType"] as? String, false)
         }
         return nil
     }

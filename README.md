@@ -1,8 +1,12 @@
-# LyricFlow v0.17
+# LyricFlow v0.18
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.18
+- プリフライト確認を追加: AVPlayer に渡す前に URLSession で Range（bytes=0-1）リクエストを送り、選択した itag / mimeType、URLのホストと mime= / expire= パラメータ、実際の HTTPステータスと Content-Type をエラーログに記録
+- hlsManifestUrl がある場合はそれを最優先で AVPlayer に渡すよう変更（iOS ネイティブ配信として優先）
 
 ### v0.17
 - HLSマニフェストを音声ファイルとしてダウンロードしてしまう不具合を修正（AVFoundation -11829 Cannot Open の原因）。直接の audio/mp4 を優先し、HLS しか無い場合は AVPlayer で直接再生する

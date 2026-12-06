@@ -170,8 +170,9 @@ final class PlayerController: ObservableObject {
             // client baked into the URL, and AVPlayer cannot present as
             // that client, so the bytes are fetched with URLSession and
             // played from the local file.
+            await Self.preflight(resolved)
             usedDownloadFallback = true
-            if resolved.url.pathExtension == "m3u8" {
+            if resolved.isHLS {
                 AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
                 install(AVPlayerItem(url: resolved.url))
                 return
@@ -244,6 +245,32 @@ final class PlayerController: ObservableObject {
             isLoading = false
             isPlaying = false
             errorMessage = "Playback failed after download retry. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
+        }
+    }
+
+    /// Preflight: probe the resolved URL from the same URLSession stack
+    /// (a 2-byte range request, presenting as the minting client) and log
+    /// what was chosen and what the server actually answers, before
+    /// AVPlayer is involved. Diagnostic only; playback proceeds either way.
+    private static func preflight(_ stream: ResolvedStream) async {
+        var request = URLRequest(url: stream.url)
+        request.setValue(InnertubeClient.mediaUserAgent(forClientLabel: stream.clientLabel), forHTTPHeaderField: "User-Agent")
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        let query = URLComponents(url: stream.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let mimeParam = query.first { $0.name == "mime" }?.value ?? "-"
+        let expireParam = query.first { $0.name == "expire" }?.value ?? "-"
+        let head = "プリフライト: client=\(stream.clientLabel) itag=\(stream.itag.map(String.init) ?? "-") mimeType=\(stream.mimeType ?? "-") host=\(stream.url.host ?? "-") mime=\(mimeParam) expire=\(expireParam) hls=\(stream.isHLS)"
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse {
+                let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? "-"
+                let length = http.value(forHTTPHeaderField: "Content-Length") ?? "-"
+                AppLog.log("\(head) -> HTTP \(http.statusCode), Content-Type \(contentType), Content-Length \(length)")
+            } else {
+                AppLog.log("\(head) -> non-HTTP response")
+            }
+        } catch {
+            AppLog.log("\(head) -> 失敗: \(error.localizedDescription)")
         }
     }
 
