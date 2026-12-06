@@ -79,7 +79,7 @@ struct ContentView: View {
             .tabItem { Label(AppTab.search.title, systemImage: AppTab.search.icon) }
             .tag(AppTab.search)
         }
-        .tabBarBottomAccessory {
+        .tabViewBottomAccessory {
             if player.currentTrack != nil {
                 MiniPlayerAccessory()
             }
