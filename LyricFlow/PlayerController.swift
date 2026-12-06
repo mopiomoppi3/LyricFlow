@@ -166,7 +166,7 @@ final class PlayerController: ObservableObject {
         } catch {
             isLoading = false
             isPlaying = false
-            errorMessage = "Could not get a playable stream. \(error.localizedDescription)"
+            errorMessage = "Could not get a playable stream. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
         }
     }
 
@@ -184,7 +184,7 @@ final class PlayerController: ObservableObject {
                         self.usedDownloadFallback = true
                         await self.startDownloadFallback(track: track, remoteURL: remote)
                     } else {
-                        self.errorMessage = "Playback failed: \(reason)\(detail)"
+                        self.errorMessage = "Playback failed: \(reason)\(detail) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
                         self.isLoading = false
                     }
                 }
@@ -218,7 +218,7 @@ final class PlayerController: ObservableObject {
         } catch {
             isLoading = false
             isPlaying = false
-            errorMessage = "Playback failed after download retry. \(error.localizedDescription)"
+            errorMessage = "Playback failed after download retry. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
         }
     }
 

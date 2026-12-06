@@ -21,6 +21,7 @@ final class InnertubeClient {
 
     private let apiKey = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     private let base = "https://music.youtube.com/youtubei/v1"
+    private(set) var lastStreamDiagnostic = ""
 
     private init() {}
 
@@ -248,11 +249,17 @@ final class InnertubeClient {
                 "racyCheckOk": true
             ]
             if let sessionToken {
-                body["serviceIntegrityDimensions"] = ["poToken": sessionToken]
+                // Binding differs per client (yt-dlp / BitChord behaviour):
+                // the iOS client wants the video-bound token in the player
+                // request too; the web/android clients want the session
+                // (visitor-bound) token there and the video token on the URL.
+                let requestToken = attempt.label == "IOS" ? (videoToken ?? sessionToken) : sessionToken
+                body["serviceIntegrityDimensions"] = ["poToken": requestToken]
             }
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
                 if let url = bestAudioURL(from: json) {
+                    lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(PoTokenService.shared.lastDiagnostic))"
                     if let videoToken, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                         var items = components.queryItems ?? []
                         items.append(URLQueryItem(name: "pot", value: videoToken))
@@ -508,6 +515,9 @@ final class PoTokenService: NSObject {
     private var sessionToken: String?
     private var integrityExpiresAt = Date.distantPast
     private var videoTokens: [String: String] = [:]
+    /// Last failure point or success milestone, surfaced in playback errors
+    /// so an on-device failure says where the token flow stopped.
+    private(set) var lastDiagnostic = "PO token not attempted yet"
 
     private override init() { super.init() }
 
@@ -520,6 +530,7 @@ final class PoTokenService: NSObject {
                 try await self.build(videoId: videoId, visitorData: visitorData)
             }
         } catch {
+            lastDiagnostic = "PO failed: \(error.localizedDescription)"
             reset()
             return nil
         }
@@ -591,6 +602,7 @@ final class PoTokenService: NSObject {
         // The session (streaming) token is minted first, before any video token.
         sessionToken = try await mint(identifier: visitorData)
         sessionVisitor = visitorData
+        lastDiagnostic = "PO session token minted"
     }
 
     private func mint(identifier: String) async throws -> String {
