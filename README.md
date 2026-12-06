@@ -1,8 +1,12 @@
-# LyricFlow v0.7
+# LyricFlow v0.8
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.8
+
+- iOS 26 でタブバーが表示されなかった問題を修正。各画面側に残っていたタブバーを隠す指定 (.toolbar(.hidden, for: .tabBar)) を取り除いた。
 
 ### v0.7
 

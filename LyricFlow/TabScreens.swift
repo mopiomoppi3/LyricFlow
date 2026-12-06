@@ -54,7 +54,6 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("ホーム")
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -249,7 +248,6 @@ struct NewReleasesView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("新着")
-        .toolbar(.hidden, for: .tabBar)
         .navigationDestination(for: ReleaseItem.self) { item in
             ReleaseTracksView(item: item)
         }
@@ -349,7 +347,6 @@ struct ReleaseTracksView: View {
         }
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .floatingChromeInset(player: player)
         .task { load() }
     }
@@ -397,7 +394,6 @@ struct LibraryView: View {
         }
         .listStyle(.plain)
         .navigationTitle("ライブラリ")
-        .toolbar(.hidden, for: .tabBar)
         .floatingChromeInset(player: player)
     }
 
@@ -456,7 +452,6 @@ struct LibrarySongListView: View {
             }
         }
         .navigationTitle(title)
-        .toolbar(.hidden, for: .tabBar)
         .floatingChromeInset(player: player)
     }
 }
@@ -505,7 +500,6 @@ struct SearchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("検索")
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
