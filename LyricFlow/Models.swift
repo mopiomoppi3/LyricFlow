@@ -1,0 +1,135 @@
+import Foundation
+
+struct Track: Identifiable, Codable, Hashable {
+    var videoId: String
+    var title: String
+    var artist: String
+    var album: String
+    var durationText: String
+    var durationSeconds: Int
+    var thumbnailURLString: String
+
+    var id: String { videoId }
+
+    var thumbnailURL: URL? {
+        if thumbnailURLString.isEmpty { return nil }
+        return URL(string: thumbnailURLString)
+    }
+
+    static func parseDuration(_ text: String) -> Int {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        if parts.isEmpty { return 0 }
+        var total = 0
+        for part in parts { total = total * 60 + part }
+        return total
+    }
+
+    static func formatTime(_ seconds: Double) -> String {
+        if seconds.isNaN || seconds.isInfinite || seconds < 0 { return "0:00" }
+        let total = Int(seconds)
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%d:%02d", m, s)
+    }
+}
+
+struct LyricLine: Identifiable {
+    var index: Int
+    var time: Double
+    var text: String
+    var id: Int { index }
+}
+
+struct LyricsResult {
+    var provider: String
+    var syncedLines: [LyricLine]?
+    var plainLines: [String]?
+
+    var isSynced: Bool { syncedLines != nil }
+}
+
+struct ReleaseItem: Identifiable, Hashable {
+    var browseId: String
+    var title: String
+    var subtitle: String
+    var thumbnailURLString: String
+
+    var id: String { browseId.isEmpty ? title + subtitle : browseId }
+
+    var thumbnailURL: URL? {
+        if thumbnailURLString.isEmpty { return nil }
+        return URL(string: thumbnailURLString)
+    }
+}
+
+// MARK: - Local library (history + favorites), persisted as JSON in Documents
+
+final class LibraryStore: ObservableObject {
+    @Published var history: [Track] = []
+    @Published var favorites: [Track] = []
+
+    private let fileURL: URL
+
+    private struct LibraryFile: Codable {
+        var history: [Track]
+        var favorites: [Track]
+    }
+
+    init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        fileURL = (docs ?? URL(fileURLWithPath: NSTemporaryDirectory())).appendingPathComponent("library.json")
+        load()
+    }
+
+    func load() {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode(LibraryFile.self, from: data) else {
+            history = []
+            favorites = []
+            return
+        }
+        history = decoded.history
+        favorites = decoded.favorites
+    }
+
+    func save() {
+        let file = LibraryFile(history: history, favorites: favorites)
+        if let data = try? JSONEncoder().encode(file) {
+            try? data.write(to: fileURL, options: [.atomic])
+        }
+    }
+
+    func recordPlay(_ track: Track) {
+        history.removeAll { $0.videoId == track.videoId }
+        history.insert(track, at: 0)
+        if history.count > 200 { history = Array(history.prefix(200)) }
+        save()
+    }
+
+    func isFavorite(_ track: Track) -> Bool {
+        favorites.contains { $0.videoId == track.videoId }
+    }
+
+    func toggleFavorite(_ track: Track) {
+        if isFavorite(track) {
+            favorites.removeAll { $0.videoId == track.videoId }
+        } else {
+            favorites.insert(track, at: 0)
+        }
+        save()
+    }
+
+    func removeHistory(at offsets: IndexSet) {
+        history.remove(atOffsets: offsets)
+        save()
+    }
+
+    func removeFavorites(at offsets: IndexSet) {
+        favorites.remove(atOffsets: offsets)
+        save()
+    }
+}
