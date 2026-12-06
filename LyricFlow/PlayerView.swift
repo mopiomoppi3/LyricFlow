@@ -8,16 +8,16 @@ struct PlayerView: View {
     @State private var showSettings: Bool = false
     @State private var seekValue: Double = 0
     @State private var isSeeking: Bool = false
+    @State private var showLyrics: Bool = false
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            playerBackground
             VStack(spacing: 0) {
                 header
                 if let track = player.currentTrack {
-                    LyricsView(track: track, state: lyricsState, currentTime: player.currentTime) { time in
-                        player.seek(to: time)
-                    }
+                    middleArea(track: track)
+                    lyricsToggleRow
                 } else {
                     Spacer()
                     Text("Nothing is loaded")
@@ -78,6 +78,117 @@ struct PlayerView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    // Blurred-artwork background owned by the player root, so it stays behind
+    // the header and controls instead of expanding over them.
+    private var playerBackground: some View {
+        ZStack {
+            Color.black
+            if let track = player.currentTrack, let url = track.thumbnailURL {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .blur(radius: 55)
+                            .opacity(0.6)
+                    default:
+                        Color.black
+                    }
+                }
+            }
+            Color.black.opacity(0.45)
+        }
+        .ignoresSafeArea()
+    }
+
+    // The middle area shows the artwork screen by default; lyrics only appear
+    // when the user turns the lyrics toggle on.
+    @ViewBuilder
+    private func middleArea(track: Track) -> some View {
+        if showLyrics {
+            LyricsView(track: track, state: lyricsState, currentTime: player.currentTime) { time in
+                player.seek(to: time)
+            }
+        } else {
+            artworkView(track: track)
+        }
+    }
+
+    private func artworkView(track: Track) -> some View {
+        VStack(spacing: 20) {
+            Spacer()
+            artworkImage(track)
+            VStack(spacing: 4) {
+                Text(track.title)
+                    .font(.title3.bold())
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                Text(track.artist)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder
+    private func artworkImage(_ track: Track) -> some View {
+        Group {
+            if let url = track.thumbnailURL {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        artworkPlaceholder
+                    }
+                }
+            } else {
+                artworkPlaceholder
+            }
+        }
+        .frame(width: 300, height: 300)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.45), radius: 24, x: 0, y: 12)
+    }
+
+    private var artworkPlaceholder: some View {
+        ZStack {
+            Color.white.opacity(0.12)
+            Image(systemName: "music.note")
+                .font(.system(size: 64))
+                .foregroundStyle(.white.opacity(0.5))
+        }
+    }
+
+    private var lyricsToggleRow: some View {
+        HStack {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showLyrics.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "quote.bubble")
+                    Text("歌詞")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showLyrics ? Color.black : Color.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(showLyrics ? Color.white : Color.white.opacity(0.18))
+                .clipShape(Capsule())
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
     }
 
     private var controls: some View {

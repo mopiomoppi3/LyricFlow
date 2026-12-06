@@ -54,7 +54,6 @@ struct LyricsView: View {
             }
             Color.black.opacity(0.45)
         }
-        .ignoresSafeArea()
     }
 
     @ViewBuilder

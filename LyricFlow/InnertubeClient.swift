@@ -85,7 +85,18 @@ final class InnertubeClient {
     }
 
     func homeSongs() async throws -> [Track] {
-        let json = try await browse(browseId: "FEwhat_to_watch")
+        // FEwhat_to_watch returns no song rows for anonymous WEB_REMIX (only
+        // empty item sections), so the home feed is read from FEmusic_home
+        // first and falls back to the FEmusic_explore feed when that is empty.
+        var tracks = try await songsFromBrowse(browseId: "FEmusic_home")
+        if tracks.isEmpty {
+            tracks = try await songsFromBrowse(browseId: "FEmusic_explore")
+        }
+        return tracks
+    }
+
+    private func songsFromBrowse(browseId: String) async throws -> [Track] {
+        let json = try await browse(browseId: browseId)
         var renderers: [[String: Any]] = []
         collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
         var tracks: [Track] = []
@@ -303,7 +314,9 @@ final class InnertubeClient {
         let title = columnText(0)
         if title.isEmpty { return nil }
         let second = columnText(1)
-        let parts = second.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // Some feeds (e.g. Explore) put a view count in the second column
+        // ("Artist \u{2022} 1.2M views"); never store that as the album name.
+        let parts = second.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
         var artist = ""
         var album = ""
         var durationText = ""
