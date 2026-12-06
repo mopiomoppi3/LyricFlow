@@ -1,4 +1,6 @@
 import Foundation
+import UIKit
+import WebKit
 
 enum InnertubeError: LocalizedError {
     case badResponse(String)
@@ -162,6 +164,29 @@ final class InnertubeClient {
         return json
     }
 
+
+    // MARK: - Visitor data
+
+    /// The session's visitor id, fetched once from the YouTube Music home
+    /// page and cached. PO tokens are bound to it, and player requests carry
+    /// it so the session stays consistent.
+    func visitorData() async -> String? {
+        if let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData"), !saved.isEmpty {
+            return saved
+        }
+        guard let url = URL(string: "https://music.youtube.com/") else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let html = String(data: data, encoding: .utf8),
+              let marker = html.range(of: "\"VISITOR_DATA\":\""),
+              let end = html[marker.upperBound...].firstIndex(of: "\"") else { return nil }
+        let visitor = String(html[marker.upperBound..<end])
+        guard !visitor.isEmpty else { return nil }
+        UserDefaults.standard.set(visitor, forKey: "lyricflow.visitorData")
+        return visitor
+    }
+
     func streamURL(videoId: String) async throws -> URL {
         // Attempt order matters: the iOS YouTube client (via www.youtube.com
         // with the iOS app key) issues googlevideo URLs that AVPlayer plays
@@ -199,17 +224,41 @@ final class InnertubeClient {
                 client: ["clientName": "WEB_REMIX", "clientVersion": "1.20240111.09.00", "hl": "en", "gl": "US"]
             )
         ]
+        // PO token session: without it googlevideo serves only about the
+        // first megabyte of a file and then answers 403 (measured on device
+        // and from the workstation). The session token goes into the player
+        // request, the video token onto the media URL as `pot`.
+        let visitor = await visitorData()
+        var sessionToken: String?
+        var videoToken: String?
+        if let visitor {
+            if let tokens = await PoTokenService.shared.tokens(videoId: videoId, visitorData: visitor) {
+                sessionToken = tokens.session
+                videoToken = tokens.video
+            }
+        }
         var lastReason = "No client returned a streamingData section"
         for attempt in attempts {
-            let body: [String: Any] = [
-                "context": ["client": attempt.client],
+            var client = attempt.client
+            if let visitor { client["visitorData"] = visitor }
+            var body: [String: Any] = [
+                "context": ["client": client],
                 "videoId": videoId,
                 "contentCheckOk": true,
                 "racyCheckOk": true
             ]
+            if let sessionToken {
+                body["serviceIntegrityDimensions"] = ["poToken": sessionToken]
+            }
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
                 if let url = bestAudioURL(from: json) {
+                    if let videoToken, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                        var items = components.queryItems ?? []
+                        items.append(URLQueryItem(name: "pot", value: videoToken))
+                        components.queryItems = items
+                        if let withToken = components.url { return withToken }
+                    }
                     return url
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
@@ -431,4 +480,465 @@ final class InnertubeClient {
         }
         return ReleaseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailURLString: thumbString)
     }
+}
+// MARK: - PO token (BotGuard) support
+//
+// YouTube serves only about the first megabyte of a media file to requests
+// carrying no proof-of-origin token; past that, googlevideo answers 403.
+// The token is minted by running Google's BotGuard program inside a hidden
+// WKWebView (the BgUtils flow): Create -> runBotGuard -> GenerateIT ->
+// createPoTokenMinter -> obtainPoToken per identifier. The session token
+// (bound to the visitor id) goes into the player request as
+// serviceIntegrityDimensions.poToken; the video token (bound to the
+// videoId) goes onto the media URL as the `pot` query parameter.
+
+@MainActor
+final class PoTokenService: NSObject {
+    static let shared = PoTokenService()
+
+    private static let apiKey = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
+    private static let requestKey = "O43z0dpjhgX20SCx4KAo"
+    private static let createURL = URL(string: "https://www.youtube.com/api/jnn/v1/Create")!
+    private static let generateITURL = URL(string: "https://www.youtube.com/api/jnn/v1/GenerateIT")!
+    private static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private var webView: WKWebView?
+    private var loadContinuation: CheckedContinuation<Void, Error>?
+    private var sessionVisitor: String?
+    private var sessionToken: String?
+    private var integrityExpiresAt = Date.distantPast
+    private var videoTokens: [String: String] = [:]
+
+    private override init() { super.init() }
+
+    /// Session + video tokens for one track, or nil when minting failed
+    /// (callers then proceed without a token and surface whatever error
+    /// playback returns).
+    func tokens(videoId: String, visitorData: String) async -> (session: String, video: String)? {
+        do {
+            return try await Self.withTimeout(seconds: 40) {
+                try await self.build(videoId: videoId, visitorData: visitorData)
+            }
+        } catch {
+            reset()
+            return nil
+        }
+    }
+
+    private func build(videoId: String, visitorData: String) async throws -> (session: String, video: String) {
+        try await ensureSession(visitorData: visitorData)
+        guard let session = sessionToken else { throw PoTokenFailure.failed("no session token") }
+        if let cached = videoTokens[videoId] { return (session, cached) }
+        let video = try await mint(identifier: videoId)
+        videoTokens[videoId] = video
+        return (session, video)
+    }
+
+    private static func withTimeout<T>(seconds: TimeInterval, operation: @escaping @MainActor () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw PoTokenFailure.failed("PO token timed out")
+            }
+            let result = try await group.next()!
+            group.cancelAll()
+            return result
+        }
+    }
+
+    // MARK: Session setup
+
+    private func ensureSession(visitorData: String) async throws {
+        if webView != nil, sessionVisitor == visitorData, sessionToken != nil, Date() < integrityExpiresAt {
+            return
+        }
+        reset()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
+        view.customUserAgent = Self.desktopUA
+        view.navigationDelegate = self
+        view.isUserInteractionEnabled = false
+        view.alpha = 0.01
+        attachToWindow(view)
+        webView = view
+        try await loadPage(view)
+        let challengeBody = try await botguardRequest(Self.createURL, body: [Self.requestKey])
+        let challenge = try Self.parseChallengeData(challengeBody)
+        let response = try await callJS(
+            """
+            const result = await runBotGuard(data);
+            window.webPoSignalOutput = result.webPoSignalOutput;
+            return result.botguardResponse;
+            """,
+            arguments: ["data": challenge]
+        )
+        guard let botguardResponse = response as? String, !botguardResponse.isEmpty else {
+            throw PoTokenFailure.failed("BotGuard produced no response")
+        }
+        let integrityBody = try await botguardRequest(Self.generateITURL, body: [Self.requestKey, botguardResponse])
+        let (tokenBytes, lifetime) = try Self.parseIntegrityTokenData(integrityBody)
+        integrityExpiresAt = Date().addingTimeInterval(TimeInterval(max(lifetime - 600, 60)))
+        _ = try await callJS(
+            """
+            await createPoTokenMinter(window.webPoSignalOutput, new Uint8Array(token));
+            return true;
+            """,
+            arguments: ["token": tokenBytes.map(Int.init)]
+        )
+        // The session (streaming) token is minted first, before any video token.
+        sessionToken = try await mint(identifier: visitorData)
+        sessionVisitor = visitorData
+    }
+
+    private func mint(identifier: String) async throws -> String {
+        let result = try await callJS(
+            """
+            const token = await obtainPoToken(new Uint8Array(identifier));
+            return Array.from(token);
+            """,
+            arguments: ["identifier": Array(identifier.utf8).map(Int.init)]
+        )
+        guard let numbers = result as? [NSNumber], !numbers.isEmpty else {
+            throw PoTokenFailure.failed("obtainPoToken returned no bytes")
+        }
+        return Self.tokenString(numbers.map { UInt8(truncatingIfNeeded: $0.intValue) })
+    }
+
+    private func callJS(_ body: String, arguments: [String: Any]) async throws -> Any? {
+        guard let view = webView else { throw PoTokenFailure.failed("no web view") }
+        do {
+            return try await view.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
+        } catch {
+            let nsError = error as NSError
+            let detail = nsError.userInfo["WKJavaScriptExceptionMessage"] as? String ?? nsError.localizedDescription
+            throw PoTokenFailure.failed("BotGuard page error: \(detail)")
+        }
+    }
+
+    private func loadPage(_ view: WKWebView) async throws {
+        let watchdog = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            self.resumeLoad(with: .failure(PoTokenFailure.failed("BotGuard page load timed out")))
+        }
+        defer { watchdog.cancel() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            self.loadContinuation = continuation
+            view.loadHTMLString(Self.pageHTML, baseURL: URL(string: "https://www.youtube.com"))
+        }
+    }
+
+    private func resumeLoad(with result: Result<Void, Error>) {
+        guard let continuation = loadContinuation else { return }
+        loadContinuation = nil
+        continuation.resume(with: result)
+    }
+
+    private func attachToWindow(_ view: WKWebView) {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        window?.addSubview(view)
+    }
+
+    private func reset() {
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.removeFromSuperview()
+        webView = nil
+        sessionVisitor = nil
+        sessionToken = nil
+        integrityExpiresAt = .distantPast
+        videoTokens = [:]
+        resumeLoad(with: .failure(PoTokenFailure.failed("session reset")))
+    }
+
+    // MARK: BotGuard HTTP
+
+    private func botguardRequest(_ url: URL, body: [String]) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue(Self.desktopUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json+protobuf", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.apiKey, forHTTPHeaderField: "x-goog-api-key")
+        request.setValue("grpc-web-javascript/0.1", forHTTPHeaderField: "x-user-agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200, !data.isEmpty else {
+            throw PoTokenFailure.failed("BotGuard endpoint answered \(code)")
+        }
+        return data
+    }
+
+    // MARK: Wire format parsing
+
+    enum PoTokenFailure: LocalizedError {
+        case failed(String)
+        var errorDescription: String? {
+            switch self { case .failed(let message): return message }
+        }
+    }
+
+    /// The raw Create response into the object runBotGuard takes. The
+    /// challenge is either plain or scrambled (base64, each byte shifted
+    /// by 97); the fields are positional.
+    static func parseChallengeData(_ raw: Data) throws -> [String: Any] {
+        guard let scrambled = try JSONSerialization.jsonObject(with: raw) as? [Any] else {
+            throw PoTokenFailure.failed("Create response is not an array")
+        }
+        let challenge: [Any]
+        if scrambled.count > 1, let encoded = scrambled[1] as? String {
+            let bytes = try base64Bytes(encoded).map { $0 &+ 97 }
+            guard let inner = try JSONSerialization.jsonObject(with: Data(bytes)) as? [Any] else {
+                throw PoTokenFailure.failed("descrambled challenge is not an array")
+            }
+            challenge = inner
+        } else if let plain = scrambled.first as? [Any] {
+            challenge = plain
+        } else {
+            throw PoTokenFailure.failed("no challenge in Create response")
+        }
+        guard challenge.count > 7,
+              let messageId = challenge[0] as? String,
+              let interpreterHash = challenge[3] as? String,
+              let program = challenge[4] as? String,
+              let globalName = challenge[5] as? String,
+              let experiments = challenge[7] as? String
+        else { throw PoTokenFailure.failed("challenge is missing fields") }
+        let safeScript = (challenge[1] as? [Any])?.first { $0 is String } as? String
+        let trustedURL = (challenge[2] as? [Any])?.first { $0 is String } as? String
+        return [
+            "messageId": messageId,
+            "interpreterJavascript": [
+                "privateDoNotAccessOrElseSafeScriptWrappedValue": safeScript ?? NSNull(),
+                "privateDoNotAccessOrElseTrustedResourceUrlWrappedValue": trustedURL ?? NSNull()
+            ],
+            "interpreterHash": interpreterHash,
+            "program": program,
+            "globalName": globalName,
+            "clientExperimentsStateBlob": experiments
+        ]
+    }
+
+    static func parseIntegrityTokenData(_ raw: Data) throws -> (token: [UInt8], lifetimeSeconds: Int) {
+        guard let array = try JSONSerialization.jsonObject(with: raw) as? [Any], array.count > 1,
+              let token = array[0] as? String
+        else { throw PoTokenFailure.failed("GenerateIT response has no token") }
+        let lifetime: Int
+        if let number = array[1] as? NSNumber {
+            lifetime = number.intValue
+        } else if let text = array[1] as? String, let value = Int(text) {
+            lifetime = value
+        } else {
+            throw PoTokenFailure.failed("GenerateIT response has no lifetime")
+        }
+        return (try base64Bytes(token), lifetime)
+    }
+
+    /// A minted token in YouTube's web-safe base64 (padding kept).
+    static func tokenString(_ bytes: [UInt8]) -> String {
+        Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+    }
+
+    /// Decodes YouTube's base64 variant (`-`/`_` alphabet, `.` as padding).
+    static func base64Bytes(_ text: String) throws -> [UInt8] {
+        var standard = text
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+            .replacingOccurrences(of: ".", with: "=")
+        let remainder = standard.count % 4
+        if remainder != 0 { standard += String(repeating: "=", count: 4 - remainder) }
+        guard let data = Data(base64Encoded: standard) else {
+            throw PoTokenFailure.failed("cannot base64 decode")
+        }
+        return Array(data)
+    }
+}
+
+extension PoTokenService: WKNavigationDelegate {
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor in self.resumeLoad(with: .success(())) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in self.resumeLoad(with: .failure(error)) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in self.resumeLoad(with: .failure(error)) }
+    }
+}
+
+// MARK: - BotGuard client page
+
+extension PoTokenService {
+    /// The BotGuard client page (BgUtils flow). Static HTML with no remote
+    /// subresources; loaded with a youtube.com base URL. The Swift side
+    /// drives runBotGuard / createPoTokenMinter / obtainPoToken through
+    /// callAsyncJavaScript.
+    static let pageHTML = """
+<!DOCTYPE html>
+<html lang="en"><head><title></title><script>
+    var bgVmFunctions = null;
+    var bgVm = null;
+    var bgProgram = null;
+    var poTokenMinter = null;
+
+    function loadBotGuard(challengeData) {
+      bgVm = window[challengeData.globalName];
+      bgProgram = challengeData.program;
+      bgVmFunctions = null;
+
+      if (!bgVm)
+        throw new Error('[BotGuardClient]: VM not found in the global object');
+
+      if (!bgVm.a)
+        throw new Error('[BotGuardClient]: Could not load program');
+
+      var vmFunctionsCallback = function (
+        asyncSnapshotFunction,
+        shutdownFunction,
+        passEventFunction,
+        checkCameraFunction
+      ) {
+        bgVmFunctions = {
+          asyncSnapshotFunction: asyncSnapshotFunction,
+          shutdownFunction: shutdownFunction,
+          passEventFunction: passEventFunction,
+          checkCameraFunction: checkCameraFunction
+        };
+      };
+
+      try {
+        bgVm.a(bgProgram, vmFunctionsCallback, true, undefined, function () {}, [ [], [] ]);
+      } catch (e) {
+        throw new Error('[BotGuardClient]: Failed to execute program: ' + e.message);
+      }
+
+      return new Promise(function (resolve, reject) {
+        var attempts = 0;
+        var maxAttempts = 10000;
+        var checkInterval = setInterval(function () {
+          if (bgVmFunctions && bgVmFunctions.asyncSnapshotFunction) {
+            clearInterval(checkInterval);
+            resolve({
+              vmFunctions: bgVmFunctions,
+              vm: bgVm,
+              program: bgProgram
+            });
+          } else if (attempts >= maxAttempts) {
+            clearInterval(checkInterval);
+            reject(new Error('[BotGuardClient]: Timeout waiting for asyncSnapshotFunction'));
+          }
+          attempts++;
+        }, 1);
+      });
+    }
+
+    function snapshot(botguard, args) {
+      return new Promise(function (resolve, reject) {
+        if (!botguard.vmFunctions || !botguard.vmFunctions.asyncSnapshotFunction) {
+          return reject(new Error('[BotGuardClient]: Async snapshot function not found'));
+        }
+
+        try {
+          botguard.vmFunctions.asyncSnapshotFunction(
+            function (response) { resolve(response); },
+            [
+              args.contentBinding,
+              args.signedTimestamp,
+              args.webPoSignalOutput,
+              args.skipPrivacyBuffer
+            ]
+          );
+        } catch (e) {
+          reject(new Error('[BotGuardClient]: Snapshot failed: ' + e.message));
+        }
+      });
+    }
+
+    function runBotGuard(challengeData) {
+      var interpreterJavascript = challengeData.interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue;
+
+      if (interpreterJavascript) {
+        new Function(interpreterJavascript)();
+      } else {
+        throw new Error('[BotGuardClient]: Could not load VM - no interpreter JavaScript');
+      }
+
+      var webPoSignalOutput = [];
+
+      return loadBotGuard({
+        globalName: challengeData.globalName,
+        program: challengeData.program
+      }).then(function (botguard) {
+        return snapshot(botguard, { webPoSignalOutput: webPoSignalOutput });
+      }).then(function (botguardResponse) {
+        return { webPoSignalOutput: webPoSignalOutput, botguardResponse: botguardResponse };
+      });
+    }
+
+    async function createPoTokenMinter(webPoSignalOutput, integrityToken) {
+      var getMinter = webPoSignalOutput[0];
+
+      if (!getMinter) {
+        throw new Error('PMD:Undefined - webPoSignalOutput[0] is not defined');
+      }
+
+      if (typeof getMinter !== 'function') {
+        throw new Error('PMD:NotFunction - webPoSignalOutput[0] is not a function, got: ' + typeof getMinter);
+      }
+
+      var mintCallback;
+      var minterResult = getMinter(integrityToken);
+      if (minterResult && typeof minterResult.then === 'function') {
+        mintCallback = await minterResult;
+      } else {
+        mintCallback = minterResult;
+      }
+
+      if (!mintCallback) {
+        throw new Error('APF:Undefined - mintCallback is undefined');
+      }
+
+      if (typeof mintCallback !== 'function') {
+        throw new Error('APF:NotFunction - mintCallback is not a function, got: ' + typeof mintCallback);
+      }
+
+      poTokenMinter = mintCallback;
+    }
+
+    async function obtainPoToken(identifier) {
+      if (!poTokenMinter) {
+        throw new Error('MNT:NotInit - poTokenMinter was not initialized. Call createPoTokenMinter first.');
+      }
+
+      var result;
+      var mintResult = poTokenMinter(identifier);
+      if (mintResult && typeof mintResult.then === 'function') {
+        result = await mintResult;
+      } else {
+        result = mintResult;
+      }
+
+      if (!result) {
+        throw new Error('YNJ:Undefined - mint result is undefined');
+      }
+
+      if (!(result instanceof Uint8Array)) {
+        throw new Error('ODM:Invalid - result is not Uint8Array, got: ' + Object.prototype.toString.call(result));
+      }
+
+      return result;
+    }
+</script></head><body></body></html>
+"""
 }

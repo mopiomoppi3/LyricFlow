@@ -19,6 +19,8 @@ final class PlayerController: ObservableObject {
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
+    private var usedDownloadFallback = false
+    private var pendingRemoteURL: URL?
     private var artworkImage: UIImage?
     private var endObserver: NSObjectProtocol?
     private weak var library: LibraryStore?
@@ -98,7 +100,6 @@ final class PlayerController: ObservableObject {
             self.queue = queue
         }
         library.recordPlay(track)
-        isFullPlayerPresented = true
         Task { await start(track: track) }
     }
 
@@ -152,40 +153,16 @@ final class PlayerController: ObservableObject {
         duration = Double(track.durationSeconds)
         artworkImage = nil
         dominantColor = .black
+        usedDownloadFallback = false
+        pendingRemoteURL = nil
+        // Artwork (and with it the player's background colour) loads
+        // independently of the stream, so the player never sits on black
+        // just because playback failed.
+        Task { await loadArtwork(for: track) }
         do {
             let remoteURL = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
-            let url = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId)
-            let item = AVPlayerItem(url: url)
-            statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-                if item.status == .failed {
-                    let nsError = item.error as NSError?
-                    let reason = item.error?.localizedDescription ?? "Unknown playback error"
-                    let detail = nsError.map { " (\($0.domain) \($0.code))" } ?? ""
-                    Task { @MainActor in
-                        self?.errorMessage = "Playback failed: \(reason)\(detail)"
-                        self?.isLoading = false
-                    }
-                }
-            }
-            player.replaceCurrentItem(with: item)
-            if let endObserver = endObserver {
-                NotificationCenter.default.removeObserver(endObserver)
-            }
-            endObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self = self, self.hasNext else { return }
-                    self.playNext()
-                }
-            }
-            player.play()
-            isPlaying = true
-            isLoading = false
-            updateNowPlayingInfo()
-            Task { await loadArtwork(for: track) }
+            pendingRemoteURL = remoteURL
+            install(AVPlayerItem(url: remoteURL))
         } catch {
             isLoading = false
             isPlaying = false
@@ -193,10 +170,62 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    // AVPlayer's own network stack fails on googlevideo URLs on device
-    // (NSURLErrorDomain -1) even though URLSession reaches the same hosts
-    // without trouble, so download the audio with URLSession first and play
-    // the local file. Files are cached per video in the temp directory.
+    private func install(_ item: AVPlayerItem) {
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            if item.status == .failed {
+                let nsError = item.error as NSError?
+                let reason = item.error?.localizedDescription ?? "Unknown playback error"
+                let detail = nsError.map { " (\($0.domain) \($0.code))" } ?? ""
+                Task { @MainActor in
+                    guard let self else { return }
+                    // One retry through the URLSession download path; with a
+                    // PO token on the URL the full file is served.
+                    if !self.usedDownloadFallback, let track = self.currentTrack, let remote = self.pendingRemoteURL {
+                        self.usedDownloadFallback = true
+                        await self.startDownloadFallback(track: track, remoteURL: remote)
+                    } else {
+                        self.errorMessage = "Playback failed: \(reason)\(detail)"
+                        self.isLoading = false
+                    }
+                }
+            }
+        }
+        player.replaceCurrentItem(with: item)
+        if let endObserver = endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self, self.hasNext else { return }
+                self.playNext()
+            }
+        }
+        player.play()
+        isPlaying = true
+        isLoading = false
+        updateNowPlayingInfo()
+    }
+
+    private func startDownloadFallback(track: Track, remoteURL: URL) async {
+        do {
+            let localURL = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId)
+            guard currentTrack?.videoId == track.videoId else { return }
+            install(AVPlayerItem(url: localURL))
+        } catch {
+            isLoading = false
+            isPlaying = false
+            errorMessage = "Playback failed after download retry. \(error.localizedDescription)"
+        }
+    }
+
+    // Playback streams the remote URL first (it now carries a PO token).
+    // If AVPlayer still fails on it, the audio is downloaded with
+    // URLSession and played from the local file instead. Files are cached
+    // per video in the temp directory.
     private static func localPlaybackURL(remoteURL: URL, videoId: String) async throws -> URL {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("lyricflow-\(videoId).m4a")

@@ -36,7 +36,7 @@ struct PlayerView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
                             Spacer()
-                            artworkView(track: track, size: max(geo.size.width - 48, 0))
+                            artworkView(track: track, size: max(geo.size.width - 40, 0))
                             Spacer()
                             titleBlock(track: track)
                         }
@@ -54,7 +54,7 @@ struct PlayerView: View {
                         Spacer()
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -314,7 +314,7 @@ struct PlayerView: View {
                 player.playPrevious()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 32))
+                    .font(.system(size: 30))
                     .foregroundStyle(.white)
             }
             Spacer()
@@ -322,7 +322,7 @@ struct PlayerView: View {
                 player.togglePlayPause()
             } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 54))
+                    .font(.system(size: 50))
                     .foregroundStyle(.white)
             }
             Spacer()
@@ -330,7 +330,7 @@ struct PlayerView: View {
                 player.playNext()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 32))
+                    .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .opacity(player.hasNext ? 1 : 0.3)
             }
