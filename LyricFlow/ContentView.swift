@@ -1,48 +1,225 @@
 import SwiftUI
 
+enum AppTab: Int, CaseIterable {
+    case home
+    case newReleases
+    case library
+    case search
+
+    var title: String {
+        switch self {
+        case .home: return "ホーム"
+        case .newReleases: return "新着"
+        case .library: return "ライブラリ"
+        case .search: return "検索"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .home: return "house.fill"
+        case .newReleases: return "square.grid.2x2.fill"
+        case .library: return "music.note.list"
+        case .search: return "magnifyingglass"
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var player: PlayerController
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
+    @State private var selection: AppTab = .home
+
+    private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
-        TabView {
-            NavigationStack {
-                HomeView()
-            }
-            .tabItem {
-                Label("ホーム", systemImage: "house")
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selection) {
+                NavigationStack {
+                    HomeView()
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(AppTab.home)
+
+                NavigationStack {
+                    NewReleasesView()
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(AppTab.newReleases)
+
+                NavigationStack {
+                    LibraryView()
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(AppTab.library)
+
+                NavigationStack {
+                    SearchView()
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(AppTab.search)
             }
 
-            NavigationStack {
-                NewReleasesView()
+            VStack(spacing: 8) {
+                if player.currentTrack != nil {
+                    MiniPlayerBar()
+                }
+                FloatingTabBar(selection: $selection, accent: accent)
             }
-            .tabItem {
-                Label("新着", systemImage: "sparkles")
-            }
-
-            NavigationStack {
-                LibraryView()
-            }
-            .tabItem {
-                Label("ライブラリ", systemImage: "rectangle.stack")
-            }
-
-            NavigationStack {
-                SearchView()
-            }
-            .tabItem {
-                Label("検索", systemImage: "magnifyingglass")
-            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
-        .tint(AppSettings.accentColor(for: accentName))
-        .safeAreaInset(edge: .bottom) {
-            MiniPlayerView()
-        }
+        .tint(accent)
         .fullScreenCover(isPresented: $player.isFullPlayerPresented) {
             PlayerView()
                 .preferredColorScheme(.dark)
         }
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
+    }
+}
+
+// MARK: - Floating glass tab bar
+
+struct FloatingTabBar: View {
+    @Binding var selection: AppTab
+    var accent: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var selectedFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.07)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        selection = tab
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 20))
+                        Text(tab.title)
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(selection == tab ? accent : Color.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background {
+                        if selection == tab {
+                            Capsule()
+                                .fill(selectedFill)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+        }
+        .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 5)
+    }
+}
+
+// MARK: - Floating mini player
+
+struct MiniPlayerBar: View {
+    @EnvironmentObject private var player: PlayerController
+
+    var body: some View {
+        if let track = player.currentTrack {
+            HStack(spacing: 10) {
+                artwork(track)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if !track.artist.isEmpty {
+                        Text(track.artist)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Button {
+                    player.togglePlayPause()
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title3)
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    player.playNext()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.body)
+                        .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .disabled(!player.hasNext)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+            }
+            .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 5)
+            .contentShape(Capsule())
+            .onTapGesture {
+                player.isFullPlayerPresented = true
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func artwork(_ track: Track) -> some View {
+        if let url = track.thumbnailURL {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                default:
+                    Color(.secondarySystemBackground)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(.secondarySystemBackground))
+                .frame(width: 40, height: 40)
+                .overlay {
+                    Image(systemName: "music.note")
+                        .foregroundStyle(.secondary)
+                }
+        }
+    }
+}
+
+// MARK: - Bottom inset for scroll content behind the floating chrome
+
+extension View {
+    /// Adds scroll bottom inset so list content is not hidden behind the
+    /// floating tab bar (and the mini player when a track is loaded).
+    func floatingChromeInset(player: PlayerController) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear
+                .frame(height: player.currentTrack == nil ? 78 : 142)
+                .allowsHitTesting(false)
+        }
     }
 }
