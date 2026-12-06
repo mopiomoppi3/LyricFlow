@@ -26,6 +26,7 @@ struct PlayerView: View {
                 }
                 controls
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()
@@ -83,23 +84,29 @@ struct PlayerView: View {
     // Blurred-artwork background owned by the player root, so it stays behind
     // the header and controls instead of expanding over them.
     private var playerBackground: some View {
-        ZStack {
-            Color.black
-            if let track = player.currentTrack, let url = track.thumbnailURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 55)
-                            .opacity(0.6)
-                    default:
-                        Color.black
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+                if let track = player.currentTrack, let url = track.thumbnailURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: 55)
+                                .opacity(0.6)
+                        default:
+                            Color.black
+                        }
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
+                Color.black.opacity(0.45)
             }
-            Color.black.opacity(0.45)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
     }

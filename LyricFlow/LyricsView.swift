@@ -30,29 +30,34 @@ struct LyricsView: View {
         }
     }
 
-    @ViewBuilder
     private var backgroundView: some View {
-        ZStack {
-            Color.black
-            if let track = track, let url = track.thumbnailURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 55)
-                            .opacity(0.75)
-                            .scaleEffect(backgroundAnimated ? 1.28 : 1.1)
-                            .rotationEffect(.degrees(backgroundAnimated ? 5 : -5))
-                            .animation(.easeInOut(duration: 18).repeatForever(autoreverses: true), value: backgroundAnimated)
-                            .onAppear { backgroundAnimated = true }
-                    default:
-                        Color.black
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+                if let track = track, let url = track.thumbnailURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: 55)
+                                .opacity(0.75)
+                                .scaleEffect(backgroundAnimated ? 1.28 : 1.1)
+                                .rotationEffect(.degrees(backgroundAnimated ? 5 : -5))
+                                .animation(.easeInOut(duration: 18).repeatForever(autoreverses: true), value: backgroundAnimated)
+                                .onAppear { backgroundAnimated = true }
+                        default:
+                            Color.black
+                        }
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
+                Color.black.opacity(0.45)
             }
-            Color.black.opacity(0.45)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
