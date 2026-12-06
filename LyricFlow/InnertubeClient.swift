@@ -171,8 +171,11 @@ final class InnertubeClient {
     /// The session's visitor id, fetched once from the YouTube Music home
     /// page and cached. PO tokens are bound to it, and player requests carry
     /// it so the session stays consistent.
+    private var cachedVisitorData: String?
+
     func visitorData() async -> String? {
-        if let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData"), !saved.isEmpty {
+        if let cachedVisitorData { return cachedVisitorData }
+        if false, let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData"), !saved.isEmpty {
             return saved
         }
         guard let url = URL(string: "https://music.youtube.com/") else { return nil }
@@ -183,16 +186,16 @@ final class InnertubeClient {
               let marker = html.range(of: "\"VISITOR_DATA\":\""),
               let end = html[marker.upperBound...].firstIndex(of: "\"") else { return nil }
         let visitor = String(html[marker.upperBound..<end])
-        guard !visitor.isEmpty else { return nil }
+        guard !visitor.isEmpty else {
+            // Offline fallback: a previously stored visitor id.
+            return UserDefaults.standard.string(forKey: "lyricflow.visitorData")
+        }
+        cachedVisitorData = visitor
         UserDefaults.standard.set(visitor, forKey: "lyricflow.visitorData")
         return visitor
     }
 
     func streamURL(videoId: String) async throws -> URL {
-        // Attempt order matters: the iOS YouTube client (via www.youtube.com
-        // with the iOS app key) issues googlevideo URLs that AVPlayer plays
-        // reliably. The music-host ANDROID URLs have failed on device with an
-        // AVPlayer "unknown error", so they are only fallbacks now.
         struct Attempt {
             let label: String
             let urlString: String
@@ -227,8 +230,7 @@ final class InnertubeClient {
         ]
         // PO token session: without it googlevideo serves only about the
         // first megabyte of a file and then answers 403 (measured on device
-        // and from the workstation). The session token goes into the player
-        // request, the video token onto the media URL as `pot`.
+        // and from the workstation).
         let visitor = await visitorData()
         var sessionToken: String?
         var videoToken: String?
@@ -242,8 +244,18 @@ final class InnertubeClient {
                 poDiagnostic = await PoTokenService.shared.lastDiagnostic
             }
         }
+        // With a token, ANDROID goes first: on device the IOS client's URL
+        // still answered 403 with tokens attached (v0.10), while the
+        // android/web family is the combination measured working in the
+        // field. Without a token the historical order is kept.
+        let orderedAttempts: [Attempt]
+        if sessionToken != nil {
+            orderedAttempts = attempts.filter { $0.label == "ANDROID" } + attempts.filter { $0.label != "ANDROID" }
+        } else {
+            orderedAttempts = attempts
+        }
         var lastReason = "No client returned a streamingData section"
-        for attempt in attempts {
+        for attempt in orderedAttempts {
             var client = attempt.client
             if let visitor { client["visitorData"] = visitor }
             var body: [String: Any] = [
