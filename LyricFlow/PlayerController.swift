@@ -155,7 +155,7 @@ final class PlayerController: ObservableObject {
         do {
             let url = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
             let asset = AVURLAsset(url: url, options: [
-                AVURLAssetHTTPHeaderFieldsKey: [
+                "AVURLAssetHTTPHeaderFieldsKey": [
                     "User-Agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
                     "Referer": "https://www.youtube.com/"
                 ]
