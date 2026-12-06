@@ -192,7 +192,16 @@ final class InnertubeClient {
         return saved
     }
 
-    func streamURL(videoId: String) async throws -> URL {
+    func streamURL(videoId: String) async throws -> (url: URL, clientLabel: String) {
+        // First try: the visionOS client (the identity NewPipe uses and
+        // BitChord's resolver puts first). Measured working with direct
+        // URLs, no PO token and no range cap; it answers LOGIN_REQUIRED
+        // from datacenter IPs but is tried first on device.
+        if let visionURL = try? await visionOSStreamURL(videoId: videoId) {
+            lastStreamDiagnostic = "visionOS client (no token needed)"
+            return (visionURL, "VISIONOS")
+        }
+
         struct Attempt {
             let label: String
             let urlString: String
@@ -203,8 +212,8 @@ final class InnertubeClient {
             Attempt(
                 label: "IOS",
                 urlString: "https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",
-                userAgent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
-                client: ["clientName": "IOS", "clientVersion": "20.10.4", "deviceModel": "iPhone16,2", "osVersion": "18.3.1.22D72", "hl": "en", "gl": "US"]
+                userAgent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                client: ["clientName": "IOS", "clientVersion": "21.26.4", "deviceModel": "iPhone16,2", "osVersion": "18.3.2.22D82", "hl": "en", "gl": "US"]
             ),
             Attempt(
                 label: "ANDROID_MUSIC",
@@ -215,8 +224,8 @@ final class InnertubeClient {
             Attempt(
                 label: "ANDROID",
                 urlString: "\(base)/player?key=\(apiKey)",
-                userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
-                client: ["clientName": "ANDROID", "clientVersion": "20.10.38", "androidSdkVersion": 30, "hl": "en", "gl": "US"]
+                userAgent: "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
+                client: ["clientName": "ANDROID", "clientVersion": "21.26.364", "androidSdkVersion": 35, "hl": "en", "gl": "US"]
             ),
             Attempt(
                 label: "WEB_REMIX",
@@ -277,9 +286,9 @@ final class InnertubeClient {
                         var items = components.queryItems ?? []
                         items.append(URLQueryItem(name: "pot", value: videoToken))
                         components.queryItems = items
-                        if let withToken = components.url { return withToken }
+                        if let withToken = components.url { return (withToken, attempt.label) }
                     }
-                    return url
+                    return (url, attempt.label)
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
@@ -292,6 +301,67 @@ final class InnertubeClient {
             }
         }
         throw InnertubeError.noStream(lastReason)
+    }
+
+    static let visionOSUserAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
+    static let iosUserAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    static let androidUserAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+
+    /// googlevideo bakes the client into the URL and compares it against
+    /// the headers of the request that fetches the bytes, so the media
+    /// download must present as the client that minted the URL.
+    static func mediaUserAgent(forClientLabel label: String) -> String {
+        switch label {
+        case "VISIONOS": return visionOSUserAgent
+        case "ANDROID", "ANDROID_MUSIC": return androidUserAgent
+        default: return iosUserAgent
+        }
+    }
+
+    private static func randomToken(length: Int, alphabet: String = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") -> String {
+        String((0..<length).map { _ in alphabet.randomElement()! })
+    }
+
+    /// The visionOS player request, exactly as NewPipe shapes it: the
+    /// googleapis endpoint with `t`/`id` query parameters, client-name
+    /// headers and no API key. Returns the best direct audio/mp4 URL.
+    private func visionOSStreamURL(videoId: String) async throws -> URL? {
+        let t = Self.randomToken(length: 12)
+        let cpn = Self.randomToken(length: 16, alphabet: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        guard let url = URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=\(t)&id=\(videoId)") else { return nil }
+        let client: [String: Any] = [
+            "clientName": "VISIONOS", "clientVersion": "1.02", "hl": "en", "gl": "US",
+            "utcOffsetMinutes": 0, "clientScreen": "WATCH", "platform": "MOBILE",
+            "deviceMake": "Apple", "deviceModel": "RealityDevice14,1",
+            "osName": "visionOS", "osVersion": "25.6.0.23O471",
+            "userAgent": Self.visionOSUserAgent
+        ]
+        let body: [String: Any] = [
+            "context": [
+                "client": client,
+                "request": ["internalExperimentFlags": [Any](), "useSsl": true] as [String: Any],
+                "user": ["lockedSafetyMode": false]
+            ] as [String: Any],
+            "videoId": videoId,
+            "cpn": cpn,
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        ]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.visionOSUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("101", forHTTPHeaderField: "X-YouTube-Client-Name")
+        request.setValue("1.02", forHTTPHeaderField: "X-YouTube-Client-Version")
+        request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String, status != "OK" {
+            return nil
+        }
+        return bestAudioURL(from: json)
     }
 
     private func bestAudioURL(from json: [String: Any]) -> URL? {

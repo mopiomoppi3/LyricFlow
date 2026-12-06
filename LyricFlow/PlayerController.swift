@@ -21,6 +21,7 @@ final class PlayerController: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var usedDownloadFallback = false
     private var pendingRemoteURL: URL?
+    private var pendingMediaUA: String?
     private var artworkImage: UIImage?
     private var endObserver: NSObjectProtocol?
     private weak var library: LibraryStore?
@@ -155,14 +156,29 @@ final class PlayerController: ObservableObject {
         dominantColor = .black
         usedDownloadFallback = false
         pendingRemoteURL = nil
+        pendingMediaUA = nil
         // Artwork (and with it the player's background colour) loads
         // independently of the stream, so the player never sits on black
         // just because playback failed.
         Task { await loadArtwork(for: track) }
         do {
-            let remoteURL = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
-            pendingRemoteURL = remoteURL
-            install(AVPlayerItem(url: remoteURL))
+            let resolved = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
+            pendingRemoteURL = resolved.url
+            pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel)
+            // Download-first with the minting client's user agent:
+            // googlevideo compares the media request's headers against the
+            // client baked into the URL, and AVPlayer cannot present as
+            // that client, so the bytes are fetched with URLSession and
+            // played from the local file.
+            usedDownloadFallback = true
+            do {
+                let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
+                guard currentTrack?.videoId == track.videoId else { return }
+                install(AVPlayerItem(url: localURL))
+            } catch {
+                guard currentTrack?.videoId == track.videoId else { return }
+                install(AVPlayerItem(url: resolved.url))
+            }
         } catch {
             isLoading = false
             isPlaying = false
@@ -212,7 +228,7 @@ final class PlayerController: ObservableObject {
 
     private func startDownloadFallback(track: Track, remoteURL: URL) async {
         do {
-            let localURL = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId)
+            let localURL = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
             guard currentTrack?.videoId == track.videoId else { return }
             install(AVPlayerItem(url: localURL))
         } catch {
@@ -222,19 +238,17 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    // Playback streams the remote URL first (it now carries a PO token).
-    // If AVPlayer still fails on it, the audio is downloaded with
-    // URLSession and played from the local file instead. Files are cached
-    // per video in the temp directory.
-    private static func localPlaybackURL(remoteURL: URL, videoId: String) async throws -> URL {
+    // The audio is downloaded with URLSession (presenting as the client
+    // that minted the URL) and played from the local file. Files are
+    // cached per video in the temp directory.
+    private static func localPlaybackURL(remoteURL: URL, videoId: String, userAgent: String) async throws -> URL {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("lyricflow-\(videoId).m4a")
         if FileManager.default.fileExists(atPath: fileURL.path) {
             return fileURL
         }
         var request = URLRequest(url: remoteURL)
-        request.setValue("com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)", forHTTPHeaderField: "User-Agent")
-        request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let (downloadedURL, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw InnertubeError.badResponse("Audio download returned HTTP \(http.statusCode)")
