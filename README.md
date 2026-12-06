@@ -1,8 +1,12 @@
-# LyricFlow v0.11
+# LyricFlow v0.12
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.12
+- BotGuard の UA を iOS Safari に変更（WebKit で動くのに Windows Chrome を名乗る不整合な指紋が、信頼されないトークンの原因と考えられるため）。WebView のデータ保存も永続化
+- visitorData を visitor_id 専用エンドポイントから取得するよう変更（サーバー発行の正規セッションIDにトークンを結びつける）
 
 ### v0.11
 - PO トークンがある時は ANDROID クライアントを最初に試すよう変更（v0.10 実機で iOS クライアントのURLはトークン付きでも 403 だったため）

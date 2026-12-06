@@ -168,31 +168,28 @@ final class InnertubeClient {
 
     // MARK: - Visitor data
 
-    /// The session's visitor id, fetched once from the YouTube Music home
-    /// page and cached. PO tokens are bound to it, and player requests carry
-    /// it so the session stays consistent.
     private var cachedVisitorData: String?
 
+    /// The session's visitor id from the dedicated visitor_id endpoint
+    /// (server-assigned, the same value the player session runs under).
+    /// PO tokens are bound to it, so it must be the canonical one, not a
+    /// homepage scrape the server then rotates. Fetched once per launch.
     func visitorData() async -> String? {
         if let cachedVisitorData { return cachedVisitorData }
-        if false, let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData"), !saved.isEmpty {
-            return saved
+        let body: [String: Any] = [
+            "context": ["client": ["clientName": "WEB_REMIX", "clientVersion": "1.20240111.09.00", "hl": "en", "gl": "US"]]
+        ]
+        if let json = try? await post(path: "visitor_id", body: body),
+           let context = json["responseContext"] as? [String: Any],
+           let visitor = context["visitorData"] as? String, !visitor.isEmpty {
+            cachedVisitorData = visitor
+            UserDefaults.standard.set(visitor, forKey: "lyricflow.visitorData")
+            return visitor
         }
-        guard let url = URL(string: "https://music.youtube.com/") else { return nil }
-        var request = URLRequest(url: url)
-        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let html = String(data: data, encoding: .utf8),
-              let marker = html.range(of: "\"VISITOR_DATA\":\""),
-              let end = html[marker.upperBound...].firstIndex(of: "\"") else { return nil }
-        let visitor = String(html[marker.upperBound..<end])
-        guard !visitor.isEmpty else {
-            // Offline fallback: a previously stored visitor id.
-            return UserDefaults.standard.string(forKey: "lyricflow.visitorData")
-        }
-        cachedVisitorData = visitor
-        UserDefaults.standard.set(visitor, forKey: "lyricflow.visitorData")
-        return visitor
+        // Fallback: a previously stored visitor id.
+        let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData")
+        if let saved, !saved.isEmpty { cachedVisitorData = saved }
+        return saved
     }
 
     func streamURL(videoId: String) async throws -> URL {
@@ -523,7 +520,10 @@ final class PoTokenService: NSObject {
     private static let requestKey = "O43z0dpjhgX20SCx4KAo"
     private static let createURL = URL(string: "https://www.youtube.com/api/jnn/v1/Create")!
     private static let generateITURL = URL(string: "https://www.youtube.com/api/jnn/v1/GenerateIT")!
-    private static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    // The BotGuard page runs in iOS WebKit, so it presents as iOS Safari:
+    // a desktop Chrome UA on a WebKit runtime is an incoherent fingerprint
+    // and produces tokens googlevideo does not trust.
+    private static let desktopUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1"
 
     private var webView: WKWebView?
     private var loadContinuation: CheckedContinuation<Void, Error>?
@@ -582,7 +582,7 @@ final class PoTokenService: NSObject {
         }
         reset()
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = .default()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
         view.customUserAgent = Self.desktopUA
