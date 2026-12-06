@@ -232,10 +232,14 @@ final class InnertubeClient {
         let visitor = await visitorData()
         var sessionToken: String?
         var videoToken: String?
+        var poDiagnostic = "PO token not attempted (no visitor data)"
         if let visitor {
             if let tokens = await PoTokenService.shared.tokens(videoId: videoId, visitorData: visitor) {
                 sessionToken = tokens.session
                 videoToken = tokens.video
+                poDiagnostic = "PO tokens minted"
+            } else {
+                poDiagnostic = await PoTokenService.shared.lastDiagnostic
             }
         }
         var lastReason = "No client returned a streamingData section"
@@ -259,7 +263,7 @@ final class InnertubeClient {
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
                 if let url = bestAudioURL(from: json) {
-                    lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(PoTokenService.shared.lastDiagnostic))"
+                    lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(poDiagnostic))"
                     if let videoToken, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                         var items = components.queryItems ?? []
                         items.append(URLQueryItem(name: "pot", value: videoToken))
