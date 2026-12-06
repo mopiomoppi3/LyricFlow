@@ -713,12 +713,12 @@ final class PoTokenService: NSObject {
         else { throw PoTokenFailure.failed("challenge is missing fields") }
         let safeScript = (challenge[1] as? [Any])?.first { $0 is String } as? String
         let trustedURL = (challenge[2] as? [Any])?.first { $0 is String } as? String
+        var interpreter: [String: Any] = [:]
+        if let safeScript { interpreter["privateDoNotAccessOrElseSafeScriptWrappedValue"] = safeScript }
+        if let trustedURL { interpreter["privateDoNotAccessOrElseTrustedResourceUrlWrappedValue"] = trustedURL }
         return [
             "messageId": messageId,
-            "interpreterJavascript": [
-                "privateDoNotAccessOrElseSafeScriptWrappedValue": safeScript ?? NSNull(),
-                "privateDoNotAccessOrElseTrustedResourceUrlWrappedValue": trustedURL ?? NSNull()
-            ],
+            "interpreterJavascript": interpreter,
             "interpreterHash": interpreterHash,
             "program": program,
             "globalName": globalName,
