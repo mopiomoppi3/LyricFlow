@@ -8,52 +8,94 @@ struct SettingsView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @Environment(\.dismiss) private var dismiss
+    @State private var showLog = false
+    @State private var logText = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Accent colour", selection: $accentName) {
+                    Picker("アクセントカラー", selection: $accentName) {
                         ForEach(AppSettings.accentNames, id: \.self) { name in
                             Text(AppSettings.accentLabel(for: name)).tag(name)
                         }
                     }
-                    Picker("Appearance", selection: $appearanceMode) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
+                    Picker("外観", selection: $appearanceMode) {
+                        Text("システム").tag("system")
+                        Text("ライト").tag("light")
+                        Text("ダーク").tag("dark")
                     }
                 } header: {
-                    Text("Appearance")
+                    Text("見た目")
                 } footer: {
-                    Text("Accent colour is used for tabs, buttons, sliders, favorites and highlights. Appearance follows the system setting unless Light or Dark is chosen.")
+                    Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。外観は「システム」のとき端末の設定に従います。")
                 }
 
                 Section {
                     VStack(alignment: .leading) {
-                        Text("Lyrics font size: \(Int(fontSize)) pt")
+                        Text("歌詞の文字サイズ: \(Int(fontSize)) pt")
                         Slider(value: $fontSize, in: 20...44, step: 1)
                     }
-                    Picker("Lyrics font weight", selection: $fontWeightName) {
-                        Text("Regular").tag("regular")
-                        Text("Medium").tag("medium")
-                        Text("Semibold").tag("semibold")
+                    Picker("歌詞の文字の太さ", selection: $fontWeightName) {
+                        Text("標準").tag("regular")
+                        Text("ミディアム").tag("medium")
+                        Text("セミボールド").tag("semibold")
                     }
-                    Toggle("Show lyrics provider", isOn: $showProvider)
+                    Toggle("歌詞の提供元を表示", isOn: $showProvider)
                     VStack(alignment: .leading) {
-                        Text("Lyrics timing offset: \(offset, specifier: "%.1f") s")
+                        Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
                         Slider(value: $offset, in: -2.0...2.0, step: 0.1)
                     }
                 } header: {
-                    Text("Lyrics")
+                    Text("歌詞")
                 } footer: {
-                    Text("These settings change the lyrics display immediately. A positive offset moves the highlight later.")
+                    Text("歌詞の設定は表示にすぐ反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
+                }
+
+                Section {
+                    Button("エラーログを見る") {
+                        logText = AppLog.text
+                        showLog = true
+                    }
+                    Button("エラーログをコピー") {
+                        UIPasteboard.general.string = AppLog.text
+                    }
+                    Button("エラーログを消去", role: .destructive) {
+                        AppLog.clear()
+                    }
+                } header: {
+                    Text("エラーログ")
+                } footer: {
+                    Text("再生に失敗したときの詳細（試したクライアントごとの応答など）が時刻つきで記録されます。")
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("設定")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("完了") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showLog) {
+                NavigationStack {
+                    ScrollView {
+                        Text(logText)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    }
+                    .navigationTitle("エラーログ")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完了") { showLog = false }
+                        }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("コピー") {
+                                UIPasteboard.general.string = logText
+                            }
+                        }
+                    }
                 }
             }
         }

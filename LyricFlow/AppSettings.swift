@@ -24,13 +24,13 @@ enum AppSettings {
 
     static func accentLabel(for name: String) -> String {
         switch name {
-        case "orange": return "Orange"
-        case "pink": return "Pink"
-        case "purple": return "Purple"
-        case "blue": return "Blue"
-        case "green": return "Green"
-        case "monochrome": return "Monochrome"
-        default: return "Red"
+        case "orange": return "オレンジ"
+        case "pink": return "ピンク"
+        case "purple": return "パープル"
+        case "blue": return "ブルー"
+        case "green": return "グリーン"
+        case "monochrome": return "モノクロ"
+        default: return "レッド"
         }
     }
 
@@ -48,5 +48,30 @@ enum AppSettings {
         case "medium": return .medium
         default: return .semibold
         }
+    }
+}
+
+/// In-app error log: stream attempts, download results and playback
+/// failures are recorded with timestamps so a failure on device can be
+/// read back in full from Settings (and copied out).
+enum AppLog {
+    private static let key = "appErrorLog"
+
+    static func log(_ message: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm:ss"
+        var entries = UserDefaults.standard.stringArray(forKey: key) ?? []
+        entries.append("[\(formatter.string(from: Date()))] \(message)")
+        if entries.count > 300 { entries.removeFirst(entries.count - 300) }
+        UserDefaults.standard.set(entries, forKey: key)
+    }
+
+    static var text: String {
+        let entries = UserDefaults.standard.stringArray(forKey: key) ?? []
+        return entries.isEmpty ? "ログはまだありません" : entries.joined(separator: "\n")
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
     }
 }

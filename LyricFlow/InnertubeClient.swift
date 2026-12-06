@@ -203,6 +203,7 @@ final class InnertubeClient {
             return (visionURL, "VISIONOS")
         }
         attemptLog.append(lastVisionOSNote)
+        AppLog.log(lastVisionOSNote)
 
         struct Attempt {
             let label: String
@@ -245,6 +246,7 @@ final class InnertubeClient {
                 poDiagnostic = "PO tokens minted"
             } else {
                 poDiagnostic = await PoTokenService.shared.lastDiagnostic
+                AppLog.log("PO token: \(poDiagnostic)")
             }
         }
         // With a token, ANDROID goes first: on device the IOS client's URL
@@ -278,6 +280,7 @@ final class InnertubeClient {
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
                 if let url = bestAudioURL(from: json) {
+                    AppLog.log("\(attempt.label): playable URL obtained (token: \(sessionToken != nil ? "attached" : "none"))")
                     lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(poDiagnostic))"
                     if let videoToken, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                         var items = components.queryItems ?? []
@@ -289,12 +292,18 @@ final class InnertubeClient {
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
-                    attemptLog.append("\(attempt.label): playability \(status) \(reason)")
+                    let entry = "\(attempt.label): playability \(status) \(reason)"
+                    attemptLog.append(entry)
+                    AppLog.log(entry)
                 } else {
-                    attemptLog.append("\(attempt.label): no direct audio/mp4 URL (cipher-only or opus)")
+                    let entry = "\(attempt.label): no direct audio/mp4 URL (cipher-only or opus)"
+                    attemptLog.append(entry)
+                    AppLog.log(entry)
                 }
             } catch {
-                attemptLog.append("\(attempt.label): \(error.localizedDescription)")
+                let entry = "\(attempt.label): \(error.localizedDescription)"
+                attemptLog.append(entry)
+                AppLog.log(entry)
             }
         }
         lastStreamDiagnostic = attemptLog.joined(separator: " | ")

@@ -174,12 +174,15 @@ final class PlayerController: ObservableObject {
             do {
                 let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
                 guard currentTrack?.videoId == track.videoId else { return }
+                AppLog.log("ダウンロード成功 (\(resolved.clientLabel))")
                 install(AVPlayerItem(url: localURL))
             } catch {
+                AppLog.log("ダウンロード失敗 (\(resolved.clientLabel)): \(error.localizedDescription)")
                 guard currentTrack?.videoId == track.videoId else { return }
                 install(AVPlayerItem(url: resolved.url))
             }
         } catch {
+            AppLog.log("ストリーム取得失敗: \(error.localizedDescription)")
             isLoading = false
             isPlaying = false
             errorMessage = "Could not get a playable stream. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
@@ -200,6 +203,7 @@ final class PlayerController: ObservableObject {
                         self.usedDownloadFallback = true
                         await self.startDownloadFallback(track: track, remoteURL: remote)
                     } else {
+                        AppLog.log("プレイヤー失敗: \(reason)\(detail)")
                         self.errorMessage = "Playback failed: \(reason)\(detail) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
                         self.isLoading = false
                     }
