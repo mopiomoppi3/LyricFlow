@@ -1,0 +1,33 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project LyricFlow.xcodeproj \
+            -scheme LyricFlow \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+      - name: Package IPA
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "build/Build/Products/Release-iphoneos/LyricFlow.app/Info.plist")
+          mkdir -p Payload
+          cp -r "build/Build/Products/Release-iphoneos/LyricFlow.app" Payload/
+          zip -r "LyricFlow-v${VERSION}.ipa" Payload
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricFlow-unsigned
+          path: LyricFlow-v*.ipa
