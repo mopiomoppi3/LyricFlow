@@ -408,9 +408,6 @@ final class InnertubeClient {
 
     private func bestAudioURL(from json: [String: Any]) -> URL? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
-        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
-            return url
-        }
         var candidates: [[String: Any]] = []
         if let formats = streaming["formats"] as? [[String: Any]] { candidates += formats }
         if let adaptive = streaming["adaptiveFormats"] as? [[String: Any]] { candidates += adaptive }
@@ -424,6 +421,12 @@ final class InnertubeClient {
         let sorted = mp4Audio.sorted { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }
         if let chosen = sorted.first, let urlString = chosen["url"] as? String {
             return URL(string: urlString)
+        }
+        // HLS only as a last resort: the manifest must be played by
+        // AVPlayer directly, never downloaded as if it were the audio
+        // (saving the m3u8 text as .m4a fails with AVError -11829).
+        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+            return url
         }
         return nil
     }

@@ -171,6 +171,11 @@ final class PlayerController: ObservableObject {
             // that client, so the bytes are fetched with URLSession and
             // played from the local file.
             usedDownloadFallback = true
+            if resolved.url.pathExtension == "m3u8" {
+                AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
+                install(AVPlayerItem(url: resolved.url))
+                return
+            }
             do {
                 let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
                 guard currentTrack?.videoId == track.videoId else { return }
@@ -256,6 +261,11 @@ final class PlayerController: ObservableObject {
         let (downloadedURL, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw InnertubeError.badResponse("Audio download returned HTTP \(http.statusCode)")
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: downloadedURL.path)[.size] as? Int) ?? 0
+        AppLog.log("ダウンロード本体: \(size) bytes")
+        if size < 50_000 {
+            throw InnertubeError.badResponse("Audio download suspiciously small (\(size) bytes)")
         }
         try? FileManager.default.removeItem(at: fileURL)
         try FileManager.default.moveItem(at: downloadedURL, to: fileURL)
