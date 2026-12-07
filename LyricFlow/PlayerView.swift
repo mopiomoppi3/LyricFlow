@@ -801,7 +801,13 @@ struct PlayerView: View {
     }
 
     private var isAirPodsOutput: Bool {
-        outputIsBluetooth || outputName.contains("AirPods")
+        // BOTH conditions (the user's correction): Bluetooth
+        // alone would flip the icon for any Bluetooth speaker
+        // or headphone, so the output must also carry the
+        // AirPods name. A unit renamed to something without
+        // "AirPods" in it will not match — that case needs
+        // the name registered explicitly.
+        outputIsBluetooth && outputName.contains("AirPods")
     }
 
     /// The bottom-row route glyph: the AirPods model in use
