@@ -29,7 +29,6 @@ struct PlayerView: View {
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
     @State private var outputIsBluetooth: Bool = false
     @StateObject private var routePickerStore = RoutePickerStore()
-    @Namespace private var artworkNamespace
 
     /// The device's real safe-area insets, read from the
     /// window. The GeometryProxy's insets proved unstable
@@ -57,7 +56,8 @@ struct PlayerView: View {
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)
                     if let track = player.currentTrack {
-                        Group {
+                        ZStack(alignment: .topLeading) {
+                            Group {
                             if showHistory {
                                 historyPanel(artworkInset: artworkCornerInset(geo: geo))
                             } else if showLyrics {
@@ -80,13 +80,22 @@ struct PlayerView: View {
                                 let layout = artworkLayout(geo: geo)
                                 VStack(spacing: 0) {
                                     Spacer().frame(height: 8)
-                                    artworkView(track: track, size: layout.size)
+                                    // A clear placeholder: the
+                                    // artwork itself is the
+                                    // region's overlay (see
+                                    // morphArtwork), one view
+                                    // whose top-left corner
+                                    // never moves.
+                                    Color.clear
+                                        .frame(width: layout.size, height: layout.size)
                                     Spacer().frame(height: layout.gapTop)
                                     titleBlock(track: track)
                                     Spacer().frame(height: layout.gapBottom)
                                 }
                                 .gesture(dismissDrag)
                             }
+                            }
+                            morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo))
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 303), 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
@@ -322,8 +331,20 @@ struct PlayerView: View {
     // MARK: - Artwork mode
 
     @ViewBuilder
-    private func artworkView(track: Track, size: CGFloat) -> some View {
-        Group {
+    /// THE artwork — one single view for both modes (the
+    /// user's drawing: こうなって欲しい). It sits with its
+    /// top-left corner at the big artwork's top-left corner
+    /// and only its SIZE animates between the big square
+    /// and the 70pt header square, so the corner is pinned
+    /// by construction. The earlier matched-geometry morph
+    /// never delivered this on device — the small artwork
+    /// landed offset and the shrink did not read as
+    /// corner-pinned (the user's repeated report) — so the
+    /// morph is done by hand here instead.
+    private func morphArtwork(track: Track, bigSize: CGFloat, inset: CGFloat) -> some View {
+        let small = showLyrics || showHistory
+        let side = small ? 70 : bigSize
+        return Group {
             if let url = player.artworkURL(for: track) {
                 AsyncImage(url: url) { phase in
                     switch phase {
@@ -337,12 +358,25 @@ struct PlayerView: View {
                 artworkPlaceholder
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.35), radius: 20, x: 0, y: 10)
-        .scaleEffect(player.isPlaying ? 1.0 : 0.84)
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
+        .shadow(color: .black.opacity(small ? 0 : 0.35), radius: small ? 0 : 20, x: 0, y: small ? 0 : 10)
+        .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
-        .matchedGeometryEffect(id: "playerArtwork", in: artworkNamespace)
+        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
+        .padding(.leading, inset)
+        .padding(.top, 8)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Tapping the small artwork returns to the
+            // regular player (it used to be the header
+            // artwork's button).
+            if small {
+                showHistory = false
+                showLyrics = false
+            }
+        }
+        .gesture(dismissDrag)
     }
 
     private var artworkPlaceholder: some View {
@@ -480,32 +514,12 @@ struct PlayerView: View {
 
     private func lyricsHeader(track: Track) -> some View {
         HStack(spacing: 12) {
-            Button {
-                // Tapping the header artwork returns to the
-                // regular player, out of the lyrics (and out of
-                // the history panel, which shares this header).
-                showHistory = false
-                showLyrics = false
-            } label: {
-                Group {
-                    if let url = player.artworkURL(for: track) {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
-                                Color.white.opacity(0.12)
-                            }
-                        }
-                    } else {
-                        Color.white.opacity(0.12)
-                    }
-                }
+            // A clear spacer where the artwork used to sit
+            // inside the header: the artwork is now the
+            // region's single overlay view (morphArtwork),
+            // pinned to the big artwork's corner.
+            Color.clear
                 .frame(width: 70, height: 70)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .matchedGeometryEffect(id: "playerArtwork", in: artworkNamespace)
-            }
-            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Button {
