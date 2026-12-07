@@ -239,30 +239,15 @@ struct PlayerView: View {
 
     // MARK: - Grab handle and drag to dismiss
 
-    /// The top row: the grab handle normally; while the history
-    /// panel is open it carries the panel's 履歴 / 消去 bar
-    /// instead, like the stock app. The row's height is fixed so
-    /// the layout below never shifts.
+    /// The top row: always the plain grab capsule, like the
+    /// stock app (its 履歴 / 消去 lives in the history section
+    /// inside the panel's scroll content). The row's height is
+    /// fixed so the layout below never shifts.
     private var grabHandle: some View {
         ZStack {
-            if showHistory {
-                HStack {
-                    Text("履歴")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Button("消去") {
-                        library.clearHistory()
-                    }
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 12)
-            } else {
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: 36, height: 5)
-            }
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 36, height: 5)
         }
         .frame(height: 29)
         .contentShape(Rectangle())
@@ -970,31 +955,14 @@ struct PlayerView: View {
             .padding(.horizontal, artworkInset)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 2) {
-                    if library.history.isEmpty {
-                        Text("履歴はありません")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 12)
-                    }
-                    ForEach(library.history) { track in
-                        panelRow(track) {
-                            player.select(track, library: library, queue: library.history)
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                showHistory = false
-                            }
-                        }
-                        .id("histrow-\(track.videoId)")
-                    }
                     if !upcomingTracks.isEmpty {
                         Text("次に再生")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 18)
+                            .padding(.top, 6)
                             .padding(.bottom, 4)
                         ForEach(upcomingTracks) { track in
                             panelRow(track) {
@@ -1005,20 +973,43 @@ struct PlayerView: View {
                             }
                         }
                     }
+                    // The history section, below the queue
+                    // like the stock app: its own 履歴 / 消去
+                    // header row inside the scroll content,
+                    // reached by scrolling down.
+                    HStack {
+                        Text("履歴")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        Button("消去") {
+                            library.clearHistory()
+                        }
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 18)
+                    .padding(.bottom, 4)
+                    if library.history.isEmpty {
+                        Text("履歴はありません")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 4)
+                    }
+                    ForEach(library.history) { track in
+                        panelRow(track) {
+                            player.select(track, library: library, queue: library.history)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                showHistory = false
+                            }
+                        }
+                    }
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 12)
             }
-            .onAppear {
-                // Open at the very top, every time: the rows
-                // must be visible without scrolling (the user
-                // found them hidden below the fold, 2026-12-07).
-                if let first = library.history.first {
-                    proxy.scrollTo("histrow-\(first.videoId)", anchor: .top)
-                }
-            }
-            }
-            .id("history-scroll")
         }
     }
 
