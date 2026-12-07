@@ -522,6 +522,14 @@ struct SearchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("検索")
+        // While searching, the real app collapses the whole
+        // header: the big title and the account icon go away
+        // and the search field sits at the very top of the
+        // screen. LyricFlow kept the large-title navigation
+        // bar in place, which pushed the field, the segment
+        // control and the results far too low (the user's
+        // side-by-side report).
+        .toolbarVisibility(searching ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

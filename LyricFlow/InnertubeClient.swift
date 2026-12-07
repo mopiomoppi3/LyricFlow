@@ -104,7 +104,26 @@ final class InnertubeClient {
                 tracks.append(track)
             }
         }
-        return tracks
+        // Kanji-only Japanese queries also match mainland
+        // Chinese songs whose titles share the characters
+        // (the user's example: 缠绵共犯 surfacing for 共犯).
+        // Drop the Chinese tracks from search results.
+        return tracks.filter { !Self.looksChinese($0) }
+    }
+
+    /// Glyphs that occur in Chinese text but never in
+    /// Japanese: the simplified-only forms (plus a handful
+    /// of traditional-only ones). If a track's title,
+    /// artist or album carries any of them, the track is
+    /// Chinese. Japanese shinjitai lookalikes (来, 写, 国,
+    /// 双, 随, 触...) are deliberately NOT in the set, so
+    /// Japanese tracks are never dropped by mistake.
+    private static let chineseOnlyGlyphs: Set<Character> = Set(
+        "爱乐这们为时现发过进对开关让说话语读听买卖红绿云风电车马龙鸟鱼华丽众从优价仅亿艺节铁银钱钟针钻贝贞负贡财责贤败购货质贱贴贵费贺贾贼赐赏赔赖赶趋跃踪镇镜镰镶长门问间闻阅队阶际陆陈险隐难欢观规视览觉订认训议讯记讲许论设访证评识诈诉词译试诗诚缠绵绸纸级纪约纯线织经练细终统给绞绥绰东变态亲远运达迟选适梦么还們麼這妳牠"
+    )
+
+    static func looksChinese(_ track: Track) -> Bool {
+        (track.title + track.artist + track.album).contains { chineseOnlyGlyphs.contains($0) }
     }
 
     // MARK: - Browse (home / new releases)
