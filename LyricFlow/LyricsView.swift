@@ -768,8 +768,32 @@ private struct ActiveSweepLine: View {
         }
     }
 
+    /// The rise of one glyph as the sweep front passes: a
+    /// travelling wave, not independent one-by-one hops (the
+    /// user's request). The lift is a smoothstep of the
+    /// distance between the front and the glyph over a
+    /// three-character window: a glyph starts floating
+    /// slightly BEFORE the front reaches it, pulled along by
+    /// its neighbour, crests as the front passes, and settles
+    /// at the full 2pt behind the front. The smoothstep is
+    /// the easing (緩急): slow at both ends, quicker in the
+    /// middle. Both lyric layers use the same lift so a glyph
+    /// never shows twice at different heights.
+    private func waveLift(countableIndex: Int?, sung: Double) -> CGFloat {
+        guard let index = countableIndex else { return 0 }
+        let d = sung - (Double(index) + 1)
+        let t = min(max((d + 1.5) / 3.0, 0), 1)
+        let eased = t * t * (3 - 2 * t)
+        return CGFloat(-2.0 * eased)
+    }
+
     private func sweptRow(_ row: RowLayout, localFraction: Double, sung: Double) -> some View {
-        let feather = 0.012
+        // The sweep front's feather: 0.06 smeared across a
+        // whole character (the user's complaint at a wrapped
+        // row), 0.012 read as a hard cut with no gradient at
+        // all (their next complaint). 0.03 is the middle: a
+        // visible soft edge, well under a character wide.
+        let feather = 0.03
         let sweepMask = LinearGradient(
             stops: [
                 .init(color: .white, location: max(localFraction - feather, 0)),
@@ -779,10 +803,30 @@ private struct ActiveSweepLine: View {
             endPoint: .trailing
         )
         return ZStack(alignment: .topLeading) {
-            Text(row.text)
-                .foregroundStyle(Color.white.opacity(0.45))
-                .lineLimit(1)
-                .minimumScaleFactor(0.9)
+            if row.glyphs.isEmpty {
+                Text(row.text)
+                    .foregroundStyle(Color.white.opacity(0.45))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+            } else {
+                // The dim layer is drawn per glyph too, and a
+                // glyph the front has passed is left out: its
+                // bright copy floats up, and the user did not
+                // want a faint ghost of it lingering at the
+                // original position underneath.
+                ZStack(alignment: .topLeading) {
+                    ForEach(row.glyphs.indices, id: \.self) { gi in
+                        let glyph = row.glyphs[gi]
+                        let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
+                        if !passed {
+                            Text(glyph.char)
+                                .foregroundStyle(Color.white.opacity(0.45))
+                                .offset(x: glyph.x, y: waveLift(countableIndex: glyph.countableIndex, sung: sung))
+                        }
+                    }
+                }
+                .frame(width: row.width, alignment: .topLeading)
+            }
             if localFraction > 0.001 {
                 if row.glyphs.isEmpty {
                     Text(row.text)
@@ -792,18 +836,15 @@ private struct ActiveSweepLine: View {
                         .mask(sweepMask)
                 } else {
                     // The sung layer is drawn character by
-                    // character at the TextKit positions: once
-                    // the sweep front has passed a character it
-                    // floats up about 2pt, one character at a
-                    // time, with a soft ease-out.
+                    // character at the TextKit positions, each
+                    // glyph riding the travelling wave around
+                    // the sweep front (see waveLift).
                     ZStack(alignment: .topLeading) {
                         ForEach(row.glyphs.indices, id: \.self) { gi in
                             let glyph = row.glyphs[gi]
-                            let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
                             Text(glyph.char)
                                 .foregroundStyle(Color.white)
-                                .offset(x: glyph.x, y: passed ? -2 : 0)
-                                .animation(.easeOut(duration: 0.35), value: passed)
+                                .offset(x: glyph.x, y: waveLift(countableIndex: glyph.countableIndex, sung: sung))
                         }
                     }
                     .frame(width: row.width, alignment: .topLeading)

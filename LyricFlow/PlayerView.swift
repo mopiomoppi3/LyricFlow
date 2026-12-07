@@ -13,7 +13,6 @@ struct PlayerView: View {
     @State private var showLyrics: Bool = false
     @State private var isScrubbing: Bool = false
     @State private var scrubValue: Double = 0
-    @State private var dragOffset: CGFloat = 0
     @State private var outputName: String = "iPhone"
     @Namespace private var artworkNamespace
 
@@ -74,8 +73,6 @@ struct PlayerView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
-        .offset(y: max(dragOffset, 0))
-        .gesture(dragGesture)
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()
         }
@@ -122,7 +119,7 @@ struct PlayerView: View {
         // safe-area insets to get the same content height.
         let contentHeight = geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom
         let regionHeight = max(contentHeight - 303, 0)
-        let size = max(min(geo.size.width * 0.879, contentHeight - 303 - 8 - 58), 0)
+        let size = max(min(geo.size.width * 0.84, contentHeight - 303 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
         let gapBottom = max((total - 22) / 2, 0)
         return (size, total - gapBottom, gapBottom)
@@ -160,22 +157,6 @@ struct PlayerView: View {
         .onTapGesture {
             if !showHistory { dismissPlayer() }
         }
-    }
-
-    private var dragGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in
-                dragOffset = max(value.translation.height, 0)
-            }
-            .onEnded { value in
-                if value.translation.height > 90 {
-                    dismissPlayer()
-                } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        dragOffset = 0
-                    }
-                }
-            }
     }
 
     private func dismissPlayer() {
@@ -765,7 +746,7 @@ struct PlayPauseMorph: Shape {
         // the corners along the seam between the two pieces round
         // only as the morph progresses, so at the play position the
         // pieces meet flush and form one clean rounded triangle.
-        let r = h * 0.11
+        let r = h * 0.16
         let pc = min(max(p, 0), 1)
         var path = Path()
         addRoundedPiece(left, radii: [r, r * pc, r * pc, r], to: &path)
@@ -812,21 +793,27 @@ struct PlayPauseMorphButton: View {
     var hitSize: CGFloat
     var action: () -> Void
 
+    @State private var pressScale: CGFloat = 1
+
     var body: some View {
-        Button(action: action) {
+        Button {
+            // Press feel: a quick dip as the finger lands, then
+            // a springy recovery while the glyph morphs. (The
+            // old phaseAnimator pulse fought the morph and read
+            // as a generic bounce.)
+            withAnimation(.easeOut(duration: 0.09)) { pressScale = 0.86 }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.55).delay(0.09)) { pressScale = 1 }
+            action()
+        } label: {
             PlayPauseMorph(progress: isPlaying ? 1 : 0)
                 .fill(color)
-                .phaseAnimator([1.0, 1.07, 1.0], trigger: isPlaying) { content, scale in
-                    content.scaleEffect(scale)
-                } animation: { _ in
-                    .easeInOut(duration: 0.16)
-                }
                 .frame(width: glyphWidth, height: glyphHeight)
                 .frame(width: hitSize, height: hitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: isPlaying)
+        .scaleEffect(pressScale)
+        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: isPlaying)
     }
 }
 

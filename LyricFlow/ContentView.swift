@@ -40,58 +40,33 @@ struct ContentView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @State private var selection: AppTab = .home
-    @State private var playerOverlayMounted = false
-    @State private var playerCardOpen = false
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
-        ZStack {
-            Group {
-                if #available(iOS 26.0, *) {
-                    nativeChrome
-                } else {
-                    legacyChrome
-                }
-            }
-            if player.isFullPlayerPresented || playerOverlayMounted {
-                Color.black.opacity(playerCardOpen ? 0.18 : 0)
-                    .ignoresSafeArea()
-                // The card morph is driven by explicit state, not a
-                // view transition: the transition version rendered
-                // the player at the wrong size (clipped controls, a
-                // strip of the home screen left below it). The
-                // player also needs ignoresSafeArea here so it is
-                // truly full-bleed like it was under the cover.
-                PlayerView()
-                    .preferredColorScheme(.dark)
-                    .clipShape(RoundedRectangle(cornerRadius: 55, style: .continuous))
-                    .scaleEffect(playerCardOpen ? 1 : 0.96, anchor: .bottom)
-                    .offset(y: playerCardOpen ? 0 : 110)
-                    .shadow(color: Color.black.opacity(playerCardOpen ? 0 : 0.25), radius: 26, x: 0, y: 10)
-                    .ignoresSafeArea()
-                    .zIndex(1)
+        Group {
+            if #available(iOS 26.0, *) {
+                nativeChrome
+            } else {
+                legacyChrome
             }
         }
         .tint(accent)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
-        .onChange(of: player.isFullPlayerPresented) { _, presented in
-            if presented {
-                playerOverlayMounted = true
-                withAnimation(.spring(response: 0.52, dampingFraction: 0.86)) {
-                    playerCardOpen = true
-                }
-            } else {
-                withAnimation(.spring(response: 0.52, dampingFraction: 0.86)) {
-                    playerCardOpen = false
-                }
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 550_000_000)
-                    if !player.isFullPlayerPresented {
-                        playerOverlayMounted = false
-                    }
-                }
-            }
+        // The full player is presented as a real sheet, so
+        // opening it feels exactly like opening any other
+        // window in the app (the user's request, with the
+        // Settings sheet as the reference): it slides up as a
+        // rounded card over the slightly receding background,
+        // and a downward drag dismisses it. The hand-rolled
+        // card overlay it replaces never quite matched.
+        .sheet(isPresented: Binding(
+            get: { player.isFullPlayerPresented },
+            set: { player.isFullPlayerPresented = $0 }
+        )) {
+            PlayerView()
+                .preferredColorScheme(.dark)
+                .presentationDragIndicator(.hidden)
         }
     }
 
@@ -178,6 +153,7 @@ struct ContentView: View {
 struct MiniPlayerAccessory: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if player.currentTrack == nil {
@@ -255,7 +231,7 @@ struct MiniPlayerAccessory: View {
                         .frame(width: 32, height: 36)
                 }
                 .buttonStyle(.plain)
-                PlayPauseMorphButton(isPlaying: player.isPlaying, color: .primary, glyphWidth: 13, glyphHeight: 15, hitSize: 36) {
+                PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphWidth: 13, glyphHeight: 15, hitSize: 36) {
                     player.togglePlayPause()
                 }
                 Button {
