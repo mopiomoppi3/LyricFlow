@@ -941,7 +941,7 @@ struct InterludeDotsView: View {
                     .opacity((0.35 + 0.65 * lit(i)) * fadeFactor)
             }
         }
-        .scaleEffect(expanded ? 1 : 0)
+        .opacity(expanded ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: expanded ? fullHeight : 0)
         // No .clipped(): at full swell the first dot extends a
@@ -953,7 +953,15 @@ struct InterludeDotsView: View {
             expanded = expandedTarget
         }
         .onChange(of: expandedTarget) { _, target in
-            withAnimation(target ? .spring(response: 0.45, dampingFraction: 0.78) : .spring(response: 0.28, dampingFraction: 0.72)) {
+            // The slot opens and closes on the SAME timing
+            // curve as the lyric scroll itself, and the dots
+            // only fade in or out. On its own spring the slot
+            // used to gape open first and the dots popped into
+            // it afterwards, shoving the waiting lines below;
+            // moving with the scroll, everything travels up
+            // together like a normal line change and the dots
+            // fade into the vacated focus space.
+            withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85)) {
                 expanded = target
             }
         }
