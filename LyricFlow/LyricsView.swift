@@ -613,10 +613,33 @@ struct SyncedLyricsScroller: View, Equatable {
         return pos
     }
 
-    private var activeLineIndex: Int {
+    /// The line the focus sits on, if it sits on a line.
+    private var focusLineIndex: Int? {
         let flow = items
-        guard flow.indices.contains(followPos) else { return -1 }
-        return flow[followPos].lineIndex ?? -1
+        guard flow.indices.contains(followPos) else { return nil }
+        return flow[followPos].lineIndex
+    }
+
+    /// The reference line for appearance distances: the
+    /// last line at or before the focused item. When the
+    /// focus is on a line this is that line; when it is on
+    /// the interlude dots or the credits it is the line
+    /// just before them — so the lines below keep exactly
+    /// the distances (and therefore the blur, opacity and
+    /// scale) they had while that line was active. This
+    /// used to return -1 for non-line focus, which slammed
+    /// every line below the dots to maximum blur for the
+    /// whole interlude (the user's report: the dots must
+    /// never change the position or blur of the lines
+    /// below them).
+    private var referenceLineIndex: Int {
+        let flow = items
+        var ref = -1
+        guard flow.indices.contains(followPos) else { return ref }
+        for i in 0...followPos {
+            if let li = flow[i].lineIndex { ref = li }
+        }
+        return ref
     }
 
     /// The fixed depth of the focused line from the top of the
@@ -669,7 +692,7 @@ struct SyncedLyricsScroller: View, Equatable {
                                     creditsView(pos: pos)
                                         .padding(.bottom, spacing)
                                 } else {
-                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32, spacing: spacing)
+                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing)
                                 }
                             }
                             .id(item.id)
@@ -834,8 +857,15 @@ struct SyncedLyricsScroller: View, Equatable {
         // to already be highlighting as it comes up.
         let adjustedNow = player.currentTime + offset
         let singingNow = adjustedNow >= line.time && adjustedNow < lineEnd(at: line.index)
-        let isCurrent = line.index == activeLineIndex || singingNow
-        let distance = isCurrent ? 0 : abs(line.index - activeLineIndex)
+        let isCurrent = line.index == focusLineIndex || singingNow
+        var rawDistance = abs(line.index - referenceLineIndex)
+        if focusLineIndex == nil, line.index == referenceLineIndex {
+            // The line just before the dots/credits: it has
+            // finished, so it takes the passed-line distance
+            // instead of staying at active distance 0.
+            rawDistance = max(rawDistance, 1)
+        }
+        let distance = isCurrent ? 0 : rawDistance
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
