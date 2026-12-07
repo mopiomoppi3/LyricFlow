@@ -995,9 +995,14 @@ struct SyncedLyricsScroller: View, Equatable {
 /// Equatable scroller, it did not even stop on pause:
 /// the lines kept bobbing the whole time, which the
 /// user called 不快. Now the player is observed, and
-/// the window is measured on the playback clock itself:
-/// 1.6 seconds from the focused line's start, then the
-/// lines rest until the next scroll.
+/// the window is measured on the playback clock itself.
+///
+/// And the motion is a SINGLE hump per scroll — the
+/// recoil of the move （動いた反動）, not an oscillation:
+/// each waiting line dips down once and settles back,
+/// the dip starting a beat later for each line further
+/// down, so one ripple passes through the stack and
+/// everything rests until the next scroll.
 private struct WaitingWave<Content: View>: View {
     @ObservedObject var player: PlayerController
     var distance: Int
@@ -1008,15 +1013,20 @@ private struct WaitingWave<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.5)) { _ in
+        TimelineView(.animation(minimumInterval: 0.25)) { _ in
             let t = player.livePlaybackTime()
-            let sinceScroll = t - focusMoment
-            let live = player.isPlaying && !interacting
-                && sinceScroll >= 0 && sinceScroll < 1.6
-            let wave = live ? sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55) : 0
+            // This line's recoil clock: the scroll moment
+            // plus a small delay per line of distance.
+            let local = (t - focusMoment) - Double(distance) * 0.05
+            let hump: Double
+            if player.isPlaying && !interacting && local >= 0 && local < 1.1 {
+                hump = sin(local / 1.1 * Double.pi)
+            } else {
+                hump = 0
+            }
             content()
-                .offset(y: CGFloat(2.2 * wave))
-                .animation(.easeInOut(duration: 0.6), value: wave)
+                .offset(y: CGFloat(2.2 * hump))
+                .animation(.easeOut(duration: 0.3), value: hump)
         }
     }
 }
