@@ -75,6 +75,9 @@ struct PlayerView: View {
             await loadLyrics()
         }
         .onAppear { refreshOutputName() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            refreshOutputName()
+        }
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
         }
@@ -529,8 +532,21 @@ struct PlayerView: View {
                     }
             }
             Spacer()
-            RoutePickerView()
-                .frame(width: 28, height: 28)
+            // The route button: while AirPods are the output
+            // it shows the AirPods glyph (the user's request,
+            // matching the reference image they sent);
+            // otherwise the usual AirPlay glyph. The system
+            // route picker sits on top, nearly transparent, so
+            // tapping still opens the real output menu.
+            ZStack {
+                Image(systemName: routeIconName)
+                    .font(.system(size: isAirPodsOutput ? 25 : 20))
+                    .foregroundStyle(.white.opacity(0.85))
+                RoutePickerView()
+                    .frame(width: 44, height: 44)
+                    .opacity(0.02)
+            }
+            .frame(width: 44, height: 44)
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -659,6 +675,20 @@ struct PlayerView: View {
 
     private func refreshOutputName() {
         outputName = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "iPhone"
+    }
+
+    private var isAirPodsOutput: Bool {
+        outputName.contains("AirPods")
+    }
+
+    /// The bottom-row route glyph: the AirPods model in use
+    /// when AirPods are connected (their port name carries
+    /// the model), the plain AirPlay glyph otherwise.
+    private var routeIconName: String {
+        guard isAirPodsOutput else { return "airplayaudio" }
+        if outputName.contains("Max") { return "airpodsmax" }
+        if outputName.contains("Pro") { return "airpodspro" }
+        return "airpods"
     }
 
     private func loadLyrics() async {
