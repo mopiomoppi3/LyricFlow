@@ -1,8 +1,11 @@
-# LyricFlow v0.34
+# LyricFlow v0.35
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v0.35
+- ジャケットの位置を上に調整: つまみ（上の薄いバー）の上の余白と、つまみからジャケットまでの余白を同じ16ptに統一し、ジャケットも本来の大きさに戻した
 
 ### v0.34
 - 歌詞の提供元にLyricsPlusを最優先で追加（Apple Music／QQ／Musixmatch統合、ミラー6拠点を並列で問い合わせて最初に返ったものを使用、生きていたミラーを次回優先）

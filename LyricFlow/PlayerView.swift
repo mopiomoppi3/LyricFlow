@@ -39,8 +39,8 @@ struct PlayerView: View {
                                 }
                             } else {
                                 VStack(spacing: 0) {
-                                    Spacer().frame(height: geo.size.height * 0.079)
-                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - geo.size.height * 0.079 - 58), 0))
+                                    Spacer().frame(height: 8)
+                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0))
                                     Spacer()
                                     titleBlock(track: track)
                                 }
@@ -106,7 +106,7 @@ struct PlayerView: View {
                 .frame(width: 36, height: 5)
             Spacer()
         }
-        .padding(.top, 10)
+        .padding(.top, 16)
         .padding(.bottom, 8)
         .contentShape(Rectangle())
         .onTapGesture { dismissPlayer() }
