@@ -50,7 +50,7 @@ struct PlayerView: View {
                                 }
                             }
                         }
-                        .frame(height: max(geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 303, 0))
+                        .frame(height: max(geo.size.height - 303, 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -68,8 +68,6 @@ struct PlayerView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, geo.safeAreaInsets.top)
-                .padding(.bottom, geo.safeAreaInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -113,11 +111,16 @@ struct PlayerView: View {
     /// gapTop + 24 (half the block) == gapBottom + 12 (progress top
     /// padding) + 10 (bar centre in its hit area).
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
-        // The layout numbers were tuned for the safe-rect height
-        // the player had under the full-screen cover. As an
-        // overlay the geometry is full-bleed, so subtract the
-        // safe-area insets to get the same content height.
-        let contentHeight = geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom
+        // Under the full-screen cover this GeometryReader
+        // already reports the SAFE RECT (759pt on the user's
+        // phone): its height has the insets removed and the
+        // insets are still reported on top of that. The
+        // overlay-era fix subtracted/padded them a second
+        // time, which compressed the whole player by ~93pt
+        // and shrank the artwork to the height limit — the
+        // collapsed layout in the user's screenshot. Use the
+        // reported height as the content height, untouched.
+        let contentHeight = geo.size.height
         let regionHeight = max(contentHeight - 303, 0)
         let size = max(min(geo.size.width * 0.84, contentHeight - 303 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
