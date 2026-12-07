@@ -336,7 +336,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
-    private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
+    private var spacing: CGFloat { CGFloat(fontSize) * 0.65 }
 
     /// One row of the flow: either a lyric line or an interlude-dots
     /// slot inserted where the gap to the next line is 5s or more
@@ -379,8 +379,8 @@ struct SyncedLyricsScroller: View, Equatable {
     /// end with syllable timing, otherwise a nominal line span.
     private var creditsStart: Double {
         guard let last = lines.last else { return 0 }
-        if let syllables = last.syllables, let final = syllables.last {
-            return final.time + final.duration
+        if let syllables = last.syllables, let lastSyllable = syllables.last {
+            return lastSyllable.time + lastSyllable.duration
         }
         return last.time + 3
     }
@@ -431,7 +431,7 @@ struct SyncedLyricsScroller: View, Equatable {
         default: weight = .medium
         }
         let lineHeight = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight).lineHeight
-        return lineHeight + CGFloat(fontSize) * 0.9
+        return lineHeight + spacing
     }
 
     var body: some View {
@@ -556,8 +556,8 @@ struct SyncedLyricsScroller: View, Equatable {
         // Last line: with syllable timing its sweep completes at
         // the sung end (the credits line takes over from there),
         // not stretched across the whole outro.
-        if let syllables = lines[index].syllables, let final = syllables.last {
-            return final.time + final.duration
+        if let syllables = lines[index].syllables, let lastSyllable = syllables.last {
+            return lastSyllable.time + lastSyllable.duration
         }
         if durationSeconds > 0 { return durationSeconds }
         return lines[index].time + 5
@@ -611,8 +611,8 @@ struct SyncedLyricsScroller: View, Equatable {
         let distance = abs(line.index - activeLineIndex)
         let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
-        let scale: CGFloat = isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
-        Group {
+        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
+        return Group {
             if isCurrent {
                 ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
             } else {
