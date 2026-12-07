@@ -174,6 +174,12 @@ struct LyricsView: View {
 // the user drags, the follow is suspended; a few seconds after
 // the drag ends it scrolls back to the active line.
 
+/// Characters that advance the sweep: everything except
+/// whitespace, which has no glyph for the highlight to cross.
+private func sweepCharCount(_ text: String) -> Double {
+    Double(text.filter { !$0.isWhitespace }.count)
+}
+
 private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     let weight: UIFont.Weight
@@ -478,19 +484,23 @@ private struct ActiveSweepLine: View {
     }
 
     private func sweepContent(at date: Date) -> some View {
-        // The player clock ticks every 0.05s; interpolate up to one
-        // tick ahead from the last tick's timestamp so the sweep
-        // glides at display rate instead of stepping.
-        let extra = player.isPlaying ? min(date.timeIntervalSince(player.currentTimeUpdatedAt), 0.06) : 0
-        let adjusted = player.currentTime + extra + offset
+        // Read the player's clock directly at display rate: the
+        // published currentTime arrives in bunches under load,
+        // which froze the sweep and then made it leap.
+        let adjusted = player.livePlaybackTime() + offset
         let start = line.time
         let span = max(end - start, 0.1)
         let fraction: Double
         if let syllables = line.syllables, !syllables.isEmpty {
-            let total = syllables.reduce(0) { $0 + $1.text.count }
+            // Whitespace syllables are invisible, so they must not
+            // consume sweep travel: otherwise the front silently
+            // crosses the blank gap and appears to leap onto the
+            // next glyph (the reported jump after a held note that
+            // is followed by a space).
+            let total = syllables.reduce(0) { $0 + sweepCharCount($1.text) }
             var sung = 0.0
             for syllable in syllables {
-                let count = Double(syllable.text.count)
+                let count = sweepCharCount(syllable.text)
                 if adjusted >= syllable.time + syllable.duration {
                     sung += count
                 } else if adjusted > syllable.time {

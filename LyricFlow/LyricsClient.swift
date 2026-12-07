@@ -14,8 +14,15 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
-        // LyricsPlus first: it aggregates Apple Music / QQ / Musixmatch
-        // and carries per-syllable timing -- the most accurate source.
+        // QQ Music directly first: the same QRC data Lyricify
+        // displays, fetched and decrypted from QQ itself.
+        if let qq = await QQMusic.fetchLyrics(track: track) {
+            AppLog.log("歌詞: QQ Music を選択 (\(qq.syncedLines?.count ?? 0)行)")
+            return qq
+        }
+        AppLog.log("歌詞: QQ Music で見つからず LyricsPlus へ")
+        // LyricsPlus next: it aggregates Apple Music / QQ /
+        // Musixmatch and carries per-syllable timing.
         if let plus = await lyricsPlus(track: track) {
             AppLog.log("歌詞: LyricsPlus を選択 (\(plus.syncedLines?.count ?? 0)行)")
             return plus

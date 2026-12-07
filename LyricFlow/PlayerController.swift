@@ -13,6 +13,16 @@ final class PlayerController: ObservableObject {
     /// Wall-clock time of the last currentTime update; the lyrics
     /// sweep interpolates between the 0.05s clock ticks with it.
     private(set) var currentTimeUpdatedAt: Date = Date()
+
+    /// The player's own clock, read directly. The published
+    /// currentTime arrives through a periodic observer whose
+    /// main-queue delivery can bunch up under render load, which
+    /// made the lyrics sweep freeze and then jump; this query is
+    /// always current and is what the sweep reads at display rate.
+    func livePlaybackTime() -> Double {
+        let t = player.currentTime().seconds
+        return t.isFinite ? t : currentTime
+    }
     @Published var duration: Double = 0
     @Published var errorMessage: String?
     @Published var isFullPlayerPresented: Bool = false

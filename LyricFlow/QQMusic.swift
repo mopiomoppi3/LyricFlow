@@ -1,0 +1,404 @@
+import Foundation
+import Compression
+
+/// Lyrics fetched directly from QQ Music, the same source Lyricify
+/// prefers: search the QQ catalog, download the encrypted QRC
+/// (word-timed) lyrics, decrypt and parse them. When this succeeds
+/// the timing data is identical to what Lyricify displays, because
+/// both read the same QRC payload. Any failure returns nil and the
+/// caller falls back to the other providers.
+///
+/// The QRC decryption (a DES variant) is ported from
+/// Lyricify-Lyrics-Helper (Apache License 2.0, (c) WXRIW and
+/// contributors) -- the bit-level behaviour, including its S-box
+/// tables, is reproduced exactly; it was verified against real QQ
+/// payloads before being ported.
+enum QQMusic {
+
+    private static let userAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/63.0.3239.132 Safari/537.36"
+
+    static func fetchLyrics(track: Track) async -> LyricsResult? {
+        guard let songId = await searchSongId(track: track) else { return nil }
+        guard let qrc = await fetchQrc(songId: songId) else { return nil }
+        let lines = parseQrc(qrc, track: track)
+        guard lines.count >= 5 else { return nil }
+        return LyricsResult(provider: "QQ Music", syncedLines: lines, plainLines: nil)
+    }
+
+    // MARK: - Search
+
+    private static func searchSongId(track: Track) async -> Int? {
+        let query = track.artist.isEmpty ? track.title : "\(track.title) \(track.artist)"
+        let body: [String: Any] = [
+            "req_1": [
+                "method": "DoSearchForQQMusicDesktop",
+                "module": "music.search.SearchCgiService",
+                "param": [
+                    "num_per_page": 10,
+                    "page_num": 1,
+                    "query": query,
+                    "search_type": 0
+                ]
+            ]
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body),
+              let url = URL(string: "https://u6.y.qq.com/cgi-bin/musicu.fcg")
+        else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = bodyData
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://c.y.qq.com/", forHTTPHeaderField: "Referer")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let req = json["req_1"] as? [String: Any],
+              let dataNode = req["data"] as? [String: Any],
+              let bodyNode = dataNode["body"] as? [String: Any],
+              let songNode = bodyNode["song"] as? [String: Any],
+              let list = songNode["list"] as? [[String: Any]]
+        else { return nil }
+
+        var bestId: Int? = nil
+        var bestScore = Int.min
+        for song in list {
+            guard let id = (song["id"] as? NSNumber)?.intValue,
+                  let name = song["name"] as? String
+            else { continue }
+            var score = 0
+            if name == track.title {
+                score += 60
+            } else if name.contains(track.title) || track.title.contains(name) {
+                score += 30
+            }
+            let singers = (song["singer"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
+            if !track.artist.isEmpty,
+               singers.contains(where: { $0.caseInsensitiveCompare(track.artist) == .orderedSame || $0.contains(track.artist) || track.artist.contains($0) }) {
+                score += 40
+            }
+            if track.durationSeconds > 0, let interval = (song["interval"] as? NSNumber)?.intValue {
+                score -= min(abs(interval - track.durationSeconds) * 2, 40)
+            }
+            if score > bestScore {
+                bestScore = score
+                bestId = id
+            }
+        }
+        guard bestScore >= 50 else { return nil }
+        return bestId
+    }
+
+    // MARK: - QRC download, decrypt, inflate
+
+    private static func fetchQrc(songId: Int) async -> String? {
+        guard let url = URL(string: "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://c.y.qq.com/", forHTTPHeaderField: "Referer")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.httpBody = "version=15&miniversion=82&lrctype=4&musicid=\(songId)".data(using: .utf8)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let xml = String(data: data, encoding: .utf8)
+        else { return nil }
+        guard let hex = extractContentHex(xml),
+              let encrypted = hexToBytes(hex),
+              encrypted.count % 8 == 0, !encrypted.isEmpty
+        else { return nil }
+        let decrypted = QrcDes.decrypt(encrypted)
+        guard let inflated = inflate(zlibData: decrypted),
+              let text = String(data: Data(inflated), encoding: .utf8)
+        else { return nil }
+        return text
+    }
+
+    private static func extractContentHex(_ xml: String) -> String? {
+        // The main lyric payload is the first <content ...> element
+        // (<contentts> and <contentroma> are translation / romaji).
+        guard let regex = try? NSRegularExpression(pattern: "<content [^>]*>(?:<!\\[CDATA\\[)?\\s*([0-9A-Fa-f\\s]+)") else { return nil }
+        let range = NSRange(xml.startIndex..., in: xml)
+        guard let match = regex.firstMatch(in: xml, range: range),
+              let hexRange = Range(match.range(at: 1), in: xml)
+        else { return nil }
+        return String(xml[hexRange]).filter { !$0.isWhitespace }
+    }
+
+    private static func hexToBytes(_ hex: String) -> [UInt8]? {
+        guard hex.count % 2 == 0 else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        return bytes
+    }
+
+    /// The decrypted payload is zlib-wrapped deflate; the
+    /// Compression framework's COMPRESSION_ZLIB is the raw deflate
+    /// stream, so strip the 2-byte zlib header and 4-byte Adler-32.
+    private static func inflate(zlibData: [UInt8]) -> [UInt8]? {
+        guard zlibData.count > 6 else { return nil }
+        let raw = Array(zlibData[2..<(zlibData.count - 4)])
+        var capacity = max(raw.count * 6, 65536)
+        while capacity <= (1 << 22) {
+            var dst = [UInt8](repeating: 0, count: capacity)
+            let written = raw.withUnsafeBufferPointer { src in
+                dst.withUnsafeMutableBufferPointer { buffer in
+                    compression_decode_buffer(buffer.baseAddress!, capacity,
+                                              src.baseAddress!, raw.count,
+                                              nil, COMPRESSION_ZLIB)
+                }
+            }
+            if written > 0 { return Array(dst.prefix(written)) }
+            capacity *= 2
+        }
+        return nil
+    }
+
+    // MARK: - QRC parsing
+
+    private static func parseQrc(_ xml: String, track: Track) -> [LyricLine] {
+        guard let regex = try? NSRegularExpression(pattern: "LyricContent=\"([^\"]*)\""),
+              let match = regex.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)),
+              let contentRange = Range(match.range(at: 1), in: xml)
+        else { return [] }
+        var content = String(xml[contentRange])
+        content = content
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&")
+
+        guard let lineRegex = try? NSRegularExpression(pattern: "^\\[(\\d+),(\\d+)\\](.*)$"),
+              let segmentRegex = try? NSRegularExpression(pattern: "([^\\(\\[]*)\\((\\d+),(\\d+)\\)")
+        else { return [] }
+
+        let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲"]
+        var lines: [LyricLine] = []
+        for rawLine in content.components(separatedBy: "\n") {
+            let lineRange = NSRange(rawLine.startIndex..., in: rawLine)
+            guard let lineMatch = lineRegex.firstMatch(in: rawLine, range: lineRange),
+                  let startRange = Range(lineMatch.range(at: 1), in: rawLine),
+                  let bodyRange = Range(lineMatch.range(at: 3), in: rawLine),
+                  let lineStartMs = Double(rawLine[startRange])
+            else { continue }
+            let body = String(rawLine[bodyRange])
+            let bodyRangeNs = NSRange(body.startIndex..., in: body)
+            var syllables: [LyricSyllable] = []
+            var text = ""
+            for segment in segmentRegex.matches(in: body, range: bodyRangeNs) {
+                guard let textRange = Range(segment.range(at: 1), in: body),
+                      let timeRange = Range(segment.range(at: 2), in: body),
+                      let durationRange = Range(segment.range(at: 3), in: body),
+                      let startMs = Double(body[timeRange]),
+                      let durationMs = Double(body[durationRange])
+                else { continue }
+                let segmentText = String(body[textRange])
+                text += segmentText
+                syllables.append(LyricSyllable(time: startMs / 1000, duration: durationMs / 1000, text: segmentText))
+            }
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !syllables.isEmpty else { continue }
+            // Drop the credit block QRC prepends (title / writer /
+            // composer lines), like the aggregated providers do.
+            if let prefix = creditPrefixes.first(where: { trimmed.hasPrefix($0) }) {
+                let rest = trimmed.dropFirst(prefix.count)
+                if rest.hasPrefix("：") || rest.hasPrefix(":") { continue }
+            }
+            if !track.title.isEmpty, !track.artist.isEmpty,
+               trimmed.hasPrefix(track.title),
+               trimmed.range(of: track.artist, options: .caseInsensitive) != nil {
+                continue
+            }
+            lines.append(LyricLine(index: 0, time: lineStartMs / 1000, text: text, syllables: syllables))
+        }
+        lines.sort { $0.time < $1.time }
+        for i in lines.indices { lines[i].index = i }
+        return lines
+    }
+}
+
+// MARK: - QRC decryption (DES variant, ported from Lyricify-Lyrics-Helper)
+
+private enum QrcDes {
+
+    private static let key: [UInt8] = Array("!@#)(*$%123ZXC!@!@#)(NHL".utf8)
+
+    static func decrypt(_ encrypted: [UInt8]) -> [UInt8] {
+        let schedule = tripleDesKeySetup(mode: 0) // DECRYPT
+        var out: [UInt8] = []
+        out.reserveCapacity(encrypted.count)
+        for offset in stride(from: 0, to: encrypted.count, by: 8) {
+            let block = Array(encrypted[offset..<(offset + 8)])
+            out += crypt(crypt(crypt(block, schedule[0]), schedule[1]), schedule[2])
+        }
+        return out
+    }
+
+    // MARK: bit helpers (mirror the reference implementation)
+
+    private static func bitNum(_ a: [UInt8], _ b: Int, _ c: Int) -> UInt32 {
+        (UInt32(a[(b / 32) * 4 + 3 - (b % 32) / 8]) >> (7 - (b % 8)) & 0x01) << c
+    }
+
+    private static func bitNumIntr(_ a: UInt32, _ b: Int, _ c: Int) -> UInt32 {
+        ((a >> (31 - b)) & 0x00000001) << c
+    }
+
+    private static func bitNumIntl(_ a: UInt32, _ b: Int, _ c: Int) -> UInt32 {
+        ((a << b) & 0x80000000) >> c
+    }
+
+    private static func sboxBit(_ a: UInt8) -> Int {
+        Int((a & 0x20) | ((a & 0x1F) >> 1) | ((a & 0x01) << 4))
+    }
+
+    private static let sbox1: [UInt8] = [14, 4, 13, 1, 2, 15, 11, 8, 3, 10, 6, 12, 5, 9, 0, 7, 0, 15, 7, 4, 14, 2, 13, 1, 10, 6, 12, 11, 9, 5, 3, 8, 4, 1, 14, 8, 13, 6, 2, 11, 15, 12, 9, 7, 3, 10, 5, 0, 15, 12, 8, 2, 4, 9, 1, 7, 5, 11, 3, 14, 10, 0, 6, 13]
+    private static let sbox2: [UInt8] = [15, 1, 8, 14, 6, 11, 3, 4, 9, 7, 2, 13, 12, 0, 5, 10, 3, 13, 4, 7, 15, 2, 8, 15, 12, 0, 1, 10, 6, 9, 11, 5, 0, 14, 7, 11, 10, 4, 13, 1, 5, 8, 12, 6, 9, 3, 2, 15, 13, 8, 10, 1, 3, 15, 4, 2, 11, 6, 7, 12, 0, 5, 14, 9]
+    private static let sbox3: [UInt8] = [10, 0, 9, 14, 6, 3, 15, 5, 1, 13, 12, 7, 11, 4, 2, 8, 13, 7, 0, 9, 3, 4, 6, 10, 2, 8, 5, 14, 12, 11, 15, 1, 13, 6, 4, 9, 8, 15, 3, 0, 11, 1, 2, 12, 5, 10, 14, 7, 1, 10, 13, 0, 6, 9, 8, 7, 4, 15, 14, 3, 11, 5, 2, 12]
+    private static let sbox4: [UInt8] = [7, 13, 14, 3, 0, 6, 9, 10, 1, 2, 8, 5, 11, 12, 4, 15, 13, 8, 11, 5, 6, 15, 0, 3, 4, 7, 2, 12, 1, 10, 14, 9, 10, 6, 9, 0, 12, 11, 7, 13, 15, 1, 3, 14, 5, 2, 8, 4, 3, 15, 0, 6, 10, 10, 13, 8, 9, 4, 5, 11, 12, 7, 2, 14]
+    private static let sbox5: [UInt8] = [2, 12, 4, 1, 7, 10, 11, 6, 8, 5, 3, 15, 13, 0, 14, 9, 14, 11, 2, 12, 4, 7, 13, 1, 5, 0, 15, 10, 3, 9, 8, 6, 4, 2, 1, 11, 10, 13, 7, 8, 15, 9, 12, 5, 6, 3, 0, 14, 11, 8, 12, 7, 1, 14, 2, 13, 6, 15, 0, 9, 10, 4, 5, 3]
+    private static let sbox6: [UInt8] = [12, 1, 10, 15, 9, 2, 6, 8, 0, 13, 3, 4, 14, 7, 5, 11, 10, 15, 4, 2, 7, 12, 9, 5, 6, 1, 13, 14, 0, 11, 3, 8, 9, 14, 15, 5, 2, 8, 12, 3, 7, 0, 4, 10, 1, 13, 11, 6, 4, 3, 2, 12, 9, 5, 15, 10, 11, 14, 1, 7, 6, 0, 8, 13]
+    private static let sbox7: [UInt8] = [4, 11, 2, 14, 15, 0, 8, 13, 3, 12, 9, 7, 5, 10, 6, 1, 13, 0, 11, 7, 4, 9, 1, 10, 14, 3, 5, 12, 2, 15, 8, 6, 1, 4, 11, 13, 12, 3, 7, 14, 10, 15, 6, 8, 0, 5, 9, 2, 6, 11, 13, 8, 1, 4, 10, 7, 9, 5, 0, 15, 14, 2, 3, 12]
+    private static let sbox8: [UInt8] = [13, 2, 8, 4, 6, 15, 11, 1, 10, 9, 3, 14, 5, 0, 12, 7, 1, 15, 13, 8, 10, 3, 7, 4, 12, 5, 6, 11, 0, 14, 9, 2, 7, 11, 4, 1, 9, 12, 14, 2, 0, 6, 10, 13, 15, 3, 5, 8, 2, 1, 14, 7, 4, 10, 8, 13, 15, 12, 9, 0, 3, 5, 6, 11]
+
+    private static func keySchedule(key: [UInt8], mode: UInt32) -> [[UInt8]] {
+        let keyRndShift: [UInt32] = [1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1]
+        let keyPermC: [Int] = [56, 48, 40, 32, 24, 16, 8, 0, 57, 49, 41, 33, 25, 17, 9, 1, 58, 50, 42, 34, 26, 18, 10, 2, 59, 51, 43, 35]
+        let keyPermD: [Int] = [62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5, 60, 52, 44, 36, 28, 20, 12, 4, 27, 19, 11, 3]
+        let keyCompression: [Int] = [13, 16, 10, 23, 0, 4, 2, 27, 14, 5, 20, 9, 22, 18, 11, 3, 25, 7, 15, 6, 26, 19, 12, 1, 40, 51, 30, 36, 46, 54, 29, 39, 50, 44, 32, 47, 43, 48, 38, 55, 33, 52, 45, 41, 49, 35, 28, 31]
+
+        var schedule = [[UInt8]](repeating: [UInt8](repeating: 0, count: 6), count: 16)
+        var c: UInt32 = 0
+        var d: UInt32 = 0
+        for i in 0..<28 {
+            let j = 31 - i
+            c |= bitNum(key, keyPermC[i], j)
+            d |= bitNum(key, keyPermD[i], j)
+        }
+        for i in 0..<16 {
+            let shift = Int(keyRndShift[i])
+            c = ((c << shift) | (c >> (28 - shift))) & 0xFFFFFFF0
+            d = ((d << shift) | (d >> (28 - shift))) & 0xFFFFFFF0
+            let toGen = mode == 0 ? 15 - i : i // DECRYPT == 0
+            for j in 0..<24 {
+                schedule[toGen][j / 8] |= UInt8(bitNumIntr(c, keyCompression[j], 7 - (j % 8)))
+            }
+            for j in 24..<48 {
+                schedule[toGen][j / 8] |= UInt8(bitNumIntr(d, keyCompression[j] - 27, 7 - (j % 8)))
+            }
+        }
+        return schedule
+    }
+
+    private static func tripleDesKeySetup(mode: UInt32) -> [[[UInt8]]] {
+        if mode == 1 { // ENCRYPT
+            return [
+                keySchedule(key: Array(key[0..<8]), mode: mode),
+                keySchedule(key: Array(key[8..<16]), mode: 0),
+                keySchedule(key: Array(key[16..<24]), mode: mode)
+            ]
+        }
+        return [
+            keySchedule(key: Array(key[16..<24]), mode: mode),
+            keySchedule(key: Array(key[8..<16]), mode: 1),
+            keySchedule(key: Array(key[0..<8]), mode: mode)
+        ]
+    }
+
+    private static func ip(_ input: [UInt8]) -> [UInt32] {
+        var state: [UInt32] = [0, 0]
+        state[0] = bitNum(input, 57, 31) | bitNum(input, 49, 30) | bitNum(input, 41, 29) | bitNum(input, 33, 28) |
+            bitNum(input, 25, 27) | bitNum(input, 17, 26) | bitNum(input, 9, 25) | bitNum(input, 1, 24) |
+            bitNum(input, 59, 23) | bitNum(input, 51, 22) | bitNum(input, 43, 21) | bitNum(input, 35, 20) |
+            bitNum(input, 27, 19) | bitNum(input, 19, 18) | bitNum(input, 11, 17) | bitNum(input, 3, 16) |
+            bitNum(input, 61, 15) | bitNum(input, 53, 14) | bitNum(input, 45, 13) | bitNum(input, 37, 12) |
+            bitNum(input, 29, 11) | bitNum(input, 21, 10) | bitNum(input, 13, 9) | bitNum(input, 5, 8) |
+            bitNum(input, 63, 7) | bitNum(input, 55, 6) | bitNum(input, 47, 5) | bitNum(input, 39, 4) |
+            bitNum(input, 31, 3) | bitNum(input, 23, 2) | bitNum(input, 15, 1) | bitNum(input, 7, 0)
+        state[1] = bitNum(input, 56, 31) | bitNum(input, 48, 30) | bitNum(input, 40, 29) | bitNum(input, 32, 28) |
+            bitNum(input, 24, 27) | bitNum(input, 16, 26) | bitNum(input, 8, 25) | bitNum(input, 0, 24) |
+            bitNum(input, 58, 23) | bitNum(input, 50, 22) | bitNum(input, 42, 21) | bitNum(input, 34, 20) |
+            bitNum(input, 26, 19) | bitNum(input, 18, 18) | bitNum(input, 10, 17) | bitNum(input, 2, 16) |
+            bitNum(input, 60, 15) | bitNum(input, 52, 14) | bitNum(input, 44, 13) | bitNum(input, 36, 12) |
+            bitNum(input, 28, 11) | bitNum(input, 20, 10) | bitNum(input, 12, 9) | bitNum(input, 4, 8) |
+            bitNum(input, 62, 7) | bitNum(input, 54, 6) | bitNum(input, 46, 5) | bitNum(input, 38, 4) |
+            bitNum(input, 30, 3) | bitNum(input, 22, 2) | bitNum(input, 14, 1) | bitNum(input, 6, 0)
+        return state
+    }
+
+    private static func invIp(_ state: [UInt32]) -> [UInt8] {
+        func byteFrom(_ a: Int) -> UInt8 {
+            UInt8(bitNumIntr(state[1], a, 7) | bitNumIntr(state[0], a, 6) |
+                  bitNumIntr(state[1], a + 8, 5) | bitNumIntr(state[0], a + 8, 4) |
+                  bitNumIntr(state[1], a + 16, 3) | bitNumIntr(state[0], a + 16, 2) |
+                  bitNumIntr(state[1], a + 24, 1) | bitNumIntr(state[0], a + 24, 0))
+        }
+        var out = [UInt8](repeating: 0, count: 8)
+        out[3] = byteFrom(7)
+        out[2] = byteFrom(6)
+        out[1] = byteFrom(5)
+        out[0] = byteFrom(4)
+        out[7] = byteFrom(3)
+        out[6] = byteFrom(2)
+        out[5] = byteFrom(1)
+        out[4] = byteFrom(0)
+        return out
+    }
+
+    private static func f(_ state: UInt32, _ key: [UInt8]) -> UInt32 {
+        let t1 = bitNumIntl(state, 31, 0) | ((state & 0xF0000000) >> 1) | bitNumIntl(state, 4, 5) |
+            bitNumIntl(state, 3, 6) | ((state & 0x0F000000) >> 3) | bitNumIntl(state, 8, 11) |
+            bitNumIntl(state, 7, 12) | ((state & 0x00F00000) >> 5) | bitNumIntl(state, 12, 17) |
+            bitNumIntl(state, 11, 18) | ((state & 0x000F0000) >> 7) | bitNumIntl(state, 16, 23)
+        let t2 = bitNumIntl(state, 15, 0) | ((state & 0x0000F000) << 15) | bitNumIntl(state, 20, 5) |
+            bitNumIntl(state, 19, 6) | ((state & 0x00000F00) << 13) | bitNumIntl(state, 24, 11) |
+            bitNumIntl(state, 23, 12) | ((state & 0x000000F0) << 11) | bitNumIntl(state, 28, 17) |
+            bitNumIntl(state, 27, 18) | ((state & 0x0000000F) << 9) | bitNumIntl(state, 0, 23)
+        var lrg: [UInt8] = [
+            UInt8((t1 >> 24) & 0xFF), UInt8((t1 >> 16) & 0xFF), UInt8((t1 >> 8) & 0xFF),
+            UInt8((t2 >> 24) & 0xFF), UInt8((t2 >> 16) & 0xFF), UInt8((t2 >> 8) & 0xFF)
+        ]
+        for i in 0..<6 { lrg[i] ^= key[i] }
+        var result = (UInt32(sbox1[sboxBit(lrg[0] >> 2)]) << 28) |
+            (UInt32(sbox2[sboxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))]) << 24) |
+            (UInt32(sbox3[sboxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))]) << 20) |
+            (UInt32(sbox4[sboxBit(lrg[2] & 0x3F)]) << 16) |
+            (UInt32(sbox5[sboxBit(lrg[3] >> 2)]) << 12) |
+            (UInt32(sbox6[sboxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))]) << 8) |
+            (UInt32(sbox7[sboxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))]) << 4) |
+            UInt32(sbox8[sboxBit(lrg[5] & 0x3F)])
+        result = bitNumIntl(result, 15, 0) | bitNumIntl(result, 6, 1) | bitNumIntl(result, 19, 2) |
+            bitNumIntl(result, 20, 3) | bitNumIntl(result, 28, 4) | bitNumIntl(result, 11, 5) |
+            bitNumIntl(result, 27, 6) | bitNumIntl(result, 16, 7) | bitNumIntl(result, 0, 8) |
+            bitNumIntl(result, 14, 9) | bitNumIntl(result, 22, 10) | bitNumIntl(result, 25, 11) |
+            bitNumIntl(result, 4, 12) | bitNumIntl(result, 17, 13) | bitNumIntl(result, 30, 14) |
+            bitNumIntl(result, 9, 15) | bitNumIntl(result, 1, 16) | bitNumIntl(result, 7, 17) |
+            bitNumIntl(result, 23, 18) | bitNumIntl(result, 13, 19) | bitNumIntl(result, 31, 20) |
+            bitNumIntl(result, 26, 21) | bitNumIntl(result, 2, 22) | bitNumIntl(result, 8, 23) |
+            bitNumIntl(result, 18, 24) | bitNumIntl(result, 12, 25) | bitNumIntl(result, 29, 26) |
+            bitNumIntl(result, 5, 27) | bitNumIntl(result, 21, 28) | bitNumIntl(result, 10, 29) |
+            bitNumIntl(result, 3, 30) | bitNumIntl(result, 24, 31)
+        return result
+    }
+
+    private static func crypt(_ input: [UInt8], _ schedule: [[UInt8]]) -> [UInt8] {
+        var state = ip(input)
+        for idx in 0..<15 {
+            let t = state[1]
+            state[1] = f(state[1], schedule[idx]) ^ state[0]
+            state[0] = t
+        }
+        state[0] = f(state[1], schedule[15]) ^ state[0]
+        return invIp(state)
+    }
+}
