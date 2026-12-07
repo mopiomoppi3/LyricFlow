@@ -287,11 +287,24 @@ struct SyncedLyricsScroller: View, Equatable {
         return flow[followPos].lineIndex ?? -1
     }
 
-    /// The row scrolled to the top: the one just before the focused
-    /// row, so the previous line sits at the top and the active line
-    /// directly below it, like the real app.
-    private func anchorPos(for pos: Int) -> Int {
-        max(pos - 1, 0)
+    /// The fixed depth of the focused line from the top of the
+    /// scroll area: exactly one line's height plus the inter-line
+    /// spacing, so one previous line shows above it. The focus is
+    /// scrolled to the top of the content area and this depth is
+    /// applied as the scroll content's top margin, which pins the
+    /// ACTIVE line at the same height no matter how many rows the
+    /// previous line wraps to. (Scrolling the previous line to the
+    /// top instead let a two-row previous line push the active
+    /// line down.)
+    private var focusSlotHeight: CGFloat {
+        let weight: UIFont.Weight
+        switch fontWeightName {
+        case "semibold": weight = .semibold
+        case "regular": weight = .regular
+        default: weight = .medium
+        }
+        let lineHeight = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight).lineHeight
+        return lineHeight + CGFloat(fontSize) * 0.9
     }
 
     var body: some View {
@@ -319,11 +332,11 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.top, 10)
                     .padding(.bottom, 60)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .mask(edgeFadeMask)
+                .contentMargins(.top, focusSlotHeight, for: .scrollContent)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 6)
                         .onChanged { _ in
@@ -336,11 +349,11 @@ struct SyncedLyricsScroller: View, Equatable {
                 )
                 .onAppear {
                     followPos = focusPos(for: player.currentTime + offset, in: flow)
-                    proxy.scrollTo(flow[anchorPos(for: followPos)].id, anchor: .top)
+                    proxy.scrollTo(flow[followPos].id, anchor: .top)
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
-                    let target = flow[anchorPos(for: newValue)].id
+                    let target = flow[newValue].id
                     if abs(newValue - oldValue) > 2 {
                         proxy.scrollTo(target, anchor: .top)
                     } else {
@@ -421,7 +434,7 @@ struct SyncedLyricsScroller: View, Equatable {
             followPos = focusPos(for: player.currentTime + offset, in: items)
             if flow.indices.contains(followPos) {
                 withAnimation(.spring(response: 0.58, dampingFraction: 0.85)) {
-                    proxy.scrollTo(flow[anchorPos(for: followPos)].id, anchor: .top)
+                    proxy.scrollTo(flow[followPos].id, anchor: .top)
                 }
             }
         }
@@ -566,27 +579,50 @@ struct InterludeDotsView: View {
     @State private var expanded: Bool = false
 
     private var now: Double { player.currentTime + offset }
-    private var expandedTarget: Bool { now >= start && now < end - 0.25 }
+    private var expandedTarget: Bool { now >= start && now < end }
 
-    /// 0 at the interlude's start, 1 just before it ends (when the
-    /// collapse begins). The dots light up one by one across it, so
-    /// all three are fully white by the time the interlude is over.
-    private var progress: Double {
-        min(max((now - start) / max(end - 0.25 - start, 0.1), 0), 1)
-    }
-
-    private func lit(_ i: Int) -> Double {
-        min(max(progress * 3 - Double(i), 0), 1)
+    /// Per-dot transform for time t (the user's spec): during the
+    /// interlude the three dots shrink one after another, about
+    /// two seconds each; just before the singing resumes they all
+    /// swell up large, then get sucked into the centre point and
+    /// vanish.
+    private func dotTransform(_ i: Int, at t: Double) -> (scale: CGFloat, opacity: Double, xShift: CGFloat) {
+        let finaleStart = end - 0.85
+        if t >= finaleStart {
+            let f = t - finaleStart
+            let centers: [CGFloat] = [-19, 0, 19]
+            if f < 0.4 {
+                // Swell: 0.6 -> 1.5, easing out.
+                let p = min(max(f / 0.4, 0), 1)
+                let e = 1 - pow(1 - p, 3)
+                return (CGFloat(0.6 + 0.9 * e), 1.0, 0)
+            }
+            // Sucked in: shrink to nothing while accelerating
+            // toward the middle dot's position, fading out.
+            let p = min(max((f - 0.4) / 0.45, 0), 1)
+            let e = p * p
+            return (CGFloat(1.5 * (1 - e) + 0.05 * e), 1.0 - e, -centers[i] * CGFloat(e))
+        }
+        // One after another: dot i shrinks across its own window
+        // (about two seconds; compressed when the interlude is
+        // too short for three full windows).
+        let span = max(finaleStart - start, 0.3)
+        let w = min(2.0, span / 3)
+        let p = min(max((t - start - Double(i) * w) / w, 0), 1)
+        let e = p * p * (3 - 2 * p)
+        return (CGFloat(1.0 - 0.4 * e), 1.0, 0)
     }
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<3, id: \.self) { i in
+                let tr = dotTransform(i, at: now)
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
-                    .scaleEffect(0.92 + 0.18 * lit(i))
-                    .opacity(0.35 + 0.65 * lit(i))
+                    .scaleEffect(tr.scale)
+                    .opacity(tr.opacity)
+                    .offset(x: tr.xShift)
             }
         }
         .scaleEffect(expanded ? 1 : 0)

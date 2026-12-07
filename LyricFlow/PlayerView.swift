@@ -6,7 +6,6 @@ import MediaPlayer
 struct PlayerView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
-    @Environment(\.dismiss) private var dismiss
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showSettings: Bool = false
     @State private var showQueue: Bool = false
@@ -145,7 +144,6 @@ struct PlayerView: View {
 
     private func dismissPlayer() {
         player.isFullPlayerPresented = false
-        dismiss()
     }
 
     // MARK: - Artwork mode

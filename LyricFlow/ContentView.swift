@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppTab: Int, CaseIterable {
     case home
@@ -19,9 +20,18 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .newReleases: return "square.grid.2x2.fill"
-        case .library: return "music.note.list"
+        case .library: return AppTab.libraryIcon
         case .search: return "magnifyingglass"
         }
+    }
+
+    /// The real app's library glyph (a music note over stacked
+    /// albums) ships in SF Symbols as music.note.square.stack.fill
+    /// on recent systems; fall back to the list glyph elsewhere.
+    private static var libraryIcon: String {
+        UIImage(systemName: "music.note.square.stack.fill") != nil
+            ? "music.note.square.stack.fill"
+            : "music.note.list"
     }
 }
 
@@ -34,18 +44,32 @@ struct ContentView: View {
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                nativeChrome
-            } else {
-                legacyChrome
+        ZStack {
+            Group {
+                if #available(iOS 26.0, *) {
+                    nativeChrome
+                } else {
+                    legacyChrome
+                }
+            }
+            if player.isFullPlayerPresented {
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                PlayerView()
+                    .preferredColorScheme(.dark)
+                    .transition(.asymmetric(
+                        insertion: .modifier(
+                            active: PlayerCardModifier(cornerRadius: 42, scale: 0.9, yOffset: 46),
+                            identity: PlayerCardModifier(cornerRadius: 0, scale: 1, yOffset: 0)),
+                        removal: .modifier(
+                            active: PlayerCardModifier(cornerRadius: 42, scale: 0.9, yOffset: 46),
+                            identity: PlayerCardModifier(cornerRadius: 0, scale: 1, yOffset: 0))))
+                    .zIndex(1)
             }
         }
         .tint(accent)
-        .fullScreenCover(isPresented: $player.isFullPlayerPresented) {
-            PlayerView()
-                .preferredColorScheme(.dark)
-        }
+        .animation(.spring(response: 0.52, dampingFraction: 0.86), value: player.isFullPlayerPresented)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
     }
 
@@ -122,6 +146,32 @@ struct ContentView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
         }
+    }
+}
+
+/// The full player's open/close morph, modelled on the real app:
+/// the player rises as a rounded card floating over the (dimmed)
+/// home screen and expands to full bleed; closing reverses it.
+private struct PlayerCardModifier: ViewModifier, Animatable {
+    var cornerRadius: CGFloat
+    var scale: CGFloat
+    var yOffset: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(cornerRadius, AnimatablePair(scale, yOffset)) }
+        set {
+            cornerRadius = newValue.first
+            scale = newValue.second.first
+            yOffset = newValue.second.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .scaleEffect(scale, anchor: .bottom)
+            .offset(y: yOffset)
+            .shadow(color: Color.black.opacity(cornerRadius > 0.5 ? 0.28 : 0), radius: 26, x: 0, y: 10)
     }
 }
 
