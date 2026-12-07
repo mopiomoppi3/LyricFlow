@@ -35,9 +35,9 @@ struct PlayerView: View {
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
-                            Spacer().frame(height: geo.size.height * 0.070)
+                            Spacer().frame(height: geo.size.height * 0.042)
                             artworkView(track: track, size: max(geo.size.width * 0.879, 0))
-                            Spacer().frame(height: geo.size.height * 0.052)
+                            Spacer().frame(height: geo.size.height * 0.044)
                             titleBlock(track: track)
                         }
                         if let error = player.errorMessage {
@@ -100,7 +100,7 @@ struct PlayerView: View {
             Spacer()
         }
         .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
         .contentShape(Rectangle())
         .onTapGesture { dismissPlayer() }
     }
@@ -286,10 +286,10 @@ struct PlayerView: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
-                        .frame(height: 7)
+                        .frame(height: 6)
                     Capsule()
-                        .fill(Color.white)
-                        .frame(width: geo.size.width * progressFraction, height: 7)
+                        .fill(Color.white.opacity(0.95))
+                        .frame(width: geo.size.width * progressFraction, height: 6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
