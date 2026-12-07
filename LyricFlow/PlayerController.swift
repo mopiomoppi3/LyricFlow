@@ -10,6 +10,9 @@ final class PlayerController: ObservableObject {
     @Published var isPlaying: Bool = false
     @Published var isLoading: Bool = false
     @Published var currentTime: Double = 0
+    /// Wall-clock time of the last currentTime update; the lyrics
+    /// sweep interpolates between the 0.05s clock ticks with it.
+    private(set) var currentTimeUpdatedAt: Date = Date()
     @Published var duration: Double = 0
     @Published var errorMessage: String?
     @Published var isFullPlayerPresented: Bool = false
@@ -36,6 +39,7 @@ final class PlayerController: ObservableObject {
             guard let self = self else { return }
             Task { @MainActor in
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                self.currentTimeUpdatedAt = Date()
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
                 }

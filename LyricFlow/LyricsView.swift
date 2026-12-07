@@ -183,9 +183,10 @@ private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weig
     default: weight = .medium
     }
     let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+    let effectiveWidth = max(maxWidth - 6, 1)
     let storage = NSTextStorage(string: text, attributes: [.font: font])
     let manager = NSLayoutManager()
-    let container = NSTextContainer(size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+    let container = NSTextContainer(size: CGSize(width: effectiveWidth, height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0
     storage.addLayoutManager(manager)
     manager.addTextContainer(container)
@@ -250,14 +251,10 @@ struct SyncedLyricsScroller: View, Equatable {
         for line in lines {
             result.append(FlowItem(id: nextId, lineIndex: line.index, start: line.time, dotsEnd: 0))
             nextId += 1
-            if line.index + 1 < lines.count {
+            if line.index + 1 < lines.count, let dotsStart = interludeStart(after: line.index) {
                 let next = lines[line.index + 1]
-                let span = next.time - line.time
-                if span >= 5 {
-                    let dotsStart = line.time + min(span * 0.4, 5.0)
-                    result.append(FlowItem(id: nextId, lineIndex: nil, start: dotsStart, dotsEnd: next.time))
-                    nextId += 1
-                }
+                result.append(FlowItem(id: nextId, lineIndex: nil, start: dotsStart, dotsEnd: next.time))
+                nextId += 1
             }
         }
         return result
@@ -376,16 +373,32 @@ struct SyncedLyricsScroller: View, Equatable {
         )
     }
 
+    /// When the interlude after the given line begins, or nil if
+    /// there is none. With syllable timing the singing end is
+    /// known exactly: an interlude is the SILENCE after it, and
+    /// needs a full 5s. Without syllables the line's end is
+    /// unknown, so only a very long start-to-start gap (8s+) is
+    /// treated as an interlude, starting halfway through it.
+    private func interludeStart(after index: Int) -> Double? {
+        guard index + 1 < lines.count else { return nil }
+        let line = lines[index]
+        let next = lines[index + 1]
+        if let syllables = line.syllables, let last = syllables.last {
+            let sungEnd = last.time + last.duration
+            return next.time - sungEnd >= 5 ? sungEnd : nil
+        }
+        let span = next.time - line.time
+        return span >= 8 ? line.time + span * 0.5 : nil
+    }
+
     private func lineEnd(at index: Int) -> Double {
         // If an interlude follows this line, its sweep completes
         // exactly when the dots take over.
+        if let dotsStart = interludeStart(after: index) {
+            return dotsStart
+        }
         if index + 1 < lines.count {
-            let next = lines[index + 1]
-            let span = next.time - lines[index].time
-            if span >= 5 {
-                return lines[index].time + min(span * 0.4, 5.0)
-            }
-            return next.time
+            return lines[index + 1].time
         }
         if durationSeconds > 0 { return durationSeconds }
         return lines[index].time + 5
@@ -459,7 +472,17 @@ private struct ActiveSweepLine: View {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
     var body: some View {
-        let adjusted = player.currentTime + offset
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+            sweepContent(at: context.date)
+        }
+    }
+
+    private func sweepContent(at date: Date) -> some View {
+        // The player clock ticks every 0.05s; interpolate up to one
+        // tick ahead from the last tick's timestamp so the sweep
+        // glides at display rate instead of stepping.
+        let extra = player.isPlaying ? min(date.timeIntervalSince(player.currentTimeUpdatedAt), 0.06) : 0
+        let adjusted = player.currentTime + extra + offset
         let start = line.time
         let span = max(end - start, 0.1)
         let fraction: Double
@@ -493,10 +516,12 @@ private struct ActiveSweepLine: View {
             Text(text)
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
+                .minimumScaleFactor(0.9)
             if localFraction > 0.001 {
                 Text(text)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.9)
                     .mask(
                         LinearGradient(
                             stops: [
