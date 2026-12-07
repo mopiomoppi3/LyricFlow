@@ -336,13 +336,8 @@ struct PlayerView: View {
                     .frame(width: 64, height: 64)
             }
             Spacer()
-            Button {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 42, hitSize: 76) {
                 player.togglePlayPause()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 50))
-                    .foregroundStyle(.white)
-                    .frame(width: 76, height: 76)
             }
             Spacer()
             Button {
@@ -503,6 +498,58 @@ extension UIColor {
         guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return self }
         let factor = max(1 - min(max(amount, 0), 1), 0)
         return UIColor(red: r * factor, green: g * factor, blue: b * factor, alpha: a)
+    }
+}
+
+/// Play/pause glyph that MORPHS between the two shapes (the triangle
+/// splits into the two bars and back) instead of cross-fading, like the
+/// real player's button.
+struct PlayPauseMorph: Shape {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+        var path = Path()
+        // Left piece: left half of the triangle <-> left bar.
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.36 * w), y: rect.minY + mix(0.275 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.36 * w), y: rect.minY + mix(0.725 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        // Right piece: the triangle's tip half <-> right bar.
+        path.move(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.64 * w), y: rect.minY + mix(0.275 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mix(0.5 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mix(0.5 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.64 * w), y: rect.minY + mix(0.725 * h, h)))
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct PlayPauseMorphButton: View {
+    var isPlaying: Bool
+    var color: Color
+    var glyphSize: CGFloat
+    var hitSize: CGFloat
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PlayPauseMorph(progress: isPlaying ? 1 : 0)
+                .fill(color)
+                .frame(width: glyphSize * 0.92, height: glyphSize)
+                .frame(width: hitSize, height: hitSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isPlaying)
     }
 }
 
