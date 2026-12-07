@@ -57,7 +57,10 @@ struct LyricsView: View {
                                 .clipped()
                                 .blur(radius: 55)
                                 .opacity(0.75)
-                                .scaleEffect(1.15)
+                                .scaleEffect(backgroundAnimated ? 1.28 : 1.1)
+                                .rotationEffect(.degrees(backgroundAnimated ? 5 : -5))
+                                .animation(.easeInOut(duration: 18).repeatForever(autoreverses: true), value: backgroundAnimated)
+                                .onAppear { backgroundAnimated = true }
                         default:
                             Color.black
                         }
@@ -157,7 +160,7 @@ struct LyricsView: View {
     }
 }
 
-// MARK: - Synced lyrics scroller (animations disabled for now)
+// MARK: - Synced lyrics scroller (single shared spring, no stagger)
 //
 // Every line shares ONE offset, animated by a single spring when the
 // active line changes -- no per-line stagger, no extra movement, the
@@ -327,6 +330,7 @@ struct SyncedLyricsScroller: View, Equatable {
                                 }
                             }
                             .offset(y: followShift + dragShift)
+                            .animation(.spring(response: 0.5, dampingFraction: 0.86), value: followPos)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -434,17 +438,21 @@ struct SyncedLyricsScroller: View, Equatable {
         settleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if Task.isCancelled { return }
-            dragShift = 0
-            interacting = false
-            followPos = focusPos(for: player.currentTime + offset, in: items)
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+                dragShift = 0
+                interacting = false
+                followPos = focusPos(for: player.currentTime + offset, in: items)
+            }
         }
     }
 
     private func endInteractionNow() {
         settleTask?.cancel()
-        dragShift = 0
-        interacting = false
-        followPos = focusPos(for: player.currentTime + offset, in: items)
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+            dragShift = 0
+            interacting = false
+            followPos = focusPos(for: player.currentTime + offset, in: items)
+        }
     }
 
     // MARK: - Lines
@@ -453,24 +461,107 @@ struct SyncedLyricsScroller: View, Equatable {
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         let isCurrent = line.index == activeLineIndex
         let distance = abs(line.index - activeLineIndex)
-        let blurRadius: CGFloat = interacting ? 0 : isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
-        let baseOpacity: Double = interacting ? 0.95 : isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
-        let scale: CGFloat = interacting ? 1.0 : isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
-        Text(line.text)
-            .foregroundStyle(Color.white)
+        let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
+        let scale: CGFloat = isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
+        Group {
+            if isCurrent {
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: fontWeightName)
+            } else {
+                Text(line.text)
+                    .foregroundStyle(Color.white)
+            }
+        }
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: fontWeightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
+        .animation(.easeInOut(duration: 0.25), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Active line sweep (leaf view)
+//
+// Only this leaf observes the playback clock, so the karaoke sweep
+// updates at the clock's rate while the rest of the list stays
+// still. The sweep runs row by row in reading order (the text is
+// split into its real wrapped rows with TextKit); with LyricsPlus
+// syllable timing it follows the actual sung syllables, otherwise
+// it is distributed across the line's span.
+
+private struct ActiveSweepLine: View {
+    @ObservedObject var player: PlayerController
+    var line: LyricLine
+    var end: Double
+    var contentWidth: CGFloat
+    var fontSize: Double
+    var fontWeightName: String
+
+    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
+
+    var body: some View {
+        let adjusted = player.currentTime + offset
+        let start = line.time
+        let span = max(end - start, 0.1)
+        let fraction: Double
+        if let syllables = line.syllables, !syllables.isEmpty {
+            let total = syllables.reduce(0) { $0 + $1.text.count }
+            var sung = 0.0
+            for syllable in syllables {
+                let count = Double(syllable.text.count)
+                if adjusted >= syllable.time + syllable.duration {
+                    sung += count
+                } else if adjusted > syllable.time {
+                    sung += count * (adjusted - syllable.time) / max(syllable.duration, 0.01)
+                }
+            }
+            fraction = total > 0 ? min(max(sung / Double(total), 0), 1) : 0
+        } else {
+            fraction = min(max((adjusted - start) / span, 0), 1)
+        }
+        let rows = wrappedRows(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        let rowCount = max(rows.count, 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.indices, id: \.self) { rowIndex in
+                sweptRow(rows[rowIndex], localFraction: min(max(fraction * Double(rowCount) - Double(rowIndex), 0), 1))
+            }
+        }
+    }
+
+    private func sweptRow(_ text: String, localFraction: Double) -> some View {
+        let feather = 0.06
+        return ZStack(alignment: .leading) {
+            Text(text)
+                .foregroundStyle(Color.white.opacity(0.45))
+                .lineLimit(1)
+            if localFraction > 0.001 {
+                Text(text)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .white, location: max(localFraction - feather, 0)),
+                                .init(color: .clear, location: min(localFraction + feather, 1))
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            }
+        }
     }
 }
 
 // MARK: - Interlude dots
 //
-// Three static dots shown during a 5s+ gap (intro or interlude);
-// they appear and disappear instantly (animations are disabled).
-// This leaf observes the player itself for the timing.
+// Three dots shown during a 5s+ gap (intro or interlude). They
+// spring open when the gap begins, light up one by one so all
+// three are white by the time the gap ends, then collapse with a
+// fast spring in the last 0.25s. This leaf observes the player
+// itself, so the lighting runs even though the list around it
+// does not re-render with the clock.
 
 struct InterludeDotsView: View {
     @ObservedObject var player: PlayerController
@@ -479,21 +570,43 @@ struct InterludeDotsView: View {
     var fullHeight: CGFloat
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
+    @State private var expanded: Bool = false
 
     private var now: Double { player.currentTime + offset }
-    private var expanded: Bool { now >= start && now < end - 0.25 }
+    private var expandedTarget: Bool { now >= start && now < end - 0.25 }
+
+    /// 0 at the interlude's start, 1 just before it ends (when the
+    /// collapse begins). The dots light up one by one across it, so
+    /// all three are fully white by the time the interlude is over.
+    private var progress: Double {
+        min(max((now - start) / max(end - 0.25 - start, 0.1), 0), 1)
+    }
+
+    private func lit(_ i: Int) -> Double {
+        min(max(progress * 3 - Double(i), 0), 1)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(0..<3, id: \.self) { _ in
+            ForEach(0..<3, id: \.self) { i in
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
-                    .opacity(0.9)
+                    .scaleEffect(0.92 + 0.18 * lit(i))
+                    .opacity(0.35 + 0.65 * lit(i))
             }
         }
+        .scaleEffect(expanded ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: expanded ? fullHeight : 0)
         .clipped()
+        .onAppear {
+            expanded = expandedTarget
+        }
+        .onChange(of: expandedTarget) { _, target in
+            withAnimation(target ? .spring(response: 0.45, dampingFraction: 0.78) : .spring(response: 0.28, dampingFraction: 0.72)) {
+                expanded = target
+            }
+        }
     }
 }
