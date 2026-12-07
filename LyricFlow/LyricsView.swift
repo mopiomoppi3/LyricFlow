@@ -1199,23 +1199,37 @@ struct InterludeDotsView: View {
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
 
-    /// The whole dots window. There is no charge-up
-    /// (タメ) any more — the user dropped it: the dots
-    /// simply pulse for the whole interlude and dart away
-    /// at the end. The pulse cycle is fitted to the whole
-    /// window so the dots complete whole pulses instead of
-    /// being chopped mid-swell, and the whitening runs
-    /// across the same span.
+    /// The whole dots window.
     private var totalDuration: Double {
         max(end - start, 0.1)
     }
 
-    /// The pulse cycle that divides the window into whole
-    /// cycles, nearest to the roughly four-second cycle
-    /// the user settled on.
+    /// The count-in at the end of the interlude (the
+    /// user's image: a conductor's preparatory beats —
+    /// 前振り — "1・2" and then the line enters). The last
+    /// stretch of the window is the count-in; everything
+    /// before it is timed to end exactly where it begins.
+    private var countWindow: Double {
+        min(1.2, totalDuration / 2)
+    }
+
+    private var countStart: Double {
+        end - countWindow
+    }
+
+    private var beatGap: Double {
+        countWindow / 2
+    }
+
+    /// The pulse cycle that divides the pre-count-in span
+    /// into whole cycles, nearest to the roughly
+    /// four-second cycle the user settled on, so the last
+    /// pulse settles back to rest exactly as the count-in
+    /// begins.
     private var pulseCycle: Double {
-        let cycles = max(1.0, (totalDuration / 4.2).rounded())
-        return totalDuration / cycles
+        let span = max(countStart - start, 0.1)
+        let cycles = max(1.0, (span / 4.2).rounded())
+        return span / cycles
     }
 
     /// All three dots pulse together (the user's spec): from
@@ -1230,16 +1244,26 @@ struct InterludeDotsView: View {
         return CGFloat(1.0 + 0.35 * wave)
     }
 
-    /// Whitening across the whole window: the dots turn
-    /// fully white one after another, each one's colour
-    /// deepening gradually (an opacity ramp, not a karaoke
-    /// sweep), and all three are fully white at the end.
-    private func progress(at now: Double) -> Double {
-        min(max((now - start) / totalDuration, 0), 1)
+    /// The count-in beats ARE the whitening: before the
+    /// count-in the dots stay at their base dimness; dot 0
+    /// whitens on the "1" beat and dot 1 on the "2" beat,
+    /// each over about 0.18s, and they stay white. The
+    /// third beat is the next lyric line itself — there is
+    /// no third dot beat.
+    private func lit(_ i: Int, at now: Double) -> Double {
+        guard i < 2 else { return 0 }
+        let beatTime = countStart + Double(i) * beatGap
+        return min(max((now - beatTime) / 0.18, 0), 1)
     }
 
-    private func lit(_ i: Int, at now: Double) -> Double {
-        min(max(progress(at: now) * 3 - Double(i), 0), 1)
+    /// One count beat's swell: up and back over about
+    /// 0.36s, a conductor's flick. Only dots 0 and 1 beat.
+    private func beatBump(_ i: Int, at now: Double) -> CGFloat {
+        guard i < 2 else { return 0 }
+        let beatTime = countStart + Double(i) * beatGap
+        let p = (now - beatTime) / 0.36
+        guard p >= 0, p <= 1 else { return 0 }
+        return CGFloat(0.4 * sin(p * Double.pi))
     }
 
     /// The very end darts smaller — the shrink to nothing
@@ -1253,8 +1277,17 @@ struct InterludeDotsView: View {
         return CGFloat(1 - p * p)
     }
 
-    private func dotScale(at now: Double) -> CGFloat {
-        pulseScale(at: now) * shrinkFactor(at: now)
+    /// Per-dot scale: the shared pulse runs until the
+    /// count-in begins; during the count-in each beating
+    /// dot swells on its own beat. The final dart-shrink
+    /// multiplies everything.
+    private func dotScale(_ i: Int, at now: Double) -> CGFloat {
+        let base = now < countStart ? pulseScale(at: now) : 1.0 + beatBump(i, at: now)
+        return base * shrinkFactor(at: now)
+    }
+
+    private func maxDotScale(at now: Double) -> CGFloat {
+        (0..<3).map { dotScale($0, at: now) }.max() ?? 1
     }
 
     /// The gaps breathe with the swell: spacing widens as
@@ -1265,7 +1298,7 @@ struct InterludeDotsView: View {
     /// other and they vanished as one merged blob (the
     /// user's recording).
     private func dotSpacing(at now: Double) -> CGFloat {
-        8 + max(dotScale(at: now) - 1, 0) * 12
+        8 + max(maxDotScale(at: now) - 1, 0) * 12
     }
 
     var body: some View {
@@ -1282,7 +1315,7 @@ struct InterludeDotsView: View {
                     Circle()
                         .fill(Color.white)
                         .frame(width: 11, height: 11)
-                        .scaleEffect(dotScale(at: liveNow))
+                        .scaleEffect(dotScale(i, at: liveNow))
                         .opacity(0.35 + 0.65 * lit(i, at: liveNow))
                 }
             }
