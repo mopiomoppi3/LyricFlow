@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import WebKit
+import Security
+import Combine
 
 /// A resolved playable stream: the URL plus what it is (itag / mime /
 /// HLS) and which client identity minted it, for preflight and logging.
@@ -55,6 +57,7 @@ final class InnertubeClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        YouTubeAuth.shared.apply(to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -201,6 +204,7 @@ final class InnertubeClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        YouTubeAuth.shared.apply(to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -417,6 +421,7 @@ final class InnertubeClient {
         request.setValue("1.02", forHTTPHeaderField: "X-YouTube-Client-Version")
         request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
         if let visitor { request.setValue(visitor, forHTTPHeaderField: "X-Goog-Visitor-Id") }
+        YouTubeAuth.shared.apply(to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -1511,4 +1516,239 @@ extension PoTokenService {
     }
 </script></head><body></body></html>
 """
+}
+
+
+// MARK: - YouTube account info
+
+extension InnertubeClient {
+    /// After a login, fetch the account's name and
+    /// photo from the account menu and store them for
+    /// the Settings row and the search tab's icon. The
+    /// two values sit in a header renderer somewhere in
+    /// the response tree, so they are found by key.
+    func fetchYouTubeAccount() async {
+        guard YouTubeAuth.shared.isLoggedIn else { return }
+        guard let json = try? await post(path: "account/account_menu", body: webRemixContext()) else { return }
+        var name: String?
+        var avatar: String?
+        func walk(_ value: Any) {
+            if let dict = value as? [String: Any] {
+                if name == nil,
+                   let runs = (dict["accountName"] as? [String: Any])?["runs"] as? [[String: Any]] {
+                    name = runs.compactMap { $0["text"] as? String }.joined()
+                }
+                if avatar == nil,
+                   let photo = dict["accountPhoto"] as? [String: Any],
+                   let thumbs = photo["thumbnails"] as? [[String: Any]] {
+                    avatar = thumbs.last?["url"] as? String
+                }
+                for v in dict.values { walk(v) }
+            } else if let arr = value as? [Any] {
+                for v in arr { walk(v) }
+            }
+        }
+        walk(json)
+        await MainActor.run {
+            YouTubeAuth.shared.setAccount(name: name, avatar: avatar.flatMap(URL.init(string:)))
+        }
+    }
+}
+
+// MARK: - YouTube sign-in state
+
+/// The user's YouTube sign-in, captured by the in-app
+/// browser login (SettingsView) as youtube.com
+/// cookies and kept in the Keychain. Requests carry
+/// the cookies plus a SAPISIDHASH authorization
+/// header — the combination YouTube's own web client
+/// uses. This is also what gets playback past the
+/// "Sign in to confirm you're not a bot" wall that
+/// stopped every anonymous client profile on
+/// 2026-12-07 (LOGIN_REQUIRED on all of them).
+final class YouTubeAuth: ObservableObject {
+    static let shared = YouTubeAuth()
+
+    @Published private(set) var accountName: String?
+    @Published private(set) var avatarURL: URL?
+
+    private let service = "com.moppi.lyricflow.youtube"
+    private var cookies: [String: String] = [:]
+
+    var sapisid: String? {
+        cookies["SAPISID"] ?? cookies["__Secure-3PAPISID"] ?? cookies["__Secure-1PAPISID"]
+    }
+
+    var isLoggedIn: Bool { sapisid != nil }
+
+    private init() {
+        cookies = Self.loadCookies(service: service)
+        accountName = UserDefaults.standard.string(forKey: "youtubeAccountName")
+        if let s = UserDefaults.standard.string(forKey: "youtubeAvatarURL") {
+            avatarURL = URL(string: s)
+        }
+    }
+
+    private static func loadCookies(service: String) -> [String: String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "cookies",
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        return dict
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(cookies) else { return }
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "cookies"
+        ]
+        SecItemDelete(base as CFDictionary)
+        var attrs = base
+        attrs[kSecValueData as String] = data
+        SecItemAdd(attrs as CFDictionary, nil)
+    }
+
+    func save(cookies newCookies: [String: String]) {
+        cookies = newCookies
+        persist()
+        objectWillChange.send()
+    }
+
+    func logout() {
+        cookies = [:]
+        accountName = nil
+        avatarURL = nil
+        UserDefaults.standard.removeObject(forKey: "youtubeAccountName")
+        UserDefaults.standard.removeObject(forKey: "youtubeAvatarURL")
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "cookies"
+        ]
+        SecItemDelete(base as CFDictionary)
+        objectWillChange.send()
+    }
+
+    func setAccount(name: String?, avatar: URL?) {
+        accountName = name
+        avatarURL = avatar
+        UserDefaults.standard.set(name, forKey: "youtubeAccountName")
+        UserDefaults.standard.set(avatar?.absoluteString, forKey: "youtubeAvatarURL")
+    }
+
+    private var cookieHeader: String? {
+        guard isLoggedIn else { return nil }
+        return cookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    /// SAPISIDHASH for the music.youtube.com origin:
+    /// "SAPISIDHASH <ts>_<sha1(ts + ' ' + sapisid +
+    /// ' ' + origin)>".
+    private var authorizationHeader: String? {
+        guard let sapisid else { return nil }
+        let ts = Int(Date().timeIntervalSince1970)
+        let hash = SHA1.hexDigest("\(ts) \(sapisid) https://music.youtube.com")
+        return "SAPISIDHASH \(ts)_\(hash)"
+    }
+
+    /// Adds the sign-in headers to a request; a no-op
+    /// while logged out, so anonymous behaviour is
+    /// untouched.
+    func apply(to request: inout URLRequest) {
+        guard isLoggedIn else { return }
+        if let cookieHeader {
+            request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        }
+        if let authorizationHeader {
+            request.setValue(authorizationHeader, forHTTPHeaderField: "Authorization")
+        }
+        request.setValue("0", forHTTPHeaderField: "X-Goog-AuthUser")
+    }
+}
+
+// MARK: - SHA-1
+
+/// Minimal SHA-1 (FIPS 180-1), needed for the
+/// SAPISIDHASH header: CryptoKit has no SHA-1 and
+/// CommonCrypto is not importable from Swift here.
+/// Verified against the standard "abc" test vector
+/// (a9993e364706816aba3e25717850c26c9cd0d89d).
+enum SHA1 {
+    static func hexDigest(_ string: String) -> String {
+        digest([UInt8](string.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func rol(_ value: UInt32, _ bits: UInt32) -> UInt32 {
+        (value << bits) | (value >> (32 - bits))
+    }
+
+    static func digest(_ message: [UInt8]) -> [UInt8] {
+        var h: [UInt32] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
+        var msg = message
+        let bitLength = UInt64(message.count) * 8
+        msg.append(0x80)
+        while msg.count % 64 != 56 { msg.append(0) }
+        for i in (0..<8).reversed() {
+            msg.append(UInt8((bitLength >> UInt64(i * 8)) & 0xff))
+        }
+        for chunkStart in stride(from: 0, to: msg.count, by: 64) {
+            var w = [UInt32](repeating: 0, count: 80)
+            for i in 0..<16 {
+                let j = chunkStart + i * 4
+                w[i] = UInt32(msg[j]) << 24 | UInt32(msg[j + 1]) << 16 | UInt32(msg[j + 2]) << 8 | UInt32(msg[j + 3])
+            }
+            for i in 16..<80 {
+                w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1)
+            }
+            var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4]
+            for i in 0..<80 {
+                let f: UInt32
+                let k: UInt32
+                switch i {
+                case 0..<20:
+                    f = (b & c) | (~b & d)
+                    k = 0x5A827999
+                case 20..<40:
+                    f = b ^ c ^ d
+                    k = 0x6ED9EBA1
+                case 40..<60:
+                    f = (b & c) | (b & d) | (c & d)
+                    k = 0x8F1BBCDC
+                default:
+                    f = b ^ c ^ d
+                    k = 0xCA62C1D6
+                }
+                let temp = rol(a, 5) &+ f &+ e &+ k &+ w[i]
+                e = d
+                d = c
+                c = rol(b, 30)
+                b = a
+                a = temp
+            }
+            h[0] &+= a
+            h[1] &+= b
+            h[2] &+= c
+            h[3] &+= d
+            h[4] &+= e
+        }
+        var out = [UInt8]()
+        for value in h {
+            out.append(UInt8((value >> 24) & 0xff))
+            out.append(UInt8((value >> 16) & 0xff))
+            out.append(UInt8((value >> 8) & 0xff))
+            out.append(UInt8(value & 0xff))
+        }
+        return out
+    }
 }

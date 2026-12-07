@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct SettingsView: View {
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -13,6 +14,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
+    @State private var showYouTubeLogin = false
+    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
 
     var body: some View {
         NavigationStack {
@@ -73,6 +76,43 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    if youTubeAuth.isLoggedIn {
+                        HStack(spacing: 10) {
+                            if let url = youTubeAuth.avatarURL {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().scaledToFill()
+                                    } else {
+                                        Color.secondary.opacity(0.2)
+                                    }
+                                }
+                                .frame(width: 32, height: 32)
+                                .clipShape(Circle())
+                            }
+                            Text(youTubeAuth.accountName ?? "ログイン中")
+                        }
+                        Button("ログアウト", role: .destructive) {
+                            youTubeAuth.logout()
+                            // Clear the web view's own
+                            // session too, so the next
+                            // login starts signed out.
+                            let store = WKWebsiteDataStore.default().httpCookieStore
+                            store.getAllCookies { cookies in
+                                for cookie in cookies where cookie.domain.contains("youtube.com") || cookie.domain.contains("google.com") {
+                                    store.delete(cookie)
+                                }
+                            }
+                        }
+                    } else {
+                        Button("YouTube にログイン") { showYouTubeLogin = true }
+                    }
+                } header: {
+                    Text("YouTube")
+                } footer: {
+                    Text("ログインすると、YouTube 側の「ボット確認」で止められた再生が通るようになる場合があります。ログイン情報は端末のキーチェーンに保存され、YouTube へのリクエストにだけ使われます。")
+                }
+
+                Section {
                     Button("エラーログを見る") {
                         logText = AppLog.text
                         showLog = true
@@ -94,6 +134,9 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showYouTubeLogin) {
+                YouTubeLoginView()
             }
             .sheet(isPresented: $showLog) {
                 NavigationStack {
@@ -117,6 +160,110 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+// MARK: - YouTube login sheet
+
+/// Sign-in in an in-app browser on music.youtube.com.
+/// While the sheet is open, the stored cookies are
+/// polled; as soon as a SAPISID cookie exists the
+/// login counts as complete, the cookies are saved to
+/// the Keychain (YouTubeAuth) and the sheet dismisses
+/// itself. Google sometimes refuses sign-in inside
+/// embedded web views ("this browser may not be
+/// secure") — if that page appears, there is no way
+/// around it from inside the app.
+private struct YouTubeLoginView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                YouTubeLoginWebView(onCookies: harvest)
+                Text("YouTube Music にログインしてください。ログインが完了すると自動で閉じます。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .navigationTitle("YouTube ログイン")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func harvest(_ cookies: [HTTPCookie]) {
+        var dict: [String: String] = [:]
+        for cookie in cookies where cookie.domain.contains("youtube.com") || cookie.domain.contains("google.com") {
+            dict[cookie.name] = cookie.value
+        }
+        guard dict["SAPISID"] != nil || dict["__Secure-3PAPISID"] != nil else { return }
+        YouTubeAuth.shared.save(cookies: dict)
+        Task { await InnertubeClient.shared.fetchYouTubeAccount() }
+        dismiss()
+    }
+}
+
+private struct YouTubeLoginWebView: UIViewRepresentable {
+    var onCookies: ([HTTPCookie]) -> Void
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.webView = webView
+        webView.load(URLRequest(url: URL(string: "https://music.youtube.com")!))
+        context.coordinator.startPolling()
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.stopPolling()
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCookies: onCookies)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onCookies: ([HTTPCookie]) -> Void
+        weak var webView: WKWebView?
+        private var timer: Timer?
+
+        init(onCookies: @escaping ([HTTPCookie]) -> Void) {
+            self.onCookies = onCookies
+        }
+
+        func startPolling() {
+            timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+                self?.poll()
+            }
+        }
+
+        func stopPolling() {
+            timer?.invalidate()
+            timer = nil
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            poll()
+        }
+
+        private func poll() {
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
+                self?.onCookies(cookies)
             }
         }
     }

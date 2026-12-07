@@ -572,9 +572,30 @@ struct SearchView: View {
         }
     }
 
-    /// The top-right account icon: the YouTube account's avatar
-    /// once login lands; until then the grey default icon.
+    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+
+    /// The top-right account icon: the YouTube account's
+    /// avatar once logged in; otherwise the grey default
+    /// icon.
     private var accountIcon: some View {
+        Group {
+            if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        accountDefaultIcon
+                    }
+                }
+            } else {
+                accountDefaultIcon
+            }
+        }
+        .frame(width: 36, height: 36)
+        .clipShape(Circle())
+    }
+
+    private var accountDefaultIcon: some View {
         ZStack {
             Circle()
                 .fill(Color(.systemGray3))
@@ -582,7 +603,6 @@ struct SearchView: View {
                 .font(.system(size: 18))
                 .foregroundStyle(.white)
         }
-        .frame(width: 36, height: 36)
     }
 
     private var searchFieldRow: some View {
