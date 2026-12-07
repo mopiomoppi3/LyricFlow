@@ -161,12 +161,12 @@ struct LyricsView: View {
                 }
                 .mask(edgeFadeMask)
                 .onChange(of: current) { _, newValue in
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        proxy.scrollTo(newValue, anchor: .center)
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
+                        proxy.scrollTo(newValue, anchor: UnitPoint(x: 0.5, y: 0.16))
                     }
                 }
                 .onAppear {
-                    proxy.scrollTo(current, anchor: .center)
+                    proxy.scrollTo(current, anchor: UnitPoint(x: 0.5, y: 0.16))
                 }
             }
             if showProvider {
@@ -182,8 +182,18 @@ struct LyricsView: View {
     @ViewBuilder
     private func lineView(line: LyricLine, lines: [LyricLine], current: Int, contentWidth: CGFloat) -> some View {
         let distance = abs(line.index - current)
-        let blurRadius: CGFloat = distance <= 1 ? 0 : min(CGFloat(distance - 1) * 1.4, 5)
-        let baseOpacity: Double = line.index == current ? 1.0 : (line.index < current ? 0.35 : 0.45)
+        let blurRadius: CGFloat
+        let baseOpacity: Double
+        if line.index == current {
+            blurRadius = 0
+            baseOpacity = 1.0
+        } else if line.index < current {
+            blurRadius = distance == 1 ? 0.8 : min(1.6 + CGFloat(distance - 2) * 1.3, 5)
+            baseOpacity = 0.35
+        } else {
+            blurRadius = min(CGFloat(distance) * 1.3, 6.5)
+            baseOpacity = max(0.52 - Double(distance) * 0.055, 0.2)
+        }
         Group {
             if line.index == current {
                 sweptLine(line: line, lines: lines, contentWidth: contentWidth)
