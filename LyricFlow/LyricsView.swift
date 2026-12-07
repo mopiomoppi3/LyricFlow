@@ -1293,10 +1293,18 @@ struct InterludeDotsView: View {
         return span / cycles
     }
 
-    /// Inside the finale: exactly two cycles in the
-    /// ターンタン rhythm — the first takes 60% of the
-    /// window, the second 40% — and the second
-    /// contraction completes at `end`.
+    /// Inside the finale: exactly two CONTRACTIONS in
+    /// the ターンタン rhythm — the first takes 60% of
+    /// the window, the second 40% — and the second
+    /// contraction completes at `end`. The dots squeeze
+    /// BELOW their resting size here (the user's "1・2"
+    /// was always the contractions): the finale used to
+    /// reuse the swell waveform, so on device it read as
+    /// "swell, swell, shrink" instead of two squeezes
+    /// (the user's report on v1.28, 2026-12-08). The
+    /// pre-finale pulse still only swells; the dart
+    /// shrink at the very end multiplies on top, so the
+    /// second squeeze flows straight into the vanish.
     private func scale(at now: Double) -> CGFloat {
         if now >= finaleStart {
             let local = now - finaleStart
@@ -1308,7 +1316,7 @@ struct InterludeDotsView: View {
                 phase = (local - firstLength) / (finaleWindow - firstLength) * 2 * Double.pi
             }
             let wave = 0.5 - 0.5 * cos(phase)
-            return CGFloat(1.0 + 0.35 * wave)
+            return CGFloat(1.0 - 0.35 * wave)
         }
         return pulseScale(at: now)
     }
