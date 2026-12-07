@@ -508,9 +508,11 @@ extension UIColor {
     }
 }
 
-/// Play/pause glyph that MORPHS between the two shapes (the triangle
-/// splits into the two bars and back) instead of cross-fading, like the
-/// real player's button.
+/// Play/pause glyph that MORPHS between the two shapes, matched to
+/// the real player's animation: the triangle splits down the middle,
+/// the left half flattens into the left bar FIRST while the tip
+/// collapses into the right bar, with a slight overshoot and a small
+/// scale pulse as it settles. No cross-fade anywhere.
 struct PlayPauseMorph: Shape {
     var progress: CGFloat
 
@@ -522,19 +524,25 @@ struct PlayPauseMorph: Shape {
     func path(in rect: CGRect) -> Path {
         let w = rect.width
         let h = rect.height
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+        let p = min(max(progress, -0.08), 1.08)
+        // The left piece settles early; the right piece follows a
+        // smoothstep so the tip lingers, then snaps into the bar.
+        let tL = min(max(p * 1.45, 0), 1)
+        let tR = p * p * (3 - 2 * p)
+        func mixL(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tL }
+        func mixR(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tR }
         var path = Path()
-        // Left piece: left half of the triangle <-> left bar.
+        // Left piece: left half of the triangle <-> left bar (0 .. 0.35w).
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.36 * w), y: rect.minY + mix(0.275 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.36 * w), y: rect.minY + mix(0.725 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.35 * w), y: rect.minY + mixL(0.25 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.35 * w), y: rect.minY + mixL(0.75 * h, h)))
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
-        // Right piece: the triangle's tip half <-> right bar.
-        path.move(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.64 * w), y: rect.minY + mix(0.275 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mix(0.5 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mix(0.5 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX + mix(0.55 * w, 0.64 * w), y: rect.minY + mix(0.725 * h, h)))
+        // Right piece: the triangle's tip half <-> right bar (0.65w .. w).
+        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.65 * w), y: rect.minY + mixR(0.25 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mixR(0.5 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mixR(0.5 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.65 * w), y: rect.minY + mixR(0.75 * h, h)))
         path.closeSubpath()
         return path
     }
@@ -551,12 +559,17 @@ struct PlayPauseMorphButton: View {
         Button(action: action) {
             PlayPauseMorph(progress: isPlaying ? 1 : 0)
                 .fill(color)
+                .phaseAnimator([1.0, 1.07, 1.0], trigger: isPlaying) { content, scale in
+                    content.scaleEffect(scale)
+                } animation: { _ in
+                    .easeInOut(duration: 0.16)
+                }
                 .frame(width: glyphSize * 0.92, height: glyphSize)
                 .frame(width: hitSize, height: hitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isPlaying)
+        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: isPlaying)
     }
 }
 
