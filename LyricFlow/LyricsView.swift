@@ -188,34 +188,95 @@ struct SyncedLyricsScroller: View {
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
-    @State private var lineHeights: [Int: CGFloat] = [:]
-    @State private var followIndex: Int = 0
+    @State private var itemHeights: [Int: CGFloat] = [:]
+    @State private var followPos: Int = 0
     @State private var dragShift: CGFloat = 0
     @State private var dragBase: CGFloat = 0
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
-    private var current: Int { currentIndex() }
+    private var adjusted: Double { currentTime + offset }
+
+    /// One row of the flow: either a lyric line or an interlude-dots
+    /// slot inserted where the gap to the next line is 5s or more
+    /// (including the intro before the first line).
+    private struct FlowItem {
+        var id: Int
+        var lineIndex: Int?
+        var start: Double
+        var dotsEnd: Double
+    }
+
+    private var items: [FlowItem] {
+        var result: [FlowItem] = []
+        var nextId = 0
+        if let first = lines.first, first.time >= 5 {
+            result.append(FlowItem(id: nextId, lineIndex: nil, start: 0, dotsEnd: first.time))
+            nextId += 1
+        }
+        for line in lines {
+            result.append(FlowItem(id: nextId, lineIndex: line.index, start: line.time, dotsEnd: 0))
+            nextId += 1
+            if line.index + 1 < lines.count {
+                let next = lines[line.index + 1]
+                let span = next.time - line.time
+                if span >= 5 {
+                    let dotsStart = line.time + min(span * 0.4, 5.0)
+                    result.append(FlowItem(id: nextId, lineIndex: nil, start: dotsStart, dotsEnd: next.time))
+                    nextId += 1
+                }
+            }
+        }
+        return result
+    }
+
+    /// The item the view is focused on right now: the last item whose
+    /// start has passed. During an interlude that is the dots slot,
+    /// so no lyric line stays active while the dots breathe.
+    private var focusPos: Int {
+        var pos = 0
+        for (i, item) in items.enumerated() {
+            if item.start <= adjusted {
+                pos = i
+            } else {
+                break
+            }
+        }
+        return pos
+    }
+
+    private var activeLineIndex: Int {
+        items.indices.contains(focusPos) ? (items[focusPos].lineIndex ?? -1) : -1
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let flow = items
+        let focus = focusPos
+        return VStack(spacing: 0) {
             GeometryReader { geo in
                 let contentWidth = max(geo.size.width - 24, 0)
-                let followShift = -prefixHeight(upTo: max(followIndex - 1, 0), contentWidth: contentWidth)
+                let followShift = -prefixHeight(upTo: max(followPos - 1, 0), in: flow, contentWidth: contentWidth)
                 ZStack(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: spacing) {
-                        ForEach(lines) { line in
-                            lineView(line: line, contentWidth: contentWidth)
-                                .background(GeometryReader { g in
-                                    Color.clear.preference(key: LineHeightKey.self, value: [line.index: g.size.height])
-                                })
-                                .offset(y: followShift + dragShift)
-                                .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(min(abs(line.index - followIndex), 12)) * 0.04), value: followIndex)
-                                .onTapGesture {
-                                    endInteractionNow()
-                                    onSeek(line.time)
+                        ForEach(flow.indices, id: \.self) { pos in
+                            let item = flow[pos]
+                            Group {
+                                if let lineIndex = item.lineIndex {
+                                    lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                        .onTapGesture {
+                                            endInteractionNow()
+                                            onSeek(lines[lineIndex].time)
+                                        }
+                                } else {
+                                    InterludeDotsView(now: adjusted, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
                                 }
+                            }
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
+                            })
+                            .offset(y: followShift + dragShift)
+                            .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(min(abs(pos - followPos), 12)) * 0.04), value: followPos)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -225,18 +286,18 @@ struct SyncedLyricsScroller: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .gesture(dragGesture(containerHeight: geo.size.height, contentWidth: contentWidth, followShift: followShift))
+                .gesture(dragGesture(containerHeight: geo.size.height, contentWidth: contentWidth, followShift: followShift, flow: flow))
             }
             .mask(edgeFadeMask)
             .onPreferenceChange(LineHeightKey.self) { heights in
-                lineHeights.merge(heights) { _, new in new }
+                itemHeights.merge(heights) { _, new in new }
             }
             .onAppear {
-                followIndex = current
+                followPos = focus
             }
-            .onChange(of: current) { _, newValue in
+            .onChange(of: focus) { _, newValue in
                 if !interacting {
-                    followIndex = newValue
+                    followPos = newValue
                 }
             }
             if showProvider {
@@ -263,42 +324,41 @@ struct SyncedLyricsScroller: View {
 
     // MARK: - Geometry
 
-    private func height(of line: LyricLine, contentWidth: CGFloat) -> CGFloat {
-        if let measured = lineHeights[line.index] { return measured }
-        let rows = wrappedRows(text: line.text, maxWidth: contentWidth).count
-        return CGFloat(rows) * CGFloat(fontSize) * 1.32
+    private func height(of item: FlowItem, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
+        if let measured = itemHeights[item.id] { return measured }
+        if let lineIndex = item.lineIndex {
+            let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth).count
+            return CGFloat(rows) * CGFloat(fontSize) * 1.32
+        }
+        return 0
     }
 
-    private func prefixHeight(upTo index: Int, contentWidth: CGFloat) -> CGFloat {
+    private func prefixHeight(upTo pos: Int, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
         var total: CGFloat = 0
-        for line in lines where line.index < index {
-            total += height(of: line, contentWidth: contentWidth) + spacing
+        for p in flow.indices where p < pos {
+            total += height(of: flow[p], in: flow, contentWidth: contentWidth) + spacing
         }
         return total
     }
 
-    private func currentIndex() -> Int {
-        let adjusted = currentTime + offset
-        var index = 0
-        for (i, line) in lines.enumerated() {
-            if line.time <= adjusted {
-                index = i
-            } else {
-                break
-            }
-        }
-        return index
-    }
-
     private func lineEnd(at index: Int) -> Double {
-        if index + 1 < lines.count { return lines[index + 1].time }
+        // If an interlude follows this line, its sweep completes
+        // exactly when the dots take over.
+        if index + 1 < lines.count {
+            let next = lines[index + 1]
+            let span = next.time - lines[index].time
+            if span >= 5 {
+                return lines[index].time + min(span * 0.4, 5.0)
+            }
+            return next.time
+        }
         if durationSeconds > 0 { return durationSeconds }
         return lines[index].time + 5
     }
 
     // MARK: - Manual scrolling
 
-    private func dragGesture(containerHeight: CGFloat, contentWidth: CGFloat, followShift: CGFloat) -> some Gesture {
+    private func dragGesture(containerHeight: CGFloat, contentWidth: CGFloat, followShift: CGFloat, flow: [FlowItem]) -> some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
                 settleTask?.cancel()
@@ -306,7 +366,7 @@ struct SyncedLyricsScroller: View {
                     interacting = true
                     dragBase = dragShift
                 }
-                let totalHeight = prefixHeight(upTo: lines.count, contentWidth: contentWidth) + 10
+                let totalHeight = prefixHeight(upTo: flow.count, in: flow, contentWidth: contentWidth) + 10
                 let minTotal = -(totalHeight - containerHeight) - 40
                 let maxTotal: CGFloat = 30
                 let wanted = followShift + dragBase + value.translation.height
@@ -326,7 +386,7 @@ struct SyncedLyricsScroller: View {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
                 dragShift = 0
                 interacting = false
-                followIndex = current
+                followPos = focusPos
             }
         }
     }
@@ -336,7 +396,7 @@ struct SyncedLyricsScroller: View {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             dragShift = 0
             interacting = false
-            followIndex = current
+            followPos = focusPos
         }
     }
 
@@ -344,8 +404,8 @@ struct SyncedLyricsScroller: View {
 
     @ViewBuilder
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
-        let isCurrent = line.index == current
-        let distance = abs(line.index - current)
+        let isCurrent = line.index == activeLineIndex
+        let distance = abs(line.index - activeLineIndex)
         let blurRadius: CGFloat = interacting ? 0 : isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = interacting ? 0.95 : isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = interacting ? 1.0 : isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
@@ -361,7 +421,7 @@ struct SyncedLyricsScroller: View {
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
-        .animation(.easeInOut(duration: 0.25), value: interacting ? -1 : current)
+        .animation(.easeInOut(duration: 0.25), value: interacting ? -1 : focusPos)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -370,7 +430,6 @@ struct SyncedLyricsScroller: View {
     /// line-level timestamps only, so the sweep is distributed evenly
     /// across the line's span.
     private func sweptLine(line: LyricLine, contentWidth: CGFloat) -> some View {
-        let adjusted = currentTime + offset
         let start = line.time
         let end = lineEnd(at: line.index)
         let span = max(end - start, 0.1)
@@ -437,5 +496,70 @@ struct SyncedLyricsScroller: View {
             if glyphRange.length == 0 { break }
         }
         return rows.isEmpty ? [text] : rows
+    }
+}
+
+// MARK: - Interlude dots
+//
+// Three dots shown during a 5s+ gap (intro or interlude). They
+// spring open when the gap begins, breathe left-to-right while it
+// lasts (also lighting up with the gap's progress), swell in the
+// last 0.6s, then collapse with a fast spring in the last 0.25s so
+// the next line springs up into the freed space.
+
+struct InterludeDotsView: View {
+    var now: Double
+    var start: Double
+    var end: Double
+    var fullHeight: CGFloat
+
+    @State private var expanded: Bool = false
+
+    private var expandedTarget: Bool { now >= start && now < end - 0.25 }
+    private var remaining: Double { end - now }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 11, height: 11)
+                    .scaleEffect(dotScale(i))
+                    .opacity(dotOpacity(i))
+            }
+        }
+        .scaleEffect(expanded ? 1 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: expanded ? fullHeight : 0)
+        .clipped()
+        .onAppear {
+            expanded = expandedTarget
+        }
+        .onChange(of: expandedTarget) { _, target in
+            withAnimation(target ? .spring(response: 0.45, dampingFraction: 0.78) : .spring(response: 0.28, dampingFraction: 0.72)) {
+                expanded = target
+            }
+        }
+    }
+
+    private func wave(_ i: Int) -> Double {
+        sin((now - start) * (2 * Double.pi / 1.6) + Double(i) * (2 * Double.pi / 3))
+    }
+
+    private var swellT: Double {
+        min(max((0.6 - remaining) / 0.35, 0), 1)
+    }
+
+    private func dotScale(_ i: Int) -> CGFloat {
+        let breathing = 1.025 + 0.175 * wave(i)
+        let swell = 1.05 + 0.27 * swellT
+        return CGFloat(max(breathing, swell))
+    }
+
+    private func dotOpacity(_ i: Int) -> Double {
+        let breathing = 0.675 + 0.325 * wave(i)
+        let progress = min(max((now - start) / max(end - start, 0.1), 0), 1)
+        let litBoost = min(max(progress * 3 - Double(i), 0), 1) * 0.25
+        return min(max(breathing + litBoost, swellT), 1.0)
     }
 }
