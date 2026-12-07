@@ -236,6 +236,79 @@ private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weig
     return rows.isEmpty ? [text] : rows
 }
 
+/// One laid-out glyph of a wrapped row: its character, its x
+/// offset inside the row, and its index among the line's
+/// countable (non-whitespace) characters — the same unit the
+/// sweep's sung count uses, so a glyph knows when the front has
+/// passed it.
+private struct RowGlyph {
+    var char: String
+    var x: CGFloat
+    var countableIndex: Int?
+}
+
+private struct RowLayout {
+    var text: String
+    var width: CGFloat
+    var glyphs: [RowGlyph]
+}
+
+/// wrappedRows plus per-glyph positions, from the same TextKit
+/// layout, so the sung layer can be drawn character by character
+/// at exactly the positions the base text uses.
+private func wrappedRowGlyphs(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [RowLayout] {
+    guard maxWidth > 0, !text.isEmpty else { return [RowLayout(text: text, width: 0, glyphs: [])] }
+    let weight: UIFont.Weight
+    switch weightName {
+    case "semibold": weight = .semibold
+    case "regular": weight = .regular
+    case "bold": weight = .bold
+    default: weight = .medium
+    }
+    let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+    let effectiveWidth = max(maxWidth - 6, 1)
+    let storage = NSTextStorage(string: text, attributes: [.font: font])
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(size: CGSize(width: effectiveWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    storage.addLayoutManager(manager)
+    manager.addTextContainer(container)
+    var result: [RowLayout] = []
+    var glyphIndex = 0
+    var countable = 0
+    while glyphIndex < manager.numberOfGlyphs {
+        var glyphRange = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &glyphRange)
+        let usedRect = manager.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let charRange = manager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        let rowText = (text as NSString).substring(with: charRange)
+        if rowText.isEmpty {
+            glyphIndex = NSMaxRange(glyphRange)
+            if glyphRange.length == 0 { break }
+            continue
+        }
+        var glyphs: [RowGlyph] = []
+        var g = glyphIndex
+        let rowEnd = NSMaxRange(glyphRange)
+        while g < rowEnd {
+            var effective = NSRange()
+            let gRange = NSRange(location: g, length: 1)
+            let rect = manager.boundingRect(forGlyphRange: gRange, in: container)
+            let gCharRange = manager.characterRange(forGlyphRange: gRange, actualGlyphRange: &effective)
+            let ch = (text as NSString).substring(with: gCharRange)
+            let nonWhitespace = ch.filter { !$0.isWhitespace }.count
+            glyphs.append(RowGlyph(char: ch, x: rect.minX - usedRect.minX, countableIndex: nonWhitespace > 0 ? countable : nil))
+            countable += nonWhitespace
+            g += max(effective.length, 1)
+            if effective.length == 0 { break }
+        }
+        result.append(RowLayout(text: rowText, width: usedRect.width, glyphs: glyphs))
+        glyphIndex = rowEnd
+        if glyphRange.length == 0 { break }
+    }
+    return result.isEmpty ? [RowLayout(text: text, width: 0, glyphs: [])] : result
+}
+
 struct SyncedLyricsScroller: View, Equatable {
     var lines: [LyricLine]
     var provider: String
@@ -581,13 +654,13 @@ private struct ActiveSweepLine: View {
         // second saturated the main thread during playback, which
         // also made menus and pickers feel dead while a song was
         // playing. Only the sweep fraction advances per frame.
-        let rows = wrappedRows(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        let rowLayouts = wrappedRowGlyphs(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-            sweepContent(rows: rows)
+            sweepContent(rowLayouts: rowLayouts)
         }
     }
 
-    private func sweepContent(rows: [String]) -> some View {
+    private func sweepContent(rowLayouts: [RowLayout]) -> some View {
         // Read the player's clock directly at display rate: the
         // published currentTime arrives in bunches under load,
         // which froze the sweep and then made it leap.
@@ -595,6 +668,7 @@ private struct ActiveSweepLine: View {
         let start = line.time
         let span = max(end - start, 0.1)
         let fraction: Double
+        let sungCount: Double
         if let syllables = line.syllables, !syllables.isEmpty {
             // Whitespace syllables are invisible, so they must not
             // consume sweep travel: otherwise the front silently
@@ -681,39 +755,60 @@ private struct ActiveSweepLine: View {
                 }
             }
             fraction = total > 0 ? min(max(sung / total, 0), 1) : 0
+            sungCount = sung
         } else {
             fraction = min(max((adjusted - start) / span, 0), 1)
+            sungCount = fraction * sweepCharCount(line.text)
         }
-        let rowCount = max(rows.count, 1)
+        let rowCount = max(rowLayouts.count, 1)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(rows.indices, id: \.self) { rowIndex in
-                sweptRow(rows[rowIndex], localFraction: min(max(fraction * Double(rowCount) - Double(rowIndex), 0), 1))
+            ForEach(rowLayouts.indices, id: \.self) { rowIndex in
+                sweptRow(rowLayouts[rowIndex], localFraction: min(max(fraction * Double(rowCount) - Double(rowIndex), 0), 1), sung: sungCount)
             }
         }
     }
 
-    private func sweptRow(_ text: String, localFraction: Double) -> some View {
+    private func sweptRow(_ row: RowLayout, localFraction: Double, sung: Double) -> some View {
         let feather = 0.012
-        return ZStack(alignment: .leading) {
-            Text(text)
+        let sweepMask = LinearGradient(
+            stops: [
+                .init(color: .white, location: max(localFraction - feather, 0)),
+                .init(color: .clear, location: min(localFraction + feather, 1))
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+        return ZStack(alignment: .topLeading) {
+            Text(row.text)
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
             if localFraction > 0.001 {
-                Text(text)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white, location: max(localFraction - feather, 0)),
-                                .init(color: .clear, location: min(localFraction + feather, 1))
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                if row.glyphs.isEmpty {
+                    Text(row.text)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.9)
+                        .mask(sweepMask)
+                } else {
+                    // The sung layer is drawn character by
+                    // character at the TextKit positions: once
+                    // the sweep front has passed a character it
+                    // floats up about 2pt, one character at a
+                    // time, with a soft ease-out.
+                    ZStack(alignment: .topLeading) {
+                        ForEach(row.glyphs.indices, id: \.self) { gi in
+                            let glyph = row.glyphs[gi]
+                            let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
+                            Text(glyph.char)
+                                .foregroundStyle(Color.white)
+                                .offset(x: glyph.x, y: passed ? -2 : 0)
+                                .animation(.easeOut(duration: 0.35), value: passed)
+                        }
+                    }
+                    .frame(width: row.width, alignment: .topLeading)
+                    .mask(sweepMask)
+                }
             }
         }
     }
