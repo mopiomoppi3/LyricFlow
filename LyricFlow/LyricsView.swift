@@ -322,6 +322,41 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> (segme
 /// replaced by the word-balanced split of the whole
 /// line, provided the balanced split does not itself
 /// end in an orphan.
+/// Never break immediately BEFORE a particle (the
+/// user's screenshot: あの人 / はあんなに出来るのに —
+/// the は belongs with the row above). If a row starts
+/// with a particle, the particle moves up to the end of
+/// the previous row, provided that row still fits;
+/// two-character particles （から・まで・でも・のに
+/// etc.) move as a unit.
+private func particleFixed(_ rows: [String], font: UIFont, effectiveWidth: CGFloat) -> [String] {
+    guard rows.count > 1 else { return rows }
+    let singles: Set<Character> = ["は", "が", "を", "に", "へ", "と", "も", "の", "か", "ね", "よ", "な", "わ", "や", "だ", "で", "て", "し"]
+    let doubles: Set<String> = ["から", "まで", "より", "だけ", "しか", "でも", "けど", "のに", "ので", "ても", "とも", "には", "では", "とは"]
+    func width(of string: String) -> CGFloat {
+        (string as NSString).size(withAttributes: [.font: font]).width
+    }
+    var result = rows
+    for i in 0..<(result.count - 1) {
+        let next = result[i + 1]
+        guard !next.isEmpty else { continue }
+        var particle = ""
+        if next.count >= 2, doubles.contains(String(next.prefix(2))) {
+            particle = String(next.prefix(2))
+        } else if let first = next.first, singles.contains(first) {
+            particle = String(first)
+        }
+        guard !particle.isEmpty else { continue }
+        let remainder = String(next.dropFirst(particle.count))
+        guard !remainder.isEmpty else { continue }
+        let grown = result[i] + particle
+        guard width(of: grown) <= effectiveWidth else { continue }
+        result[i] = grown
+        result[i + 1] = remainder
+    }
+    return result
+}
+
 private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveWidth: CGFloat) -> [String] {
     // Repair triggers: an orphan tail of one or two
     // characters, or any break that falls INSIDE a word
@@ -450,7 +485,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     guard segments.count > 1 else {
         let single = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth)
             ?? textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
-        return widowFixed(single, text: text, font: font, effectiveWidth: effectiveWidth)
+        return particleFixed(widowFixed(single, text: text, font: font, effectiveWidth: effectiveWidth), font: font, effectiveWidth: effectiveWidth)
     }
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
@@ -481,7 +516,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
         }
     }
     if !current.isEmpty { rows.append(current) }
-    return widowFixed(rows.isEmpty ? [text] : rows, text: text, font: font, effectiveWidth: effectiveWidth)
+    return particleFixed(widowFixed(rows.isEmpty ? [text] : rows, text: text, font: font, effectiveWidth: effectiveWidth), font: font, effectiveWidth: effectiveWidth)
 }
 
 /// One laid-out glyph of a wrapped row: its character, its x
