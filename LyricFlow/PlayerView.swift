@@ -741,25 +741,28 @@ struct PlayPauseMorph: Shape {
         let w = rect.width
         let h = rect.height
         let p = min(max(progress, -0.08), 1.08)
-        // The left piece settles early; the right piece follows a
-        // smoothstep so the tip lingers, then snaps into the bar.
-        let tL = min(max(p * 1.25, 0), 1)
-        let tR = p * p * (3 - 2 * p)
-        func mixL(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tL }
-        func mixR(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tR }
+        // Both pieces share ONE interpolation. They used to run
+        // on different clocks (the left racing ahead, the tip
+        // lingering on a smoothstep), which left a long-lived
+        // intermediate that read as a finished bar with a
+        // triangular beak stuck on it — the blob in the user's
+        // screen recording. Moving together, the triangle
+        // simply splits open into the two bars.
+        let t = min(max(p, 0), 1)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
         // Left piece: left half of the triangle <-> left bar.
         let left: [CGPoint] = [
-            CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.minY),
-            CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.25 * h, 0)),
-            CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.75 * h, h)),
-            CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.maxY)
+            CGPoint(x: rect.minX + mix(0, 0.07 * w), y: rect.minY),
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.40 * w), y: rect.minY + mix(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.40 * w), y: rect.minY + mix(0.75 * h, h)),
+            CGPoint(x: rect.minX + mix(0, 0.07 * w), y: rect.maxY)
         ]
         // Right piece: the triangle's tip half <-> right bar.
         let right: [CGPoint] = [
-            CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.25 * h, 0)),
-            CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, 0)),
-            CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)),
-            CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.75 * h, h))
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w), y: rect.minY + mix(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, 0)),
+            CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, h)),
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w), y: rect.minY + mix(0.75 * h, h))
         ]
         // Corner radii: the outer corners are always fully rounded;
         // the corners along the seam between the two pieces round
@@ -817,11 +820,13 @@ struct PlayPauseMorphButton: View {
     var body: some View {
         Button {
             // Press feel: a quick dip as the finger lands, then
-            // a springy recovery while the glyph morphs. (The
-            // old phaseAnimator pulse fought the morph and read
-            // as a generic bounce.)
+            // a smooth, non-bouncy recovery while the glyph
+            // morphs. Both motions used to be under-damped
+            // springs; the glyph overshot and oscillated for
+            // over a second, wobbling through its mid-morph
+            // shapes again and again (the user's recording).
             withAnimation(.easeOut(duration: 0.09)) { pressScale = 0.86 }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.55).delay(0.09)) { pressScale = 1 }
+            withAnimation(.easeOut(duration: 0.18).delay(0.09)) { pressScale = 1 }
             action()
         } label: {
             PlayPauseMorph(progress: isPlaying ? 1 : 0)
@@ -832,7 +837,7 @@ struct PlayPauseMorphButton: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(pressScale)
-        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: isPlaying)
+        .animation(.timingCurve(0.32, 0.72, 0.28, 1.0, duration: 0.3), value: isPlaying)
     }
 }
 
