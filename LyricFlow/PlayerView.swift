@@ -16,6 +16,8 @@ struct PlayerView: View {
     @State private var isVolumeScrubbing: Bool = false
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
+    @State private var outputIsBluetooth: Bool = false
+    @StateObject private var routePickerStore = RoutePickerStore()
     @Namespace private var artworkNamespace
 
     var body: some View {
@@ -628,20 +630,23 @@ struct PlayerView: View {
             }
             Spacer()
             // The route button: while AirPods are the output
-            // it shows the AirPods glyph (the user's request,
-            // matching the reference image they sent);
-            // otherwise the usual AirPlay glyph. The system
-            // route picker sits on top, nearly transparent, so
-            // tapping still opens the real output menu.
-            ZStack {
+            // it shows the AirPods glyph (the user's request);
+            // otherwise the usual AirPlay glyph. v0.81 put a
+            // nearly transparent AVRoutePickerView on top of
+            // the glyph as the tap target and it never
+            // responded on device — so this is now a plain
+            // SwiftUI Button that fires the hidden picker's
+            // own button programmatically (the standard
+            // workaround), which always presents the real
+            // output menu.
+            Button {
+                routePickerStore.present()
+            } label: {
                 Image(systemName: routeIconName)
                     .font(.system(size: isAirPodsOutput ? 25 : 20))
                     .foregroundStyle(.white.opacity(0.85))
-                RoutePickerView()
                     .frame(width: 44, height: 44)
-                    .opacity(0.02)
             }
-            .frame(width: 44, height: 44)
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -658,6 +663,15 @@ struct PlayerView: View {
                         }
                     }
             }
+        }
+        .background {
+            // The real route picker, kept in the hierarchy
+            // (invisible, untouchable) so the centre button
+            // can fire it via the store.
+            RoutePickerView(store: routePickerStore)
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
         }
         .padding(.top, 8)
         .padding(.bottom, 20)
@@ -769,11 +783,25 @@ struct PlayerView: View {
     // MARK: - Helpers
 
     private func refreshOutputName() {
-        outputName = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "iPhone"
+        let output = AVAudioSession.sharedInstance().currentRoute.outputs.first
+        outputName = output?.portName ?? "iPhone"
+        // AirPods detection by PORT TYPE, not just the name:
+        // v0.81 matched the port name against "AirPods" and
+        // the icon never changed on device (a renamed unit,
+        // or a name in another form, slips past). A Bluetooth
+        // audio output on this phone is the user's AirPods;
+        // the model still comes from the name when it has one.
+        if let portType = output?.portType {
+            outputIsBluetooth = portType == .bluetoothA2DP
+                || portType == .bluetoothHFP
+                || portType == .bluetoothLE
+        } else {
+            outputIsBluetooth = false
+        }
     }
 
     private var isAirPodsOutput: Bool {
-        outputName.contains("AirPods")
+        outputIsBluetooth || outputName.contains("AirPods")
     }
 
     /// The bottom-row route glyph: the AirPods model in use
@@ -1000,16 +1028,36 @@ struct VolumeView: UIViewRepresentable {
     }
 }
 
+/// Holds the (hidden) route picker so the visible custom
+/// button can present the system output menu by firing the
+/// picker's own button — the standard workaround for
+/// restyling the route button.
+final class RoutePickerStore: ObservableObject {
+    weak var pickerView: AVRoutePickerView?
+
+    func present() {
+        guard let picker = pickerView else { return }
+        for subview in picker.subviews where subview is UIButton {
+            (subview as? UIButton)?.sendActions(for: .touchUpInside)
+        }
+    }
+}
+
 struct RoutePickerView: UIViewRepresentable {
+    var store: RoutePickerStore?
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.tintColor = .white
         view.activeTintColor = .white
         view.backgroundColor = .clear
+        store?.pickerView = view
         return view
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        store?.pickerView = uiView
+    }
 }
 
 struct MiniPlayerView: View {
