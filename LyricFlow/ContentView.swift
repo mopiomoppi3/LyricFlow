@@ -53,20 +53,17 @@ struct ContentView: View {
         }
         .tint(accent)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
-        // The full player is presented as a real sheet, so
-        // opening it feels exactly like opening any other
-        // window in the app (the user's request, with the
-        // Settings sheet as the reference): it slides up as a
-        // rounded card over the slightly receding background,
-        // and a downward drag dismisses it. The hand-rolled
-        // card overlay it replaces never quite matched.
-        .sheet(isPresented: Binding(
+        // The full player is a full-screen cover, as it was
+        // in the v0.46 era whose layout the user asked to
+        // return to. The sheet presentation tried in v0.70
+        // framed the player as a floating card with dead
+        // space around it — rejected on sight.
+        .fullScreenCover(isPresented: Binding(
             get: { player.isFullPlayerPresented },
             set: { player.isFullPlayerPresented = $0 }
         )) {
             PlayerView()
                 .preferredColorScheme(.dark)
-                .presentationDragIndicator(.hidden)
         }
     }
 

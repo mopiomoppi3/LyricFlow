@@ -11,6 +11,7 @@ struct PlayerView: View {
     @State private var albumRef: ReleaseItem?
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
+    @State private var dragOffset: CGFloat = 0
     @State private var isScrubbing: Bool = false
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
@@ -73,6 +74,8 @@ struct PlayerView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
+        .offset(y: max(dragOffset, 0))
+        .gesture(dragGesture)
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()
         }
@@ -157,6 +160,22 @@ struct PlayerView: View {
         .onTapGesture {
             if !showHistory { dismissPlayer() }
         }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                dragOffset = max(value.translation.height, 0)
+            }
+            .onEnded { value in
+                if value.translation.height > 90 {
+                    dismissPlayer()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     private func dismissPlayer() {
