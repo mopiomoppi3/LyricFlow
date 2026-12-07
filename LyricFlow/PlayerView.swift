@@ -309,10 +309,16 @@ struct PlayerView: View {
             }
             .onEnded { value in
                 if value.translation.height > 110 || value.predictedEndTranslation.height > 240 {
-                    withAnimation(.easeIn(duration: 0.22)) {
+                    // Ease OUT, never ease-in: an ease-in
+                    // starts at zero velocity, so the player
+                    // visibly catches/hesitates at the
+                    // release point before accelerating away
+                    // (the user's screen recording). Ease-out
+                    // continues the flick's momentum.
+                    withAnimation(.easeOut(duration: 0.3)) {
                         dragOffset = 900
                     }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.23) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.31) {
                         var transaction = Transaction()
                         transaction.disablesAnimations = true
                         withTransaction(transaction) {

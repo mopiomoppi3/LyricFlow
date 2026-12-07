@@ -226,27 +226,33 @@ struct MiniPlayerAccessory: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Button {
-                    player.playPrevious()
-                } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.body)
-                        .frame(width: 32, height: 36)
+                // The transport cluster is its own tight
+                // HStack: inside the row's spacing-10 stack
+                // the three buttons spread too wide (the
+                // user's screenshot: ここちょっと広い).
+                HStack(spacing: 2) {
+                    Button {
+                        player.playPrevious()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.body)
+                            .frame(width: 32, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphWidth: 13, glyphHeight: 15, hitSize: 34) {
+                        player.togglePlayPause()
+                    }
+                    Button {
+                        player.playNext()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.body)
+                            .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                            .frame(width: 32, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!player.hasNext)
                 }
-                .buttonStyle(.plain)
-                PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphWidth: 13, glyphHeight: 15, hitSize: 36) {
-                    player.togglePlayPause()
-                }
-                Button {
-                    player.playNext()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.body)
-                        .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                .disabled(!player.hasNext)
             }
             .padding(.horizontal, 8)
             .contentShape(Rectangle())
