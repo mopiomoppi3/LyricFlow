@@ -88,6 +88,35 @@ struct ArtistPageData {
     var bannerURL: URL? {
         bannerURLString.isEmpty ? nil : URL(string: bannerURLString)
     }
+
+    /// The release to feature as the newest: whichever of
+    /// the first single / first album carries the latest
+    /// year in its subtitle (singles win ties).
+    var latestRelease: ReleaseItem? {
+        func year(of item: ReleaseItem?) -> Int {
+            guard let subtitle = item?.subtitle else { return 0 }
+            var current = ""
+            for character in subtitle {
+                if character.isNumber {
+                    current.append(character)
+                    if current.count == 4 { return Int(current) ?? 0 }
+                } else {
+                    current = ""
+                }
+            }
+            return 0
+        }
+        switch (singles.first, albums.first) {
+        case let (single?, album?):
+            return year(of: single) >= year(of: album) ? single : album
+        case let (single?, nil):
+            return single
+        case let (nil, album?):
+            return album
+        default:
+            return nil
+        }
+    }
 }
 
 struct AlbumPageData {

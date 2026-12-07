@@ -741,6 +741,84 @@ final class InnertubeClient {
         return candidates
     }
 
+    /// Official playlists for a genre (the featured-playlist
+    /// search): browse id, title, byline and artwork for
+    /// each — the genre page's おすすめの再生リスト row.
+    func genrePlaylists(query: String, tokens: [String]) async -> [ReleaseItem] {
+        var body = webRemixContext()
+        body["query"] = query
+        body["params"] = "EgWKAQI4AWoKEAoQAxAEEAUQCg==" // featured (official) playlists
+        guard let json = try? await post(path: "search", body: body) else { return [] }
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+        var items: [ReleaseItem] = []
+        var seen = Set<String>()
+        for renderer in renderers {
+            guard let nav = renderer["navigationEndpoint"] as? [String: Any],
+                  let browse = nav["browseEndpoint"] as? [String: Any],
+                  let browseId = browse["browseId"] as? String, !browseId.isEmpty,
+                  !seen.contains(browseId) else { continue }
+            guard let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2 else { continue }
+            func columnText(_ index: Int) -> String {
+                guard let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
+                return runText(column["text"] as? [String: Any])
+            }
+            let title = columnText(0)
+            let byline = columnText(1)
+            guard !title.isEmpty, byline.contains("YouTube") else { continue }
+            seen.insert(browseId)
+            items.append(ReleaseItem(
+                browseId: browseId,
+                title: title,
+                subtitle: byline,
+                thumbnailURLString: thumbnailString(from: renderer)
+            ))
+            if items.count >= 10 { break }
+        }
+        return items
+    }
+
+    /// The tracks of a playlist page. Playlist rows carry
+    /// their video id in playlistItemData (their navigation
+    /// endpoint is empty), so they need their own parser.
+    func fetchPlaylistTracks(_ item: ReleaseItem) async throws -> [Track] {
+        var body = webRemixContext()
+        body["browseId"] = item.browseId
+        let json = try await post(path: "browse", body: body)
+        var shelves: [[String: Any]] = []
+        collectRenderers(json, key: "musicPlaylistShelfRenderer", into: &shelves)
+        var tracks: [Track] = []
+        for shelf in shelves {
+            for content in shelf["contents"] as? [[String: Any]] ?? [] {
+                guard let renderer = content["musicResponsiveListItemRenderer"] as? [String: Any],
+                      let itemData = renderer["playlistItemData"] as? [String: Any],
+                      let videoId = itemData["videoId"] as? String, !videoId.isEmpty else { continue }
+                let columns = renderer["flexColumns"] as? [[String: Any]] ?? []
+                func columnText(_ index: Int) -> String {
+                    guard columns.count > index,
+                          let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
+                    return runText(column["text"] as? [String: Any])
+                }
+                var durationText = ""
+                if let fixed = renderer["fixedColumns"] as? [[String: Any]], let first = fixed.first,
+                   let column = first["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any] {
+                    durationText = runText(column["text"] as? [String: Any])
+                }
+                let album = columnText(2)
+                tracks.append(Track(
+                    videoId: videoId,
+                    title: Self.cleanedTitle(columnText(0)),
+                    artist: columnText(1),
+                    album: album.isEmpty ? item.title : album,
+                    durationText: durationText,
+                    durationSeconds: Track.parseDuration(durationText),
+                    thumbnailURLString: Self.upgradedThumbnailURL(thumbnailString(from: renderer))
+                ))
+            }
+        }
+        return tracks.filter { !Self.looksChinese($0) }
+    }
+
     func fetchArtistPage(_ ref: ArtistRef) async throws -> ArtistPageData {
         let json = try await browse(browseId: ref.id)
         var name = ref.name

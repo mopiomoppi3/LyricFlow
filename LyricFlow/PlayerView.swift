@@ -358,10 +358,12 @@ struct PlayerView: View {
                     Button {
                         openAlbum()
                     } label: {
-                        Text(track.title)
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
+                        MarqueeText(
+                            text: track.title,
+                            uiFont: .systemFont(ofSize: 19, weight: .bold),
+                            color: .white,
+                            height: 24
+                        )
                     }
                     .buttonStyle(.plain)
                     if player.isLoading {
@@ -371,10 +373,12 @@ struct PlayerView: View {
                 Button {
                     openArtist()
                 } label: {
-                    Text(track.artist)
-                        .font(.system(size: 17))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
+                    MarqueeText(
+                        text: track.artist,
+                        uiFont: .systemFont(ofSize: 17, weight: .regular),
+                        color: .white.opacity(0.55),
+                        height: 22
+                    )
                 }
                 .buttonStyle(.plain)
             }
@@ -741,12 +745,19 @@ struct PlayerView: View {
                 // out dark — not a frosted disc. Mirrors the
                 // history button's active treatment.
                 Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 20))
-                    .foregroundStyle(showLyrics ? Color.black : Color.white.opacity(0.8))
+                    .font(.system(size: showLyrics ? 16 : 20))
+                    .foregroundStyle(showLyrics ? Color.black.opacity(0.85) : Color.white.opacity(0.8))
                     .frame(width: 44, height: 44)
                     .background {
                         if showLyrics {
-                            Circle().fill(Color.white)
+                            // The real app's active disc is a
+                            // pale translucent disc, smaller
+                            // than the button, with a smaller
+                            // dark glyph — not a solid white
+                            // fill (the user's side-by-side).
+                            Circle()
+                                .fill(Color.white.opacity(0.5))
+                                .frame(width: 34, height: 34)
                         }
                     }
             }
@@ -1315,6 +1326,77 @@ struct MiniPlayerView: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color(.tertiarySystemBackground))
                 .frame(width: 40, height: 40)
+        }
+    }
+}
+
+
+/// A single-line label that scrolls left when the text is
+/// wider than the space it gets — the real app's behaviour
+/// for long song titles. It rests, scrolls to the end at a
+/// steady pace, rests, then eases back and repeats. The
+/// text width is measured with UIKit so no layout feedback
+/// loop is involved.
+struct MarqueeText: View {
+    var text: String
+    var uiFont: UIFont
+    var color: Color
+    var height: CGFloat
+    @State private var containerWidth: CGFloat = 0
+    @State private var offsetX: CGFloat = 0
+    @State private var loopTask: Task<Void, Never>?
+
+    private var textWidth: CGFloat {
+        (text as NSString).size(withAttributes: [.font: uiFont]).width
+    }
+
+    var body: some View {
+        Text(text)
+            .font(Font(uiFont))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: offsetX)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: height)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { containerWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, width in
+                            containerWidth = width
+                        }
+                }
+            }
+            .clipped()
+            .onAppear { runLoop() }
+            .onDisappear { loopTask?.cancel() }
+            .onChange(of: text) { _, _ in runLoop() }
+            .onChange(of: containerWidth) { _, _ in runLoop() }
+    }
+
+    private func runLoop() {
+        loopTask?.cancel()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { offsetX = 0 }
+        let overflow = textWidth - containerWidth
+        guard overflow > 4, containerWidth > 0 else { return }
+        let scrollDuration = Double(overflow) / 36.0
+        loopTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: scrollDuration)) {
+                    offsetX = -overflow
+                }
+                try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 1.2) * 1_000_000_000))
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.5)) {
+                    offsetX = 0
+                }
+                try? await Task.sleep(nanoseconds: 600_000_000)
+            }
         }
     }
 }

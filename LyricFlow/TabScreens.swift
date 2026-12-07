@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import CoreImage
 
 // MARK: - Home tab
 
@@ -544,9 +546,6 @@ struct SearchView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
-        .navigationDestination(item: $selectedArtist) { artist in
-            ArtistPageView(ref: artist)
-        }
         .floatingChromeInset(player: player)
         .task {
             for category in categories where categoryArtwork[category.id] == nil {
@@ -695,8 +694,8 @@ struct SearchView: View {
             Text("アーティスト")
                 .font(.headline)
             ForEach(artistResults) { artist in
-                Button {
-                    selectedArtist = artist
+                NavigationLink {
+                    ArtistPageView(ref: artist)
                 } label: {
                     HStack(spacing: 12) {
                         Group {
@@ -782,11 +781,8 @@ struct SearchView: View {
                 .font(.title3.weight(.bold))
             LazyVGrid(columns: categoryColumns, spacing: 12) {
                 ForEach(categories) { category in
-                    Button {
-                        segment = 0
-                        query = category.label
-                        fieldFocused = true
-                        runSearchNow()
+                    NavigationLink {
+                        GenrePageView(category: category)
                     } label: {
                         // The genre grid from the reference:
                         // a colour card, the name at the top
@@ -896,25 +892,30 @@ struct ArtistPageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: ArtistPageData?
     @State private var failed = false
+    /// The page's background tint, taken from the banner
+    /// artwork once it loads (the reference tints the whole
+    /// page to match the artist photo).
+    @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
+    @State private var latestTrackCount: Int?
+
+    private var tintColor: Color { Color(tint) }
+    private var accentColor: Color { Color(tint.vibrantized()) }
 
     var body: some View {
-        ScrollView {
+        GeometryReader { geo in
+            ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    hero
+                    hero(width: geo.size.width)
                     VStack(alignment: .leading, spacing: 26) {
-                        Text(page?.name ?? ref.name)
-                            .font(.largeTitle.weight(.bold))
-                            .lineLimit(2)
                         if let page {
-                            if !page.songs.isEmpty {
-                                HStack {
-                                    Spacer()
-                                    playButton(songs: page.songs)
-                                    Spacer()
+                            nameAndPlay(page)
+                            if let latest = page.latestRelease {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("最新リリース")
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    latestReleaseCard(latest)
                                 }
-                            }
-                            if let latest = page.albums.first ?? page.singles.first {
-                                latestReleaseSection(latest)
                             }
                             if !page.songs.isEmpty {
                                 topSongsSection(page.songs)
@@ -925,49 +926,110 @@ struct ArtistPageView: View {
                             if !page.singles.isEmpty {
                                 releaseCarousel(title: "シングルと EP", items: page.singles)
                             }
-                            if page.songs.isEmpty && page.albums.isEmpty && page.singles.isEmpty {
-                                Text("コンテンツが見つかりませんでした")
-                                    .foregroundStyle(.secondary)
-                            }
                         } else if failed {
                             Text("読み込めませんでした")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.white.opacity(0.6))
+                                .frame(maxWidth: .infinity, alignment: .center)
                         } else {
                             HStack {
                                 Spacer()
                                 ProgressView()
                                 Spacer()
                             }
+                            .padding(.top, 30)
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 16)
+                    .padding(.top, 20)
+                    .padding(.bottom, 24)
+                    .frame(width: geo.size.width, alignment: .leading)
                 }
+                .frame(width: geo.size.width, alignment: .leading)
             }
             .ignoresSafeArea(edges: .top)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showsDoneButton {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完了") { dismiss() }
-                    }
+        }
+        .background(tintColor.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
                 }
             }
-            .task {
-                do {
-                    page = try await InnertubeClient.shared.fetchArtistPage(ref)
-                } catch {
-                    failed = true
+        }
+        .task {
+            do {
+                let data = try await InnertubeClient.shared.fetchArtistPage(ref)
+                page = data
+                if let latest = data.latestRelease {
+                    latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
+                if let url = data.bannerURL ?? ref.thumbnailURL {
+                    await loadTint(from: url)
+                }
+            } catch {
+                failed = true
             }
+        }
     }
 
-    /// The hero: the artist's wide banner image across the
-    /// full width, fading into the page background at its
-    /// bottom edge, like the reference. Falls back to the
-    /// search result's square image before the page loads.
-    private var hero: some View {
+    /// Downloads the banner and takes its average colour
+    /// (the same recipe as the player's background: richer
+    /// saturation, brightness pulled down) as the page tint.
+    private func loadTint(from url: URL) async {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data),
+              let average = Self.averageArtworkColor(of: image) else { return }
+        withAnimation(.easeInOut(duration: 0.6)) {
+            tint = average
+        }
+    }
+
+    /// Average colour of the whole image via CIAreaAverage,
+    /// rendered to a 1x1 bitmap, then darkened the way the
+    /// player background is.
+    private static func averageArtworkColor(of image: UIImage) -> UIColor? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        let extent = ciImage.extent
+        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: ciImage,
+            kCIInputExtentKey: CIVector(cgRect: extent)
+        ]), let outputImage = filter.outputImage else { return nil }
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        let context = CIContext()
+        context.render(
+            outputImage,
+            toBitmap: &bitmap,
+            rowBytes: 4,
+            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+        )
+        let base = UIColor(
+            red: CGFloat(bitmap[0]) / 255,
+            green: CGFloat(bitmap[1]) / 255,
+            blue: CGFloat(bitmap[2]) / 255,
+            alpha: 1
+        )
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        if base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
+            return UIColor(
+                hue: hue,
+                saturation: min(1, saturation * 1.25),
+                brightness: min(brightness * 0.62, 0.55),
+                alpha: 1
+            )
+        }
+        return base
+    }
+
+    /// The wide banner, full width at an explicit width (a
+    /// maxWidth inside the scroll view let the page grow
+    /// wider than the screen and cut everything off), with
+    /// a gradient at its foot blending into the page tint.
+    private func hero(width: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             Group {
                 if let url = page?.bannerURL ?? ref.thumbnailURL {
@@ -976,71 +1038,84 @@ struct ArtistPageView: View {
                         case .success(let image):
                             image.resizable().scaledToFill()
                         default:
-                            Color.secondary.opacity(0.15)
+                            Color.white.opacity(0.08)
                         }
                     }
                 } else {
-                    Color.secondary.opacity(0.15)
+                    Color.white.opacity(0.08)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 280)
+            .frame(width: width, height: 340)
             .clipped()
             LinearGradient(
-                colors: [Color.clear, Color(.systemBackground)],
-                startPoint: .center,
+                colors: [Color.clear, tintColor],
+                startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 90)
+            .frame(width: width, height: 130)
+        }
+        .frame(width: width, height: 340)
+    }
+
+    /// The artist's name in the artwork's vivid colour and
+    /// the big tinted play button, both centred — the
+    /// reference's arrangement.
+    private func nameAndPlay(_ page: ArtistPageData) -> some View {
+        VStack(spacing: 18) {
+            Text(page.name)
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(accentColor)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+            if let first = page.songs.first {
+                Button {
+                    player.select(first, library: library, queue: page.songs)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(Color.black.opacity(0.8))
+                        .frame(width: 64, height: 64)
+                        .background(accentColor, in: Circle())
+                        .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 280)
     }
 
-    /// The big circular play button under the artist's
-    /// name: plays the top songs as a queue.
-    private func playButton(songs: [Track]) -> some View {
-        Button {
-            if let first = songs.first {
-                player.select(first, library: library, queue: songs)
-            }
+    /// The newest release as one translucent card —
+    /// artwork, date, title, track count — like the
+    /// reference; tapping it opens the album page.
+    private func latestReleaseCard(_ item: ReleaseItem) -> some View {
+        NavigationLink {
+            AlbumPageView(item: item, showsDoneButton: false)
         } label: {
-            Image(systemName: "play.fill")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Color.accentColor, in: Circle())
-                .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
+            HStack(spacing: 14) {
+                artwork(item.thumbnailURL, size: 92, radius: 10)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                    Text(item.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let latestTrackCount {
+                        Text("\(latestTrackCount) 曲")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                Spacer()
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func latestReleaseSection(_ item: ReleaseItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("最新リリース")
-                .font(.title3.weight(.bold))
-            NavigationLink {
-                AlbumPageView(item: item, showsDoneButton: false)
-            } label: {
-                HStack(spacing: 14) {
-                    artwork(item.thumbnailURL, size: 100, radius: 10)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Text(item.title)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
     }
 
     private func topSongsSection(_ songs: [Track]) -> some View {
@@ -1112,6 +1187,260 @@ struct ArtistPageView: View {
     }
 }
 
+/// Resolves an artist by name, then shows their page.
+/// Used where only the name is known (the album page's
+/// artist button), so the destination works as a plain
+/// NavigationLink at any stack depth — the programmatic
+/// item destinations could swallow the push when two were
+/// registered in one stack.
+struct ArtistNamePageView: View {
+    var name: String
+    @State private var resolved: ArtistRef?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let resolved {
+                ArtistPageView(ref: resolved, showsDoneButton: false)
+            } else if failed {
+                Text("アーティストが見つかりませんでした")
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if let artist = try? await InnertubeClient.shared.searchArtist(query: name) {
+                resolved = artist
+            } else {
+                failed = true
+            }
+        }
+    }
+}
+
+/// The page behind a search genre card: the genre's
+/// songs as a carousel of big square cards, then the
+/// official playlists for the genre — the layout of the
+/// reference the user sent.
+struct GenrePageView: View {
+    var category: SearchCategory
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @State private var songs: [Track] = []
+    @State private var playlists: [ReleaseItem] = []
+    @State private var loaded = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if !songs.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("曲")
+                            .font(.title3.weight(.bold))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 14) {
+                                ForEach(songs) { track in
+                                    Button {
+                                        player.select(track, library: library, queue: songs)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            artwork(track.thumbnailURL, size: 160, radius: 10)
+                                            Text(track.title)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                            Text(track.artist)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 160, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .scrollClipDisabled()
+                    }
+                }
+                if !playlists.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("おすすめの再生リスト")
+                            .font(.title3.weight(.bold))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 14) {
+                                ForEach(playlists) { item in
+                                    NavigationLink {
+                                        PlaylistPageView(item: item)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            artwork(item.thumbnailURL, size: 160, radius: 10)
+                                            Text(item.title)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                            Text(item.subtitle)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 160, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .scrollClipDisabled()
+                    }
+                }
+                if !loaded {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                } else if songs.isEmpty && playlists.isEmpty {
+                    Text("見つかりませんでした")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle(category.label)
+        .navigationBarTitleDisplayMode(.large)
+        .task {
+            songs = (try? await InnertubeClient.shared.searchSongs(query: category.query)) ?? []
+            playlists = await InnertubeClient.shared.genrePlaylists(query: category.query, tokens: category.tokens)
+            loaded = true
+        }
+    }
+
+    private func artwork(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
+        Group {
+            if let url {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+            } else {
+                Color.secondary.opacity(0.15)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+    }
+}
+
+/// A playlist's page: big artwork, title and byline,
+/// play / shuffle, then the track list — the album
+/// page's shape, for the genre page's playlists.
+struct PlaylistPageView: View {
+    var item: ReleaseItem
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @State private var tracks: [Track] = []
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(spacing: 10) {
+                    artwork(item.thumbnailURL, size: 200, radius: 12)
+                        .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 8)
+                    Text(item.title)
+                        .font(.title3.weight(.bold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    Text(item.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                if !tracks.isEmpty {
+                    HStack(spacing: 12) {
+                        playButton(shuffle: false)
+                        playButton(shuffle: true)
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(tracks) { track in
+                            SongRow(track: track, queue: tracks)
+                                .padding(.vertical, 6)
+                        }
+                    }
+                    Text("\(tracks.count) 曲")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if failed {
+                    Text("読み込めませんでした")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                } else {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do {
+                tracks = try await InnertubeClient.shared.fetchPlaylistTracks(item)
+            } catch {
+                failed = true
+            }
+        }
+    }
+
+    private func playButton(shuffle: Bool) -> some View {
+        Button {
+            let queue = shuffle ? tracks.shuffled() : tracks
+            if let first = queue.first {
+                player.select(first, library: library, queue: queue)
+            }
+        } label: {
+            Label(shuffle ? "シャッフル" : "再生", systemImage: shuffle ? "shuffle" : "play.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.secondary.opacity(0.15), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func artwork(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
+        Group {
+            if let url {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+            } else {
+                Color.secondary.opacity(0.15)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+    }
+}
+
 struct AlbumPageView: View {
     var item: ReleaseItem
     var showsDoneButton: Bool = true
@@ -1152,9 +1481,6 @@ struct AlbumPageView: View {
                 }
             }
         }
-        .navigationDestination(item: $selectedArtist) { artist in
-            ArtistPageView(ref: artist)
-        }
         .task {
             do {
                 page = try await InnertubeClient.shared.fetchAlbumPage(item)
@@ -1191,8 +1517,8 @@ struct AlbumPageView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let page {
-                Button {
-                    openArtist(named: page.artist)
+                NavigationLink {
+                    ArtistNamePageView(name: page.artist)
                 } label: {
                     Text(page.artist)
                         .font(.title3)
