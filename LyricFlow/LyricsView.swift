@@ -300,6 +300,21 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
     return segments
 }
 
+/// Widow control: a wrapped line whose last row holds
+/// only one or two characters (矢を抜かず人は笑ってん /
+/// の？ — the user's report) reads terribly. Whatever
+/// path produced the rows, an orphan tail like that is
+/// replaced by the word-balanced split of the whole
+/// line, provided the balanced split does not itself
+/// end in an orphan.
+private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveWidth: CGFloat) -> [String] {
+    guard rows.count > 1, let last = rows.last, sweepCharCount(last) <= 2,
+          let balanced = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth),
+          balanced.count > 1, let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2
+    else { return rows }
+    return balanced
+}
+
 /// Splits a text that has no usable phrase structure
 /// into rows at WORD boundaries (NLTokenizer's Japanese
 /// morphological segmentation), choosing the breaks so
@@ -383,8 +398,9 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     let effectiveWidth = max(maxWidth - 6, 1)
     let segments = phraseSegments(text: text, syllables: syllables)
     guard segments.count > 1 else {
-        return wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth)
+        let single = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth)
             ?? textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
+        return widowFixed(single, text: text, font: font, effectiveWidth: effectiveWidth)
     }
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
@@ -408,7 +424,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
         }
     }
     if !current.isEmpty { rows.append(current) }
-    return rows.isEmpty ? [text] : rows
+    return widowFixed(rows.isEmpty ? [text] : rows, text: text, font: font, effectiveWidth: effectiveWidth)
 }
 
 /// One laid-out glyph of a wrapped row: its character, its x
