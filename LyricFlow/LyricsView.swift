@@ -927,7 +927,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // position, or the lines' blur and opacity.
         if !isCurrent, line.index > referenceLineIndex, rawDistance <= 6 {
             return AnyView(
-                WaitingWave(player: player, distance: rawDistance) {
+                WaitingWave(player: player, distance: rawDistance, active: !interacting && player.isPlaying) {
                     base
                 }
             )
@@ -941,16 +941,21 @@ struct SyncedLyricsScroller: View, Equatable {
 /// active line, so a slow ripple runs down the stack. The
 /// clock ticks twice a second and the offset animates
 /// between ticks, so the motion is continuous without
-/// re-rendering the lines at frame rate.
+/// re-rendering the lines at frame rate. The wave runs
+/// ONLY while the synced lyrics are actually scrolling
+/// (the user's rule): following playback, not while the
+/// user is scrolling by hand and not while paused — in
+/// those states the offset eases back to zero.
 private struct WaitingWave<Content: View>: View {
     var player: PlayerController
     var distance: Int
+    var active: Bool
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.5)) { _ in
             let t = player.livePlaybackTime()
-            let wave = sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55)
+            let wave = active ? sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55) : 0
             content()
                 .offset(y: CGFloat(2.2 * wave))
                 .animation(.easeInOut(duration: 0.6), value: wave)
