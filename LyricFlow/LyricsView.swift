@@ -771,25 +771,6 @@ private struct ActiveSweepLine: View {
         return total
     }
 
-    /// The rise of one glyph as the sweep front passes: a
-    /// travelling wave, not independent one-by-one hops (the
-    /// user's request). The lift is a smoothstep of the
-    /// distance between the front and the glyph over a
-    /// three-character window: a glyph starts floating
-    /// slightly BEFORE the front reaches it, pulled along by
-    /// its neighbour, crests as the front passes, and settles
-    /// at the full 2pt behind the front. The smoothstep is
-    /// the easing: slow at both ends, quicker in the middle.
-    /// Both lyric layers use the same lift so a glyph never
-    /// shows twice at different heights.
-    private func waveLift(countableIndex: Int?, sung: Double) -> CGFloat {
-        guard let index = countableIndex else { return 0 }
-        let d = sung - (Double(index) + 1)
-        let t = min(max((d + 1.5) / 3.0, 0), 1)
-        let eased = t * t * (3 - 2 * t)
-        return CGFloat(-2.0 * eased)
-    }
-
     /// The sweep's progress right now, computed in a plain
     /// function: assignment statements are not allowed inside
     /// a @ViewBuilder body (that was the v0.75 build error).
@@ -844,8 +825,10 @@ private struct ActiveSweepLine: View {
                 let glyphWidth = gi + 1 < row.glyphs.count
                     ? Double(row.glyphs[gi + 1].x - glyph.x)
                     : Double(row.width - glyph.x)
-                let lift = waveLift(countableIndex: glyph.countableIndex, sung: sung)
-                let point = CGPoint(x: Double(glyph.x), y: Double(rowTop) + Double(lift))
+                // The rising-glyph wave is abolished (the
+                // user's call): glyphs stay flat; only the
+                // sweep front moves.
+                let point = CGPoint(x: Double(glyph.x), y: Double(rowTop))
                 let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
                 if !passed {
                     let dim = Text(glyph.char)
