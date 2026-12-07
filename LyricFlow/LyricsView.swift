@@ -610,48 +610,24 @@ struct InterludeDotsView: View {
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
 
-    /// Per-dot transform for time t (the user's spec): during the
-    /// interlude the three dots shrink one after another, about
-    /// two seconds each; just before the singing resumes they all
-    /// swell up large, then get sucked into the centre point and
-    /// vanish.
-    private func dotTransform(_ i: Int, at t: Double) -> (scale: CGFloat, opacity: Double, xShift: CGFloat) {
-        let finaleStart = end - 0.85
-        if t >= finaleStart {
-            let f = t - finaleStart
-            let centers: [CGFloat] = [-19, 0, 19]
-            if f < 0.4 {
-                // Swell: 0.6 -> 1.5, easing out.
-                let p = min(max(f / 0.4, 0), 1)
-                let e = 1 - pow(1 - p, 3)
-                return (CGFloat(0.6 + 0.9 * e), 1.0, 0)
-            }
-            // Sucked in: shrink to nothing while accelerating
-            // toward the middle dot's position, fading out.
-            let p = min(max((f - 0.4) / 0.45, 0), 1)
-            let e = p * p
-            return (CGFloat(1.5 * (1 - e) + 0.05 * e), 1.0 - e, -centers[i] * CGFloat(e))
-        }
-        // One after another: dot i shrinks across its own window
-        // (about two seconds; compressed when the interlude is
-        // too short for three full windows).
-        let span = max(finaleStart - start, 0.3)
-        let w = min(2.0, span / 3)
-        let p = min(max((t - start - Double(i) * w) / w, 0), 1)
-        let e = p * p * (3 - 2 * p)
-        return (CGFloat(1.0 - 0.4 * e), 1.0, 0)
+    /// All three dots pulse together (the user's spec): from
+    /// their resting size they swell larger and settle back,
+    /// repeating on a roughly two-second cycle. They never get
+    /// smaller than the resting size, and they move as one, not
+    /// one after another.
+    private var pulseScale: CGFloat {
+        let phase = (now - start) / 2.0 * 2 * Double.pi
+        let wave = 0.5 - 0.5 * cos(phase)
+        return CGFloat(1.0 + 0.35 * wave)
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(0..<3, id: \.self) { i in
-                let tr = dotTransform(i, at: now)
+            ForEach(0..<3, id: \.self) { _ in
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
-                    .scaleEffect(tr.scale)
-                    .opacity(tr.opacity)
-                    .offset(x: tr.xShift)
+                    .scaleEffect(pulseScale)
             }
         }
         .scaleEffect(expanded ? 1 : 0)
