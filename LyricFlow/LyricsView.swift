@@ -296,6 +296,14 @@ struct SyncedLyricsScroller: View, Equatable {
     /// previous line wraps to. (Scrolling the previous line to the
     /// top instead let a two-row previous line push the active
     /// line down.)
+    /// Scroll easing with a clear speed profile (the user's
+    /// request): a fast launch and a long, soft landing, instead
+    /// of the near-linear spring used before. Used for every
+    /// follow scroll and for the settle-back after a manual drag.
+    private var scrollAnimation: Animation {
+        .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.6)
+    }
+
     private var focusSlotHeight: CGFloat {
         let weight: UIFont.Weight
         switch fontWeightName {
@@ -357,7 +365,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     if abs(newValue - oldValue) > 2 {
                         proxy.scrollTo(target, anchor: .top)
                     } else {
-                        withAnimation(.spring(response: 0.58, dampingFraction: 0.85)) {
+                        withAnimation(scrollAnimation) {
                             proxy.scrollTo(target, anchor: .top)
                         }
                     }
@@ -433,7 +441,7 @@ struct SyncedLyricsScroller: View, Equatable {
             interacting = false
             followPos = focusPos(for: player.currentTime + offset, in: items)
             if flow.indices.contains(followPos) {
-                withAnimation(.spring(response: 0.58, dampingFraction: 0.85)) {
+                withAnimation(scrollAnimation) {
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
                 }
             }
