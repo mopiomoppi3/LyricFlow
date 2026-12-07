@@ -57,6 +57,10 @@ struct LyricsResult {
     var provider: String
     var syncedLines: [LyricLine]?
     var plainLines: [String]?
+    /// Composer name from the provider's credit block, when one
+    /// was present; shown as a small credits line after the last
+    /// lyric line.
+    var composer: String? = nil
 
     var isSynced: Bool { syncedLines != nil }
 }

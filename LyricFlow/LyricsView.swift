@@ -98,7 +98,7 @@ struct LyricsView: View {
             }
         case .loaded(let result):
             if let synced = result.syncedLines {
-                syncedView(lines: synced, provider: result.provider)
+                syncedView(lines: synced, provider: result.provider, composer: result.composer)
             } else if let plain = result.plainLines {
                 plainView(lines: plain, provider: result.provider)
             } else {
@@ -123,11 +123,12 @@ struct LyricsView: View {
         )
     }
 
-    private func syncedView(lines: [LyricLine], provider: String) -> some View {
+    private func syncedView(lines: [LyricLine], provider: String, composer: String?) -> some View {
         SyncedLyricsScroller(
             lines: lines,
             provider: provider,
             player: player,
+            composer: composer,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek
         )
@@ -213,12 +214,14 @@ private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weig
 struct SyncedLyricsScroller: View, Equatable {
     var lines: [LyricLine]
     var provider: String
+    var composer: String? = nil
     var player: PlayerController
     var durationSeconds: Double
     var onSeek: (Double) -> Void
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
+            && lhs.composer == rhs.composer
             && lhs.lines.count == rhs.lines.count
             && lhs.lines.first?.time == rhs.lines.first?.time
             && lhs.lines.last?.time == rhs.lines.last?.time
@@ -245,6 +248,7 @@ struct SyncedLyricsScroller: View, Equatable {
         var lineIndex: Int?
         var start: Double
         var dotsEnd: Double
+        var isCredits: Bool = false
     }
 
     private var items: [FlowItem] {
@@ -263,7 +267,24 @@ struct SyncedLyricsScroller: View, Equatable {
                 nextId += 1
             }
         }
+        // Credits line: after the last line's sung end, the small
+        // "作成：composer" row takes the focus slot and stays
+        // highlighted for however much outro remains.
+        if let composer, !composer.isEmpty, !lines.isEmpty {
+            result.append(FlowItem(id: nextId, lineIndex: nil, start: creditsStart, dotsEnd: 0, isCredits: true))
+            nextId += 1
+        }
         return result
+    }
+
+    /// When the last line's sung part ends: the last syllable's
+    /// end with syllable timing, otherwise a nominal line span.
+    private var creditsStart: Double {
+        guard let last = lines.last else { return 0 }
+        if let syllables = last.syllables, let final = syllables.last {
+            return final.time + final.duration
+        }
+        return last.time + 3
     }
 
     /// The item focused at the given playback time: the last item
@@ -332,6 +353,8 @@ struct SyncedLyricsScroller: View, Equatable {
                                             endInteractionNow()
                                             onSeek(lines[lineIndex].time)
                                         }
+                                } else if item.isCredits {
+                                    creditsView(pos: pos)
                                 } else {
                                     InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
                                 }
@@ -432,6 +455,12 @@ struct SyncedLyricsScroller: View, Equatable {
         if index + 1 < lines.count {
             return lines[index + 1].time
         }
+        // Last line: with syllable timing its sweep completes at
+        // the sung end (the credits line takes over from there),
+        // not stretched across the whole outro.
+        if let syllables = lines[index].syllables, let final = syllables.last {
+            return final.time + final.duration
+        }
         if durationSeconds > 0 { return durationSeconds }
         return lines[index].time + 5
     }
@@ -461,6 +490,23 @@ struct SyncedLyricsScroller: View, Equatable {
     // MARK: - Lines
 
     @ViewBuilder
+    /// The end-of-lyrics credits row: smaller than a lyric line,
+    /// plain emphasis only (no karaoke sweep front) — it just
+    /// takes the focus appearance while the outro plays out.
+    private func creditsView(pos: Int) -> some View {
+        let isCurrent = pos == followPos
+        let distance = abs(pos - followPos)
+        let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
+        return Text("作成：\(composer ?? "")")
+            .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
+            .foregroundStyle(Color.white)
+            .opacity(baseOpacity)
+            .blur(radius: blurRadius)
+            .animation(.easeInOut(duration: 0.3), value: followPos)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         let isCurrent = line.index == activeLineIndex
         let distance = abs(line.index - activeLineIndex)

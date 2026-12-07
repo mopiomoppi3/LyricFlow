@@ -1,6 +1,28 @@
 import Foundation
 import Compression
 
+/// Credit-block lines (作词 / 作曲 / 編曲 …) that providers prepend
+/// to lyrics. They are not sung lines, so they never display as
+/// lyrics; the composer's name is kept for the end-of-lyrics
+/// credits line.
+private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲"]
+
+private func creditName(in trimmed: String, prefix: String) -> String? {
+    guard trimmed.hasPrefix(prefix) else { return nil }
+    let rest = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+    guard rest.hasPrefix("：") || rest.hasPrefix(":") else { return nil }
+    let name = String(rest.dropFirst()).trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
+}
+
+private func isCreditLine(_ trimmed: String) -> Bool {
+    creditPrefixes.contains { creditName(in: trimmed, prefix: $0) != nil }
+}
+
+private func composerName(in trimmed: String) -> String? {
+    creditName(in: trimmed, prefix: "作曲")
+}
+
 /// Lyrics from several providers, chosen by quality: a time-synced
 /// result always beats a plain one, and among equals the candidate whose
 /// duration and title/artist best match the track wins.
@@ -126,9 +148,20 @@ final class LyricsClient {
             lines.append(LyricLine(index: 0, time: timeMs.doubleValue / 1000, text: lineText, syllables: syllables))
         }
         guard !lines.isEmpty else { return nil }
+        // Credit lines (when the source includes them) are not
+        // lyrics; lift the composer out for the credits line and
+        // drop the rest of the block.
+        var composer: String? = nil
+        lines.removeAll { line in
+            let trimmed = line.text.trimmingCharacters(in: .whitespaces)
+            guard isCreditLine(trimmed) else { return false }
+            if composer == nil { composer = composerName(in: trimmed) }
+            return true
+        }
+        guard !lines.isEmpty else { return nil }
         lines.sort { $0.time < $1.time }
         for i in lines.indices { lines[i].index = i }
-        return LyricsResult(provider: "LyricsPlus", syncedLines: lines, plainLines: nil)
+        return LyricsResult(provider: "LyricsPlus", syncedLines: lines, plainLines: nil, composer: composer)
     }
 
     // MARK: - Scoring
@@ -273,9 +306,9 @@ enum QQMusic {
     static func fetchLyrics(track: Track) async -> LyricsResult? {
         guard let songId = await searchSongId(track: track) else { return nil }
         guard let qrc = await fetchQrc(songId: songId) else { return nil }
-        let lines = parseQrc(qrc, track: track)
-        guard lines.count >= 5 else { return nil }
-        return LyricsResult(provider: "QQ Music", syncedLines: lines, plainLines: nil)
+        let parsed = parseQrc(qrc, track: track)
+        guard parsed.lines.count >= 5 else { return nil }
+        return LyricsResult(provider: "QQ Music", syncedLines: parsed.lines, plainLines: nil, composer: parsed.composer)
     }
 
     // MARK: - Search
@@ -418,11 +451,11 @@ enum QQMusic {
 
     // MARK: - QRC parsing
 
-    private static func parseQrc(_ xml: String, track: Track) -> [LyricLine] {
+    private static func parseQrc(_ xml: String, track: Track) -> (lines: [LyricLine], composer: String?) {
         guard let regex = try? NSRegularExpression(pattern: "LyricContent=\"([^\"]*)\""),
               let match = regex.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)),
               let contentRange = Range(match.range(at: 1), in: xml)
-        else { return [] }
+        else { return ([], nil) }
         var content = String(xml[contentRange])
         content = content
             .replacingOccurrences(of: "&quot;", with: "\"")
@@ -433,9 +466,9 @@ enum QQMusic {
 
         guard let lineRegex = try? NSRegularExpression(pattern: "^\\[(\\d+),(\\d+)\\](.*)$"),
               let segmentRegex = try? NSRegularExpression(pattern: "([^\\(\\[]*)\\((\\d+),(\\d+)\\)")
-        else { return [] }
+        else { return ([], nil) }
 
-        let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲"]
+        var composer: String? = nil
         var lines: [LyricLine] = []
         for rawLine in content.components(separatedBy: "\n") {
             let lineRange = NSRange(rawLine.startIndex..., in: rawLine)
@@ -462,10 +495,11 @@ enum QQMusic {
             let trimmed = text.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty, !syllables.isEmpty else { continue }
             // Drop the credit block QRC prepends (title / writer /
-            // composer lines), like the aggregated providers do.
-            if let prefix = creditPrefixes.first(where: { trimmed.hasPrefix($0) }) {
-                let rest = trimmed.dropFirst(prefix.count)
-                if rest.hasPrefix("：") || rest.hasPrefix(":") { continue }
+            // composer lines), like the aggregated providers do;
+            // keep the composer's name for the credits line.
+            if isCreditLine(trimmed) {
+                if composer == nil { composer = composerName(in: trimmed) }
+                continue
             }
             if !track.title.isEmpty, !track.artist.isEmpty,
                trimmed.hasPrefix(track.title),
@@ -476,7 +510,7 @@ enum QQMusic {
         }
         lines.sort { $0.time < $1.time }
         for i in lines.indices { lines[i].index = i }
-        return lines
+        return (lines, composer)
     }
 }
 
