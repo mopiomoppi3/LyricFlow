@@ -23,23 +23,30 @@ struct PlayerView: View {
                 VStack(spacing: 0) {
                     grabHandle
                     if let track = player.currentTrack {
-                        if showLyrics {
-                            lyricsHeader(track: track)
-                            LyricsView(
-                                track: track,
-                                state: lyricsState,
-                                currentTime: player.currentTime,
-                                transparentBackground: true
-                            ) { time in
-                                player.seek(to: time)
+                        Group {
+                            if showLyrics {
+                                VStack(spacing: 0) {
+                                    lyricsHeader(track: track)
+                                    LyricsView(
+                                        track: track,
+                                        state: lyricsState,
+                                        currentTime: player.currentTime,
+                                        transparentBackground: true
+                                    ) { time in
+                                        player.seek(to: time)
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                            } else {
+                                VStack(spacing: 0) {
+                                    Spacer().frame(height: geo.size.height * 0.079)
+                                    artworkView(track: track, size: max(geo.size.width * 0.879, 0))
+                                    Spacer()
+                                    titleBlock(track: track)
+                                }
                             }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            Spacer().frame(height: geo.size.height * 0.042)
-                            artworkView(track: track, size: max(geo.size.width * 0.879, 0))
-                            Spacer().frame(height: geo.size.height * 0.044)
-                            titleBlock(track: track)
                         }
+                        .frame(height: max(geo.size.height - 345, 0))
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -352,7 +359,7 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.top, 20)
+        .padding(.top, 34)
         .padding(.bottom, 4)
     }
 
@@ -369,7 +376,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 45)
+        .padding(.top, 30)
         .padding(.horizontal, 12)
     }
 

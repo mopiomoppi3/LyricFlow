@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum LyricsLoadState {
     case loading
@@ -142,12 +143,13 @@ struct LyricsView: View {
 
     private func syncedView(lines: [LyricLine], provider: String) -> some View {
         let current = currentIndex(in: lines)
-        return VStack(spacing: 0) {
+        return GeometryReader { geo in
+        VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: fontSize * 0.9) {
                         ForEach(lines) { line in
-                            lineView(line: line, lines: lines, current: current)
+                            lineView(line: line, lines: lines, current: current, contentWidth: max(geo.size.width - 48, 0))
                                 .id(line.index)
                                 .onTapGesture {
                                     onSeek(line.time)
@@ -174,16 +176,17 @@ struct LyricsView: View {
                     .padding(.bottom, 8)
             }
         }
+        }
     }
 
     @ViewBuilder
-    private func lineView(line: LyricLine, lines: [LyricLine], current: Int) -> some View {
+    private func lineView(line: LyricLine, lines: [LyricLine], current: Int, contentWidth: CGFloat) -> some View {
         let distance = abs(line.index - current)
         let blurRadius: CGFloat = distance <= 1 ? 0 : min(CGFloat(distance - 1) * 1.4, 5)
         let baseOpacity: Double = line.index == current ? 1.0 : (line.index < current ? 0.35 : 0.45)
         Group {
             if line.index == current {
-                sweptLine(line: line, lines: lines)
+                sweptLine(line: line, lines: lines, contentWidth: contentWidth)
             } else {
                 Text(line.text)
                     .foregroundStyle(lyricsTextColor)
@@ -195,28 +198,41 @@ struct LyricsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The current line: a dim copy of the whole line with a white copy
-    /// on top, revealed through a horizontal gradient mask whose soft
-    /// leading edge follows the playback fraction, so the white sweep
-    /// glides instead of stepping word by word and its edge feathers out.
-    private func sweptLine(line: LyricLine, lines: [LyricLine]) -> some View {
+    /// The current line. The text is split into its REAL wrapped rows
+    /// (measured with TextKit for this exact font and width) and the
+    /// white sweep runs through the rows in reading order: row 1 fills,
+    /// then row 2, then row 3. Before this, one horizontal gradient
+    /// covered the whole wrapped block, so every row lit up at once.
+    private func sweptLine(line: LyricLine, lines: [LyricLine], contentWidth: CGFloat) -> some View {
         let adjusted = currentTime + offset
         let start = line.time
         let end = lineEnd(for: lines, at: line.index, trackDuration: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0)
         let span = max(end - start, 0.1)
         let fraction = min(max((adjusted - start) / span, 0), 1)
-        let feather = 0.05
+        let rows = wrappedRows(text: line.text, maxWidth: contentWidth)
+        let rowCount = max(rows.count, 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.indices, id: \.self) { rowIndex in
+                sweptRow(rows[rowIndex], localFraction: min(max(fraction * Double(rowCount) - Double(rowIndex), 0), 1))
+            }
+        }
+    }
+
+    private func sweptRow(_ text: String, localFraction: Double) -> some View {
+        let feather = 0.06
         return ZStack(alignment: .leading) {
-            Text(line.text)
+            Text(text)
                 .foregroundStyle(Color.white.opacity(0.45))
-            if fraction > 0.001 {
-                Text(line.text)
+                .lineLimit(1)
+            if localFraction > 0.001 {
+                Text(text)
                     .foregroundStyle(Color.white)
+                    .lineLimit(1)
                     .mask(
                         LinearGradient(
                             stops: [
-                                .init(color: .white, location: max(fraction - feather, 0)),
-                                .init(color: .clear, location: min(fraction + feather, 1))
+                                .init(color: .white, location: max(localFraction - feather, 0)),
+                                .init(color: .clear, location: min(localFraction + feather, 1))
                             ],
                             startPoint: .leading,
                             endPoint: .trailing
@@ -224,6 +240,37 @@ struct LyricsView: View {
                     )
             }
         }
+    }
+
+    /// Splits text into the rows it actually wraps to at the current
+    /// font size/weight and width, using NSLayoutManager.
+    private func wrappedRows(text: String, maxWidth: CGFloat) -> [String] {
+        guard maxWidth > 0, !text.isEmpty else { return [text] }
+        let weight: UIFont.Weight
+        switch fontWeightName {
+        case "semibold": weight = .semibold
+        case "regular": weight = .regular
+        default: weight = .medium
+        }
+        let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+        let storage = NSTextStorage(string: text, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(manager)
+        manager.addTextContainer(container)
+        var rows: [String] = []
+        var glyphIndex = 0
+        while glyphIndex < manager.numberOfGlyphs {
+            var glyphRange = NSRange()
+            _ = manager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &glyphRange)
+            let charRange = manager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            let row = (text as NSString).substring(with: charRange)
+            if !row.isEmpty { rows.append(row) }
+            glyphIndex = NSMaxRange(glyphRange)
+            if glyphRange.length == 0 { break }
+        }
+        return rows.isEmpty ? [text] : rows
     }
 
     private func plainView(lines: [String], provider: String) -> some View {
