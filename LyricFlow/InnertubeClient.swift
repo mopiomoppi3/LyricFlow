@@ -57,13 +57,21 @@ final class InnertubeClient {
     }
 
     private func webRemixContext() -> [String: Any] {
+        // Metadata requests run under the Japanese locale on
+        // purpose: with hl=en / gl=US, YouTube Music substitutes
+        // localized metadata — Japanese songs come back with
+        // English-translated titles, and stylized titles lose
+        // their casing (an all-caps title returns in title
+        // case). Under ja/JP the catalog returns the original
+        // titles as released. (Playback clients keep their own
+        // profiles; only the metadata context changes.)
         return [
             "context": [
                 "client": [
                     "clientName": "WEB_REMIX",
                     "clientVersion": "1.20240111.09.00",
-                    "hl": "en",
-                    "gl": "US"
+                    "hl": "ja",
+                    "gl": "JP"
                 ]
             ]
         ]
@@ -478,7 +486,7 @@ final class InnertubeClient {
             if found != nil { return }
             if let dict = value as? [String: Any] {
                 if let tab = dict["tabRenderer"] as? [String: Any],
-                   let title = tab["title"] as? String, title.lowercased() == "lyrics",
+                   let title = tab["title"] as? String, title.lowercased() == "lyrics" || title == "歌詞",
                    let endpoint = tab["endpoint"] as? [String: Any],
                    let browseEndpoint = endpoint["browseEndpoint"] as? [String: Any],
                    let browseId = browseEndpoint["browseId"] as? String {
