@@ -873,7 +873,7 @@ struct SyncedLyricsScroller: View, Equatable {
         let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
-        return Group {
+        let base = Group {
             if isCurrent {
                 ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
             } else {
@@ -898,6 +898,41 @@ struct SyncedLyricsScroller: View, Equatable {
         .scaleEffect(scale, anchor: .leading)
         .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Waiting lines — the ones still to come, below
+        // the active line — ride a gentle travelling wave
+        // (the user's request). It is a render-only
+        // offset: it never touches the layout, the scroll
+        // position, or the lines' blur and opacity.
+        if !isCurrent, line.index > referenceLineIndex, rawDistance <= 6 {
+            return AnyView(
+                WaitingWave(player: player, distance: rawDistance) {
+                    base
+                }
+            )
+        }
+        return AnyView(base)
+    }
+}
+
+/// A gentle travelling wave for the waiting lyric lines.
+/// The phase steps with each line's distance below the
+/// active line, so a slow ripple runs down the stack. The
+/// clock ticks twice a second and the offset animates
+/// between ticks, so the motion is continuous without
+/// re-rendering the lines at frame rate.
+private struct WaitingWave<Content: View>: View {
+    var player: PlayerController
+    var distance: Int
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.5)) { _ in
+            let t = player.livePlaybackTime()
+            let wave = sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55)
+            content()
+                .offset(y: CGFloat(2.2 * wave))
+                .animation(.easeInOut(duration: 0.6), value: wave)
+        }
     }
 }
 
