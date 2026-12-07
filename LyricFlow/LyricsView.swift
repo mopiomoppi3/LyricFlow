@@ -433,7 +433,25 @@ struct SyncedLyricsScroller: View {
         let start = line.time
         let end = lineEnd(at: line.index)
         let span = max(end - start, 0.1)
-        let fraction = min(max((adjusted - start) / span, 0), 1)
+        let fraction: Double
+        if let syllables = line.syllables, !syllables.isEmpty {
+            // True syllable timing: the sung character count follows
+            // each syllable's own window, the one in progress counting
+            // partially.
+            let total = syllables.reduce(0) { $0 + $1.text.count }
+            var sung = 0.0
+            for syllable in syllables {
+                let count = Double(syllable.text.count)
+                if adjusted >= syllable.time + syllable.duration {
+                    sung += count
+                } else if adjusted > syllable.time {
+                    sung += count * (adjusted - syllable.time) / max(syllable.duration, 0.01)
+                }
+            }
+            fraction = total > 0 ? min(max(sung / Double(total), 0), 1) : 0
+        } else {
+            fraction = min(max((adjusted - start) / span, 0), 1)
+        }
         let rows = wrappedRows(text: line.text, maxWidth: contentWidth)
         let rowCount = max(rows.count, 1)
         return VStack(alignment: .leading, spacing: 0) {

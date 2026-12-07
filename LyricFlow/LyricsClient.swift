@@ -14,6 +14,13 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
+        // LyricsPlus first: it aggregates Apple Music / QQ / Musixmatch
+        // and carries per-syllable timing -- the most accurate source.
+        if let plus = await lyricsPlus(track: track) {
+            AppLog.log("歌詞: LyricsPlus を選択 (\(plus.syncedLines?.count ?? 0)行)")
+            return plus
+        }
+        AppLog.log("歌詞: LyricsPlus で見つからず LRCLIB へ")
         async let lrclibExact = try? lrclibGet(track: track)
         async let lrclibSearched = try? lrclibSearch(track: track, withArtist: true)
         async let lrclibTitleOnly = try? lrclibSearch(track: track, withArtist: false)
@@ -29,6 +36,91 @@ final class LyricsClient {
         }
         AppLog.log("歌詞: LRCLIB で見つからず YouTube Music にフォールバック")
         return try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
+    }
+
+    // MARK: - LyricsPlus
+
+    private static let lyricsPlusMirrors = [
+        "https://lyricsplus.prjktla.my.id",
+        "https://lyricsplus.atomix.one",
+        "https://lyricsplus.binimum.org",
+        "https://lyricsplus.prjktla.workers.dev",
+        "https://lyricsplus-seven.vercel.app",
+        "https://lyrics-plus-backend.vercel.app"
+    ]
+
+    /// Races every mirror and takes the first usable answer (the
+    /// mirrors are volunteer-run and most are down at any moment).
+    /// The winning host is remembered for the next track.
+    private func lyricsPlus(track: Track) async -> LyricsResult? {
+        let defaultsKey = "lyricsPlusLastGoodMirror"
+        var hosts = Self.lyricsPlusMirrors
+        if let good = UserDefaults.standard.string(forKey: defaultsKey), hosts.contains(good) {
+            hosts.removeAll { $0 == good }
+            hosts.insert(good, at: 0)
+        }
+        return await withTaskGroup(of: (String, LyricsResult?).self) { group in
+            for host in hosts {
+                group.addTask {
+                    (host, await self.fetchLyricsPlus(host: host, track: track))
+                }
+            }
+            for await (host, result) in group {
+                if let result {
+                    UserDefaults.standard.set(host, forKey: defaultsKey)
+                    group.cancelAll()
+                    return result
+                }
+            }
+            return nil
+        }
+    }
+
+    private func fetchLyricsPlus(host: String, track: Track) async -> LyricsResult? {
+        var components = URLComponents(string: host + "/v2/lyrics/get")
+        var items = [
+            URLQueryItem(name: "title", value: track.title),
+            URLQueryItem(name: "artist", value: track.artist)
+        ]
+        if track.durationSeconds > 0 {
+            items.append(URLQueryItem(name: "duration", value: String(track.durationSeconds)))
+        }
+        if !track.album.isEmpty {
+            items.append(URLQueryItem(name: "album", value: track.album))
+        }
+        components?.queryItems = items
+        guard let url = components?.url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawLines = json["lyrics"] as? [[String: Any]]
+        else { return nil }
+        var lines: [LyricLine] = []
+        for raw in rawLines {
+            guard let timeMs = raw["time"] as? NSNumber else { continue }
+            let text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var syllables: [LyricSyllable]? = nil
+            if let rawSyllables = raw["syllabus"] as? [[String: Any]], !rawSyllables.isEmpty {
+                let parsed = rawSyllables.compactMap { rawSyllable -> LyricSyllable? in
+                    guard let sTime = rawSyllable["time"] as? NSNumber,
+                          let sText = rawSyllable["text"] as? String
+                    else { return nil }
+                    let sDuration = (rawSyllable["duration"] as? NSNumber)?.doubleValue ?? 0
+                    return LyricSyllable(time: sTime.doubleValue / 1000, duration: sDuration / 1000, text: sText)
+                }
+                if !parsed.isEmpty { syllables = parsed }
+            }
+            guard !text.isEmpty || syllables != nil else { continue }
+            let lineText = text.isEmpty ? (syllables?.map(\.text).joined() ?? "") : text
+            guard !lineText.isEmpty else { continue }
+            lines.append(LyricLine(index: 0, time: timeMs.doubleValue / 1000, text: lineText, syllables: syllables))
+        }
+        guard !lines.isEmpty else { return nil }
+        lines.sort { $0.time < $1.time }
+        for i in lines.indices { lines[i].index = i }
+        return LyricsResult(provider: "LyricsPlus", syncedLines: lines, plainLines: nil)
     }
 
     // MARK: - Scoring

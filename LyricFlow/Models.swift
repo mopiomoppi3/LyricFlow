@@ -37,10 +37,19 @@ struct Track: Identifiable, Codable, Hashable {
     }
 }
 
+struct LyricSyllable {
+    var time: Double
+    var duration: Double
+    var text: String
+}
+
 struct LyricLine: Identifiable {
     var index: Int
     var time: Double
     var text: String
+    /// Per-syllable timing when the provider has it (LyricsPlus);
+    /// nil for line-synced sources like LRCLIB.
+    var syllables: [LyricSyllable]? = nil
     var id: Int { index }
 }
 
