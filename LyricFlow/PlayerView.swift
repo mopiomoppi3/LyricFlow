@@ -12,6 +12,8 @@ struct PlayerView: View {
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var dragOffset: CGFloat = 0
+    @State private var controlsHidden: Bool = false
+    @State private var controlsHideTask: Task<Void, Never>? = nil
     @State private var isScrubbing: Bool = false
     @State private var isVolumeScrubbing: Bool = false
     @State private var volumeDragFraction: Double? = nil
@@ -28,6 +30,8 @@ struct PlayerView: View {
                 backgroundGradient
                 VStack(spacing: 0) {
                     grabHandle
+                        .opacity(controlsHidden ? 0 : 1)
+                        .allowsHitTesting(!controlsHidden)
                     if let track = player.currentTrack {
                         Group {
                             if showHistory {
@@ -65,9 +69,17 @@ struct PlayerView: View {
                             errorBanner(error)
                         }
                         progressSection
+                            .opacity(controlsHidden ? 0 : 1)
+                            .allowsHitTesting(!controlsHidden)
                         transportRow
+                            .opacity(controlsHidden ? 0 : 1)
+                            .allowsHitTesting(!controlsHidden)
                         volumeRow
+                            .opacity(controlsHidden ? 0 : 1)
+                            .allowsHitTesting(!controlsHidden)
                         bottomRow
+                            .opacity(controlsHidden ? 0 : 1)
+                            .allowsHitTesting(!controlsHidden)
                     } else {
                         Spacer()
                         Text("Nothing is loaded")
@@ -79,6 +91,7 @@ struct PlayerView: View {
                 .padding(.top, geo.safeAreaInsets.top)
                 .padding(.bottom, geo.safeAreaInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
+                .animation(.easeInOut(duration: 0.35), value: controlsHidden)
             }
             .offset(y: dragOffset)
         }
@@ -92,6 +105,30 @@ struct PlayerView: View {
         .onChange(of: soundCheckEnabled) { _, _ in
             player.applyPlaybackVolume()
         }
+        .onChange(of: showLyrics) { _, isLyrics in
+            if isLyrics {
+                scheduleControlsHide()
+            } else {
+                controlsHideTask?.cancel()
+                controlsHidden = false
+            }
+        }
+        .onChange(of: showHistory) { _, isHistory in
+            if isHistory {
+                controlsHideTask?.cancel()
+                if controlsHidden {
+                    withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
+                }
+            } else {
+                scheduleControlsHide()
+            }
+        }
+        // Any tap anywhere (buttons included — this runs
+        // alongside them) wakes the controls and restarts
+        // the auto-hide countdown.
+        .simultaneousGesture(
+            TapGesture().onEnded { pokeControls() }
+        )
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
         }
@@ -178,6 +215,30 @@ struct PlayerView: View {
             if !showHistory { dismissPlayer() }
         }
         .gesture(dismissDrag)
+    }
+
+    /// Lyrics-view auto-hide, the real app's behaviour: a
+    /// few seconds after the lyrics open — or after the
+    /// last touch — the playback controls fade away so the
+    /// lyrics own the screen; any tap brings them back and
+    /// restarts the countdown. Lyrics mode only, and never
+    /// over the history panel (its 履歴/消去 live in the
+    /// grab row). Positions never move; it is opacity only.
+    private func pokeControls() {
+        if controlsHidden {
+            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
+        }
+        scheduleControlsHide()
+    }
+
+    private func scheduleControlsHide() {
+        controlsHideTask?.cancel()
+        guard showLyrics, !showHistory else { return }
+        controlsHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, showLyrics, !showHistory else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+        }
     }
 
     private func dismissPlayer() {
@@ -600,6 +661,7 @@ struct PlayerView: View {
                             player.setOutputVolume(Double(fraction))
                         }
                         .onEnded { _ in
+                            pokeControls()
                             isVolumeScrubbing = false
                             // Hand the fill back to the (stepped)
                             // system value a beat later, once the
