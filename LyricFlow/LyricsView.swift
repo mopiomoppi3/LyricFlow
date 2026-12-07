@@ -106,6 +106,21 @@ struct LyricsView: View {
         }
     }
 
+    /// Soft fade at the top and bottom edges of the lyrics scroll area,
+    /// so lines dissolve instead of being hard-clipped (Apple Music style).
+    private var edgeFadeMask: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: 0.07),
+                .init(color: .black, location: 0.93),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     private func currentIndex(in lines: [LyricLine]) -> Int {
         let adjusted = currentTime + offset
         var index = 0
@@ -224,6 +239,7 @@ struct LyricsView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 40)
             }
+            .mask(edgeFadeMask)
             if showProvider {
                 Text("Lyrics: \(provider) (not time-synced)")
                     .font(.caption)
