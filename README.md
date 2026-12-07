@@ -1,8 +1,12 @@
-# LyricFlow v1.28
+# LyricFlow v1.29
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v1.29
+- 再生の自動回避を追加: visionOS が LOGIN_REQUIRED を返したら visitorData を visitor_id エンドポイントから取り直して visionOS をもう1回試す
+- フォールバックに TVHTML5_SIMPLY_EMBEDDED_PLAYER / TVHTML5 / MWEB を追加（visionOS の次に試す）。メディア取得時の User-Agent もクライアントごとに合わせた
 
 ### v1.28
 - 再生/一時停止ボタンを自作パス変形から SF Symbols 標準の置き換えアニメーション（contentTransition + symbolEffect replace byLayer）に変更。切り替え中に右端へ小さな三角の描画ゴミが飛び出すバグ（パスの頂点の自己交差）が原理的に出なくなった。本体・ミニプレイヤー両方

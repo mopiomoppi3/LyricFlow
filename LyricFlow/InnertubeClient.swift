@@ -224,9 +224,36 @@ final class InnertubeClient {
     /// The session's visitor id from the dedicated visitor_id endpoint
     /// (server-assigned, the same value the player session runs under).
     /// PO tokens are bound to it, so it must be the canonical one, not a
-    /// homepage scrape the server then rotates. Fetched once per launch.
+    /// homepage scrape the server then rotates. Cached per launch;
+    /// refreshVisitorData() forces a fresh one when the cached value
+    /// has gone stale (the LOGIN_REQUIRED wall).
     func visitorData() async -> String? {
         if let cachedVisitorData { return cachedVisitorData }
+        if let fresh = await fetchVisitorData() { return fresh }
+        // Fallback: a previously stored visitor id.
+        let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData")
+        if let saved, !saved.isEmpty { cachedVisitorData = saved }
+        return saved
+    }
+
+    /// Asks the visitor_id endpoint for a brand-new visitor id,
+    /// ignoring the cache. Used by the LOGIN_REQUIRED retry: a stale
+    /// visitor id is exactly what the bot wall rejects (the user's
+    /// request, 2026-12-07).
+    @discardableResult
+    func refreshVisitorData() async -> String? {
+        cachedVisitorData = nil
+        if let fresh = await fetchVisitorData() { return fresh }
+        return visitorDataFallback()
+    }
+
+    private func visitorDataFallback() -> String? {
+        let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData")
+        if let saved, !saved.isEmpty { cachedVisitorData = saved }
+        return saved
+    }
+
+    private func fetchVisitorData() async -> String? {
         let body: [String: Any] = [
             "context": ["client": ["clientName": "WEB_REMIX", "clientVersion": "1.20240111.09.00", "hl": "en", "gl": "US"]]
         ]
@@ -237,10 +264,7 @@ final class InnertubeClient {
             UserDefaults.standard.set(visitor, forKey: "lyricflow.visitorData")
             return visitor
         }
-        // Fallback: a previously stored visitor id.
-        let saved = UserDefaults.standard.string(forKey: "lyricflow.visitorData")
-        if let saved, !saved.isEmpty { cachedVisitorData = saved }
-        return saved
+        return nil
     }
 
     func streamURL(videoId: String) async throws -> ResolvedStream {
@@ -255,6 +279,20 @@ final class InnertubeClient {
         }
         attemptLog.append(lastVisionOSNote)
         AppLog.log(lastVisionOSNote)
+        // A stale visitor id is what the LOGIN_REQUIRED wall usually
+        // rejects: fetch a fresh one and retry visionOS once before
+        // falling through to the other clients (the user's request,
+        // 2026-12-07).
+        if lastVisionOSNote.contains("LOGIN_REQUIRED") {
+            await refreshVisitorData()
+            if let retryStream = try? await visionOSStreamURL(videoId: videoId) {
+                lastStreamDiagnostic = "visionOS client after visitorData refresh"
+                return retryStream
+            }
+            let retryNote = "visionOS retry (fresh visitorData): " + lastVisionOSNote
+            attemptLog.append(retryNote)
+            AppLog.log(retryNote)
+        }
 
         struct Attempt {
             let label: String
@@ -263,6 +301,24 @@ final class InnertubeClient {
             let client: [String: Any]
         }
         let attempts: [Attempt] = [
+            Attempt(
+                label: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: Self.tvUserAgent,
+                client: ["clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "clientVersion": "2.0", "hl": "en", "gl": "US"]
+            ),
+            Attempt(
+                label: "TVHTML5",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: Self.tvUserAgent,
+                client: ["clientName": "TVHTML5", "clientVersion": "7.20250205.16.00", "hl": "en", "gl": "US"]
+            ),
+            Attempt(
+                label: "MWEB",
+                urlString: "\(base)/player?key=\(apiKey)",
+                userAgent: Self.mwebUserAgent,
+                client: ["clientName": "MWEB", "clientVersion": "2.20250213.05.00", "hl": "en", "gl": "US"]
+            ),
             Attempt(
                 label: "IOS",
                 urlString: "https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",
@@ -365,6 +421,8 @@ final class InnertubeClient {
     static let visionOSUserAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
     static let iosUserAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
     static let androidUserAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+    static let tvUserAgent = "Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15"
+    static let mwebUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     /// googlevideo bakes the client into the URL and compares it against
     /// the headers of the request that fetches the bytes, so the media
@@ -373,6 +431,8 @@ final class InnertubeClient {
         switch label {
         case "VISIONOS": return visionOSUserAgent
         case "ANDROID", "ANDROID_MUSIC": return androidUserAgent
+        case "TVHTML5", "TVHTML5_SIMPLY_EMBEDDED_PLAYER": return tvUserAgent
+        case "MWEB": return mwebUserAgent
         default: return iosUserAgent
         }
     }
