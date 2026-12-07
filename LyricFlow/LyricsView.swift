@@ -1137,24 +1137,49 @@ struct InterludeDotsView: View {
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
 
+    /// The finale's length: the charge-up (タメ) at the end
+    /// of the interlude. Everything before it is timed FROM
+    /// it (the user's instruction): the pulse cycle is
+    /// fitted to the pre-finale span so the dots complete
+    /// whole pulses and arrive back at rest exactly when
+    /// the charge begins, instead of being chopped
+    /// mid-swell, and the whitening completes at the same
+    /// moment.
+    private var tameDuration: Double {
+        min(1.5, max(end - start, 0.1) / 2)
+    }
+
+    private var preTameDuration: Double {
+        max(end - start - tameDuration, 0.1)
+    }
+
+    /// The pulse cycle that divides the pre-finale span
+    /// into whole cycles, nearest to the roughly
+    /// four-second cycle the user settled on.
+    private var pulseCycle: Double {
+        let cycles = max(1.0, (preTameDuration / 4.2).rounded())
+        return preTameDuration / cycles
+    }
+
     /// All three dots pulse together (the user's spec): from
     /// their resting size they swell larger and settle back,
-    /// repeating on a roughly four-second cycle. They never
-    /// get smaller than the resting size, and they move as
-    /// one, not one after another. All motion is a function
-    /// of a supplied time so the body can feed it the LIVE
-    /// clock (see body).
+    /// repeating. They never get smaller than the resting
+    /// size, and they move as one, not one after another.
+    /// All motion is a function of a supplied time so the
+    /// body can feed it the LIVE clock (see body).
     private func pulseScale(at now: Double) -> CGFloat {
-        let phase = (now - start) / 4.2 * 2 * Double.pi
+        let phase = (now - start) / pulseCycle * 2 * Double.pi
         let wave = 0.5 - 0.5 * cos(phase)
         return CGFloat(1.0 + 0.35 * wave)
     }
 
-    /// Whitening across the interlude: the dots turn fully
-    /// white one after another, each one's colour deepening
-    /// gradually (an opacity ramp, not a karaoke sweep).
+    /// Whitening across the pre-finale span: the dots turn
+    /// fully white one after another, each one's colour
+    /// deepening gradually (an opacity ramp, not a karaoke
+    /// sweep), and all three are fully white when the
+    /// charge begins.
     private func progress(at now: Double) -> Double {
-        min(max((now - start) / max(end - start, 0.1), 0), 1)
+        min(max((now - start) / preTameDuration, 0), 1)
     }
 
     private func lit(_ i: Int, at now: Double) -> Double {
@@ -1167,8 +1192,8 @@ struct InterludeDotsView: View {
     /// and then vanish quickly right at the end.
     private func charge(at now: Double) -> Double {
         let remaining = end - now
-        guard remaining < 1.5 else { return 0 }
-        return min(max(1 - remaining / 1.5, 0), 1)
+        guard remaining < tameDuration else { return 0 }
+        return min(max(1 - remaining / tameDuration, 0), 1)
     }
 
     private func finaleScale(at now: Double) -> CGFloat {
@@ -1177,24 +1202,29 @@ struct InterludeDotsView: View {
 
     /// Inside the finale window the pulse is frozen out and
     /// only the charge counts: it grows monotonically to
-    /// the end. The very end darts smaller — a quick shrink
-    /// to nothing across the last 0.3 seconds.
+    /// the end. The very end darts smaller — the shrink to
+    /// nothing is fast (the user asked for quicker): the
+    /// last 0.15 seconds.
     private func shrinkFactor(at now: Double) -> CGFloat {
         let remaining = end - now
-        guard remaining < 0.3 else { return 1 }
-        let p = min(max(1 - remaining / 0.3, 0), 1)
+        guard remaining < 0.15 else { return 1 }
+        let p = min(max(1 - remaining / 0.15, 0), 1)
         return CGFloat(1 - p * p)
     }
 
     private func dotScale(at now: Double) -> CGFloat {
-        (end - now < 1.5 ? finaleScale(at: now) : pulseScale(at: now)) * shrinkFactor(at: now)
+        (end - now < tameDuration ? finaleScale(at: now) : pulseScale(at: now)) * shrinkFactor(at: now)
     }
 
     /// The gaps breathe with the swell: spacing widens as
     /// the dots grow so they never look cramped at full
-    /// size.
+    /// size. It never narrows below the resting gap: while
+    /// the dots shrink away at the end, letting the gap
+    /// follow the scale down pulled the dots into each
+    /// other and they vanished as one merged blob (the
+    /// user's recording).
     private func dotSpacing(at now: Double) -> CGFloat {
-        8 + (dotScale(at: now) - 1) * 12
+        8 + max(dotScale(at: now) - 1, 0) * 12
     }
 
     var body: some View {
