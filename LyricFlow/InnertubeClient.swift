@@ -628,6 +628,41 @@ final class InnertubeClient {
         return ReleaseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailURLString: thumbString)
     }
 
+    // MARK: - Related tracks (automix)
+
+    /// YouTube Music's automix for a track: the watch-next
+    /// playlist of similar songs (same artist / genre neighbourhood).
+    func relatedTracks(videoId: String) async throws -> [Track] {
+        var body = webRemixContext()
+        body["videoId"] = videoId
+        let json = try await post(path: "next", body: body)
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "playlistPanelVideoRenderer", into: &renderers)
+        var tracks: [Track] = []
+        var seen = Set<String>()
+        for renderer in renderers {
+            guard let vid = renderer["videoId"] as? String, !vid.isEmpty, !seen.contains(vid) else { continue }
+            let title = Self.cleanedTitle(runText(renderer["title"] as? [String: Any]))
+            if title.isEmpty { continue }
+            let byline = runText(renderer["longBylineText"] as? [String: Any])
+            let parts = byline.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("\u{56DE}\u{8996}\u{8074}") }
+            let artist = parts.first ?? ""
+            let album = parts.count >= 2 ? parts[1] : ""
+            let duration = runText(renderer["lengthText"] as? [String: Any])
+            var thumb = ""
+            if let thumbDict = renderer["thumbnail"] as? [String: Any],
+               let thumbs = thumbDict["thumbnails"] as? [[String: Any]],
+               let last = thumbs.last, let url = last["url"] as? String {
+                thumb = url
+            }
+            seen.insert(vid)
+            tracks.append(Track(videoId: vid, title: title, artist: artist, album: album,
+                                durationText: duration, durationSeconds: Track.parseDuration(duration),
+                                thumbnailURLString: thumb))
+        }
+        return tracks
+    }
+
     // MARK: - Artist and album pages
 
     /// Artist-filtered search; returns the best name match for

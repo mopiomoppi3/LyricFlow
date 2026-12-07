@@ -148,8 +148,36 @@ final class PlayerController: ObservableObject {
     }
 
     func playNext() {
-        guard let index = currentQueueIndex, index + 1 < queue.count else { return }
+        guard let index = currentQueueIndex, index + 1 < queue.count else {
+            startRadio()
+            return
+        }
         playFromQueue(queue[index + 1])
+    }
+
+    // MARK: - Autoplay (similar songs when the queue runs out)
+
+    private var radioLoading = false
+
+    /// Continues playback with similar songs: YouTube Music's
+    /// automix for the current track is appended to the queue
+    /// and playback advances into it.
+    private func startRadio() {
+        guard let current = currentTrack, !radioLoading else { return }
+        radioLoading = true
+        Task {
+            let related = (try? await InnertubeClient.shared.relatedTracks(videoId: current.videoId)) ?? []
+            radioLoading = false
+            guard currentTrack?.videoId == current.videoId else { return }
+            let existing = Set(queue.map { $0.videoId })
+            let fresh = related.filter { $0.videoId != current.videoId && !existing.contains($0.videoId) }
+            guard !fresh.isEmpty else { return }
+            if currentQueueIndex == nil { queue = [current] }
+            queue.append(contentsOf: fresh)
+            if let index = currentQueueIndex, index + 1 < queue.count {
+                playFromQueue(queue[index + 1])
+            }
+        }
     }
 
     func playPrevious() {
@@ -252,8 +280,12 @@ final class PlayerController: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                guard let self = self, self.hasNext else { return }
-                self.playNext()
+                guard let self = self else { return }
+                if self.hasNext {
+                    self.playNext()
+                } else {
+                    self.startRadio()
+                }
             }
         }
         player.play()
