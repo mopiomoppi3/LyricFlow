@@ -1199,28 +1199,23 @@ struct InterludeDotsView: View {
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
 
-    /// The finale's length: the charge-up (タメ) at the end
-    /// of the interlude. Everything before it is timed FROM
-    /// it (the user's instruction): the pulse cycle is
-    /// fitted to the pre-finale span so the dots complete
-    /// whole pulses and arrive back at rest exactly when
-    /// the charge begins, instead of being chopped
-    /// mid-swell, and the whitening completes at the same
-    /// moment.
-    private var tameDuration: Double {
-        min(1.5, max(end - start, 0.1) / 2)
+    /// The whole dots window. There is no charge-up
+    /// (タメ) any more — the user dropped it: the dots
+    /// simply pulse for the whole interlude and dart away
+    /// at the end. The pulse cycle is fitted to the whole
+    /// window so the dots complete whole pulses instead of
+    /// being chopped mid-swell, and the whitening runs
+    /// across the same span.
+    private var totalDuration: Double {
+        max(end - start, 0.1)
     }
 
-    private var preTameDuration: Double {
-        max(end - start - tameDuration, 0.1)
-    }
-
-    /// The pulse cycle that divides the pre-finale span
-    /// into whole cycles, nearest to the roughly
-    /// four-second cycle the user settled on.
+    /// The pulse cycle that divides the window into whole
+    /// cycles, nearest to the roughly four-second cycle
+    /// the user settled on.
     private var pulseCycle: Double {
-        let cycles = max(1.0, (preTameDuration / 4.2).rounded())
-        return preTameDuration / cycles
+        let cycles = max(1.0, (totalDuration / 4.2).rounded())
+        return totalDuration / cycles
     }
 
     /// All three dots pulse together (the user's spec): from
@@ -1235,38 +1230,22 @@ struct InterludeDotsView: View {
         return CGFloat(1.0 + 0.35 * wave)
     }
 
-    /// Whitening across the pre-finale span: the dots turn
+    /// Whitening across the whole window: the dots turn
     /// fully white one after another, each one's colour
     /// deepening gradually (an opacity ramp, not a karaoke
-    /// sweep), and all three are fully white when the
-    /// charge begins.
+    /// sweep), and all three are fully white at the end.
     private func progress(at now: Double) -> Double {
-        min(max((now - start) / preTameDuration, 0), 1)
+        min(max((now - start) / totalDuration, 0), 1)
     }
 
     private func lit(_ i: Int, at now: Double) -> Double {
         min(max(progress(at: now) * 3 - Double(i), 0), 1)
     }
 
-    /// Finale (the user's spec): once the interlude has
-    /// about 1.5 seconds left, the dots stop their regular
-    /// pulse and charge up instead — a slow, big swell —
-    /// and then vanish quickly right at the end.
-    private func charge(at now: Double) -> Double {
-        let remaining = end - now
-        guard remaining < tameDuration else { return 0 }
-        return min(max(1 - remaining / tameDuration, 0), 1)
-    }
-
-    private func finaleScale(at now: Double) -> CGFloat {
-        CGFloat(1.0 + 0.9 * pow(charge(at: now), 1.5))
-    }
-
-    /// Inside the finale window the pulse is frozen out and
-    /// only the charge counts: it grows monotonically to
-    /// the end. The very end darts smaller — the shrink to
-    /// nothing is fast (the user asked for quicker): the
-    /// last 0.15 seconds.
+    /// The very end darts smaller — the shrink to nothing
+    /// is fast (the user asked for quicker): the last 0.15
+    /// seconds. The vanishing STYLE is unchanged (the user
+    /// said it was fine); only its speed was ever adjusted.
     private func shrinkFactor(at now: Double) -> CGFloat {
         let remaining = end - now
         guard remaining < 0.15 else { return 1 }
@@ -1275,7 +1254,7 @@ struct InterludeDotsView: View {
     }
 
     private func dotScale(at now: Double) -> CGFloat {
-        (end - now < tameDuration ? finaleScale(at: now) : pulseScale(at: now)) * shrinkFactor(at: now)
+        pulseScale(at: now) * shrinkFactor(at: now)
     }
 
     /// The gaps breathe with the swell: spacing widens as
