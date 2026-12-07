@@ -127,8 +127,8 @@ struct LyricsView: View {
         SyncedLyricsScroller(
             lines: lines,
             provider: provider,
-            player: player,
             composer: composer,
+            player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek
         )
@@ -600,6 +600,18 @@ private struct ActiveSweepLine: View {
                 segStart = nil
                 segChars = 0
             }
+            // A syllable held far longer than the line's typical
+            // syllable (a sustained note: the てー / るー in
+            // あいしてーるーからー) forms its own segment, so the
+            // front glides across it at its own slow pace instead
+            // of dragging the whole phrase's speed around; the
+            // user confirmed breaks at such onsets read naturally.
+            let countable = syllables.filter { sweepCharCount($0.text) > 0 }
+            let sortedDurations = countable.map { $0.duration }.sorted()
+            let medianDuration = sortedDurations.isEmpty ? 0 : sortedDurations[sortedDurations.count / 2]
+            func isStretch(_ syllable: LyricSyllable) -> Bool {
+                countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
+            }
             for syllable in syllables {
                 let count = sweepCharCount(syllable.text)
                 if count == 0 {
@@ -610,6 +622,14 @@ private struct ActiveSweepLine: View {
                 }
                 if let _ = segStart, syllable.time - segEnd > 0.3 {
                     closeSegment()
+                }
+                if isStretch(syllable) {
+                    closeSegment()
+                    segStart = syllable.time
+                    segEnd = syllable.time + syllable.duration
+                    segChars = count
+                    closeSegment()
+                    continue
                 }
                 if segStart == nil { segStart = syllable.time }
                 segEnd = syllable.time + syllable.duration
