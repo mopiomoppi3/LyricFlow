@@ -261,6 +261,7 @@ struct PlayerView: View {
             }
         }
         .padding(.vertical, 8)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - Error banner
@@ -527,22 +528,22 @@ struct PlayPauseMorph: Shape {
         let p = min(max(progress, -0.08), 1.08)
         // The left piece settles early; the right piece follows a
         // smoothstep so the tip lingers, then snaps into the bar.
-        let tL = min(max(p * 1.45, 0), 1)
+        let tL = min(max(p * 1.25, 0), 1)
         let tR = p * p * (3 - 2 * p)
         func mixL(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tL }
         func mixR(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tR }
         var path = Path()
         // Left piece: left half of the triangle <-> left bar (0 .. 0.35w).
         path.move(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.38 * w), y: rect.minY + mixL(0.25 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.38 * w), y: rect.minY + mixL(0.75 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.25 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.75 * h, h)))
         path.addLine(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.maxY))
         path.closeSubpath()
         // Right piece: the triangle's tip half <-> right bar (0.65w .. w).
-        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.62 * w), y: rect.minY + mixR(0.25 * h, 0)))
+        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.25 * h, 0)))
         path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, 0)))
         path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.62 * w), y: rect.minY + mixR(0.75 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.75 * h, h)))
         path.closeSubpath()
         return path
     }

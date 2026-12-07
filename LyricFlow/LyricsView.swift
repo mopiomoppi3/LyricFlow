@@ -149,14 +149,14 @@ struct LyricsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: fontSize * 0.9) {
                         ForEach(lines) { line in
-                            lineView(line: line, lines: lines, current: current, contentWidth: max(geo.size.width - 48, 0))
+                            lineView(line: line, lines: lines, current: current, contentWidth: max(geo.size.width - 24, 0))
                                 .id(line.index)
                                 .onTapGesture {
                                     onSeek(line.time)
                                 }
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 40)
                 }
                 .mask(edgeFadeMask)
@@ -286,7 +286,7 @@ struct LyricsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 40)
             }
             .mask(edgeFadeMask)
