@@ -22,6 +22,14 @@ struct PlayerView: View {
     @State private var controlsHideTask: Task<Void, Never>? = nil
     @State private var isScrubbing: Bool = false
     @State private var isVolumeScrubbing: Bool = false
+    /// The bars grow to twice their resting thickness
+    /// once a touch has been held on them for half a
+    /// second (the user's request); a quick scrub keeps
+    /// them thin.
+    @State private var seekBarThick: Bool = false
+    @State private var volumeBarThick: Bool = false
+    @State private var seekPressTask: Task<Void, Never>?
+    @State private var volumePressTask: Task<Void, Never>?
     @State private var volumeDragFraction: Double? = nil
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
@@ -96,6 +104,7 @@ struct PlayerView: View {
                             }
                             }
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo))
+                            morphTitle(track: track, bigTop: 8 + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: artworkCornerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 303), 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
@@ -385,6 +394,53 @@ struct PlayerView: View {
         .gesture(dismissDrag)
     }
 
+    /// The title / artist as a single overlay view, the
+    /// same trick as the artwork (the user's request:
+    /// ジャケ写と同様に移動する). One view whose leading
+    /// and top offsets and type sizes animate on the
+    /// artwork morph's spring between the big title
+    /// block under the artwork and the slot beside the
+    /// small artwork in the lyrics/history header, so
+    /// the text travels instead of popping. The star
+    /// and the menu stay in their in-flow spots in both
+    /// modes (only the words move).
+    private func morphTitle(track: Track, bigTop: CGFloat, inset: CGFloat, regionWidth: CGFloat) -> some View {
+        let small = showLyrics || showHistory
+        return VStack(alignment: .leading, spacing: small ? 2 : 3) {
+            HStack(spacing: 8) {
+                Button {
+                    openAlbum()
+                } label: {
+                    MarqueeText(
+                        text: track.title,
+                        uiFont: .systemFont(ofSize: small ? 17 : 19, weight: small ? .semibold : .bold),
+                        color: .white,
+                        height: small ? 22 : 24
+                    )
+                }
+                .buttonStyle(.plain)
+                if player.isLoading {
+                    LoadingDotsView()
+                }
+            }
+            Button {
+                openArtist()
+            } label: {
+                MarqueeText(
+                    text: track.artist,
+                    uiFont: .systemFont(ofSize: small ? 15 : 17, weight: .regular),
+                    color: .white.opacity(0.55),
+                    height: small ? 20 : 22
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(width: max(regionWidth - (small ? inset + 82 : 12) - 96, 80), alignment: .leading)
+        .padding(.leading, small ? inset + 82 : 12)
+        .padding(.top, small ? 21 : bigTop)
+        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
+    }
+
     private var artworkPlaceholder: some View {
         ZStack {
             Color.white.opacity(0.12)
@@ -396,35 +452,13 @@ struct PlayerView: View {
 
     private func titleBlock(track: Track) -> some View {
         HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Button {
-                        openAlbum()
-                    } label: {
-                        MarqueeText(
-                            text: track.title,
-                            uiFont: .systemFont(ofSize: 19, weight: .bold),
-                            color: .white,
-                            height: 24
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    if player.isLoading {
-                        LoadingDotsView()
-                    }
-                }
-                Button {
-                    openArtist()
-                } label: {
-                    MarqueeText(
-                        text: track.artist,
-                        uiFont: .systemFont(ofSize: 17, weight: .regular),
-                        color: .white.opacity(0.55),
-                        height: 22
-                    )
-                }
-                .buttonStyle(.plain)
-            }
+            // The title / artist words themselves are
+            // the region's morphTitle overlay now (they
+            // travel to the lyrics header); this row
+            // keeps the block's height and carries only
+            // the star and the menu.
+            Color.clear
+                .frame(height: 49)
             Spacer()
             Button {
                 favoriteTock()
@@ -526,31 +560,10 @@ struct PlayerView: View {
             // pinned to the big artwork's corner.
             Color.clear
                 .frame(width: 70, height: 70)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Button {
-                        openAlbum()
-                    } label: {
-                        Text(track.title)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.plain)
-                    if player.isLoading {
-                        LoadingDotsView()
-                    }
-                }
-                Button {
-                    openArtist()
-                } label: {
-                    Text(track.artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-            }
+            // The title / artist are the region's
+            // morphTitle overlay (they travel here from
+            // the big title block); the header keeps the
+            // star and the menu.
             Spacer()
             Button {
                 favoriteTock()
@@ -594,7 +607,7 @@ struct PlayerView: View {
     private var progressSection: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 12 : 7
+                let barHeight: CGFloat = seekBarThick ? 14 : 7
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -604,20 +617,28 @@ struct PlayerView: View {
                     // edge stays flat instead of rounding into
                     // a cap (the user's request), while the
                     // start still follows the rounded track end.
-                    // While scrubbing the bar grows thicker so
-                    // it is easier to grab (also requested).
+                    // Held for half a second or more, the
+                    // bar grows to twice its resting
+                    // thickness (the user's request).
                     Rectangle()
                         .fill(Color.white.opacity(0.95))
                         .frame(width: geo.size.width * progressFraction, height: barHeight)
                 }
                 .frame(height: barHeight)
                 .clipShape(Capsule())
-                .animation(.easeOut(duration: 0.15), value: isScrubbing)
+                .animation(.easeInOut(duration: 0.25), value: seekBarThick)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            if !isScrubbing {
+                                seekPressTask?.cancel()
+                                seekPressTask = Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(500))
+                                    if isScrubbing { seekBarThick = true }
+                                }
+                            }
                             isScrubbing = true
                             let fraction = min(max(value.location.x / geo.size.width, 0), 1)
                             scrubValue = fraction * max(player.duration, 0)
@@ -627,6 +648,9 @@ struct PlayerView: View {
                             let target = fraction * max(player.duration, 0)
                             player.seek(to: target)
                             scrubValue = target
+                            seekPressTask?.cancel()
+                            seekPressTask = nil
+                            seekBarThick = false
                             isScrubbing = false
                         }
                 )
@@ -692,7 +716,7 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = isVolumeScrubbing ? 12 : 7
+                let barHeight: CGFloat = volumeBarThick ? 14 : 7
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
@@ -709,12 +733,19 @@ struct PlayerView: View {
                 }
                 .frame(height: barHeight)
                 .clipShape(Capsule())
-                .animation(.easeOut(duration: 0.15), value: isVolumeScrubbing)
+                .animation(.easeInOut(duration: 0.25), value: volumeBarThick)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            if !isVolumeScrubbing {
+                                volumePressTask?.cancel()
+                                volumePressTask = Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(500))
+                                    if isVolumeScrubbing { volumeBarThick = true }
+                                }
+                            }
                             isVolumeScrubbing = true
                             let fraction = min(max(value.location.x / geo.size.width, 0), 1)
                             volumeDragFraction = Double(fraction)
@@ -722,6 +753,9 @@ struct PlayerView: View {
                         }
                         .onEnded { _ in
                             pokeControls()
+                            volumePressTask?.cancel()
+                            volumePressTask = nil
+                            volumeBarThick = false
                             isVolumeScrubbing = false
                             // Hand the fill back to the (stepped)
                             // system value a beat later, once the
