@@ -682,7 +682,7 @@ struct PlayerView: View {
                     .frame(width: 64, height: 64)
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphWidth: 35, glyphHeight: 40, hitSize: 76) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 38, hitSize: 76) {
                 player.togglePlayPause()
             }
             Spacer()
@@ -1164,140 +1164,29 @@ extension UIColor {
     }
 }
 
-/// Play/pause glyph that MORPHS between the two shapes, matched to
-/// the real player's animation: the triangle splits down the middle,
-/// the left half flattens into the left bar FIRST while the tip
-/// collapses into the right bar, with a slight overshoot and a small
-/// scale pulse as it settles. No cross-fade anywhere.
-struct PlayPauseMorph: Shape {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width
-        let h = rect.height
-        let p = min(max(progress, -0.08), 1.08)
-        // Both pieces share ONE interpolation. They used to run
-        // on different clocks (the left racing ahead, the tip
-        // lingering on a smoothstep), which left a long-lived
-        // intermediate that read as a finished bar with a
-        // triangular beak stuck on it — the blob in the user's
-        // screen recording. Moving together, the triangle
-        // simply splits open into the two bars.
-        let t = min(max(p, 0), 1)
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
-        // Left piece: left half of the triangle <-> left bar.
-        let left: [CGPoint] = [
-            CGPoint(x: rect.minX + mix(0, 0.07 * w), y: rect.minY),
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.40 * w), y: rect.minY + mix(0.25 * h, 0)),
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.40 * w), y: rect.minY + mix(0.75 * h, h)),
-            CGPoint(x: rect.minX + mix(0, 0.07 * w), y: rect.maxY)
-        ]
-        // Right piece: the triangle's tip half <-> right bar.
-        // Its seam-side points reach a hair PAST the centre
-        // line, so the two pieces always overlap slightly
-        // instead of tiling edge to edge: tiled exactly, the
-        // closing seam left the union a sliver wider than the
-        // finished triangle and the last of the gap snapped
-        // shut in the animation's tail — the white "pyu"
-        // pop the user caught on a screen recording after
-        // the morph. Overlapping, the union never shows the
-        // background and never exceeds the final silhouette.
-        let seamOverlap: CGFloat = 0.035 * w * (1 - t)
-        // The seam-side points sit ON the triangle's slanted
-        // edges: shifting x by the overlap while keeping the
-        // unshifted seam's y stepped the slant where the two
-        // pieces join, and the finished play triangle came out
-        // kinked (the user's close-up: "the stopped shape
-        // looks wrong"). On the slant line the overlap only
-        // adds interior coverage, and the union at the play
-        // position is the exact rounded triangle.
-        let seamX = 0.5 * w - seamOverlap
-        let seamY = h * seamX / (2 * w)
-        let right: [CGPoint] = [
-            CGPoint(x: rect.minX + mix(seamX, 0.60 * w), y: rect.minY + mix(seamY, 0)),
-            CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, 0)),
-            CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, h)),
-            CGPoint(x: rect.minX + mix(seamX, 0.60 * w), y: rect.minY + mix(h - seamY, h))
-        ]
-        // Corner radii: the outer corners are always fully rounded;
-        // the corners along the seam between the two pieces round
-        // only as the morph progresses, so at the play position the
-        // pieces meet flush and form one clean rounded triangle.
-        let r = h * 0.16
-        let pc = min(max(p, 0), 1)
-        var path = Path()
-        addRoundedPiece(left, radii: [r, r * pc, r * pc, r], to: &path)
-        addRoundedPiece(right, radii: [r * pc, r, r, r * pc], to: &path)
-        return path
-    }
-
-    /// Adds a polygon with per-corner rounded radii, each clamped
-    /// to the adjoining edges so degenerate mid-morph shapes (the
-    /// collapsed tip) stay valid.
-    private func addRoundedPiece(_ pts: [CGPoint], radii: [CGFloat], to path: inout Path) {
-        let n = pts.count
-        guard n >= 3 else { return }
-        var starts: [CGPoint] = []
-        var ends: [CGPoint] = []
-        for i in 0..<n {
-            let prev = pts[(i + n - 1) % n]
-            let curr = pts[i]
-            let next = pts[(i + 1) % n]
-            let dIn = max(hypot(curr.x - prev.x, curr.y - prev.y), 0.001)
-            let dOut = max(hypot(next.x - curr.x, next.y - curr.y), 0.001)
-            // A degenerate (zero-length) edge -- the collapsed tip at
-            // the play position -- must not force the corner sharp:
-            // clamp by the real edge instead.
-            let limit = min(dIn, dOut) < 0.5 ? max(dIn, dOut) / 2 : min(dIn, dOut) / 2
-            let r = min(radii[i], limit)
-            starts.append(CGPoint(x: curr.x - (curr.x - prev.x) / dIn * r, y: curr.y - (curr.y - prev.y) / dIn * r))
-            ends.append(CGPoint(x: curr.x + (next.x - curr.x) / dOut * r, y: curr.y + (next.y - curr.y) / dOut * r))
-        }
-        path.move(to: ends[n - 1])
-        for i in 0..<n {
-            path.addLine(to: starts[i])
-            path.addQuadCurve(to: ends[i], control: pts[i])
-        }
-        path.closeSubpath()
-    }
-}
-
+/// The play/pause button. SF Symbols with the standard
+/// replace transition — the same clean animation the stock
+/// app uses. The old hand-built path morph self-intersected
+/// at the seam mid-animation and spat out a small flipped
+/// triangle at the right edge, so it was retired (the user's
+/// call, 2026-12-07).
 struct PlayPauseMorphButton: View {
     var isPlaying: Bool
     var color: Color
-    var glyphWidth: CGFloat
-    var glyphHeight: CGFloat
+    var glyphSize: CGFloat
     var hitSize: CGFloat
     var action: () -> Void
 
-    @State private var pressScale: CGFloat = 1
-
     var body: some View {
-        Button {
-            // Press feel: a quick dip as the finger lands, then
-            // a smooth, non-bouncy recovery while the glyph
-            // morphs. Both motions used to be under-damped
-            // springs; the glyph overshot and oscillated for
-            // over a second, wobbling through its mid-morph
-            // shapes again and again (the user's recording).
-            withAnimation(.easeOut(duration: 0.09)) { pressScale = 0.86 }
-            withAnimation(.easeOut(duration: 0.18).delay(0.09)) { pressScale = 1 }
-            action()
-        } label: {
-            PlayPauseMorph(progress: isPlaying ? 1 : 0)
-                .fill(color)
-                .frame(width: glyphWidth, height: glyphHeight)
+        Button(action: action) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: glyphSize))
+                .contentTransition(.symbolEffect(.replace.byLayer))
+                .foregroundStyle(color)
                 .frame(width: hitSize, height: hitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .scaleEffect(pressScale)
-        .animation(.timingCurve(0.32, 0.72, 0.28, 1.0, duration: 0.3), value: isPlaying)
     }
 }
 

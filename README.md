@@ -1,8 +1,11 @@
-# LyricFlow v1.27
+# LyricFlow v1.28
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v1.28
+- 再生/一時停止ボタンを自作パス変形から SF Symbols 標準の置き換えアニメーション（contentTransition + symbolEffect replace byLayer）に変更。切り替え中に右端へ小さな三角の描画ゴミが飛び出すバグ（パスの頂点の自己交差）が原理的に出なくなった。本体・ミニプレイヤー両方
 
 ### v1.27
 - 歌詞/履歴ヘッダーの星と…の字だけを少し大きく（16pt→19pt）。円の大きさ（36pt）はそのまま
