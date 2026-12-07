@@ -9,6 +9,7 @@ enum AppSettings {
     static let appearanceKey = "appearanceMode"
     static let soundCheckKey = "soundCheckEnabled"
     static let providerKey = "lyricsProvider"
+    static let airPodsNameKey = "airPodsName"
 
     static let accentNames: [String] = ["red", "orange", "pink", "purple", "blue", "green", "monochrome"]
 

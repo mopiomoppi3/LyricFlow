@@ -20,6 +20,7 @@ struct PlayerView: View {
     @State private var volumeDragFraction: Double? = nil
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
+    @AppStorage(AppSettings.airPodsNameKey) private var airPodsCustomName: String = ""
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
     @State private var outputIsBluetooth: Bool = false
     @StateObject private var routePickerStore = RoutePickerStore()
@@ -952,13 +953,17 @@ struct PlayerView: View {
     }
 
     private var isAirPodsOutput: Bool {
-        // BOTH conditions (the user's correction): Bluetooth
-        // alone would flip the icon for any Bluetooth speaker
-        // or headphone, so the output must also carry the
-        // AirPods name. A unit renamed to something without
-        // "AirPods" in it will not match — that case needs
-        // the name registered explicitly.
-        outputIsBluetooth && outputName.range(of: "airpod", options: .caseInsensitive) != nil
+        // Bluetooth AND a name match (the user's correction:
+        // Bluetooth alone would flip the icon for any
+        // Bluetooth speaker). The name is either the stock
+        // "AirPods" name, or the custom name registered in
+        // Settings — the user's own unit is renamed (to
+        // "だいふくさん"), which no built-in rule could
+        // ever match, so they register it themselves.
+        guard outputIsBluetooth else { return false }
+        if outputName.range(of: "airpod", options: .caseInsensitive) != nil { return true }
+        let custom = airPodsCustomName.trimmingCharacters(in: .whitespaces)
+        return !custom.isEmpty && outputName.contains(custom)
     }
 
     private func loadLyrics() async {

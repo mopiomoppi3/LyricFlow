@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = false
     @AppStorage(AppSettings.providerKey) private var lyricsProvider: String = "auto"
+    @AppStorage(AppSettings.airPodsNameKey) private var airPodsName: String = ""
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -63,10 +64,12 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("音量を自動調整", isOn: $soundCheck)
+                    TextField("AirPods の名前", text: $airPodsName)
+                        .autocorrectionDisabled()
                 } header: {
                     Text("再生")
                 } footer: {
-                    Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。")
+                    Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。")
                 }
 
                 Section {
