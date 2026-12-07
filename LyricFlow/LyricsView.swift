@@ -790,31 +790,35 @@ private struct ActiveSweepLine: View {
         return CGFloat(-2.0 * eased)
     }
 
+    /// The sweep's progress right now, computed in a plain
+    /// function: assignment statements are not allowed inside
+    /// a @ViewBuilder body (that was the v0.75 build error).
+    /// Reads the player's clock directly at display rate —
+    /// the published currentTime arrives in bunches under
+    /// load, which froze the sweep and then made it leap.
+    private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (sung: Double, fraction: Double) {
+        let adjusted = player.livePlaybackTime() + offset
+        if anchors.total > 0 {
+            let sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total)
+            return (sung, min(max(sung / anchors.total, 0), 1))
+        }
+        let span = max(end - line.time, 0.1)
+        let fraction = min(max((adjusted - line.time) / span, 0), 1)
+        return (fraction * Double(sweepCharCount(line.text)), fraction)
+    }
+
     @ViewBuilder
     private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
-        // Read the player's clock directly at display rate:
-        // the published currentTime arrives in bunches under
-        // load, which froze the sweep and then made it leap.
-        let adjusted = player.livePlaybackTime() + offset
-        let sung: Double
-        let fraction: Double
-        if anchors.total > 0 {
-            sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total)
-            fraction = min(max(sung / anchors.total, 0), 1)
-        } else {
-            let span = max(end - line.time, 0.1)
-            fraction = min(max((adjusted - line.time) / span, 0), 1)
-            sung = fraction * Double(sweepCharCount(line.text))
-        }
+        let progress = sweepProgress(anchors: anchors)
         if rowLayouts.contains(where: { !$0.glyphs.isEmpty }) {
             Canvas { context, _ in
-                drawGlyphRows(context: &context, rowLayouts: rowLayouts, fraction: fraction, sung: sung)
+                drawGlyphRows(context: &context, rowLayouts: rowLayouts, fraction: progress.fraction, sung: progress.sung)
             }
             .frame(height: uiFont.lineHeight * CGFloat(max(rowLayouts.count, 1)))
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rowLayouts.indices, id: \.self) { rowIndex in
-                    fallbackRow(rowLayouts[rowIndex], localFraction: min(max(fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
+                    fallbackRow(rowLayouts[rowIndex], localFraction: min(max(progress.fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
                 }
             }
         }
