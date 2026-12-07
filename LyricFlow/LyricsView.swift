@@ -176,13 +176,6 @@ struct LyricsView: View {
 // suspended so everything reads clearly; a few seconds after the
 // drag ends it springs back to the active line.
 
-private struct LineHeightKey: PreferenceKey {
-    static var defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
 /// Splits text into the rows it actually wraps to at the given font
 /// size/weight and width, using NSLayoutManager.
 private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
@@ -235,7 +228,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
-    @State private var itemHeights: [Int: CGFloat] = [:]
+    @State private var rowHeights: [Int: CGFloat] = [:]
     @State private var followPos: Int = 0
     @State private var dragShift: CGFloat = 0
     @State private var dragBase: CGFloat = 0
@@ -243,6 +236,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var settleTask: Task<Void, Never>? = nil
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
+    private var dotsHeight: CGFloat { CGFloat(fontSize) * 1.32 }
 
     /// One row of the flow: either a lyric line or an interlude-dots
     /// slot inserted where the gap to the next line is 5s or more
@@ -279,7 +273,7 @@ struct SyncedLyricsScroller: View, Equatable {
 
     /// The item focused at the given playback time: the last item
     /// whose start has passed. During an interlude that is the dots
-    /// slot, so no lyric line stays active while the dots breathe.
+    /// slot, so no lyric line stays active while the dots light up.
     private func focusPos(for adjusted: Double, in flow: [FlowItem]) -> Int {
         var pos = 0
         for (i, item) in flow.enumerated() {
@@ -303,48 +297,45 @@ struct SyncedLyricsScroller: View, Equatable {
         return VStack(spacing: 0) {
             GeometryReader { geo in
                 let contentWidth = max(geo.size.width - 24, 0)
-                let followShift = -prefixHeight(upTo: max(followPos - 1, 0), in: flow, contentWidth: contentWidth)
+                let followShift = -prefixHeight(upTo: max(followPos - 1, 0), in: flow)
                 ZStack(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: spacing) {
-                        ForEach(flow.indices, id: \.self) { pos in
-                            let item = flow[pos]
-                            Group {
-                                if let lineIndex = item.lineIndex {
-                                    lineView(line: lines[lineIndex], contentWidth: contentWidth)
-                                        .onTapGesture {
-                                            endInteractionNow()
-                                            onSeek(lines[lineIndex].time)
-                                        }
-                                        .background(GeometryReader { g in
-                                            Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
-                                        })
-                                } else {
-                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
-                                        .background(GeometryReader { g in
-                                            Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
-                                        })
-                                }
+                    ForEach(flow.indices, id: \.self) { pos in
+                        let item = flow[pos]
+                        Group {
+                            if let lineIndex = item.lineIndex {
+                                lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                    .onTapGesture {
+                                        endInteractionNow()
+                                        onSeek(lines[lineIndex].time)
+                                    }
+                            } else {
+                                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: dotsHeight)
                             }
-                            .offset(y: followShift + dragShift)
-                            .animation(.spring(response: 0.58, dampingFraction: 0.85).delay(pos > followPos ? min(Double(pos - followPos) * 0.02, 0.12) : 0), value: followPos)
                         }
+                        .offset(y: 10 + topOf(pos, in: flow) + followShift + dragShift)
+                        .animation(.spring(response: 0.58, dampingFraction: 0.85).delay(pos > followPos ? min(Double(pos - followPos) * 0.02, 0.12) : 0), value: followPos)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .gesture(dragGesture(containerHeight: geo.size.height, contentWidth: contentWidth, followShift: followShift, flow: flow))
+                .gesture(dragGesture(containerHeight: geo.size.height, followShift: followShift, flow: flow))
+                .onAppear {
+                    rebuildHeights(contentWidth: contentWidth, flow: flow)
+                    followPos = focusPos(for: player.currentTime + offset, in: flow)
+                }
+                .onChange(of: geo.size.width) { _, newWidth in
+                    rebuildHeights(contentWidth: max(newWidth - 24, 0), flow: flow)
+                }
+                .onChange(of: fontSize) { _, _ in
+                    rebuildHeights(contentWidth: contentWidth, flow: flow)
+                }
+                .onChange(of: fontWeightName) { _, _ in
+                    rebuildHeights(contentWidth: contentWidth, flow: flow)
+                }
             }
             .mask(edgeFadeMask)
-            .onPreferenceChange(LineHeightKey.self) { heights in
-                itemHeights.merge(heights) { _, new in new }
-            }
-            .onAppear {
-                followPos = focusPos(for: player.currentTime + offset, in: flow)
-            }
             .onReceive(player.$currentTime) { t in
                 let f = focusPos(for: t + offset, in: flow)
                 if f != followPos && !interacting {
@@ -373,23 +364,52 @@ struct SyncedLyricsScroller: View, Equatable {
         )
     }
 
-    // MARK: - Geometry
+    // MARK: - Geometry (deterministic: computed once, never measured back)
+    //
+    // Row heights come from the TextKit wrap estimate only. Nothing
+    // is read back from the layout, so a height can never change
+    // underneath an in-flight scroll -- the feedback loop through
+    // measured preferences (worst during the dots' height
+    // animation) was what made the scroll stutter and the rows
+    // jump. A dots slot contributes its full height only while it
+    // is the focused slot; that change rides the same spring as
+    // the scroll because both key on followPos.
 
-    private func height(of item: FlowItem, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
-        if let measured = itemHeights[item.id] { return measured }
-        if let lineIndex = item.lineIndex {
-            let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
-            return CGFloat(rows) * CGFloat(fontSize) * 1.32
+    private func rebuildHeights(contentWidth: CGFloat, flow: [FlowItem]) {
+        var heights: [Int: CGFloat] = [:]
+        for item in flow {
+            if let lineIndex = item.lineIndex {
+                let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
+                heights[item.id] = CGFloat(rows) * CGFloat(fontSize) * 1.32
+            } else {
+                heights[item.id] = 0
+            }
         }
-        return 0
+        rowHeights = heights
     }
 
-    private func prefixHeight(upTo pos: Int, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
+    private func effectiveHeight(_ item: FlowItem, at pos: Int) -> CGFloat {
+        if item.lineIndex == nil {
+            return pos == followPos ? dotsHeight : 0
+        }
+        return rowHeights[item.id] ?? dotsHeight
+    }
+
+    private func topOf(_ pos: Int, in flow: [FlowItem]) -> CGFloat {
         var total: CGFloat = 0
         for p in flow.indices where p < pos {
-            total += height(of: flow[p], in: flow, contentWidth: contentWidth) + spacing
+            total += effectiveHeight(flow[p], at: p) + spacing
         }
         return total
+    }
+
+    private func prefixHeight(upTo pos: Int, in flow: [FlowItem]) -> CGFloat {
+        topOf(pos, in: flow)
+    }
+
+    private func totalHeight(in flow: [FlowItem]) -> CGFloat {
+        guard !flow.isEmpty else { return 0 }
+        return topOf(flow.count - 1, in: flow) + effectiveHeight(flow[flow.count - 1], at: flow.count - 1)
     }
 
     private func lineEnd(at index: Int) -> Double {
@@ -409,7 +429,7 @@ struct SyncedLyricsScroller: View, Equatable {
 
     // MARK: - Manual scrolling
 
-    private func dragGesture(containerHeight: CGFloat, contentWidth: CGFloat, followShift: CGFloat, flow: [FlowItem]) -> some Gesture {
+    private func dragGesture(containerHeight: CGFloat, followShift: CGFloat, flow: [FlowItem]) -> some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
                 settleTask?.cancel()
@@ -417,8 +437,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     interacting = true
                     dragBase = dragShift
                 }
-                let totalHeight = prefixHeight(upTo: flow.count, in: flow, contentWidth: contentWidth) + 10
-                let minTotal = -(totalHeight - containerHeight) - 40
+                let minTotal = -(totalHeight(in: flow) + 10 - containerHeight) - 40
                 let maxTotal: CGFloat = 30
                 let wanted = followShift + dragBase + value.translation.height
                 let clamped = min(max(wanted, minTotal), maxTotal)
