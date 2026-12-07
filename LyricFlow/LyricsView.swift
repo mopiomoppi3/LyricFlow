@@ -1293,30 +1293,26 @@ struct InterludeDotsView: View {
         return span / cycles
     }
 
-    /// Inside the finale: exactly two CONTRACTIONS in
-    /// the ターンタン rhythm — the first takes 60% of
-    /// the window, the second 40% — and the second
-    /// contraction completes at `end`. The dots squeeze
-    /// BELOW their resting size here (the user's "1・2"
-    /// was always the contractions): the finale used to
-    /// reuse the swell waveform, so on device it read as
-    /// "swell, swell, shrink" instead of two squeezes
-    /// (the user's report on v1.28, 2026-12-08). The
-    /// pre-finale pulse still only swells; the dart
-    /// shrink at the very end multiplies on top, so the
-    /// second squeeze flows straight into the vanish.
+    /// Inside the finale: ONE big swell, then — without
+    /// settling back — the dots shrink away to nothing
+    /// and vanish exactly at `end`. The user's words
+    /// (2026-12-08): 「大きく膨らんでそのまま縮んで消える」.
+    /// Two readings were tried and rejected before this:
+    /// two swell cycles (v1.28 on device: "swell, swell,
+    /// shrink") and two contractions below resting size
+    /// (v1.33). The window is split in half: rise to the
+    /// usual pulse peak in the first half, shrink from
+    /// the peak to zero in the second.
     private func scale(at now: Double) -> CGFloat {
         if now >= finaleStart {
             let local = now - finaleStart
-            let firstLength = finaleWindow * 0.6
-            let phase: Double
-            if local < firstLength {
-                phase = local / firstLength * 2 * Double.pi
-            } else {
-                phase = (local - firstLength) / (finaleWindow - firstLength) * 2 * Double.pi
+            let half = finaleWindow / 2
+            if local < half {
+                let wave = 0.5 - 0.5 * cos(local / half * Double.pi)
+                return CGFloat(1.0 + 0.35 * wave)
             }
-            let wave = 0.5 - 0.5 * cos(phase)
-            return CGFloat(1.0 - 0.35 * wave)
+            let p = (local - half) / (finaleWindow - half)
+            return CGFloat(1.35 * (1 - p * p))
         }
         return pulseScale(at: now)
     }
@@ -1351,6 +1347,7 @@ struct InterludeDotsView: View {
     /// seconds. The vanishing STYLE is unchanged (the user
     /// said it was fine); only its speed was ever adjusted.
     private func shrinkFactor(at now: Double) -> CGFloat {
+        guard now < finaleStart else { return 1 }
         let remaining = end - now
         guard remaining < 0.15 else { return 1 }
         let p = min(max(1 - remaining / 0.15, 0), 1)
