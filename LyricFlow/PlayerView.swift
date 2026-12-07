@@ -911,6 +911,30 @@ struct PlayerView: View {
                     .padding(.horizontal, artworkInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // The four playback pills from the stock app's
+            // panel (the user's screenshots): shuffle,
+            // repeat, autoplay, crossfade — all wired to
+            // the real modes in PlayerController. Below
+            // them the panel shows the history normally,
+            // and the up-next tracks (in effective play
+            // order, so a shuffled order during shuffle).
+            HStack(spacing: 8) {
+                playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
+                    player.toggleShuffle()
+                }
+                playbackPill(systemImage: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) {
+                    player.cycleRepeat()
+                }
+                playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
+                    player.autoplayEnabled.toggle()
+                }
+                playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
+                    player.crossfadeEnabled.toggle()
+                }
+            }
+            .padding(.horizontal, artworkInset)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
                     if library.history.isEmpty {
@@ -957,6 +981,22 @@ struct PlayerView: View {
             return []
         }
         return Array(player.queue.dropFirst(idx + 1))
+    }
+
+    /// One of the history panel's playback pills: a
+    /// translucent capsule with a centred glyph; active
+    /// pills are near-white with a dark glyph, like the
+    /// stock app.
+    private func playbackPill(systemImage: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(active ? Color.black : Color.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(Capsule().fill(active ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
+        }
+        .buttonStyle(.plain)
     }
 
     private func panelRow(_ track: Track, action: @escaping () -> Void) -> some View {

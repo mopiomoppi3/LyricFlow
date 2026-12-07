@@ -57,12 +57,57 @@ final class PlayerController: ObservableObject {
     /// AVPlayer cannot boost past 1.0, so quiet tracks stay
     /// where they are. Off (or no data) means unity gain.
     func applyPlaybackVolume() {
+        let base: Double
         if UserDefaults.standard.bool(forKey: AppSettings.soundCheckKey),
            let db = currentLoudnessDb {
-            player.volume = Float(min(max(pow(10.0, db / 20.0), 0.0), 1.0))
+            base = min(max(pow(10.0, db / 20.0), 0.0), 1.0)
         } else {
-            player.volume = 1.0
+            base = 1.0
         }
+        player.volume = Float(base * fadeFactor)
+    }
+
+    /// Drives the crossfade gain from the playback clock:
+    /// the last four seconds of a track with a successor
+    /// fade out, and a track that follows a fade-out
+    /// fades in over its first four seconds.
+    private func updateCrossfade() {
+        guard crossfadeEnabled else {
+            if fadeFactor != 1 {
+                fadeFactor = 1
+                applyPlaybackVolume()
+            }
+            return
+        }
+        var factor = 1.0
+        if isPlaying {
+            if fadeInPending {
+                if currentTime < 4 {
+                    factor = min(max(currentTime / 4, 0), 1)
+                } else {
+                    fadeInPending = false
+                }
+            }
+            let remaining = duration - currentTime
+            if duration > 10, remaining > 0, remaining < 4, hasNextTrackComing {
+                factor = min(factor, max(remaining / 4, 0))
+            }
+        }
+        if abs(factor - fadeFactor) > 0.005 {
+            fadeFactor = factor
+            applyPlaybackVolume()
+        }
+    }
+
+    /// Whether another track starts when this one ends:
+    /// a queue successor, a repeat-all wrap, or the
+    /// automix. Repeat-one restarts the same track, so
+    /// it never fades.
+    private var hasNextTrackComing: Bool {
+        if repeatMode == .one { return false }
+        if hasNext { return true }
+        if repeatMode == .all, !queue.isEmpty { return true }
+        return autoplayEnabled && currentTrack != nil
     }
 
     func livePlaybackTime() -> Double {
@@ -73,6 +118,36 @@ final class PlayerController: ObservableObject {
     @Published var errorMessage: String?
     @Published var isFullPlayerPresented: Bool = false
     @Published var queue: [Track] = []
+
+    enum RepeatMode {
+        case off, all, one
+    }
+
+    /// The history panel's four pills (the user's
+    /// request, modelled on the stock app's panel):
+    /// shuffle, repeat, autoplay (the infinity pill) and
+    /// crossfade. All four are real modes — no decorative
+    /// controls.
+    @Published var shuffleEnabled: Bool = false
+    @Published var repeatMode: RepeatMode = .off
+    /// The infinity pill: whether the automix keeps
+    /// playing similar songs when the queue runs out.
+    /// Default on — the behaviour the app has always had.
+    @Published var autoplayEnabled: Bool = true
+    /// The crossfade pill: the outgoing track fades out
+    /// over its last seconds and the incoming one fades
+    /// in. A fade-through, not an overlap: the streams
+    /// resolve and download one at a time, so the two
+    /// tracks cannot genuinely overlap yet.
+    @Published var crossfadeEnabled: Bool = false
+    /// The queue's order before shuffling, so turning
+    /// shuffle off restores it.
+    private var originalQueue: [Track] = []
+    /// The crossfade's current gain multiplier (1 = full).
+    private var fadeFactor: Double = 1
+    /// Set when a track ended in a fade-out: the next
+    /// track fades in from silence.
+    private var fadeInPending: Bool = false
     @Published var dominantColor: UIColor = .black
 
     private let player = AVPlayer()
@@ -116,6 +191,7 @@ final class PlayerController: ObservableObject {
                 }
                 self.isPlaying = self.player.timeControlStatus == .playing
                 self.updateNowPlayingElapsed()
+                self.updateCrossfade()
             }
         }
     }
@@ -174,6 +250,10 @@ final class PlayerController: ObservableObject {
         self.library = library
         if !queue.isEmpty, queue.contains(where: { $0.videoId == track.videoId }) {
             self.queue = queue
+            if shuffleEnabled {
+                originalQueue = queue
+                shuffleUpcoming()
+            }
         }
         library.recordPlay(track)
         Task { await start(track: track) }
@@ -198,10 +278,77 @@ final class PlayerController: ObservableObject {
 
     func playNext() {
         guard let index = currentQueueIndex, index + 1 < queue.count else {
-            startRadio()
+            if repeatMode == .all, let first = queue.first {
+                playFromQueue(first)
+            } else if autoplayEnabled {
+                startRadio()
+            }
             return
         }
         playFromQueue(queue[index + 1])
+    }
+
+    // MARK: - Shuffle / repeat (the history panel's pills)
+
+    func toggleShuffle() {
+        shuffleEnabled.toggle()
+        if shuffleEnabled {
+            originalQueue = queue
+            shuffleUpcoming()
+        } else {
+            restoreOriginalQueue()
+        }
+    }
+
+    /// Shuffles everything after the current track; the
+    /// tracks up to and including it stay where they are.
+    private func shuffleUpcoming() {
+        guard let index = currentQueueIndex, index + 1 < queue.count else { return }
+        let head = Array(queue[...index])
+        var tail = Array(queue[(index + 1)...])
+        tail.shuffle()
+        queue = head + tail
+    }
+
+    private func restoreOriginalQueue() {
+        guard !originalQueue.isEmpty else { return }
+        let originalIds = Set(originalQueue.map { $0.videoId })
+        // Tracks appended after shuffling (the automix)
+        // stay at the end — nothing visible vanishes.
+        let extras = queue.filter { !originalIds.contains($0.videoId) }
+        queue = originalQueue + extras
+    }
+
+    func cycleRepeat() {
+        switch repeatMode {
+        case .off: repeatMode = .all
+        case .all: repeatMode = .one
+        case .one: repeatMode = .off
+        }
+    }
+
+    /// The end-of-item flow: repeat-one restarts the
+    /// track; otherwise the queue advances, wraps on
+    /// repeat-all, or hands over to the automix when
+    /// autoplay is on. With all of those off, playback
+    /// simply stops.
+    private func handleTrackEnd() {
+        if repeatMode == .one {
+            seek(to: 0)
+            player.play()
+            isPlaying = true
+            return
+        }
+        if crossfadeEnabled { fadeInPending = true }
+        if hasNext {
+            playNext()
+        } else if repeatMode == .all, let first = queue.first {
+            playFromQueue(first)
+        } else if autoplayEnabled {
+            startRadio()
+        } else {
+            isPlaying = false
+        }
     }
 
     // MARK: - Autoplay (similar songs when the queue runs out)
@@ -350,6 +497,11 @@ final class PlayerController: ObservableObject {
             }
         }
         player.replaceCurrentItem(with: item)
+        if crossfadeEnabled, fadeInPending {
+            // Start silent; the clock observer ramps the
+            // gain up over the first seconds.
+            fadeFactor = 0
+        }
         applyPlaybackVolume()
         if let endObserver = endObserver {
             NotificationCenter.default.removeObserver(endObserver)
@@ -361,11 +513,7 @@ final class PlayerController: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                if self.hasNext {
-                    self.playNext()
-                } else {
-                    self.startRadio()
-                }
+                self.handleTrackEnd()
             }
         }
         player.play()
