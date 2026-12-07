@@ -16,7 +16,7 @@ struct LyricsView: View {
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
-    @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "medium"
+    @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
@@ -227,7 +227,7 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
-    @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "medium"
+    @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
@@ -491,12 +491,18 @@ private struct ActiveSweepLine: View {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-            sweepContent(at: context.date)
+        // The row layout is computed once per line, NOT inside the
+        // frame loop: running full TextKit layout 60 times a
+        // second saturated the main thread during playback, which
+        // also made menus and pickers feel dead while a song was
+        // playing. Only the sweep fraction advances per frame.
+        let rows = wrappedRows(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+            sweepContent(rows: rows)
         }
     }
 
-    private func sweepContent(at date: Date) -> some View {
+    private func sweepContent(rows: [String]) -> some View {
         // Read the player's clock directly at display rate: the
         // published currentTime arrives in bunches under load,
         // which froze the sweep and then made it leap.
@@ -510,21 +516,44 @@ private struct ActiveSweepLine: View {
             // crosses the blank gap and appears to leap onto the
             // next glyph (the reported jump after a held note that
             // is followed by a space).
-            let total = syllables.reduce(0) { $0 + sweepCharCount($1.text) }
-            var sung = 0.0
+            // Anchor points (time -> sung count): every syllable
+            // contributes one anchor at its start and one at its
+            // end. Interpolating between anchors lets the front
+            // GLIDE across the silent gap between syllables
+            // instead of freezing until the next syllable starts,
+            // so the highlight never stops dead mid-line.
+            var anchors: [(time: Double, sung: Double)] = []
+            var cum = 0.0
+            var total = 0.0
             for syllable in syllables {
                 let count = sweepCharCount(syllable.text)
-                if adjusted >= syllable.time + syllable.duration {
-                    sung += count
-                } else if adjusted > syllable.time {
-                    sung += count * (adjusted - syllable.time) / max(syllable.duration, 0.01)
+                total += count
+                anchors.append((syllable.time, cum))
+                cum += count
+                anchors.append((syllable.time + syllable.duration, cum))
+            }
+            var sung = 0.0
+            if total > 0, let first = anchors.first, let last = anchors.last {
+                if adjusted <= first.time {
+                    sung = 0
+                } else if adjusted >= last.time {
+                    sung = total
+                } else {
+                    for i in 1..<anchors.count {
+                        let a = anchors[i - 1]
+                        let b = anchors[i]
+                        if adjusted <= b.time {
+                            let dt = b.time - a.time
+                            sung = dt > 0.0001 ? a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt : b.sung
+                            break
+                        }
+                    }
                 }
             }
-            fraction = total > 0 ? min(max(sung / Double(total), 0), 1) : 0
+            fraction = total > 0 ? min(max(sung / total, 0), 1) : 0
         } else {
             fraction = min(max((adjusted - start) / span, 0), 1)
         }
-        let rows = wrappedRows(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         let rowCount = max(rows.count, 1)
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(rows.indices, id: \.self) { rowIndex in
