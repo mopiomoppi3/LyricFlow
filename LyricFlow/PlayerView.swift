@@ -12,6 +12,7 @@ struct PlayerView: View {
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var isScrubbing: Bool = false
+    @State private var isVolumeScrubbing: Bool = false
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
     @Namespace private var artworkNamespace
@@ -421,14 +422,25 @@ struct PlayerView: View {
     private var progressSection: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
+                let barHeight: CGFloat = isScrubbing ? 11 : 6
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
-                        .frame(height: 6)
-                    Capsule()
+                        .frame(height: barHeight)
+                    // The fill is a plain rectangle clipped by
+                    // the track's capsule shape: the playhead
+                    // edge stays flat instead of rounding into
+                    // a cap (the user's request), while the
+                    // start still follows the rounded track end.
+                    // While scrubbing the bar grows thicker so
+                    // it is easier to grab (also requested).
+                    Rectangle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(width: geo.size.width * progressFraction, height: 6)
+                        .frame(width: geo.size.width * progressFraction, height: barHeight)
                 }
+                .frame(height: barHeight)
+                .clipShape(Capsule())
+                .animation(.easeOut(duration: 0.15), value: isScrubbing)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(
@@ -501,14 +513,55 @@ struct PlayerView: View {
             Image(systemName: "speaker.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
-            VolumeView()
-                .frame(height: 24)
+            // A custom bar (same look as the seek bar) instead
+            // of the system volume slider, so it can grow
+            // thicker while dragged, like the seek bar. It
+            // drives the real system volume through the hidden
+            // MPVolumeView below; hardware-button changes flow
+            // back in through the controller's KVO.
+            GeometryReader { geo in
+                let barHeight: CGFloat = isVolumeScrubbing ? 11 : 6
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.25))
+                        .frame(height: barHeight)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.95))
+                        .frame(width: geo.size.width * CGFloat(player.outputVolume), height: barHeight)
+                }
+                .frame(height: barHeight)
+                .clipShape(Capsule())
+                .animation(.easeOut(duration: 0.15), value: isVolumeScrubbing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            isVolumeScrubbing = true
+                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            player.setOutputVolume(Double(fraction))
+                        }
+                        .onEnded { _ in
+                            isVolumeScrubbing = false
+                        }
+                )
+            }
+            .frame(height: 24)
             Image(systemName: "speaker.wave.3.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
         .padding(.top, 40)
         .padding(.horizontal, 12)
+        .background {
+            // Kept in the hierarchy (invisible, untouchable) so
+            // a real MPVolumeView slider exists in the window
+            // for setOutputVolume to drive.
+            VolumeView()
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+        }
     }
 
     // MARK: - Bottom row (lyrics toggle / output / queue)

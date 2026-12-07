@@ -10,6 +10,8 @@ final class PlayerController: ObservableObject {
     @Published var isPlaying: Bool = false
     @Published var isLoading: Bool = false
     @Published var currentTime: Double = 0
+    @Published var outputVolume: Double = Double(AVAudioSession.sharedInstance().outputVolume)
+    private var volumeObservation: NSKeyValueObservation?
     /// Wall-clock time of the last currentTime update; the lyrics
     /// sweep interpolates between the 0.05s clock ticks with it.
     private(set) var currentTimeUpdatedAt: Date = Date()
@@ -19,6 +21,34 @@ final class PlayerController: ObservableObject {
     /// main-queue delivery can bunch up under render load, which
     /// made the lyrics sweep freeze and then jump; this query is
     /// always current and is what the sweep reads at display rate.
+    /// Sets the system output volume (the custom volume
+    /// bar in the player drives this). There is no public
+    /// API; the route every player app uses is the slider
+    /// inside an MPVolumeView in the window — the player
+    /// keeps a hidden one in its hierarchy for this.
+    func setOutputVolume(_ value: Double) {
+        let clamped = Float(min(max(value, 0), 1))
+        DispatchQueue.main.async {
+            guard let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap({ $0.windows })
+                .first(where: { $0.isKeyWindow }),
+                  let slider = Self.findVolumeSlider(in: window) else { return }
+            slider.value = clamped
+            slider.sendActions(for: .valueChanged)
+        }
+    }
+
+    private static func findVolumeSlider(in view: UIView) -> UISlider? {
+        if let volumeView = view as? MPVolumeView {
+            return volumeView.subviews.compactMap { $0 as? UISlider }.first
+        }
+        for subview in view.subviews {
+            if let slider = findVolumeSlider(in: subview) { return slider }
+        }
+        return nil
+    }
+
     func livePlaybackTime() -> Double {
         let t = player.currentTime().seconds
         return t.isFinite ? t : currentTime
@@ -53,6 +83,9 @@ final class PlayerController: ObservableObject {
 
     init() {
         setupAudioSession()
+        volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            Task { @MainActor in self?.outputVolume = Double(session.outputVolume) }
+        }
         setupRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.05, preferredTimescale: 600),

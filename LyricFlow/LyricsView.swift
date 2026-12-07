@@ -788,68 +788,29 @@ private struct ActiveSweepLine: View {
         return (fraction * Double(sweepCharCount(line.text)), fraction)
     }
 
-    @ViewBuilder
     private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
+        // The v0.75 Canvas rewrite (per-glyph immediate-mode
+        // drawing) is REVERTED: on device the highlight no
+        // longer advanced across the line (the user's
+        // report), while this row-mask sweep is the renderer
+        // that advanced correctly for the ~30 versions before
+        // it. The Canvas existed only to smooth the rising
+        // glyphs, which are abolished now, so nothing is lost
+        // by going back. Each wrapped row is a dim Text with a
+        // bright Text on top, revealed by a gradient mask
+        // whose front follows the sweep fraction.
         let progress = sweepProgress(anchors: anchors)
-        if rowLayouts.contains(where: { !$0.glyphs.isEmpty }) {
-            Canvas { context, _ in
-                drawGlyphRows(context: &context, rowLayouts: rowLayouts, fraction: progress.fraction, sung: progress.sung)
-            }
-            .frame(height: uiFont.lineHeight * CGFloat(max(rowLayouts.count, 1)))
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(rowLayouts.indices, id: \.self) { rowIndex in
-                    fallbackRow(rowLayouts[rowIndex], localFraction: min(max(progress.fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
-                }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(rowLayouts.indices, id: \.self) { rowIndex in
+                sweepRow(rowLayouts[rowIndex], localFraction: min(max(progress.fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
             }
         }
     }
 
-    /// Both glyph layers in one immediate-mode pass. The dim
-    /// layer skips glyphs the front has passed (their bright
-    /// copy floats up, and the user did not want a faint
-    /// ghost lingering at the original position). The bright
-    /// layer's soft front — the feather the user settled at
-    /// 0.03 of the row width, between a smeared 0.06 and a
-    /// hard-cut 0.012 — is applied as a per-glyph alpha ramp
-    /// instead of a gradient mask.
-    private func drawGlyphRows(context: inout GraphicsContext, rowLayouts: [RowLayout], fraction: Double, sung: Double) {
-        let lineHeight = uiFont.lineHeight
-        let rowCount = Double(max(rowLayouts.count, 1))
-        for (rowIndex, row) in rowLayouts.enumerated() {
-            let rowTop = CGFloat(rowIndex) * lineHeight
-            let localFraction = min(max(fraction * rowCount - Double(rowIndex), 0), 1)
-            let frontX = localFraction * Double(row.width)
-            let featherPx = 0.03 * Double(row.width)
-            for (gi, glyph) in row.glyphs.enumerated() {
-                let glyphWidth = gi + 1 < row.glyphs.count
-                    ? Double(row.glyphs[gi + 1].x - glyph.x)
-                    : Double(row.width - glyph.x)
-                // The rising-glyph wave is abolished (the
-                // user's call): glyphs stay flat; only the
-                // sweep front moves.
-                let point = CGPoint(x: Double(glyph.x), y: Double(rowTop))
-                let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
-                if !passed {
-                    let dim = Text(glyph.char)
-                        .font(.system(size: fontSize, weight: fontWeight))
-                        .foregroundStyle(Color.white.opacity(0.45))
-                    context.draw(dim, at: point, anchor: .topLeading)
-                }
-                let alpha = min(max((frontX + featherPx - Double(glyph.x)) / (max(glyphWidth, 1) + 2 * featherPx), 0), 1)
-                if alpha > 0.003 {
-                    let bright = Text(glyph.char)
-                        .font(.system(size: fontSize, weight: fontWeight))
-                        .foregroundStyle(Color.white.opacity(alpha))
-                    context.draw(bright, at: point, anchor: .topLeading)
-                }
-            }
-        }
-    }
-
-    /// Whole-row rendering for the rare line whose glyph
-    /// layout is unavailable.
-    private func fallbackRow(_ row: RowLayout, localFraction: Double) -> some View {
+    /// One wrapped row of the active line: dim base text
+    /// with the bright sung text revealed by a moving
+    /// gradient mask (feather 0.03 of the row width).
+    private func sweepRow(_ row: RowLayout, localFraction: Double) -> some View {
         let feather = 0.03
         let sweepMask = LinearGradient(
             stops: [
