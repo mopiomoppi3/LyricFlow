@@ -8,7 +8,7 @@ struct PlayerView: View {
     @EnvironmentObject private var library: LibraryStore
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showSettings: Bool = false
-    @State private var showQueue: Bool = false
+    @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var isScrubbing: Bool = false
     @State private var scrubValue: Double = 0
@@ -23,7 +23,9 @@ struct PlayerView: View {
                     grabHandle
                     if let track = player.currentTrack {
                         Group {
-                            if showLyrics {
+                            if showHistory {
+                                historyPanel
+                            } else if showLyrics {
                                 VStack(spacing: 0) {
                                     lyricsHeader(track: track)
                                     LyricsView(
@@ -400,6 +402,7 @@ struct PlayerView: View {
         HStack {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
+                    showHistory = false
                     showLyrics.toggle()
                 }
             } label: {
@@ -418,55 +421,128 @@ struct PlayerView: View {
                 .frame(width: 28, height: 28)
             Spacer()
             Button {
-                showQueue = true
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showHistory.toggle()
+                }
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 20))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(showHistory ? Color.black : Color.white.opacity(0.8))
+                    .frame(width: 44, height: 44)
+                    .background {
+                        if showHistory {
+                            Circle().fill(Color.white)
+                        }
+                    }
             }
         }
         .padding(.top, 8)
         .padding(.bottom, 20)
         .padding(.horizontal, 48)
-        .sheet(isPresented: $showQueue) {
-            queueSheet
-        }
     }
 
-    private var queueSheet: some View {
-        NavigationStack {
-            List {
-                if player.queue.isEmpty {
-                    Text("No queue")
-                        .foregroundStyle(.secondary)
+    // MARK: - History panel (the list button, Apple Music style)
+
+    /// Shown in the artwork region when the list button is on:
+    /// a History header with a Clear button and the play history
+    /// as artwork rows, with the up-next queue below it. The
+    /// controls under the region never move.
+    private var historyPanel: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("履歴")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("消去") {
+                    library.clearHistory()
                 }
-                ForEach(player.queue) { track in
-                    Button {
-                        player.select(track, library: library, queue: player.queue)
-                        showQueue = false
-                    } label: {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(track.title)
-                                    .lineLimit(1)
-                                Text(track.artist)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            if track.videoId == player.currentTrack?.videoId {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .foregroundStyle(Color.accentColor)
+                .font(.system(size: 15))
+                .foregroundStyle(.white)
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 2) {
+                    if library.history.isEmpty {
+                        Text("履歴はありません")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 12)
+                    }
+                    ForEach(library.history) { track in
+                        panelRow(track) {
+                            player.select(track, library: library, queue: library.history)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                showHistory = false
                             }
                         }
                     }
-                    .foregroundStyle(.primary)
+                    if !upcomingTracks.isEmpty {
+                        Text("次に再生")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 18)
+                            .padding(.bottom, 4)
+                        ForEach(upcomingTracks) { track in
+                            panelRow(track) {
+                                player.select(track, library: library, queue: player.queue)
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    showHistory = false
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            .navigationTitle("Up Next")
-            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var upcomingTracks: [Track] {
+        guard let current = player.currentTrack,
+              let idx = player.queue.firstIndex(where: { $0.videoId == current.videoId }) else {
+            return []
+        }
+        return Array(player.queue.dropFirst(idx + 1))
+    }
+
+    private func panelRow(_ track: Track, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Group {
+                    if let url = track.thumbnailURL {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Color.white.opacity(0.12)
+                            }
+                        }
+                    } else {
+                        Color.white.opacity(0.12)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Helpers

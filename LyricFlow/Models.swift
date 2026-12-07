@@ -112,6 +112,11 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    func clearHistory() {
+        history = []
+        save()
+    }
+
     func recordPlay(_ track: Track) {
         history.removeAll { $0.videoId == track.videoId }
         history.insert(track, at: 0)
