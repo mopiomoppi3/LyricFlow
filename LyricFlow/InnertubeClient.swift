@@ -774,6 +774,45 @@ final class InnertubeClient {
     /// The album cover art for a track, resolved through the
     /// album page. Used when a track's own image is a video (MV)
     /// still rather than the album artwork.
+    /// Artwork for a search-tab genre card (the user's spec):
+    /// an official YouTube Music playlist's cover when one
+    /// exists for the genre, otherwise the album cover of the
+    /// genre's current top hit song.
+    func genreArtworkURL(query: String, tokens: [String]) async -> URL? {
+        var body = webRemixContext()
+        body["query"] = query
+        body["params"] = "EgWKAQI4AWoKEAoQAxAEEAUQCg==" // featured (official) playlists
+        if let json = try? await post(path: "search", body: body) {
+            var renderers: [[String: Any]] = []
+            collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+            var best: (score: Int, url: String)?
+            for renderer in renderers {
+                guard let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2 else { continue }
+                func columnText(_ index: Int) -> String {
+                    guard let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
+                    return runText(column["text"] as? [String: Any])
+                }
+                let title = columnText(0)
+                let byline = columnText(1)
+                guard byline.contains("YouTube") else { continue }
+                var score = 50
+                for token in tokens where title.localizedCaseInsensitiveContains(token) {
+                    score += 30
+                }
+                let thumb = thumbnailString(from: renderer)
+                if !thumb.isEmpty, best == nil || score > best!.score {
+                    best = (score, thumb)
+                }
+            }
+            if let best, let url = URL(string: best.url) { return url }
+        }
+        if let songs = try? await searchSongs(query: query), let top = songs.first {
+            if let album = await albumArtworkURL(for: top), let url = URL(string: album) { return url }
+            return URL(string: top.thumbnailURLString)
+        }
+        return nil
+    }
+
     func albumArtworkURL(for track: Track) async -> String? {
         let albumName = track.album.isEmpty ? track.title : track.album
         guard let item = try? await searchAlbum(title: albumName, artist: track.artist),

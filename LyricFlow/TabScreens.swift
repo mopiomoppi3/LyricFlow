@@ -461,6 +461,10 @@ struct LibrarySongListView: View {
 private struct SearchCategory: Identifiable {
     var label: String
     var color: Color
+    /// What to search when fetching this card's artwork, and
+    /// the words an official playlist's title should contain.
+    var query: String
+    var tokens: [String]
     var id: String { label }
 }
 
@@ -478,15 +482,17 @@ struct SearchView: View {
     @FocusState private var fieldFocused: Bool
 
     private let categories: [SearchCategory] = [
-        SearchCategory(label: "J-Pop", color: Color(red: 0.96, green: 0.25, blue: 0.40)),
-        SearchCategory(label: "アニメ", color: .purple),
-        SearchCategory(label: "J-ヒップホップ", color: .blue),
-        SearchCategory(label: "J-ロック", color: .orange),
-        SearchCategory(label: "K-Pop", color: Color(red: 0.85, green: 0.20, blue: 0.55)),
-        SearchCategory(label: "ポップ", color: .pink),
-        SearchCategory(label: "キッズ", color: .green),
-        SearchCategory(label: "ランキング", color: Color(red: 0.42, green: 0.45, blue: 0.12))
+        SearchCategory(label: "J-Pop", color: Color(red: 0.20, green: 0.48, blue: 0.83), query: "J-Pop", tokens: ["J-Pop"]),
+        SearchCategory(label: "アニメ", color: Color(red: 0.10, green: 0.16, blue: 0.42), query: "アニメソング", tokens: ["アニメ", "Anime"]),
+        SearchCategory(label: "J-ヒップホップ", color: Color(red: 0.30, green: 0.55, blue: 0.85), query: "J-ヒップホップ", tokens: ["ヒップホップ", "Hip Hop"]),
+        SearchCategory(label: "J-ロック", color: Color(red: 0.90, green: 0.35, blue: 0.10), query: "J-ロック", tokens: ["J-Rock", "ロック"]),
+        SearchCategory(label: "K-Pop", color: Color(red: 0.72, green: 0.16, blue: 0.48), query: "K-Pop", tokens: ["K-Pop"]),
+        SearchCategory(label: "ポップ", color: Color(red: 0.92, green: 0.20, blue: 0.45), query: "ポップ", tokens: ["ポップ", "Pop"]),
+        SearchCategory(label: "キッズ", color: Color(red: 0.45, green: 0.30, blue: 0.65), query: "キッズ", tokens: ["キッズ", "Kids"]),
+        SearchCategory(label: "ランキング", color: Color(red: 0.42, green: 0.45, blue: 0.12), query: "日本 トップソング", tokens: ["トップ", "Top", "チャート", "Hits"])
     ]
+
+    @State private var categoryArtwork: [String: URL] = [:]
 
     private let categoryColumns: [GridItem] = [
         GridItem(.flexible(), spacing: 12),
@@ -529,6 +535,13 @@ struct SearchView: View {
             SettingsView()
         }
         .floatingChromeInset(player: player)
+        .task {
+            for category in categories where categoryArtwork[category.id] == nil {
+                if let url = await InnertubeClient.shared.genreArtworkURL(query: category.query, tokens: category.tokens) {
+                    categoryArtwork[category.id] = url
+                }
+            }
+        }
         .onChange(of: query) { _, _ in scheduleSearch() }
         .onChange(of: segment) { _, _ in scheduleSearch() }
         .onChange(of: player.currentTrack?.videoId) { _, _ in
@@ -690,6 +703,8 @@ struct SearchView: View {
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("ジャンル")
+                .font(.title3.weight(.bold))
             LazyVGrid(columns: categoryColumns, spacing: 12) {
                 ForEach(categories) { category in
                     Button {
@@ -698,15 +713,36 @@ struct SearchView: View {
                         fieldFocused = true
                         runSearchNow()
                     } label: {
-                        ZStack(alignment: .bottomLeading) {
+                        // The genre grid from the reference:
+                        // a colour card, the name at the top
+                        // left, and the genre's cover art
+                        // tilted at the bottom right, cropped
+                        // by the card's edge.
+                        ZStack(alignment: .topLeading) {
                             category.color
+                            if let url = categoryArtwork[category.id] {
+                                AsyncImage(url: url) { phase in
+                                    switch phase {
+                                    case .success(let image):
+                                        image.resizable().scaledToFill()
+                                    default:
+                                        Color.clear
+                                    }
+                                }
+                                .frame(width: 92, height: 92)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .shadow(color: .black.opacity(0.3), radius: 6, x: 0, y: 3)
+                                .rotationEffect(.degrees(18))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                .offset(x: 16, y: 16)
+                            }
                             Text(category.label)
-                                .font(.headline)
+                                .font(.headline.weight(.bold))
                                 .foregroundStyle(.white)
                                 .padding(12)
                         }
-                        .frame(height: 100)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .frame(height: 114)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                 }
