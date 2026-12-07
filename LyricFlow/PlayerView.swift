@@ -184,7 +184,7 @@ struct PlayerView: View {
     @ViewBuilder
     private func artworkView(track: Track, size: CGFloat) -> some View {
         Group {
-            if let url = track.thumbnailURL {
+            if let url = player.artworkURL(for: track) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -329,7 +329,7 @@ struct PlayerView: View {
     private func lyricsHeader(track: Track) -> some View {
         HStack(spacing: 12) {
             Group {
-                if let url = track.thumbnailURL {
+                if let url = player.artworkURL(for: track) {
                     AsyncImage(url: url) { phase in
                         switch phase {
                         case .success(let image):
@@ -618,7 +618,7 @@ struct PlayerView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Group {
-                    if let url = track.thumbnailURL {
+                    if let url = player.artworkURL(for: track) {
                         AsyncImage(url: url) { phase in
                             if let image = phase.image {
                                 image.resizable().scaledToFill()
@@ -909,7 +909,7 @@ struct MiniPlayerView: View {
 
     @ViewBuilder
     private func artwork(_ track: Track) -> some View {
-        if let url = track.thumbnailURL {
+        if let url = player.artworkURL(for: track) {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):

@@ -215,7 +215,7 @@ struct MiniPlayerAccessory: View {
         } else if let track = player.currentTrack {
             HStack(spacing: 10) {
                 Group {
-                    if let url = track.thumbnailURL {
+                    if let url = player.artworkURL(for: track) {
                         AsyncImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
@@ -386,7 +386,7 @@ struct MiniPlayerBar: View {
 
     @ViewBuilder
     private func artwork(_ track: Track) -> some View {
-        if let url = track.thumbnailURL {
+        if let url = player.artworkURL(for: track) {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):

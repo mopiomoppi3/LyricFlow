@@ -36,6 +36,18 @@ final class PlayerController: ObservableObject {
     private var pendingRemoteURL: URL?
     private var pendingMediaUA: String?
     private var artworkImage: UIImage?
+    /// The artwork URL views should show for the current track:
+    /// the album cover when the track's own image is an MV still.
+    @Published private(set) var displayArtworkURL: URL?
+
+    /// The artwork to display for any track: for the playing
+    /// track, the resolved display URL; otherwise the track's own.
+    func artworkURL(for track: Track) -> URL? {
+        if track.videoId == currentTrack?.videoId, let displayArtworkURL {
+            return displayArtworkURL
+        }
+        return track.thumbnailURL
+    }
     private var endObserver: NSObjectProtocol?
     private weak var library: LibraryStore?
 
@@ -314,7 +326,19 @@ final class PlayerController: ObservableObject {
     }
 
     private func loadArtwork(for track: Track) async {
-        guard let url = track.thumbnailURL else { return }
+        displayArtworkURL = track.thumbnailURL
+        var url = track.thumbnailURL
+        // Album artwork lives on googleusercontent; anything else
+        // (an i.ytimg.com frame) is a video still, not the cover.
+        // Resolve the album's cover art and show that instead.
+        if !track.thumbnailURLString.contains("googleusercontent"),
+           let resolved = await InnertubeClient.shared.albumArtworkURL(for: track),
+           let resolvedURL = URL(string: resolved) {
+            guard currentTrack?.videoId == track.videoId else { return }
+            displayArtworkURL = resolvedURL
+            url = resolvedURL
+        }
+        guard let url else { return }
         if let (data, _) = try? await URLSession.shared.data(from: url),
            let image = UIImage(data: data) {
             if currentTrack?.videoId == track.videoId {

@@ -647,7 +647,7 @@ private struct ActiveSweepLine: View {
     }
 
     private func sweptRow(_ text: String, localFraction: Double) -> some View {
-        let feather = 0.06
+        let feather = 0.012
         return ZStack(alignment: .leading) {
             Text(text)
                 .foregroundStyle(Color.white.opacity(0.45))

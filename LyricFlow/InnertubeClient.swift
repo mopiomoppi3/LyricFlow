@@ -728,6 +728,18 @@ final class InnertubeClient {
         return candidates.first
     }
 
+    /// The album cover art for a track, resolved through the
+    /// album page. Used when a track's own image is a video (MV)
+    /// still rather than the album artwork.
+    func albumArtworkURL(for track: Track) async -> String? {
+        let albumName = track.album.isEmpty ? track.title : track.album
+        guard let item = try? await searchAlbum(title: albumName, artist: track.artist),
+              let page = try? await fetchAlbumPage(item),
+              !page.thumbnailURLString.isEmpty
+        else { return nil }
+        return page.thumbnailURLString
+    }
+
     func fetchAlbumPage(_ item: ReleaseItem) async throws -> AlbumPageData {
         let json = try await browse(browseId: item.browseId)
         var title = item.title
