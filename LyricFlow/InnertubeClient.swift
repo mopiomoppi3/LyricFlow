@@ -10,6 +10,16 @@ struct ResolvedStream {
     let itag: Int?
     let mimeType: String?
     let isHLS: Bool
+    let loudnessDb: Double?
+
+    /// YouTube's own loudness-normalisation value for the
+    /// track (playerConfig.audioConfig.loudnessDb): the gain
+    /// in dB that brings the track to YouTube's reference
+    /// level. Feeds the Sound Check setting.
+    static func loudnessDb(from json: [String: Any]) -> Double? {
+        let audio = (json["playerConfig"] as? [String: Any])?["audioConfig"] as? [String: Any]
+        return (audio?["loudnessDb"] as? NSNumber)?.doubleValue
+    }
 }
 
 enum InnertubeError: LocalizedError {
@@ -307,7 +317,7 @@ final class InnertubeClient {
                         components.queryItems = items
                         if let withToken = components.url { finalURL = withToken }
                     }
-                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS)
+                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json))
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
@@ -405,7 +415,7 @@ final class InnertubeClient {
         }
         if let picked = pickStream(from: json) {
             lastVisionOSNote = "visionOS: OK"
-            return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS)
+            return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json))
         }
         lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL - \(responseShapeNote(json))"
         return nil

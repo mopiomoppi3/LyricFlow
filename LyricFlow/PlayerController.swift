@@ -12,6 +12,7 @@ final class PlayerController: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var outputVolume: Double = Double(AVAudioSession.sharedInstance().outputVolume)
     private var volumeObservation: NSKeyValueObservation?
+    private var currentLoudnessDb: Double?
     /// Wall-clock time of the last currentTime update; the lyrics
     /// sweep interpolates between the 0.05s clock ticks with it.
     private(set) var currentTimeUpdatedAt: Date = Date()
@@ -47,6 +48,21 @@ final class PlayerController: ObservableObject {
             if let slider = findVolumeSlider(in: subview) { return slider }
         }
         return nil
+    }
+
+    /// Sound Check (the 音量を自動調整 setting): applies
+    /// YouTube's loudnessDb for the current track as the
+    /// player gain, levelling loud and quiet tracks the way
+    /// Apple Music's Sound Check does. Attenuation only —
+    /// AVPlayer cannot boost past 1.0, so quiet tracks stay
+    /// where they are. Off (or no data) means unity gain.
+    func applyPlaybackVolume() {
+        if UserDefaults.standard.bool(forKey: AppSettings.soundCheckKey),
+           let db = currentLoudnessDb {
+            player.volume = Float(min(max(pow(10.0, db / 20.0), 0.0), 1.0))
+        } else {
+            player.volume = 1.0
+        }
     }
 
     func livePlaybackTime() -> Double {
@@ -279,6 +295,7 @@ final class PlayerController: ObservableObject {
         Task { await loadArtwork(for: track) }
         do {
             let resolved = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
+            currentLoudnessDb = resolved.loudnessDb
             pendingRemoteURL = resolved.url
             pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel)
             // Download-first with the minting client's user agent:
@@ -333,6 +350,7 @@ final class PlayerController: ObservableObject {
             }
         }
         player.replaceCurrentItem(with: item)
+        applyPlaybackVolume()
         if let endObserver = endObserver {
             NotificationCenter.default.removeObserver(endObserver)
         }

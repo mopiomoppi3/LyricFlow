@@ -609,8 +609,16 @@ struct SyncedLyricsScroller: View, Equatable {
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         let weightName = lyricWeightName(for: line.text, base: fontWeightName)
-        let isCurrent = line.index == activeLineIndex
-        let distance = abs(line.index - activeLineIndex)
+        // The sweep belongs to the CLOCK, not to the scroll:
+        // a line whose singing time has come renders its
+        // sweep even while it is still rising into the focus
+        // slot, and even while follow is suspended after a
+        // manual scroll — the user asked for the next line
+        // to already be highlighting as it comes up.
+        let adjustedNow = player.currentTime + offset
+        let singingNow = adjustedNow >= line.time && adjustedNow < lineEnd(at: line.index)
+        let isCurrent = line.index == activeLineIndex || singingNow
+        let distance = isCurrent ? 0 : abs(line.index - activeLineIndex)
         let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
@@ -811,10 +819,17 @@ private struct ActiveSweepLine: View {
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather 0.03 of the row width).
     private func sweepRow(_ row: RowLayout, localFraction: Double) -> some View {
-        let feather = 0.03
+        // Feather 0.045 of the row width with a soft mid
+        // stop: at 0.03 with a straight two-stop ramp, the
+        // front's edge read as a hard cut whenever the sweep
+        // moved slowly (the user's report) — a wider ramp
+        // with a knee keeps the edge blurred at any speed
+        // without smearing the way the old 0.06 did.
+        let feather = 0.045
         let sweepMask = LinearGradient(
             stops: [
                 .init(color: .white, location: max(localFraction - feather, 0)),
+                .init(color: .white.opacity(0.55), location: min(max(localFraction, 0), 1)),
                 .init(color: .clear, location: min(localFraction + feather, 1))
             ],
             startPoint: .leading,
@@ -860,11 +875,11 @@ struct InterludeDotsView: View {
 
     /// All three dots pulse together (the user's spec): from
     /// their resting size they swell larger and settle back,
-    /// repeating on a roughly two-second cycle. They never get
+    /// repeating on a roughly four-second cycle. They never get
     /// smaller than the resting size, and they move as one, not
     /// one after another.
     private var pulseScale: CGFloat {
-        let phase = (now - start) / 2.8 * 2 * Double.pi
+        let phase = (now - start) / 4.2 * 2 * Double.pi
         let wave = 0.5 - 0.5 * cos(phase)
         return CGFloat(1.0 + 0.35 * wave)
     }
@@ -895,16 +910,23 @@ struct InterludeDotsView: View {
         CGFloat(1.0 + 0.9 * pow(charge, 1.5))
     }
 
-    /// The regular pulse hands over to the finale swell,
-    /// whichever is larger at the moment.
+    /// Inside the finale window the pulse is frozen out and
+    /// only the charge counts: it grows monotonically to the
+    /// end. Taking the max with the still-oscillating pulse
+    /// let the dots shrink again mid-charge — the user's
+    /// report: after the tame they shrank and then did not
+    /// disappear. Outside the window the pulse runs as usual
+    /// (the finale scale is 1 there).
     private var dotScale: CGFloat {
-        max(pulseScale, finaleScale)
+        remaining < 1.5 ? finaleScale : pulseScale
     }
 
-    /// The quick vanish: opacity ramps to zero over the final
-    /// fifth of a second, on top of the slot collapsing.
+    /// The quick vanish: opacity ramps to zero across the
+    /// final 0.45 seconds, so by the moment the interlude
+    /// ends the dots are fully gone and the slot closes
+    /// empty behind them.
     private var fadeFactor: Double {
-        remaining < 0.22 ? min(max(remaining / 0.22, 0), 1) : 1
+        remaining < 0.45 ? min(max(remaining / 0.45, 0), 1) : 1
     }
 
     /// The gaps breathe with the swell: spacing widens as the

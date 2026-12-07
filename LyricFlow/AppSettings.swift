@@ -7,6 +7,7 @@ enum AppSettings {
     static let offsetKey = "lyricsOffset"
     static let accentKey = "accentColorName"
     static let appearanceKey = "appearanceMode"
+    static let soundCheckKey = "soundCheckEnabled"
 
     static let accentNames: [String] = ["red", "orange", "pink", "purple", "blue", "green", "monochrome"]
 

@@ -14,8 +14,10 @@ struct PlayerView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var isScrubbing: Bool = false
     @State private var isVolumeScrubbing: Bool = false
+    @State private var volumeDragFraction: Double? = nil
     @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
+    @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
     @State private var outputIsBluetooth: Bool = false
     @StateObject private var routePickerStore = RoutePickerStore()
     @Namespace private var artworkNamespace
@@ -56,7 +58,7 @@ struct PlayerView: View {
                                 .gesture(dismissDrag)
                             }
                         }
-                        .frame(height: max(geo.size.height - 303, 0))
+                        .frame(height: max(geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 303, 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -74,6 +76,8 @@ struct PlayerView: View {
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, geo.safeAreaInsets.top)
+                .padding(.bottom, geo.safeAreaInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             .offset(y: dragOffset)
@@ -84,6 +88,9 @@ struct PlayerView: View {
         .onAppear { refreshOutputName() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             refreshOutputName()
+        }
+        .onChange(of: soundCheckEnabled) { _, _ in
+            player.applyPlaybackVolume()
         }
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
@@ -121,16 +128,16 @@ struct PlayerView: View {
     /// gapTop + 24 (half the block) == gapBottom + 12 (progress top
     /// padding) + 10 (bar centre in its hit area).
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
-        // Under the full-screen cover this GeometryReader
-        // already reports the SAFE RECT (759pt on the user's
-        // phone): its height has the insets removed and the
-        // insets are still reported on top of that. The
-        // overlay-era fix subtracted/padded them a second
-        // time, which compressed the whole player by ~93pt
-        // and shrank the artwork to the height limit — the
-        // collapsed layout in the user's screenshot. Use the
-        // reported height as the content height, untouched.
-        let contentHeight = geo.size.height
+        // The player is an overlay again (v0.86), so this
+        // GeometryReader is full-bleed: it reports the whole
+        // screen height PLUS the safe-area insets, and the
+        // content height is the height minus the insets —
+        // the math the layout was tuned with. (Under the
+        // v0.74-v0.85 full-screen cover the reader already
+        // reported the safe rect, so the same subtraction
+        // double-counted and collapsed the layout; that is
+        // why v0.80 removed it while the cover lasted.)
+        let contentHeight = geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom
         let regionHeight = max(contentHeight - 303, 0)
         let size = max(min(geo.size.width * 0.84, contentHeight - 303 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
@@ -466,7 +473,7 @@ struct PlayerView: View {
     private var progressSection: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 11 : 6
+                let barHeight: CGFloat = isScrubbing ? 14 : 8
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -564,14 +571,20 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = isVolumeScrubbing ? 11 : 6
+                let barHeight: CGFloat = isVolumeScrubbing ? 14 : 8
+                // While dragging, the fill follows the finger's
+                // fraction directly: the system volume moves
+                // in 1/16 steps, so filling from outputVolume
+                // alone made the bar jump in steps (the user's
+                // "only the volume bar doesn't move smoothly").
+                let shownVolume = volumeDragFraction ?? player.outputVolume
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
                         .frame(height: barHeight)
                     Rectangle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(width: geo.size.width * CGFloat(player.outputVolume), height: barHeight)
+                        .frame(width: geo.size.width * CGFloat(shownVolume), height: barHeight)
                 }
                 .frame(height: barHeight)
                 .clipShape(Capsule())
@@ -583,10 +596,18 @@ struct PlayerView: View {
                         .onChanged { value in
                             isVolumeScrubbing = true
                             let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            volumeDragFraction = Double(fraction)
                             player.setOutputVolume(Double(fraction))
                         }
                         .onEnded { _ in
                             isVolumeScrubbing = false
+                            // Hand the fill back to the (stepped)
+                            // system value a beat later, once the
+                            // final KVO echo has landed, so the
+                            // bar does not snap at release.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                volumeDragFraction = nil
+                            }
                         }
                 )
             }
@@ -642,10 +663,25 @@ struct PlayerView: View {
             Button {
                 routePickerStore.present()
             } label: {
-                Image(systemName: routeIconName)
-                    .font(.system(size: isAirPodsOutput ? 25 : 20))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 44, height: 44)
+                if isAirPodsOutput {
+                    // The user's own AirPods image (they asked
+                    // for that exact glyph; the SF Symbol read
+                    // as "somehow different"). The black
+                    // background is keyed into the alpha
+                    // channel and it draws as a white template.
+                    Image(uiImage: AirPodsGlyph.image)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 32, height: 32)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 44, height: 44)
+                } else {
+                    Image(systemName: "airplayaudio")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                }
             }
             Spacer()
             Button {
@@ -810,16 +846,6 @@ struct PlayerView: View {
         outputIsBluetooth && outputName.contains("AirPods")
     }
 
-    /// The bottom-row route glyph: the AirPods model in use
-    /// when AirPods are connected (their port name carries
-    /// the model), the plain AirPlay glyph otherwise.
-    private var routeIconName: String {
-        guard isAirPodsOutput else { return "airplayaudio" }
-        if outputName.contains("Max") { return "airpodsmax" }
-        if outputName.contains("Pro") { return "airpodspro" }
-        return "airpods"
-    }
-
     private func loadLyrics() async {
         guard let track = player.currentTrack else { return }
         lyricsState = .loading
@@ -901,11 +927,21 @@ struct PlayPauseMorph: Shape {
             CGPoint(x: rect.minX + mix(0, 0.07 * w), y: rect.maxY)
         ]
         // Right piece: the triangle's tip half <-> right bar.
+        // Its seam-side points reach a hair PAST the centre
+        // line, so the two pieces always overlap slightly
+        // instead of tiling edge to edge: tiled exactly, the
+        // closing seam left the union a sliver wider than the
+        // finished triangle and the last of the gap snapped
+        // shut in the animation's tail — the white "pyu"
+        // pop the user caught on a screen recording after
+        // the morph. Overlapping, the union never shows the
+        // background and never exceeds the final silhouette.
+        let seamOverlap: CGFloat = 0.035 * w
         let right: [CGPoint] = [
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w), y: rect.minY + mix(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w) - seamOverlap, y: rect.minY + mix(0.25 * h, 0)),
             CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, 0)),
             CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, h)),
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w), y: rect.minY + mix(0.75 * h, h))
+            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w) - seamOverlap, y: rect.minY + mix(0.75 * h, h))
         ]
         // Corner radii: the outer corners are always fully rounded;
         // the corners along the seam between the two pieces round
@@ -1032,6 +1068,22 @@ struct VolumeView: UIViewRepresentable {
             slider.setThumbImage(UIImage(), for: .normal)
         }
     }
+}
+
+/// The user's AirPods glyph — the image they sent, embedded
+/// as base64 because the push pipeline carries text only.
+/// The source is white buds on black; in the stored PNG the
+/// luminance is baked into the alpha channel, so drawn as a
+/// template image it reproduces the same white glyph, grey
+/// speaker-mesh shading included, on any background.
+enum AirPodsGlyph {
+    static let image: UIImage = {
+        let base64 = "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"
+        if let data = Data(base64Encoded: base64), let decoded = UIImage(data: data) {
+            return decoded
+        }
+        return UIImage()
+    }()
 }
 
 /// Holds the (hidden) route picker so the visible custom

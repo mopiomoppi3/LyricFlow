@@ -44,27 +44,32 @@ struct ContentView: View {
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                nativeChrome
-            } else {
-                legacyChrome
+        ZStack {
+            Group {
+                if #available(iOS 26.0, *) {
+                    nativeChrome
+                } else {
+                    legacyChrome
+                }
+            }
+            // The full player is an OVERLAY over the tab
+            // interface, not a full-screen cover: a cover
+            // removes the presenting view, so while the
+            // player was dragged down (or closing) the
+            // background was a black void — the user wants
+            // the tab screen visible behind the closing
+            // player. The overlay slides up over the tabs
+            // and reveals them again on the way down.
+            if player.isFullPlayerPresented {
+                PlayerView()
+                    .preferredColorScheme(.dark)
+                    .transition(.move(edge: .bottom))
+                    .zIndex(1)
             }
         }
         .tint(accent)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
-        // The full player is a full-screen cover, as it was
-        // in the v0.46 era whose layout the user asked to
-        // return to. The sheet presentation tried in v0.70
-        // framed the player as a floating card with dead
-        // space around it — rejected on sight.
-        .fullScreenCover(isPresented: Binding(
-            get: { player.isFullPlayerPresented },
-            set: { player.isFullPlayerPresented = $0 }
-        )) {
-            PlayerView()
-                .preferredColorScheme(.dark)
-        }
+        .animation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.38), value: player.isFullPlayerPresented)
     }
 
     // iOS 26: use the system tab bar, which IS the floating Liquid Glass
@@ -157,7 +162,7 @@ struct MiniPlayerAccessory: View {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color(.secondarySystemBackground))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 26, height: 26)
                     .overlay {
                         Image(systemName: "music.note")
                             .font(.system(size: 14))
@@ -205,7 +210,7 @@ struct MiniPlayerAccessory: View {
                             }
                     }
                 }
-                .frame(width: 30, height: 30)
+                .frame(width: 26, height: 26)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
 
                 VStack(alignment: .leading, spacing: 1) {

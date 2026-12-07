@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
+    @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = false
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -50,6 +51,14 @@ struct SettingsView: View {
                     Text("歌詞")
                 } footer: {
                     Text("歌詞の設定は表示にすぐ反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
+                }
+
+                Section {
+                    Toggle("音量を自動調整", isOn: $soundCheck)
+                } header: {
+                    Text("再生")
+                } footer: {
+                    Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。")
                 }
 
                 Section {
