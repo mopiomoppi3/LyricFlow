@@ -40,6 +40,8 @@ struct ContentView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @State private var selection: AppTab = .home
+    @State private var playerOverlayMounted = false
+    @State private var playerCardOpen = false
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
@@ -52,25 +54,45 @@ struct ContentView: View {
                     legacyChrome
                 }
             }
-            if player.isFullPlayerPresented {
-                Color.black.opacity(0.18)
+            if player.isFullPlayerPresented || playerOverlayMounted {
+                Color.black.opacity(playerCardOpen ? 0.18 : 0)
                     .ignoresSafeArea()
-                    .transition(.opacity)
+                // The card morph is driven by explicit state, not a
+                // view transition: the transition version rendered
+                // the player at the wrong size (clipped controls, a
+                // strip of the home screen left below it). The
+                // player also needs ignoresSafeArea here so it is
+                // truly full-bleed like it was under the cover.
                 PlayerView()
                     .preferredColorScheme(.dark)
-                    .transition(.asymmetric(
-                        insertion: .modifier(
-                            active: PlayerCardModifier(cornerRadius: 42, scale: 0.9, yOffset: 46),
-                            identity: PlayerCardModifier(cornerRadius: 0, scale: 1, yOffset: 0)),
-                        removal: .modifier(
-                            active: PlayerCardModifier(cornerRadius: 42, scale: 0.9, yOffset: 46),
-                            identity: PlayerCardModifier(cornerRadius: 0, scale: 1, yOffset: 0))))
+                    .clipShape(RoundedRectangle(cornerRadius: playerCardOpen ? 0 : 40, style: .continuous))
+                    .scaleEffect(playerCardOpen ? 1 : 0.92, anchor: .bottom)
+                    .offset(y: playerCardOpen ? 0 : 44)
+                    .shadow(color: Color.black.opacity(playerCardOpen ? 0 : 0.25), radius: 26, x: 0, y: 10)
+                    .ignoresSafeArea()
                     .zIndex(1)
             }
         }
         .tint(accent)
-        .animation(.spring(response: 0.52, dampingFraction: 0.86), value: player.isFullPlayerPresented)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
+        .onChange(of: player.isFullPlayerPresented) { _, presented in
+            if presented {
+                playerOverlayMounted = true
+                withAnimation(.spring(response: 0.52, dampingFraction: 0.86)) {
+                    playerCardOpen = true
+                }
+            } else {
+                withAnimation(.spring(response: 0.52, dampingFraction: 0.86)) {
+                    playerCardOpen = false
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 550_000_000)
+                    if !player.isFullPlayerPresented {
+                        playerOverlayMounted = false
+                    }
+                }
+            }
+        }
     }
 
     // iOS 26: use the system tab bar, which IS the floating Liquid Glass
@@ -146,32 +168,6 @@ struct ContentView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
         }
-    }
-}
-
-/// The full player's open/close morph, modelled on the real app:
-/// the player rises as a rounded card floating over the (dimmed)
-/// home screen and expands to full bleed; closing reverses it.
-private struct PlayerCardModifier: ViewModifier, Animatable {
-    var cornerRadius: CGFloat
-    var scale: CGFloat
-    var yOffset: CGFloat
-
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(cornerRadius, AnimatablePair(scale, yOffset)) }
-        set {
-            cornerRadius = newValue.first
-            scale = newValue.second.first
-            yOffset = newValue.second.second
-        }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .scaleEffect(scale, anchor: .bottom)
-            .offset(y: yOffset)
-            .shadow(color: Color.black.opacity(cornerRadius > 0.5 ? 0.28 : 0), radius: 26, x: 0, y: 10)
     }
 }
 
