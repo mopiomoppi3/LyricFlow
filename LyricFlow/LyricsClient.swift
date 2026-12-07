@@ -37,6 +37,53 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
+        let result = try await fetchLyricsRaw(for: track)
+        return Self.strippingTitleHeader(result, track: track)
+    }
+
+    /// Some providers bake a "Title (translation) - Artist
+    /// (reading)" header into the first lyric line (seen with
+    /// クリスマスソング / back number, 2026-12-07). That is not a
+    /// sung line, so drop leading lines that contain BOTH the
+    /// track's title and its artist after normalisation. At most
+    /// the first two lines are ever removed, and a real first
+    /// line — which never carries the artist's name — is safe.
+    static func strippingTitleHeader(_ result: LyricsResult, track: Track) -> LyricsResult {
+        let title = normalizedForMatch(track.title)
+        let artist = normalizedForMatch(track.artist)
+        guard title.count >= 2, artist.count >= 2 else { return result }
+        func isHeader(_ text: String) -> Bool {
+            let n = normalizedForMatch(text)
+            return n.contains(title) && n.contains(artist)
+        }
+        var result = result
+        if var lines = result.syncedLines {
+            var removed = 0
+            while removed < 2, let first = lines.first, isHeader(first.text) {
+                lines.removeFirst()
+                removed += 1
+            }
+            result.syncedLines = lines
+        }
+        if var lines = result.plainLines {
+            var removed = 0
+            while removed < 2, let first = lines.first, isHeader(first) {
+                lines.removeFirst()
+                removed += 1
+            }
+            result.plainLines = lines
+        }
+        return result
+    }
+
+    /// Lowercase, letters and digits only: spaces, brackets and
+    /// punctuation vanish so "back number" matches "backnumber"
+    /// and full-width decorations never block a match.
+    static func normalizedForMatch(_ s: String) -> String {
+        String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    private func fetchLyricsRaw(for track: Track) async throws -> LyricsResult {
         // The Settings lyrics-provider choice only reorders
         // the attempts: the chosen provider is tried first
         // and the rest follow in the standard order, so a

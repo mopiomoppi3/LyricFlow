@@ -1,8 +1,11 @@
-# LyricFlow v1.29
+# LyricFlow v1.30
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v1.30
+- 歌詞の先頭に「曲名 (翻訳) - アーティスト (読み)」のようなタイトル行が混ざることがあるので、曲名とアーティスト名の両方を含む先頭行（最大2行まで）をアプリ側で自動で弾くようにした
 
 ### v1.29
 - 再生の自動回避を追加: visionOS が LOGIN_REQUIRED を返したら visitorData を visitor_id エンドポイントから取り直して visionOS をもう1回試す
