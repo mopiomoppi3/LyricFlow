@@ -38,11 +38,13 @@ struct PlayerView: View {
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 }
                             } else {
+                                let layout = artworkLayout(geo: geo)
                                 VStack(spacing: 0) {
                                     Spacer().frame(height: 8)
-                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0))
-                                    Spacer()
+                                    artworkView(track: track, size: layout.size)
+                                    Spacer().frame(height: layout.gapTop)
                                     titleBlock(track: track)
+                                    Spacer().frame(height: layout.gapBottom)
                                 }
                             }
                         }
@@ -94,6 +96,19 @@ struct PlayerView: View {
         )
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: player.dominantColor)
+    }
+
+    /// Artwork size plus the gaps around the title block. The
+    /// title block (48pt tall at the current font sizes) is centred
+    /// between the artwork's bottom edge and the seek bar's centre:
+    /// gapTop + 24 (half the block) == gapBottom + 12 (progress top
+    /// padding) + 10 (bar centre in its hit area).
+    private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
+        let regionHeight = max(geo.size.height - 303, 0)
+        let size = max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0)
+        let total = max(regionHeight - 8 - size - 48, 0)
+        let gapBottom = max((total - 22) / 2, 0)
+        return (size, total - gapBottom, gapBottom)
     }
 
     // MARK: - Grab handle and drag to dismiss
@@ -172,7 +187,7 @@ struct PlayerView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(track.title)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if player.isLoading {
@@ -180,7 +195,7 @@ struct PlayerView: View {
                     }
                 }
                 Text(track.artist)
-                    .font(.system(size: 20))
+                    .font(.system(size: 17))
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)
             }
