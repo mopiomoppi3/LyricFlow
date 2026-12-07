@@ -524,22 +524,47 @@ private struct ActiveSweepLine: View {
             // crosses the blank gap and appears to leap onto the
             // next glyph (the reported jump after a held note that
             // is followed by a space).
-            // Anchor points (time -> sung count): every syllable
-            // contributes one anchor at its start and one at its
-            // end. Interpolating between anchors lets the front
-            // GLIDE across the silent gap between syllables
-            // instead of freezing until the next syllable starts,
-            // so the highlight never stops dead mid-line.
+            // Anchor points (time -> sung count), built per
+            // PHRASE segment rather than per syllable. Raw
+            // per-character timings are jerky (one character held
+            // for a second, the next three in a tenth), which made
+            // the front squirm; inside a segment the front now
+            // advances at one steady speed across the segment's
+            // whole span. Segments break at whitespace syllables
+            // and at silences longer than 0.3s. Interpolating
+            // between the segment anchors also glides the front
+            // across the gaps, so it never stops dead mid-line.
             var anchors: [(time: Double, sung: Double)] = []
             var cum = 0.0
             var total = 0.0
+            var segStart: Double? = nil
+            var segEnd = 0.0
+            var segChars = 0.0
+            func closeSegment() {
+                guard let st = segStart else { return }
+                anchors.append((st, cum))
+                cum += segChars
+                total += segChars
+                anchors.append((segEnd, cum))
+                segStart = nil
+                segChars = 0
+            }
             for syllable in syllables {
                 let count = sweepCharCount(syllable.text)
-                total += count
-                anchors.append((syllable.time, cum))
-                cum += count
-                anchors.append((syllable.time + syllable.duration, cum))
+                if count == 0 {
+                    // Whitespace: a phrase boundary (and invisible,
+                    // so it consumes no sweep travel).
+                    closeSegment()
+                    continue
+                }
+                if let _ = segStart, syllable.time - segEnd > 0.3 {
+                    closeSegment()
+                }
+                if segStart == nil { segStart = syllable.time }
+                segEnd = syllable.time + syllable.duration
+                segChars += count
             }
+            closeSegment()
             var sung = 0.0
             if total > 0, let first = anchors.first, let last = anchors.last {
                 if adjusted <= first.time {
