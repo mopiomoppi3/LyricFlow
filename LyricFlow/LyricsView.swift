@@ -716,8 +716,14 @@ struct InterludeDotsView: View {
         min(max(progress * 3 - Double(i), 0), 1)
     }
 
+    /// The gaps breathe with the pulse: spacing widens as the
+    /// dots swell so they never look cramped at full size.
+    private var dotSpacing: CGFloat {
+        8 + (pulseScale - 1) * 12
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: dotSpacing) {
             ForEach(0..<3, id: \.self) { i in
                 Circle()
                     .fill(Color.white)
@@ -729,7 +735,11 @@ struct InterludeDotsView: View {
         .scaleEffect(expanded ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: expanded ? fullHeight : 0)
-        .clipped()
+        // No .clipped(): at full swell the first dot extends a
+        // couple of points past the slot's leading edge, and the
+        // user explicitly wants that overflow left visible
+        // rather than cut off.
+
         .onAppear {
             expanded = expandedTarget
         }
