@@ -65,7 +65,7 @@ struct LyricsResult {
     var isSynced: Bool { syncedLines != nil }
 }
 
-struct ArtistRef: Identifiable, Equatable {
+struct ArtistRef: Identifiable, Equatable, Hashable {
     let id: String
     let name: String
     let thumbnailURLString: String

@@ -544,7 +544,7 @@ struct SearchView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
-        .sheet(item: $selectedArtist) { artist in
+        .navigationDestination(item: $selectedArtist) { artist in
             ArtistPageView(ref: artist)
         }
         .floatingChromeInset(player: player)
@@ -890,6 +890,7 @@ struct SearchView: View {
 
 struct ArtistPageView: View {
     var ref: ArtistRef
+    var showsDoneButton: Bool = false
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
@@ -897,8 +898,7 @@ struct ArtistPageView: View {
     @State private var failed = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     hero
                     VStack(alignment: .leading, spacing: 26) {
@@ -948,8 +948,10 @@ struct ArtistPageView: View {
             .ignoresSafeArea(edges: .top)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完了") { dismiss() }
+                if showsDoneButton {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完了") { dismiss() }
+                    }
                 }
             }
             .task {
@@ -959,7 +961,6 @@ struct ArtistPageView: View {
                     failed = true
                 }
             }
-        }
     }
 
     /// The hero: the artist's wide banner image across the
@@ -982,7 +983,8 @@ struct ArtistPageView: View {
                     Color.secondary.opacity(0.15)
                 }
             }
-            .frame(height: 230)
+            .frame(maxWidth: .infinity)
+            .frame(height: 280)
             .clipped()
             LinearGradient(
                 colors: [Color.clear, Color(.systemBackground)],
@@ -991,7 +993,8 @@ struct ArtistPageView: View {
             )
             .frame(height: 90)
         }
-        .frame(height: 230)
+        .frame(maxWidth: .infinity)
+        .frame(height: 280)
     }
 
     /// The big circular play button under the artist's
@@ -1149,7 +1152,7 @@ struct AlbumPageView: View {
                 }
             }
         }
-        .sheet(item: $selectedArtist) { artist in
+        .navigationDestination(item: $selectedArtist) { artist in
             ArtistPageView(ref: artist)
         }
         .task {

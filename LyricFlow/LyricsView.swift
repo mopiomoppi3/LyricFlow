@@ -308,11 +308,46 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
 /// line, provided the balanced split does not itself
 /// end in an orphan.
 private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveWidth: CGFloat) -> [String] {
-    guard rows.count > 1, let last = rows.last, sweepCharCount(last) <= 2,
+    // Repair triggers: an orphan tail of one or two
+    // characters, or any break that falls INSIDE a word
+    // (精一杯 split as 精 / 一杯, あなた split as
+    // あ / なた — the user's screenshots). Either one
+    // replaces the rows with the word-balanced split,
+    // provided that split is itself clean.
+    let orphanTail = rows.count > 1 && (rows.last.map { sweepCharCount($0) <= 2 } ?? false)
+    guard orphanTail || breaksMidWord(rows: rows, text: text),
           let balanced = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth),
-          balanced.count > 1, let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2
+          balanced.count > 1, let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2,
+          !breaksMidWord(rows: balanced, text: text)
     else { return rows }
     return balanced
+}
+
+/// True when any row break falls inside a word rather
+/// than on a word boundary (NLTokenizer segmentation).
+/// Rows always tile the line text, so cumulative row
+/// lengths give the break offsets; a break touching a
+/// space counts as clean.
+private func breaksMidWord(rows: [String], text: String) -> Bool {
+    guard rows.count > 1, rows.joined() == text else { return false }
+    let tokenizer = NLTokenizer(unit: .word)
+    tokenizer.string = text
+    var boundaries = Set<Int>()
+    tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+        boundaries.insert(text.distance(from: text.startIndex, to: range.lowerBound))
+        boundaries.insert(text.distance(from: text.startIndex, to: range.upperBound))
+        return true
+    }
+    let chars = Array(text)
+    var cumulative = 0
+    for row in rows.dropLast() {
+        cumulative += row.count
+        if boundaries.contains(cumulative) { continue }
+        if cumulative > 0, chars[cumulative - 1] == " " { continue }
+        if cumulative < chars.count, chars[cumulative] == " " { continue }
+        return true
+    }
+    return false
 }
 
 /// Splits a text that has no usable phrase structure
@@ -1014,9 +1049,9 @@ private struct ActiveSweepLine: View {
 
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
-    /// gradient mask (feather 0.03 of the row width).
+    /// gradient mask (feather ~9pt, constant).
     private func sweepRow(_ row: RowLayout, localFraction: Double) -> some View {
-        // The feather is a constant ~15pt wide wherever
+        // The feather is a constant ~9pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
         // usually a slow passage) got a physically narrower
@@ -1024,7 +1059,7 @@ private struct ActiveSweepLine: View {
         // the user's report that the blur differs between
         // slow few-character stretches and normal ones. The
         // soft mid stop stays.
-        let feather = row.width > 1 ? min(15.0 / Double(row.width), 0.5) : 0.045
+        let feather = row.width > 1 ? min(9.0 / Double(row.width), 0.5) : 0.045
         let sweepMask = LinearGradient(
             stops: [
                 .init(color: .white, location: max(localFraction - feather, 0)),
@@ -1074,100 +1109,98 @@ struct InterludeDotsView: View {
 
     /// All three dots pulse together (the user's spec): from
     /// their resting size they swell larger and settle back,
-    /// repeating on a roughly four-second cycle. They never get
-    /// smaller than the resting size, and they move as one, not
-    /// one after another.
-    private var pulseScale: CGFloat {
+    /// repeating on a roughly four-second cycle. They never
+    /// get smaller than the resting size, and they move as
+    /// one, not one after another. All motion is a function
+    /// of a supplied time so the body can feed it the LIVE
+    /// clock (see body).
+    private func pulseScale(at now: Double) -> CGFloat {
         let phase = (now - start) / 4.2 * 2 * Double.pi
         let wave = 0.5 - 0.5 * cos(phase)
         return CGFloat(1.0 + 0.35 * wave)
     }
 
-    /// Whitening across the interlude: the dots turn fully white
-    /// one after another, each one's colour deepening gradually
-    /// (an opacity ramp, not a karaoke-style sweep).
-    private var progress: Double {
+    /// Whitening across the interlude: the dots turn fully
+    /// white one after another, each one's colour deepening
+    /// gradually (an opacity ramp, not a karaoke sweep).
+    private func progress(at now: Double) -> Double {
         min(max((now - start) / max(end - start, 0.1), 0), 1)
     }
 
-    private func lit(_ i: Int) -> Double {
-        min(max(progress * 3 - Double(i), 0), 1)
+    private func lit(_ i: Int, at now: Double) -> Double {
+        min(max(progress(at: now) * 3 - Double(i), 0), 1)
     }
 
-    /// Finale (the user's spec): once the interlude has about
-    /// 1.5 seconds left, the dots stop their regular pulse and
-    /// charge up instead — a slow, big swell — and then vanish
-    /// quickly right at the end.
-    private var remaining: Double { end - now }
-
-    private var charge: Double {
+    /// Finale (the user's spec): once the interlude has
+    /// about 1.5 seconds left, the dots stop their regular
+    /// pulse and charge up instead — a slow, big swell —
+    /// and then vanish quickly right at the end.
+    private func charge(at now: Double) -> Double {
+        let remaining = end - now
         guard remaining < 1.5 else { return 0 }
         return min(max(1 - remaining / 1.5, 0), 1)
     }
 
-    private var finaleScale: CGFloat {
-        CGFloat(1.0 + 0.9 * pow(charge, 1.5))
+    private func finaleScale(at now: Double) -> CGFloat {
+        CGFloat(1.0 + 0.9 * pow(charge(at: now), 1.5))
     }
 
     /// Inside the finale window the pulse is frozen out and
-    /// only the charge counts: it grows monotonically to the
-    /// end. Taking the max with the still-oscillating pulse
-    /// let the dots shrink again mid-charge — the user's
-    /// report: after the tame they shrank and then did not
-    /// disappear. Outside the window the pulse runs as usual
-    /// (the finale scale is 1 there).
-    /// The very end: once the charge has done its work,
-    /// the dots dart smaller — a quick shrink to nothing
-    /// across the last 0.3 seconds (the user's ピュッ).
-    /// Until v0.90 they only faded out while still big,
-    /// which read as the shrink motion missing entirely.
-    private var shrinkFactor: CGFloat {
+    /// only the charge counts: it grows monotonically to
+    /// the end. The very end darts smaller — a quick shrink
+    /// to nothing across the last 0.3 seconds.
+    private func shrinkFactor(at now: Double) -> CGFloat {
+        let remaining = end - now
         guard remaining < 0.3 else { return 1 }
         let p = min(max(1 - remaining / 0.3, 0), 1)
         return CGFloat(1 - p * p)
     }
 
-    private var dotScale: CGFloat {
-        (remaining < 1.5 ? finaleScale : pulseScale) * shrinkFactor
+    private func dotScale(at now: Double) -> CGFloat {
+        (end - now < 1.5 ? finaleScale(at: now) : pulseScale(at: now)) * shrinkFactor(at: now)
     }
 
-    /// The gaps breathe with the swell: spacing widens as the
-    /// dots grow so they never look cramped at full size.
-    private var dotSpacing: CGFloat {
-        8 + (dotScale - 1) * 12
+    /// The gaps breathe with the swell: spacing widens as
+    /// the dots grow so they never look cramped at full
+    /// size.
+    private func dotSpacing(at now: Double) -> CGFloat {
+        8 + (dotScale(at: now) - 1) * 12
     }
 
     var body: some View {
-        HStack(spacing: dotSpacing) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 11, height: 11)
-                    .scaleEffect(dotScale)
-                    .opacity(0.35 + 0.65 * lit(i))
+        // The dots run on a TimelineView reading the
+        // player's LIVE clock, like the sweep. They used to
+        // read the published currentTime, which arrives in
+        // coarse, bunched updates, so the smooth pulse
+        // advanced in visible steps (the user's report:
+        // the dots' animation is jerky).
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+            let liveNow = player.livePlaybackTime() + offset
+            HStack(spacing: dotSpacing(at: liveNow)) {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 11, height: 11)
+                        .scaleEffect(dotScale(at: liveNow))
+                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .opacity(expanded ? 1 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: expanded ? fullHeight : 0)
         .padding(.bottom, expanded ? spacing : 0)
-        // No .clipped(): at full swell the first dot extends a
-        // couple of points past the slot's leading edge, and the
-        // user explicitly wants that overflow left visible
-        // rather than cut off.
-
+        // No .clipped(): at full swell the first dot extends
+        // a couple of points past the slot's leading edge,
+        // and the user explicitly wants that overflow left
+        // visible rather than cut off.
         .onAppear {
             expanded = expandedTarget
         }
         .onChange(of: expandedTarget) { _, target in
             // The slot opens and closes on the SAME timing
             // curve as the lyric scroll itself, and the dots
-            // only fade in or out. On its own spring the slot
-            // used to gape open first and the dots popped into
-            // it afterwards, shoving the waiting lines below;
-            // moving with the scroll, everything travels up
-            // together like a normal line change and the dots
-            // fade into the vacated focus space.
+            // only fade in or out.
             withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85)) {
                 expanded = target
             }

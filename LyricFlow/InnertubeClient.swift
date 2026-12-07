@@ -932,17 +932,24 @@ final class InnertubeClient {
                     let duration = runText(firstFixed["text"] as? [String: Any])
                     if !duration.isEmpty {
                         track = Track(videoId: track.videoId, title: track.title,
-                                      artist: track.artist.isEmpty ? artist : track.artist,
-                                      album: title, durationText: duration,
+                                      artist: track.artist, album: track.album,
+                                      durationText: duration,
                                       durationSeconds: Track.parseDuration(duration),
-                                      thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString)
+                                      thumbnailURLString: track.thumbnailURLString)
                     }
                 }
-                if track.thumbnailURLString.isEmpty {
-                    track = Track(videoId: track.videoId, title: track.title, artist: track.artist,
-                                  album: track.album, durationText: track.durationText,
-                                  durationSeconds: track.durationSeconds, thumbnailURLString: thumb)
-                }
+                // Album-page rows often carry no byline of
+                // their own: without this backfill the track
+                // reaches the player with an empty artist and
+                // the artist name simply never shows (the
+                // user's Carrying Happiness report — it only
+                // got filled on the duration-fix path above).
+                track = Track(videoId: track.videoId, title: track.title,
+                              artist: track.artist.isEmpty ? artist : track.artist,
+                              album: track.album.isEmpty ? title : track.album,
+                              durationText: track.durationText,
+                              durationSeconds: track.durationSeconds,
+                              thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString)
                 tracks.append(track)
             }
         }

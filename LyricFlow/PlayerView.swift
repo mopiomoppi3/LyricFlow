@@ -164,7 +164,9 @@ struct PlayerView: View {
             refreshOutputName()
         }
         .sheet(item: $artistRef) { ref in
-            ArtistPageView(ref: ref)
+            NavigationStack {
+                ArtistPageView(ref: ref, showsDoneButton: true)
+            }
         }
         .sheet(item: $albumRef) { item in
             NavigationStack {
@@ -732,13 +734,18 @@ struct PlayerView: View {
                     showLyrics.toggle()
                 }
             } label: {
-                Image(systemName: "quote.bubble.fill")
+                // The stock states (the user's spec): off is
+                // the hollow outline glyph; on is a solid
+                // white disc with the filled glyph knocked
+                // out dark — not a frosted disc. Mirrors the
+                // history button's active treatment.
+                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
                     .font(.system(size: 20))
-                    .foregroundStyle(showLyrics ? Color.white : Color.white.opacity(0.45))
+                    .foregroundStyle(showLyrics ? Color.black : Color.white.opacity(0.8))
                     .frame(width: 44, height: 44)
                     .background {
                         if showLyrics {
-                            Circle().fill(Color.white.opacity(0.25))
+                            Circle().fill(Color.white)
                         }
                     }
             }
@@ -951,7 +958,7 @@ struct PlayerView: View {
         // AirPods name. A unit renamed to something without
         // "AirPods" in it will not match — that case needs
         // the name registered explicitly.
-        outputIsBluetooth && outputName.contains("AirPods")
+        outputIsBluetooth && outputName.range(of: "airpod", options: .caseInsensitive) != nil
     }
 
     private func loadLyrics() async {
@@ -1059,11 +1066,21 @@ struct PlayPauseMorph: Shape {
         // the morph. Overlapping, the union never shows the
         // background and never exceeds the final silhouette.
         let seamOverlap: CGFloat = 0.035 * w * (1 - t)
+        // The seam-side points sit ON the triangle's slanted
+        // edges: shifting x by the overlap while keeping the
+        // unshifted seam's y stepped the slant where the two
+        // pieces join, and the finished play triangle came out
+        // kinked (the user's close-up: "the stopped shape
+        // looks wrong"). On the slant line the overlap only
+        // adds interior coverage, and the union at the play
+        // position is the exact rounded triangle.
+        let seamX = 0.5 * w - seamOverlap
+        let seamY = h * seamX / (2 * w)
         let right: [CGPoint] = [
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w) - seamOverlap, y: rect.minY + mix(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mix(seamX, 0.60 * w), y: rect.minY + mix(seamY, 0)),
             CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, 0)),
             CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, h)),
-            CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w) - seamOverlap, y: rect.minY + mix(0.75 * h, h))
+            CGPoint(x: rect.minX + mix(seamX, 0.60 * w), y: rect.minY + mix(h - seamY, h))
         ]
         // Corner radii: the outer corners are always fully rounded;
         // the corners along the seam between the two pieces round
