@@ -706,6 +706,18 @@ final class InnertubeClient {
     /// the query (exact match first, then containment, then the
     /// top hit).
     func searchArtist(query: String) async throws -> ArtistRef? {
+        let candidates = try await searchArtists(query: query)
+        let wanted = query.lowercased()
+        if let exact = candidates.first(where: { $0.name.lowercased() == wanted }) { return exact }
+        if let partial = candidates.first(where: { $0.name.lowercased().contains(wanted) || wanted.contains($0.name.lowercased()) }) { return partial }
+        return candidates.first
+    }
+
+    /// Artist-filtered search returning every candidate, for
+    /// the search screen's artist results (previously search
+    /// only ever looked up songs, so searching an artist's
+    /// name surfaced no artist at all — the user's report).
+    func searchArtists(query: String) async throws -> [ArtistRef] {
         var body = webRemixContext()
         body["query"] = query
         body["params"] = "EgWKAQIgAWoKEAoQAxAEEAUQCg=="
@@ -726,16 +738,14 @@ final class InnertubeClient {
             if name.isEmpty { continue }
             candidates.append(ArtistRef(id: browseId, name: name, thumbnailURLString: thumbnailString(from: renderer)))
         }
-        let wanted = query.lowercased()
-        if let exact = candidates.first(where: { $0.name.lowercased() == wanted }) { return exact }
-        if let partial = candidates.first(where: { $0.name.lowercased().contains(wanted) || wanted.contains($0.name.lowercased()) }) { return partial }
-        return candidates.first
+        return candidates
     }
 
     func fetchArtistPage(_ ref: ArtistRef) async throws -> ArtistPageData {
         let json = try await browse(browseId: ref.id)
         var name = ref.name
         var thumb = ref.thumbnailURLString
+        var banner = ""
         var headers: [[String: Any]] = []
         collectRenderers(json, key: "musicImmersiveHeaderRenderer", into: &headers)
         if headers.isEmpty {
@@ -744,13 +754,19 @@ final class InnertubeClient {
         if let header = headers.first {
             let t = runText(header["title"] as? [String: Any])
             if !t.isEmpty { name = t }
+            // The immersive header's thumbnail is the wide
+            // banner (up to 1440x600) — the artist page's
+            // hero image. thumbnailString takes the largest.
             let th = thumbnailString(from: header)
-            if !th.isEmpty { thumb = th }
+            if !th.isEmpty { banner = th }
         }
+        // Top songs: the shelf titled 人気曲 when several
+        // shelves exist, otherwise the first shelf.
         var songs: [Track] = []
         var shelves: [[String: Any]] = []
         collectRenderers(json, key: "musicShelfRenderer", into: &shelves)
-        if let shelf = shelves.first, let contents = shelf["contents"] as? [[String: Any]] {
+        let songShelf = shelves.first(where: { runText($0["title"] as? [String: Any]).contains("人気曲") }) ?? shelves.first
+        if let shelf = songShelf, let contents = shelf["contents"] as? [[String: Any]] {
             for entry in contents {
                 if let renderer = entry["musicResponsiveListItemRenderer"] as? [String: Any],
                    let track = parseSongRenderer(renderer) {
@@ -758,15 +774,43 @@ final class InnertubeClient {
                 }
             }
         }
+        // Releases come in titled carousels (アルバム /
+        // シングルと EP / 動画 / ...). Split albums and
+        // singles into their own sections like the
+        // reference; the old code lumped every two-row item
+        // on the page into "albums".
         var albums: [ReleaseItem] = []
-        var twoRows: [[String: Any]] = []
-        collectRenderers(json, key: "musicTwoRowItemRenderer", into: &twoRows)
-        for renderer in twoRows {
-            if let item = parseTwoRowItem(renderer), !item.browseId.isEmpty {
-                albums.append(item)
+        var singles: [ReleaseItem] = []
+        var carousels: [[String: Any]] = []
+        collectRenderers(json, key: "musicCarouselShelfRenderer", into: &carousels)
+        for carousel in carousels {
+            let header = (carousel["header"] as? [String: Any])?["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
+            let sectionTitle = runText(header?["title"] as? [String: Any])
+            var items: [ReleaseItem] = []
+            for entry in carousel["contents"] as? [[String: Any]] ?? [] {
+                if let renderer = entry["musicTwoRowItemRenderer"] as? [String: Any],
+                   let item = parseTwoRowItem(renderer), !item.browseId.isEmpty {
+                    items.append(item)
+                }
+            }
+            if sectionTitle.contains("アルバム") {
+                albums.append(contentsOf: items)
+            } else if sectionTitle.contains("シングル") {
+                singles.append(contentsOf: items)
             }
         }
-        return ArtistPageData(name: name, thumbnailURLString: thumb, songs: songs, albums: albums)
+        if albums.isEmpty && singles.isEmpty {
+            // Fallback for page shapes without titled
+            // carousels: every two-row release on the page.
+            var twoRows: [[String: Any]] = []
+            collectRenderers(json, key: "musicTwoRowItemRenderer", into: &twoRows)
+            for renderer in twoRows {
+                if let item = parseTwoRowItem(renderer), !item.browseId.isEmpty {
+                    albums.append(item)
+                }
+            }
+        }
+        return ArtistPageData(name: name, thumbnailURLString: thumb, bannerURLString: banner, songs: songs, albums: albums, singles: singles)
     }
 
     /// Album-filtered search; returns the best title match.

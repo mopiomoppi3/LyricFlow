@@ -55,10 +55,11 @@ struct PlayerView: View {
                             if showHistory {
                                 historyPanel(artworkInset: artworkCornerInset(geo: geo))
                             } else if showLyrics {
-                                VStack(spacing: 0) {
+                                VStack(alignment: .leading, spacing: 0) {
                                     lyricsHeader(track: track)
                                         .padding(.leading, artworkCornerInset(geo: geo))
                                         .padding(.top, 8)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                         .gesture(dismissDrag)
                                     LyricsView(
                                         track: track,
@@ -872,6 +873,7 @@ struct PlayerView: View {
                 lyricsHeader(track: track)
                     .padding(.leading, artworkInset)
                     .padding(.top, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.ultraThinMaterial)
                     .zIndex(1)
             }

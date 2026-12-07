@@ -78,8 +78,16 @@ struct ArtistRef: Identifiable, Equatable {
 struct ArtistPageData {
     var name: String
     var thumbnailURLString: String
+    /// The immersive header's wide banner image (the hero at
+    /// the top of the restyled artist page).
+    var bannerURLString: String = ""
     var songs: [Track]
     var albums: [ReleaseItem]
+    var singles: [ReleaseItem] = []
+
+    var bannerURL: URL? {
+        bannerURLString.isEmpty ? nil : URL(string: bannerURLString)
+    }
 }
 
 struct AlbumPageData {
