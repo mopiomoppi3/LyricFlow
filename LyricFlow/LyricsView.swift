@@ -1022,16 +1022,19 @@ struct InterludeDotsView: View {
     /// report: after the tame they shrank and then did not
     /// disappear. Outside the window the pulse runs as usual
     /// (the finale scale is 1 there).
-    private var dotScale: CGFloat {
-        remaining < 1.5 ? finaleScale : pulseScale
+    /// The very end: once the charge has done its work,
+    /// the dots dart smaller — a quick shrink to nothing
+    /// across the last 0.3 seconds (the user's ピュッ).
+    /// Until v0.90 they only faded out while still big,
+    /// which read as the shrink motion missing entirely.
+    private var shrinkFactor: CGFloat {
+        guard remaining < 0.3 else { return 1 }
+        let p = min(max(1 - remaining / 0.3, 0), 1)
+        return CGFloat(1 - p * p)
     }
 
-    /// The quick vanish: opacity ramps to zero across the
-    /// final 0.45 seconds, so by the moment the interlude
-    /// ends the dots are fully gone and the slot closes
-    /// empty behind them.
-    private var fadeFactor: Double {
-        remaining < 0.45 ? min(max(remaining / 0.45, 0), 1) : 1
+    private var dotScale: CGFloat {
+        (remaining < 1.5 ? finaleScale : pulseScale) * shrinkFactor
     }
 
     /// The gaps breathe with the swell: spacing widens as the
@@ -1047,7 +1050,7 @@ struct InterludeDotsView: View {
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
                     .scaleEffect(dotScale)
-                    .opacity((0.35 + 0.65 * lit(i)) * fadeFactor)
+                    .opacity(0.35 + 0.65 * lit(i))
             }
         }
         .opacity(expanded ? 1 : 0)
