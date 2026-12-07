@@ -58,8 +58,7 @@ struct PlayerView: View {
                             } else if showLyrics {
                                 VStack(alignment: .leading, spacing: 0) {
                                     lyricsHeader(track: track)
-                                        .padding(.leading, artworkCornerInset(geo: geo))
-                                        .padding(.top, 8)
+                                        .padding(.horizontal, artworkCornerInset(geo: geo))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .gesture(dismissDrag)
                                     LyricsView(
@@ -542,7 +541,6 @@ struct PlayerView: View {
             playerMenu(track: track, inHeader: true)
         }
         .padding(.vertical, 8)
-        .padding(.horizontal, 12)
     }
 
     // MARK: - Error banner
@@ -890,8 +888,7 @@ struct PlayerView: View {
             }
             if let track = player.currentTrack {
                 lyricsHeader(track: track)
-                    .padding(.leading, artworkInset)
-                    .padding(.top, 8)
+                    .padding(.horizontal, artworkInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.ultraThinMaterial)
                     .zIndex(1)
