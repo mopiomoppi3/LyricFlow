@@ -63,6 +63,7 @@ struct ContentView: View {
             if player.isFullPlayerPresented {
                 PlayerView()
                     .preferredColorScheme(.dark)
+                    .ignoresSafeArea()
                     .transition(.move(edge: .bottom))
                     .zIndex(1)
             }

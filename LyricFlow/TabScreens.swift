@@ -529,7 +529,7 @@ struct SearchView: View {
         // bar in place, which pushed the field, the segment
         // control and the results far too low (the user's
         // side-by-side report).
-        .toolbarVisibility(searching ? .hidden : .visible, for: .navigationBar)
+        .toolbar(searching ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

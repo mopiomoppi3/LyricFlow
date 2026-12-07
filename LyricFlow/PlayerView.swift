@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVFoundation
 import AVKit
 import MediaPlayer
@@ -24,6 +25,23 @@ struct PlayerView: View {
     @StateObject private var routePickerStore = RoutePickerStore()
     @Namespace private var artworkNamespace
 
+    /// The device's real safe-area insets, read from the
+    /// window. The GeometryProxy's insets proved unstable
+    /// in the overlay presentation: they described the
+    /// safe rect AND the insets at once (which collapsed
+    /// the layout in v0.87, artwork 297pt and everything
+    /// shoved down), and they could shift mid-drag, which
+    /// is what a slow drag exposed. The overlay now ignores
+    /// the safe area (a truly full-bleed, constant
+    /// geometry) and the layout math uses these stable
+    /// window insets instead.
+    private var windowInsets: UIEdgeInsets {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first?.safeAreaInsets ?? .zero
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -35,10 +53,12 @@ struct PlayerView: View {
                     if let track = player.currentTrack {
                         Group {
                             if showHistory {
-                                historyPanel
+                                historyPanel(artworkInset: artworkCornerInset(geo: geo))
                             } else if showLyrics {
                                 VStack(spacing: 0) {
                                     lyricsHeader(track: track)
+                                        .padding(.leading, artworkCornerInset(geo: geo))
+                                        .padding(.top, 8)
                                         .gesture(dismissDrag)
                                     LyricsView(
                                         track: track,
@@ -62,24 +82,34 @@ struct PlayerView: View {
                                 .gesture(dismissDrag)
                             }
                         }
-                        .frame(height: max(geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 303, 0))
+                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 303), 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
-                        progressSection
-                            .opacity(controlsHidden ? 0 : 1)
-                            .allowsHitTesting(!controlsHidden)
-                        transportRow
-                            .opacity(controlsHidden ? 0 : 1)
-                            .allowsHitTesting(!controlsHidden)
-                        volumeRow
-                            .opacity(controlsHidden ? 0 : 1)
-                            .allowsHitTesting(!controlsHidden)
-                        bottomRow
-                            .opacity(controlsHidden ? 0 : 1)
-                            .allowsHitTesting(!controlsHidden)
+                        // The four control sections in one
+                        // block: when the lyrics-view
+                        // auto-hide fires, the block's height
+                        // collapses to 0 and the lyrics
+                        // region above grows into the freed
+                        // space — in the real app the lyrics
+                        // fill the whole screen once the
+                        // controls are gone; here they
+                        // stopped at the old region boundary
+                        // and left an empty band (the user's
+                        // report). 274 = 303 - 29 (the grab
+                        // row keeps its height).
+                        VStack(spacing: 0) {
+                            progressSection
+                            transportRow
+                            volumeRow
+                            bottomRow
+                        }
+                        .frame(height: controlsHidden ? 0 : 274, alignment: .top)
+                        .clipped()
+                        .opacity(controlsHidden ? 0 : 1)
+                        .allowsHitTesting(!controlsHidden)
                     } else {
                         Spacer()
                         Text("Nothing is loaded")
@@ -88,8 +118,8 @@ struct PlayerView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, geo.safeAreaInsets.top)
-                .padding(.bottom, geo.safeAreaInsets.bottom)
+                .padding(.top, windowInsets.top)
+                .padding(.bottom, windowInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .animation(.easeInOut(duration: 0.35), value: controlsHidden)
             }
@@ -145,12 +175,12 @@ struct PlayerView: View {
     // MARK: - Background (dominant-color gradient, Apple Music style)
 
     private var backgroundGradient: some View {
-        let base = player.dominantColor
+        let base = player.dominantColor.vibrantized()
         return LinearGradient(
             colors: [
                 Color(base.darkened(by: 0.08)),
                 Color(base),
-                Color(base.darkened(by: 0.62))
+                Color(base.darkened(by: 0.45))
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -174,7 +204,7 @@ struct PlayerView: View {
         // reported the safe rect, so the same subtraction
         // double-counted and collapsed the layout; that is
         // why v0.80 removed it while the cover lasted.)
-        let contentHeight = geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom
+        let contentHeight = geo.size.height - windowInsets.top - windowInsets.bottom
         let regionHeight = max(contentHeight - 303, 0)
         let size = max(min(geo.size.width * 0.84, contentHeight - 303 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
@@ -534,7 +564,7 @@ struct PlayerView: View {
     private var progressSection: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 14 : 8
+                let barHeight: CGFloat = isScrubbing ? 15 : 10
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -632,7 +662,7 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = isVolumeScrubbing ? 14 : 8
+                let barHeight: CGFloat = isVolumeScrubbing ? 15 : 10
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
@@ -701,7 +731,7 @@ struct PlayerView: View {
                     showLyrics.toggle()
                 }
             } label: {
-                Image(systemName: "quote.bubble")
+                Image(systemName: "quote.bubble.fill")
                     .font(.system(size: 20))
                     .foregroundStyle(showLyrics ? Color.white : Color.white.opacity(0.45))
                     .frame(width: 44, height: 44)
@@ -787,7 +817,19 @@ struct PlayerView: View {
     /// stays pinned at the top with a frosted backdrop while the
     /// history rows scroll underneath it. The 履歴 / 消去 bar
     /// lives in the grab-handle row (see grabHandle).
-    private var historyPanel: some View {
+    /// The big artwork's top-left corner inside the
+    /// region: it is horizontally centred and sits 8pt
+    /// below the region's top. The lyrics/history header
+    /// artwork is inset to that same corner, so the
+    /// matched-geometry shrink keeps the corner exactly
+    /// where it was and the image simply gets smaller in
+    /// place — the real app's behaviour, and the user's
+    /// explicit request.
+    private func artworkCornerInset(geo: GeometryProxy) -> CGFloat {
+        max((geo.size.width - 40 - artworkLayout(geo: geo).size) / 2, 0)
+    }
+
+    private func historyPanel(artworkInset: CGFloat) -> some View {
         ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
@@ -828,6 +870,8 @@ struct PlayerView: View {
             }
             if let track = player.currentTrack {
                 lyricsHeader(track: track)
+                    .padding(.leading, artworkInset)
+                    .padding(.top, 8)
                     .background(.ultraThinMaterial)
                     .zIndex(1)
             }
@@ -943,6 +987,20 @@ extension UIColor {
         )
     }
 
+    // Lift a color toward the vivid treatment the real
+    // app gives its player background: more saturation,
+    // more brightness. The plain average color read a
+    // bit dark and grey next to it in the user's
+    // side-by-side.
+    func vibrantized() -> UIColor {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
+        return UIColor(hue: h, saturation: min(s * 1.25, 1.0), brightness: min(b * 1.3, 0.95), alpha: a)
+    }
+
     // Scale brightness down by amount (0...1).
     func darkened(by amount: CGFloat) -> UIColor {
         var r: CGFloat = 0
@@ -998,7 +1056,7 @@ struct PlayPauseMorph: Shape {
         // pop the user caught on a screen recording after
         // the morph. Overlapping, the union never shows the
         // background and never exceeds the final silhouette.
-        let seamOverlap: CGFloat = 0.035 * w
+        let seamOverlap: CGFloat = 0.035 * w * (1 - t)
         let right: [CGPoint] = [
             CGPoint(x: rect.minX + mix(0.5 * w, 0.60 * w) - seamOverlap, y: rect.minY + mix(0.25 * h, 0)),
             CGPoint(x: rect.minX + mix(w, 0.93 * w), y: rect.minY + mix(0.5 * h, 0)),

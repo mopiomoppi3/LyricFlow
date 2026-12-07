@@ -205,8 +205,7 @@ private func lyricWeightName(for text: String, base: String) -> String {
     }
 }
 
-private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
-    guard maxWidth > 0, !text.isEmpty else { return [text] }
+private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
     let weight: UIFont.Weight
     switch weightName {
     case "semibold": weight = .semibold
@@ -214,8 +213,13 @@ private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weig
     case "bold": weight = .bold
     default: weight = .medium
     }
-    let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
-    let effectiveWidth = max(maxWidth - 6, 1)
+    return UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+}
+
+/// Plain TextKit wrapping of a string at a fixed width —
+/// the fallback fold, used for lines with no syllable data
+/// and for single phrases longer than a whole row.
+private func textKitRows(text: String, font: UIFont, effectiveWidth: CGFloat) -> [String] {
     let storage = NSTextStorage(string: text, attributes: [.font: font])
     let manager = NSLayoutManager()
     let container = NSTextContainer(size: CGSize(width: effectiveWidth, height: .greatestFiniteMagnitude))
@@ -236,6 +240,101 @@ private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weig
     return rows.isEmpty ? [text] : rows
 }
 
+/// Phrase segments of a lyric line, as UTF-16 ranges into
+/// the line text, using the same break rules as the sweep
+/// anchors: whitespace syllables end a phrase, silences
+/// over 0.3s end a phrase, and a syllable held far longer
+/// than the line's typical syllable stands alone. Wrapped
+/// rows break at these boundaries, so a line folds at a
+/// sung phrase edge — the "good place" the real app picks
+/// — instead of mid-phrase wherever the width ran out.
+private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRange] {
+    let fullLength = (text as NSString).length
+    guard let syllables, !syllables.isEmpty, fullLength > 0 else {
+        return [NSRange(location: 0, length: fullLength)]
+    }
+    let countable = syllables.filter { sweepCharCount($0.text) > 0 }
+    let sortedDurations = countable.map { $0.duration }.sorted()
+    let medianDuration = sortedDurations.isEmpty ? 0 : sortedDurations[sortedDurations.count / 2]
+    func isStretch(_ syllable: LyricSyllable) -> Bool {
+        countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
+    }
+    var segments: [NSRange] = []
+    var segStart: Int? = nil
+    var segEndTime = 0.0
+    var offset = 0
+    func closeSegment(upTo end: Int) {
+        guard let start = segStart else { return }
+        if end > start { segments.append(NSRange(location: start, length: end - start)) }
+        segStart = nil
+    }
+    for syllable in syllables {
+        let length = (syllable.text as NSString).length
+        if sweepCharCount(syllable.text) == 0 {
+            closeSegment(upTo: offset)
+            offset += length
+            continue
+        }
+        if segStart != nil, syllable.time - segEndTime > 0.3 {
+            closeSegment(upTo: offset)
+        }
+        if isStretch(syllable) {
+            closeSegment(upTo: offset)
+            segments.append(NSRange(location: offset, length: length))
+            segEndTime = syllable.time + syllable.duration
+            offset += length
+            continue
+        }
+        if segStart == nil { segStart = offset }
+        segEndTime = syllable.time + syllable.duration
+        offset += length
+    }
+    closeSegment(upTo: offset)
+    // The syllable texts should tile the line exactly; if a
+    // provider's don't, fall back to a single segment (plain
+    // TextKit wrapping) rather than dropping characters.
+    guard offset == fullLength, !segments.isEmpty else {
+        return [NSRange(location: 0, length: fullLength)]
+    }
+    return segments
+}
+
+/// A lyric line's wrapped rows. With syllable data the
+/// rows break at phrase boundaries (see phraseSegments);
+/// a phrase longer than a row on its own is folded with
+/// TextKit.
+private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
+    guard maxWidth > 0, !text.isEmpty else { return [text] }
+    let font = lyricUIFont(fontSize: fontSize, weightName: weightName)
+    let effectiveWidth = max(maxWidth - 6, 1)
+    let segments = phraseSegments(text: text, syllables: syllables)
+    guard segments.count > 1 else {
+        return textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
+    }
+    func width(of string: String) -> CGFloat {
+        (string as NSString).size(withAttributes: [.font: font]).width
+    }
+    var rows: [String] = []
+    var current = ""
+    for range in segments {
+        let segment = (text as NSString).substring(with: range)
+        if segment.isEmpty { continue }
+        if !current.isEmpty, width(of: current + segment) > effectiveWidth {
+            rows.append(current)
+            current = ""
+        }
+        if current.isEmpty, width(of: segment) > effectiveWidth {
+            let pieces = textKitRows(text: segment, font: font, effectiveWidth: effectiveWidth)
+            rows.append(contentsOf: pieces.dropLast())
+            current = pieces.last ?? ""
+        } else {
+            current += segment
+        }
+    }
+    if !current.isEmpty { rows.append(current) }
+    return rows.isEmpty ? [text] : rows
+}
+
 /// One laid-out glyph of a wrapped row: its character, its x
 /// offset inside the row, and its index among the line's
 /// countable (non-whitespace) characters — the same unit the
@@ -253,49 +352,38 @@ private struct RowLayout {
     var glyphs: [RowGlyph]
 }
 
-/// wrappedRows plus per-glyph positions, from the same TextKit
-/// layout, so the sung layer can be drawn character by character
-/// at exactly the positions the base text uses.
-private func wrappedRowGlyphs(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [RowLayout] {
+/// wrappedRows plus per-glyph positions: each chosen row
+/// is laid out on its own (a single line fragment), so the
+/// glyph x positions match exactly the rows the base text
+/// renders — for the active line AND for inactive lines,
+/// which render the same rows (see lineView), so a line's
+/// folding can no longer change when it becomes active.
+private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [RowLayout] {
     guard maxWidth > 0, !text.isEmpty else { return [RowLayout(text: text, width: 0, glyphs: [])] }
-    let weight: UIFont.Weight
-    switch weightName {
-    case "semibold": weight = .semibold
-    case "regular": weight = .regular
-    case "bold": weight = .bold
-    default: weight = .medium
-    }
-    let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
-    let effectiveWidth = max(maxWidth - 6, 1)
-    let storage = NSTextStorage(string: text, attributes: [.font: font])
-    let manager = NSLayoutManager()
-    let container = NSTextContainer(size: CGSize(width: effectiveWidth, height: .greatestFiniteMagnitude))
-    container.lineFragmentPadding = 0
-    storage.addLayoutManager(manager)
-    manager.addTextContainer(container)
+    let font = lyricUIFont(fontSize: fontSize, weightName: weightName)
+    let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
     var result: [RowLayout] = []
-    var glyphIndex = 0
     var countable = 0
-    while glyphIndex < manager.numberOfGlyphs {
-        var glyphRange = NSRange()
-        _ = manager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &glyphRange)
-        let usedRect = manager.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: nil)
-        let charRange = manager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        let rowText = (text as NSString).substring(with: charRange)
-        if rowText.isEmpty {
-            glyphIndex = NSMaxRange(glyphRange)
-            if glyphRange.length == 0 { break }
+    for rowText in rows {
+        let storage = NSTextStorage(string: rowText, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(manager)
+        manager.addTextContainer(container)
+        guard manager.numberOfGlyphs > 0 else {
+            result.append(RowLayout(text: rowText, width: 0, glyphs: []))
             continue
         }
+        let usedRect = manager.lineFragmentUsedRect(forGlyphAt: 0, effectiveRange: nil)
         var glyphs: [RowGlyph] = []
-        var g = glyphIndex
-        let rowEnd = NSMaxRange(glyphRange)
-        while g < rowEnd {
+        var g = 0
+        while g < manager.numberOfGlyphs {
             var effective = NSRange()
             let gRange = NSRange(location: g, length: 1)
             let rect = manager.boundingRect(forGlyphRange: gRange, in: container)
             let gCharRange = manager.characterRange(forGlyphRange: gRange, actualGlyphRange: &effective)
-            let ch = (text as NSString).substring(with: gCharRange)
+            let ch = (rowText as NSString).substring(with: gCharRange)
             let nonWhitespace = ch.filter { !$0.isWhitespace }.count
             glyphs.append(RowGlyph(char: ch, x: rect.minX - usedRect.minX, countableIndex: nonWhitespace > 0 ? countable : nil))
             countable += nonWhitespace
@@ -303,8 +391,6 @@ private func wrappedRowGlyphs(text: String, maxWidth: CGFloat, fontSize: Double,
             if effective.length == 0 { break }
         }
         result.append(RowLayout(text: rowText, width: usedRect.width, glyphs: glyphs))
-        glyphIndex = rowEnd
-        if glyphRange.length == 0 { break }
     }
     return result.isEmpty ? [RowLayout(text: text, width: 0, glyphs: [])] : result
 }
@@ -596,7 +682,11 @@ struct SyncedLyricsScroller: View, Equatable {
     private func creditsView(pos: Int) -> some View {
         let isCurrent = pos == followPos
         let distance = abs(pos - followPos)
-        let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        // While the user is scrolling by hand (and
+        // during the settle window after), the blur comes
+        // off entirely so the lines they're browsing stay
+        // readable — the user's request.
+        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         return Text("作成：\(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
@@ -619,15 +709,30 @@ struct SyncedLyricsScroller: View, Equatable {
         let singingNow = adjustedNow >= line.time && adjustedNow < lineEnd(at: line.index)
         let isCurrent = line.index == activeLineIndex || singingNow
         let distance = isCurrent ? 0 : abs(line.index - activeLineIndex)
-        let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        // While the user is scrolling by hand (and
+        // during the settle window after), the blur comes
+        // off entirely so the lines they're browsing stay
+        // readable — the user's request.
+        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         return Group {
             if isCurrent {
                 ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
             } else {
-                Text(line.text)
-                    .foregroundStyle(Color.white)
+                // Inactive lines render through the SAME
+                // phrase-aware rows as the active line, so
+                // a line's folding never changes when it
+                // becomes active (the sudden re-wrap while
+                // scrolling came from SwiftUI's own
+                // wrapping disagreeing with the sweep's
+                // TextKit rows).
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName).enumerated()), id: \.offset) { _, row in
+                        Text(row)
+                            .foregroundStyle(Color.white)
+                    }
+                }
             }
         }
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
@@ -689,7 +794,7 @@ private struct ActiveSweepLine: View {
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
         // visible stutter (the user's report).
-        let rowLayouts = wrappedRowGlyphs(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         let anchors = sweepAnchors()
         return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
             sweepContent(rowLayouts: rowLayouts, anchors: anchors)
