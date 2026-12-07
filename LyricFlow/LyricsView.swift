@@ -441,20 +441,22 @@ struct SyncedLyricsScroller: View, Equatable {
                 let contentWidth = max(geo.size.width - 24, 0)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: spacing) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
                             Group {
                                 if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                        .padding(.bottom, spacing)
                                         .onTapGesture {
                                             endInteractionNow()
                                             onSeek(lines[lineIndex].time)
                                         }
                                 } else if item.isCredits {
                                     creditsView(pos: pos)
+                                        .padding(.bottom, spacing)
                                 } else {
-                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
+                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32, spacing: spacing)
                                 }
                             }
                             .id(item.id)
@@ -900,6 +902,7 @@ struct InterludeDotsView: View {
     var start: Double
     var end: Double
     var fullHeight: CGFloat
+    var spacing: CGFloat
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var expanded: Bool = false
@@ -975,6 +978,7 @@ struct InterludeDotsView: View {
         .opacity(expanded ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: expanded ? fullHeight : 0)
+        .padding(.bottom, expanded ? spacing : 0)
         // No .clipped(): at full swell the first dot extends a
         // couple of points past the slot's leading edge, and the
         // user explicitly wants that overflow left visible
