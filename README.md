@@ -1,8 +1,11 @@
-# LyricFlow v1.26
+# LyricFlow v1.27
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v1.27
+- 歌詞/履歴ヘッダーの星と…の字だけを少し大きく（16pt→19pt）。円の大きさ（36pt）はそのまま
 
 ### v1.26
 - v1.23/v1.24（とv1.25）のビルドエラーを修正: 波打ちの修正（v1.21）で lineView から見えない `flow` を参照していたのと、TimelineView の中での変数への条件代入が ViewBuilder に通らなかったもの、それとジャンルページの fetchPlaylistTracks の try? 漏れ。機能の変更はなし
