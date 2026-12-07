@@ -7,7 +7,8 @@ struct PlayerView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @State private var lyricsState: LyricsLoadState = .loading
-    @State private var showSettings: Bool = false
+    @State private var artistRef: ArtistRef?
+    @State private var albumRef: ReleaseItem?
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var isScrubbing: Bool = false
@@ -79,8 +80,13 @@ struct PlayerView: View {
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
+        .sheet(item: $artistRef) { ref in
+            ArtistPageView(ref: ref)
+        }
+        .sheet(item: $albumRef) { item in
+            NavigationStack {
+                AlbumPageView(item: item)
+            }
         }
     }
 
@@ -193,18 +199,28 @@ struct PlayerView: View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(track.title)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    Button {
+                        openAlbum()
+                    } label: {
+                        Text(track.title)
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                     if player.isLoading {
                         LoadingDotsView()
                     }
                 }
-                Text(track.artist)
-                    .font(.system(size: 17))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
+                Button {
+                    openArtist()
+                } label: {
+                    Text(track.artist)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
             }
             Spacer()
             Button {
@@ -215,15 +231,79 @@ struct PlayerView: View {
                     .font(.system(size: 21))
                     .foregroundStyle(.white)
             }
+            playerMenu(track: track, inHeader: false)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    // MARK: - Artist / album navigation and the ellipsis menu
+
+    private func openArtist() {
+        guard let track = player.currentTrack, !track.artist.isEmpty else { return }
+        Task {
+            if let ref = try? await InnertubeClient.shared.searchArtist(query: track.artist) {
+                artistRef = ref
+            }
+        }
+    }
+
+    private func openAlbum() {
+        guard let track = player.currentTrack else { return }
+        let albumName = track.album.isEmpty ? track.title : track.album
+        Task {
+            if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.artist) {
+                albumRef = item
+            }
+        }
+    }
+
+    /// The Now Playing ellipsis menu, mirroring the stock app:
+    /// favourite, artist page, album page, show lyrics, share.
+    private func playerMenu(track: Track, inHeader: Bool) -> some View {
+        Menu {
             Button {
-                showSettings = true
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                library.toggleFavorite(track)
             } label: {
+                Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
+                      systemImage: library.isFavorite(track) ? "star.fill" : "star")
+            }
+            Button {
+                openArtist()
+            } label: {
+                Label("アーティストを表示", systemImage: "music.mic")
+            }
+            Button {
+                openAlbum()
+            } label: {
+                Label("アルバムを表示", systemImage: "square.stack")
+            }
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showHistory = false
+                    showLyrics = true
+                }
+            } label: {
+                Label("歌詞を表示", systemImage: "quote.bubble")
+            }
+            if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                ShareLink(item: url) {
+                    Label("曲を共有", systemImage: "square.and.arrow.up")
+                }
+            }
+        } label: {
+            if inHeader {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color.white.opacity(0.15)))
+            } else {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 21))
                     .foregroundStyle(.white)
             }
         }
-        .padding(.horizontal, 12)
     }
 
     // MARK: - Lyrics mode header
@@ -248,18 +328,28 @@ struct PlayerView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(track.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    Button {
+                        openAlbum()
+                    } label: {
+                        Text(track.title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                     if player.isLoading {
                         LoadingDotsView()
                     }
                 }
-                Text(track.artist)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
+                Button {
+                    openArtist()
+                } label: {
+                    Text(track.artist)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
             }
             Spacer()
             Button {
@@ -272,15 +362,7 @@ struct PlayerView: View {
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.white.opacity(0.15)))
-            }
+            playerMenu(track: track, inHeader: true)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

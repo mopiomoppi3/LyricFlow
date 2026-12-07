@@ -627,6 +627,160 @@ final class InnertubeClient {
         }
         return ReleaseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailURLString: thumbString)
     }
+
+    // MARK: - Artist and album pages
+
+    /// Artist-filtered search; returns the best name match for
+    /// the query (exact match first, then containment, then the
+    /// top hit).
+    func searchArtist(query: String) async throws -> ArtistRef? {
+        var body = webRemixContext()
+        body["query"] = query
+        body["params"] = "EgWKAQIgAWoKEAoQAxAEEAUQCg=="
+        let json = try await post(path: "search", body: body)
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+        var candidates: [ArtistRef] = []
+        for renderer in renderers {
+            guard let columns = renderer["flexColumns"] as? [[String: Any]],
+                  let first = columns.first?["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+                  let textDict = first["text"] as? [String: Any],
+                  let nav = renderer["navigationEndpoint"] as? [String: Any],
+                  let browseEndpoint = nav["browseEndpoint"] as? [String: Any],
+                  let browseId = browseEndpoint["browseId"] as? String,
+                  browseId.hasPrefix("UC")
+            else { continue }
+            let name = runText(textDict)
+            if name.isEmpty { continue }
+            candidates.append(ArtistRef(id: browseId, name: name, thumbnailURLString: thumbnailString(from: renderer)))
+        }
+        let wanted = query.lowercased()
+        if let exact = candidates.first(where: { $0.name.lowercased() == wanted }) { return exact }
+        if let partial = candidates.first(where: { $0.name.lowercased().contains(wanted) || wanted.contains($0.name.lowercased()) }) { return partial }
+        return candidates.first
+    }
+
+    func fetchArtistPage(_ ref: ArtistRef) async throws -> ArtistPageData {
+        let json = try await browse(browseId: ref.id)
+        var name = ref.name
+        var thumb = ref.thumbnailURLString
+        var headers: [[String: Any]] = []
+        collectRenderers(json, key: "musicImmersiveHeaderRenderer", into: &headers)
+        if headers.isEmpty {
+            collectRenderers(json, key: "musicVisualHeaderRenderer", into: &headers)
+        }
+        if let header = headers.first {
+            let t = runText(header["title"] as? [String: Any])
+            if !t.isEmpty { name = t }
+            let th = thumbnailString(from: header)
+            if !th.isEmpty { thumb = th }
+        }
+        var songs: [Track] = []
+        var shelves: [[String: Any]] = []
+        collectRenderers(json, key: "musicShelfRenderer", into: &shelves)
+        if let shelf = shelves.first, let contents = shelf["contents"] as? [[String: Any]] {
+            for entry in contents {
+                if let renderer = entry["musicResponsiveListItemRenderer"] as? [String: Any],
+                   let track = parseSongRenderer(renderer) {
+                    songs.append(track)
+                }
+            }
+        }
+        var albums: [ReleaseItem] = []
+        var twoRows: [[String: Any]] = []
+        collectRenderers(json, key: "musicTwoRowItemRenderer", into: &twoRows)
+        for renderer in twoRows {
+            if let item = parseTwoRowItem(renderer), !item.browseId.isEmpty {
+                albums.append(item)
+            }
+        }
+        return ArtistPageData(name: name, thumbnailURLString: thumb, songs: songs, albums: albums)
+    }
+
+    /// Album-filtered search; returns the best title match.
+    func searchAlbum(title: String, artist: String) async throws -> ReleaseItem? {
+        var body = webRemixContext()
+        body["query"] = artist.isEmpty ? title : "\(title) \(artist)"
+        body["params"] = "EgWKAQIYAWoKEAoQAxAEEAUQCg=="
+        let json = try await post(path: "search", body: body)
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+        var candidates: [ReleaseItem] = []
+        for renderer in renderers {
+            guard let nav = renderer["navigationEndpoint"] as? [String: Any],
+                  let browseEndpoint = nav["browseEndpoint"] as? [String: Any],
+                  let browseId = browseEndpoint["browseId"] as? String, !browseId.isEmpty,
+                  let columns = renderer["flexColumns"] as? [[String: Any]], !columns.isEmpty,
+                  let first = columns[0]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any]
+            else { continue }
+            let albumTitle = runText(first["text"] as? [String: Any])
+            if albumTitle.isEmpty { continue }
+            var subtitle = ""
+            if columns.count > 1,
+               let second = columns[1]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] {
+                subtitle = runText(second["text"] as? [String: Any])
+            }
+            candidates.append(ReleaseItem(browseId: browseId, title: albumTitle, subtitle: subtitle, thumbnailURLString: thumbnailString(from: renderer)))
+        }
+        let wanted = title.lowercased()
+        if let exact = candidates.first(where: { $0.title.lowercased() == wanted }) { return exact }
+        if let partial = candidates.first(where: { $0.title.lowercased().contains(wanted) || wanted.contains($0.title.lowercased()) }) { return partial }
+        return candidates.first
+    }
+
+    func fetchAlbumPage(_ item: ReleaseItem) async throws -> AlbumPageData {
+        let json = try await browse(browseId: item.browseId)
+        var title = item.title
+        var artist = ""
+        var year = ""
+        var thumb = item.thumbnailURLString
+        var headers: [[String: Any]] = []
+        collectRenderers(json, key: "musicDetailHeaderRenderer", into: &headers)
+        if let header = headers.first {
+            let t = runText(header["title"] as? [String: Any])
+            if !t.isEmpty { title = t }
+            let subtitle = runText(header["subtitle"] as? [String: Any])
+            let parts = subtitle.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count >= 2 { artist = parts[1] }
+            if let last = parts.last, last.count == 4, Int(last) != nil { year = last }
+            if let thumbRenderer = header["thumbnail"] as? [String: Any],
+               let cropped = thumbRenderer["croppedSquareThumbnailRenderer"] as? [String: Any],
+               let thumbDict = cropped["thumbnail"] as? [String: Any],
+               let thumbs = thumbDict["thumbnails"] as? [[String: Any]],
+               let last = thumbs.last, let url = last["url"] as? String {
+                thumb = Self.upgradedThumbnailURL(url)
+            }
+        }
+        if artist.isEmpty { artist = item.subtitle }
+        var tracks: [Track] = []
+        var shelves: [[String: Any]] = []
+        collectRenderers(json, key: "musicShelfRenderer", into: &shelves)
+        if let shelf = shelves.first, let contents = shelf["contents"] as? [[String: Any]] {
+            for entry in contents {
+                guard let renderer = entry["musicResponsiveListItemRenderer"] as? [String: Any],
+                      var track = parseSongRenderer(renderer) else { continue }
+                if track.durationText.isEmpty,
+                   let fixed = renderer["fixedColumns"] as? [[String: Any]],
+                   let firstFixed = fixed.first?["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any] {
+                    let duration = runText(firstFixed["text"] as? [String: Any])
+                    if !duration.isEmpty {
+                        track = Track(videoId: track.videoId, title: track.title,
+                                      artist: track.artist.isEmpty ? artist : track.artist,
+                                      album: title, durationText: duration,
+                                      durationSeconds: Track.parseDuration(duration),
+                                      thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString)
+                    }
+                }
+                if track.thumbnailURLString.isEmpty {
+                    track = Track(videoId: track.videoId, title: track.title, artist: track.artist,
+                                  album: track.album, durationText: track.durationText,
+                                  durationSeconds: track.durationSeconds, thumbnailURLString: thumb)
+                }
+                tracks.append(track)
+            }
+        }
+        return AlbumPageData(title: title, artist: artist, year: year, thumbnailURLString: thumb, tracks: tracks)
+    }
 }
 // MARK: - PO token (BotGuard) support
 //

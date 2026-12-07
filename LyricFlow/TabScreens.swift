@@ -624,3 +624,244 @@ struct SearchView: View {
         }
     }
 }
+
+// MARK: - Artist and album pages (opened from the player)
+
+struct ArtistPageView: View {
+    var ref: ArtistRef
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: ArtistPageData?
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack(spacing: 14) {
+                        Group {
+                            if let url = ref.thumbnailURL {
+                                AsyncImage(url: url) { phase in
+                                    switch phase {
+                                    case .success(let image):
+                                        image.resizable().scaledToFill()
+                                    default:
+                                        Color.secondary.opacity(0.15)
+                                    }
+                                }
+                            } else {
+                                Color.secondary.opacity(0.15)
+                            }
+                        }
+                        .frame(width: 84, height: 84)
+                        .clipShape(Circle())
+                        Text(page?.name ?? ref.name)
+                            .font(.title2.bold())
+                            .lineLimit(2)
+                        Spacer()
+                    }
+                    if let page {
+                        if !page.songs.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("人気曲")
+                                    .font(.headline)
+                                VStack(spacing: 0) {
+                                    ForEach(page.songs) { track in
+                                        SongRow(track: track, queue: page.songs)
+                                            .padding(.vertical, 6)
+                                    }
+                                }
+                            }
+                        }
+                        if !page.albums.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("アルバム")
+                                    .font(.headline)
+                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 16) {
+                                    ForEach(page.albums) { item in
+                                        NavigationLink {
+                                            AlbumPageView(item: item, showsDoneButton: false)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                Group {
+                                                    if let url = item.thumbnailURL {
+                                                        AsyncImage(url: url) { phase in
+                                                            switch phase {
+                                                            case .success(let image):
+                                                                image.resizable().scaledToFill()
+                                                            default:
+                                                                Color.secondary.opacity(0.15)
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Color.secondary.opacity(0.15)
+                                                    }
+                                                }
+                                                .aspectRatio(1, contentMode: .fit)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                                Text(item.title)
+                                                    .font(.subheadline.weight(.medium))
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
+                                                Text(item.subtitle)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                        if page.songs.isEmpty && page.albums.isEmpty {
+                            Text("コンテンツが見つかりませんでした")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if failed {
+                        Text("読み込めませんでした")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                            Spacer()
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle(page?.name ?? ref.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+            .task {
+                do {
+                    page = try await InnertubeClient.shared.fetchArtistPage(ref)
+                } catch {
+                    failed = true
+                }
+            }
+        }
+    }
+}
+
+struct AlbumPageView: View {
+    var item: ReleaseItem
+    var showsDoneButton: Bool = true
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: AlbumPageData?
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 14) {
+                    Group {
+                        if let url = page?.thumbnailURL ?? item.thumbnailURL {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().scaledToFill()
+                                default:
+                                    Color.secondary.opacity(0.15)
+                                }
+                            }
+                        } else {
+                            Color.secondary.opacity(0.15)
+                        }
+                    }
+                    .frame(width: 110, height: 110)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(page?.title ?? item.title)
+                            .font(.headline)
+                            .lineLimit(3)
+                        if let page {
+                            Text(page.artist)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            let meta = [page.year, page.tracks.isEmpty ? "" : "\(page.tracks.count)曲"]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: " • ")
+                            if !meta.isEmpty {
+                                Text(meta)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Spacer()
+                }
+                if let page {
+                    VStack(spacing: 0) {
+                        ForEach(Array(page.tracks.enumerated()), id: \.element.id) { index, track in
+                            Button {
+                                player.select(track, library: library, queue: page.tracks)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text("\(index + 1)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 24, alignment: .trailing)
+                                    Text(track.title)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if !track.durationText.isEmpty {
+                                        Text(track.durationText)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if page.tracks.isEmpty {
+                        Text("曲が見つかりませんでした")
+                            .foregroundStyle(.secondary)
+                    }
+                } else if failed {
+                    Text("読み込めませんでした")
+                        .foregroundStyle(.secondary)
+                } else {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle(page?.title ?? item.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+        }
+        .task {
+            do {
+                page = try await InnertubeClient.shared.fetchAlbumPage(item)
+            } catch {
+                failed = true
+            }
+        }
+    }
+}

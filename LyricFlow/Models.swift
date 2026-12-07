@@ -61,6 +61,35 @@ struct LyricsResult {
     var isSynced: Bool { syncedLines != nil }
 }
 
+struct ArtistRef: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let thumbnailURLString: String
+
+    var thumbnailURL: URL? {
+        thumbnailURLString.isEmpty ? nil : URL(string: thumbnailURLString)
+    }
+}
+
+struct ArtistPageData {
+    var name: String
+    var thumbnailURLString: String
+    var songs: [Track]
+    var albums: [ReleaseItem]
+}
+
+struct AlbumPageData {
+    var title: String
+    var artist: String
+    var year: String
+    var thumbnailURLString: String
+    var tracks: [Track]
+
+    var thumbnailURL: URL? {
+        thumbnailURLString.isEmpty ? nil : URL(string: thumbnailURLString)
+    }
+}
+
 struct ReleaseItem: Identifiable, Hashable {
     var browseId: String
     var title: String
