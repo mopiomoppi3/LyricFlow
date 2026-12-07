@@ -37,20 +37,58 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
-        // QQ Music directly first: the same QRC data Lyricify
-        // displays, fetched and decrypted from QQ itself.
-        if let qq = await QQMusic.fetchLyrics(track: track) {
-            AppLog.log("歌詞: QQ Music を選択 (\(qq.syncedLines?.count ?? 0)行)")
-            return qq
+        // The Settings lyrics-provider choice only reorders
+        // the attempts: the chosen provider is tried first
+        // and the rest follow in the standard order, so a
+        // miss still falls back instead of showing nothing.
+        let preference = UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
+        var order = ["qq", "lyricsplus", "lrclib", "ytmusic"]
+        if preference != "auto", let index = order.firstIndex(of: preference) {
+            order.remove(at: index)
+            order.insert(preference, at: 0)
         }
-        AppLog.log("歌詞: QQ Music で見つからず LyricsPlus へ")
-        // LyricsPlus next: it aggregates Apple Music / QQ /
-        // Musixmatch and carries per-syllable timing.
-        if let plus = await lyricsPlus(track: track) {
-            AppLog.log("歌詞: LyricsPlus を選択 (\(plus.syncedLines?.count ?? 0)行)")
-            return plus
+        for provider in order {
+            switch provider {
+            case "qq":
+                // QQ Music directly: the same QRC data
+                // Lyricify displays, fetched and decrypted
+                // from QQ itself.
+                if let qq = await QQMusic.fetchLyrics(track: track) {
+                    AppLog.log("歌詞: QQ Music を選択 (\(qq.syncedLines?.count ?? 0)行)")
+                    return qq
+                }
+                AppLog.log("歌詞: QQ Music で見つからず次へ")
+            case "lyricsplus":
+                // LyricsPlus: aggregates Apple Music / QQ /
+                // Musixmatch and carries per-syllable timing.
+                if let plus = await lyricsPlus(track: track) {
+                    AppLog.log("歌詞: LyricsPlus を選択 (\(plus.syncedLines?.count ?? 0)行)")
+                    return plus
+                }
+                AppLog.log("歌詞: LyricsPlus で見つからず次へ")
+            case "lrclib":
+                if let result = await lrclibBest(track: track) {
+                    return result
+                }
+                AppLog.log("歌詞: LRCLIB で見つからず次へ")
+            default:
+                if let result = try? await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId) {
+                    AppLog.log("歌詞: YouTube Music を選択")
+                    return result
+                }
+                AppLog.log("歌詞: YouTube Music で見つからず次へ")
+            }
         }
-        AppLog.log("歌詞: LyricsPlus で見つからず LRCLIB へ")
+        // Every attempt missed: run the YouTube Music lookup
+        // once more and let its error reach the UI, exactly
+        // as the old fixed chain did.
+        return try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
+    }
+
+    /// LRCLIB's three lookups raced in parallel, best score
+    /// wins — the third step of the old fixed chain, now one
+    /// reorderable attempt.
+    private func lrclibBest(track: Track) async -> LyricsResult? {
         async let lrclibExact = try? lrclibGet(track: track)
         async let lrclibSearched = try? lrclibSearch(track: track, withArtist: true)
         async let lrclibTitleOnly = try? lrclibSearch(track: track, withArtist: false)
@@ -64,8 +102,7 @@ final class LyricsClient {
             AppLog.log("歌詞: \(best.result.provider) を選択 (score \(best.score)) / 候補: \(candidates.map { $0.note }.joined(separator: ", "))")
             return best.result
         }
-        AppLog.log("歌詞: LRCLIB で見つからず YouTube Music にフォールバック")
-        return try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
+        return nil
     }
 
     // MARK: - LyricsPlus

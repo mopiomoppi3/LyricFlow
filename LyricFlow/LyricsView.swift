@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import NaturalLanguage
 
 enum LyricsLoadState {
     case loading
@@ -299,6 +300,79 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
     return segments
 }
 
+/// Splits a text that has no usable phrase structure
+/// into rows at WORD boundaries (NLTokenizer's Japanese
+/// morphological segmentation), choosing the breaks so
+/// the rows come out balanced instead of filling the
+/// first row to the brim: 不自由の海を自由に泳いでる
+/// breaks as 不自由の海を / 自由に泳いでる, not
+/// 不自由の海を自由に泳い / でる (the user's example).
+/// A break right after a strong particle (を・は・が・
+/// と・へ・も) wins ties. Returns nil when the tokenizer
+/// cannot segment the text, so the caller can fall back
+/// to plain TextKit folding.
+private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloat) -> [String]? {
+    let tokenizer = NLTokenizer(unit: .word)
+    tokenizer.string = text
+    var tokens: [String] = []
+    tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+        tokens.append(String(text[range]))
+        return true
+    }
+    guard tokens.count > 1, tokens.joined() == text else { return nil }
+    func width(of string: String) -> CGFloat {
+        (string as NSString).size(withAttributes: [.font: font]).width
+    }
+    // A single token wider than a row is folded by
+    // TextKit into pieces that then act as tokens.
+    var units: [String] = []
+    for token in tokens {
+        if width(of: token) > effectiveWidth {
+            units.append(contentsOf: textKitRows(text: token, font: font, effectiveWidth: effectiveWidth))
+        } else {
+            units.append(token)
+        }
+    }
+    let widths = units.map { width(of: $0) }
+    let total = widths.reduce(0, +)
+    guard total > effectiveWidth else { return [text] }
+    let rowCount = Int((total / effectiveWidth).rounded(.up))
+    let strongParticles: [Character] = ["を", "は", "が", "と", "へ", "も"]
+    var rows: [String] = []
+    var index = 0
+    var remaining = total
+    var rowsLeft = rowCount
+    while index < units.count {
+        if rowsLeft <= 1 {
+            rows.append(units[index...].joined())
+            break
+        }
+        let target = remaining / CGFloat(rowsLeft)
+        var bestEnd = index + 1
+        var bestScore = CGFloat.greatestFiniteMagnitude
+        var cumulative: CGFloat = 0
+        var end = index
+        while end < units.count {
+            cumulative += widths[end]
+            if cumulative > effectiveWidth, end > index { break }
+            end += 1
+            var score = abs(cumulative - target)
+            if let last = units[end - 1].last, strongParticles.contains(last) {
+                score -= 4
+            }
+            if score < bestScore {
+                bestScore = score
+                bestEnd = end
+            }
+        }
+        rows.append(units[index..<bestEnd].joined())
+        remaining -= widths[index..<bestEnd].reduce(0, +)
+        index = bestEnd
+        rowsLeft -= 1
+    }
+    return rows.isEmpty ? nil : rows
+}
+
 /// A lyric line's wrapped rows. With syllable data the
 /// rows break at phrase boundaries (see phraseSegments);
 /// a phrase longer than a row on its own is folded with
@@ -309,7 +383,8 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     let effectiveWidth = max(maxWidth - 6, 1)
     let segments = phraseSegments(text: text, syllables: syllables)
     guard segments.count > 1 else {
-        return textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
+        return wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth)
+            ?? textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
     }
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
@@ -324,7 +399,8 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
             current = ""
         }
         if current.isEmpty, width(of: segment) > effectiveWidth {
-            let pieces = textKitRows(text: segment, font: font, effectiveWidth: effectiveWidth)
+            let pieces = wordBalancedRows(text: segment, font: font, effectiveWidth: effectiveWidth)
+                ?? textKitRows(text: segment, font: font, effectiveWidth: effectiveWidth)
             rows.append(contentsOf: pieces.dropLast())
             current = pieces.last ?? ""
         } else {
@@ -924,13 +1000,15 @@ private struct ActiveSweepLine: View {
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather 0.03 of the row width).
     private func sweepRow(_ row: RowLayout, localFraction: Double) -> some View {
-        // Feather 0.045 of the row width with a soft mid
-        // stop: at 0.03 with a straight two-stop ramp, the
-        // front's edge read as a hard cut whenever the sweep
-        // moved slowly (the user's report) — a wider ramp
-        // with a knee keeps the edge blurred at any speed
-        // without smearing the way the old 0.06 did.
-        let feather = 0.045
+        // The feather is a constant ~15pt wide wherever
+        // the front is. It used to be 0.045 of each row's
+        // own width, so a short row (a few characters,
+        // usually a slow passage) got a physically narrower
+        // blur than a full row and its edge read harder —
+        // the user's report that the blur differs between
+        // slow few-character stretches and normal ones. The
+        // soft mid stop stays.
+        let feather = row.width > 1 ? min(15.0 / Double(row.width), 0.5) : 0.045
         let sweepMask = LinearGradient(
             stops: [
                 .init(color: .white, location: max(localFraction - feather, 0)),

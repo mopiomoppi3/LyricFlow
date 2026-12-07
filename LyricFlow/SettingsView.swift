@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = false
+    @AppStorage(AppSettings.providerKey) private var lyricsProvider: String = "auto"
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -42,6 +43,13 @@ struct SettingsView: View {
                         Text("ミディアム").tag("medium")
                         Text("セミボールド").tag("semibold")
                     }
+                    Picker("歌詞の提供元", selection: $lyricsProvider) {
+                        Text("自動").tag("auto")
+                        Text("QQ Music").tag("qq")
+                        Text("LyricsPlus").tag("lyricsplus")
+                        Text("LRCLIB").tag("lrclib")
+                        Text("YouTube Music").tag("ytmusic")
+                    }
                     Toggle("歌詞の提供元を表示", isOn: $showProvider)
                     VStack(alignment: .leading) {
                         Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
@@ -50,7 +58,7 @@ struct SettingsView: View {
                 } header: {
                     Text("歌詞")
                 } footer: {
-                    Text("歌詞の設定は表示にすぐ反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
+                    Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
                 }
 
                 Section {
