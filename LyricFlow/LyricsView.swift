@@ -340,7 +340,12 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 60)
+                    // Enough trailing space that even the LAST
+                    // line can be scrolled up to the fixed focus
+                    // slot: without it the scroll range runs out
+                    // near the end of the song and the active line
+                    // stops below its pinned position.
+                    .padding(.bottom, max(geo.size.height - focusSlotHeight, 60))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .mask(edgeFadeMask)
