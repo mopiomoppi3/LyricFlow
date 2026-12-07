@@ -244,15 +244,23 @@ private func textKitRows(text: String, font: UIFont, effectiveWidth: CGFloat) ->
 /// Phrase segments of a lyric line, as UTF-16 ranges into
 /// the line text, using the same break rules as the sweep
 /// anchors: whitespace syllables end a phrase, silences
-/// over 0.3s end a phrase, and a syllable held far longer
-/// than the line's typical syllable stands alone. Wrapped
-/// rows break at these boundaries, so a line folds at a
-/// sung phrase edge — the "good place" the real app picks
-/// — instead of mid-phrase wherever the width ran out.
-private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRange] {
+/// end a phrase, and a syllable held far longer than the
+/// line's typical syllable stands alone. Wrapped rows
+/// break at these boundaries, so a line folds at a sung
+/// phrase edge — the "good place" the real app picks —
+/// instead of mid-phrase wherever the width ran out.
+/// Silences come in two tiers (the user's rule: a sung
+/// pause is a line break too — 痛みと享楽 / 学びと /
+/// 狂乱, not wherever the width happens to run out): a
+/// pause of 0.15s or more is a break CANDIDATE, and a
+/// pause of 0.3s or more is a FORCED break — when the
+/// line wraps at all, the row always folds there. The
+/// forced breaks come back as the second return value,
+/// as UTF-16 offsets where a forced segment starts.
+private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> (segments: [NSRange], forcedBreaks: Set<Int>) {
     let fullLength = (text as NSString).length
     guard let syllables, !syllables.isEmpty, fullLength > 0 else {
-        return [NSRange(location: 0, length: fullLength)]
+        return ([NSRange(location: 0, length: fullLength)], [])
     }
     let countable = syllables.filter { sweepCharCount($0.text) > 0 }
     let sortedDurations = countable.map { $0.duration }.sorted()
@@ -261,6 +269,8 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
         countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
     }
     var segments: [NSRange] = []
+    var forcedBreaks: Set<Int> = []
+    var pendingForce = false
     var segStart: Int? = nil
     var segEndTime = 0.0
     var offset = 0
@@ -276,17 +286,22 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
             offset += length
             continue
         }
-        if segStart != nil, syllable.time - segEndTime > 0.3 {
+        if segStart != nil, syllable.time - segEndTime > 0.15 {
             closeSegment(upTo: offset)
+            if syllable.time - segEndTime >= 0.3 { pendingForce = true }
         }
         if isStretch(syllable) {
             closeSegment(upTo: offset)
+            if pendingForce { forcedBreaks.insert(offset); pendingForce = false }
             segments.append(NSRange(location: offset, length: length))
             segEndTime = syllable.time + syllable.duration
             offset += length
             continue
         }
-        if segStart == nil { segStart = offset }
+        if segStart == nil {
+            segStart = offset
+            if pendingForce { forcedBreaks.insert(offset); pendingForce = false }
+        }
         segEndTime = syllable.time + syllable.duration
         offset += length
     }
@@ -295,9 +310,9 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> [NSRan
     // provider's don't, fall back to a single segment (plain
     // TextKit wrapping) rather than dropping characters.
     guard offset == fullLength, !segments.isEmpty else {
-        return [NSRange(location: 0, length: fullLength)]
+        return ([NSRange(location: 0, length: fullLength)], [])
     }
-    return segments
+    return (segments, forcedBreaks)
 }
 
 /// Widow control: a wrapped line whose last row holds
@@ -431,7 +446,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     let font = lyricUIFont(fontSize: fontSize, weightName: weightName)
     let effectiveWidth = max(maxWidth - 6, 1)
-    let segments = phraseSegments(text: text, syllables: syllables)
+    let (segments, forcedBreaks) = phraseSegments(text: text, syllables: syllables)
     guard segments.count > 1 else {
         let single = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth)
             ?? textKitRows(text: text, font: font, effectiveWidth: effectiveWidth)
@@ -440,11 +455,18 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
     }
+    // Forced breaks only bite when the line actually
+    // wraps: a line that fits on one row stays one row.
+    let needsWrap = width(of: text) > effectiveWidth
     var rows: [String] = []
     var current = ""
     for range in segments {
         let segment = (text as NSString).substring(with: range)
         if segment.isEmpty { continue }
+        if needsWrap, forcedBreaks.contains(range.location), !current.isEmpty {
+            rows.append(current)
+            current = ""
+        }
         if !current.isEmpty, width(of: current + segment) > effectiveWidth {
             rows.append(current)
             current = ""
