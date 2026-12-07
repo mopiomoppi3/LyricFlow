@@ -1226,7 +1226,7 @@ struct ArtistNamePageView: View {
 /// official playlists for the genre — the layout of the
 /// reference the user sent.
 struct GenrePageView: View {
-    var category: SearchCategory
+    fileprivate var category: SearchCategory
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @State private var songs: [Track] = []
