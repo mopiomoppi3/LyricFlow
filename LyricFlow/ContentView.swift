@@ -209,7 +209,7 @@ struct MiniPlayerAccessory: View {
                         .frame(width: 32, height: 36)
                 }
                 .buttonStyle(.plain)
-                PlayPauseMorphButton(isPlaying: player.isPlaying, color: .primary, glyphSize: 19, hitSize: 36) {
+                PlayPauseMorphButton(isPlaying: player.isPlaying, color: .primary, glyphWidth: 13, glyphHeight: 15, hitSize: 36) {
                     player.togglePlayPause()
                 }
                 Button {

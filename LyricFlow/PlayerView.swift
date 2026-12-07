@@ -40,13 +40,13 @@ struct PlayerView: View {
                             } else {
                                 VStack(spacing: 0) {
                                     Spacer().frame(height: geo.size.height * 0.079)
-                                    artworkView(track: track, size: max(geo.size.width * 0.879, 0))
+                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - geo.size.height * 0.079 - 58), 0))
                                     Spacer()
                                     titleBlock(track: track)
                                 }
                             }
                         }
-                        .frame(height: max(geo.size.height - 345, 0))
+                        .frame(height: max(geo.size.height - 303, 0))
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -343,7 +343,7 @@ struct PlayerView: View {
                     .frame(width: 64, height: 64)
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 42, hitSize: 76) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphWidth: 35, glyphHeight: 40, hitSize: 76) {
                 player.togglePlayPause()
             }
             Spacer()
@@ -533,16 +533,16 @@ struct PlayPauseMorph: Shape {
         func mixR(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tR }
         var path = Path()
         // Left piece: left half of the triangle <-> left bar (0 .. 0.35w).
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.35 * w), y: rect.minY + mixL(0.25 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.35 * w), y: rect.minY + mixL(0.75 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.38 * w), y: rect.minY + mixL(0.25 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.38 * w), y: rect.minY + mixL(0.75 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.maxY))
         path.closeSubpath()
         // Right piece: the triangle's tip half <-> right bar (0.65w .. w).
-        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.65 * w), y: rect.minY + mixR(0.25 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mixR(0.5 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + w, y: rect.minY + mixR(0.5 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.65 * w), y: rect.minY + mixR(0.75 * h, h)))
+        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.62 * w), y: rect.minY + mixR(0.25 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, 0)))
+        path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)))
+        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.62 * w), y: rect.minY + mixR(0.75 * h, h)))
         path.closeSubpath()
         return path
     }
@@ -551,7 +551,8 @@ struct PlayPauseMorph: Shape {
 struct PlayPauseMorphButton: View {
     var isPlaying: Bool
     var color: Color
-    var glyphSize: CGFloat
+    var glyphWidth: CGFloat
+    var glyphHeight: CGFloat
     var hitSize: CGFloat
     var action: () -> Void
 
@@ -564,7 +565,7 @@ struct PlayPauseMorphButton: View {
                 } animation: { _ in
                     .easeInOut(duration: 0.16)
                 }
-                .frame(width: glyphSize * 0.92, height: glyphSize)
+                .frame(width: glyphWidth, height: glyphHeight)
                 .frame(width: hitSize, height: hitSize)
                 .contentShape(Rectangle())
         }
