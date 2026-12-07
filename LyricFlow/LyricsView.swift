@@ -621,13 +621,25 @@ struct InterludeDotsView: View {
         return CGFloat(1.0 + 0.35 * wave)
     }
 
+    /// Whitening across the interlude: the dots turn fully white
+    /// one after another, each one's colour deepening gradually
+    /// (an opacity ramp, not a karaoke-style sweep).
+    private var progress: Double {
+        min(max((now - start) / max(end - start, 0.1), 0), 1)
+    }
+
+    private func lit(_ i: Int) -> Double {
+        min(max(progress * 3 - Double(i), 0), 1)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(0..<3, id: \.self) { _ in
+            ForEach(0..<3, id: \.self) { i in
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
                     .scaleEffect(pulseScale)
+                    .opacity(0.35 + 0.65 * lit(i))
             }
         }
         .scaleEffect(expanded ? 1 : 0)
