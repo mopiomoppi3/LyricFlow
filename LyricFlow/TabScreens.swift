@@ -477,6 +477,7 @@ struct SearchView: View {
     @State private var query: String = ""
     @State private var results: [Track] = []
     @State private var artistResults: [ArtistRef] = []
+    @State private var albumResults: [ReleaseItem] = []
     @State private var selectedArtist: ArtistRef?
     @State private var isSearching: Bool = false
     @State private var errorMessage: String?
@@ -629,7 +630,7 @@ struct SearchView: View {
             libraryContent
         } else if query.isEmpty {
             recentSection
-        } else if let errorMessage = errorMessage, results.isEmpty, artistResults.isEmpty {
+        } else if let errorMessage = errorMessage, results.isEmpty, artistResults.isEmpty, albumResults.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("検索できませんでした")
                     .font(.headline)
@@ -638,15 +639,8 @@ struct SearchView: View {
                     .foregroundStyle(.secondary)
                 Button("リトライ") { runSearchNow() }
             }
-        } else if !results.isEmpty || !artistResults.isEmpty {
-            VStack(alignment: .leading, spacing: 20) {
-                if !artistResults.isEmpty {
-                    artistResultsSection
-                }
-                if !results.isEmpty {
-                    resultsList(results)
-                }
-            }
+        } else if !results.isEmpty || !artistResults.isEmpty || !albumResults.isEmpty {
+            topResultsSection
         } else if isSearching {
             HStack {
                 ProgressView()
@@ -683,59 +677,136 @@ struct SearchView: View {
         }
     }
 
-    /// Artist matches for the query, above the song
-    /// results: circular artwork, name, an アーティスト
-    /// caption, and a chevron — tapping one opens the
-    /// artist page. Search used to run the song filter
-    /// only, so an artist's name never produced the
-    /// artist themself (the user's report).
-    private var artistResultsSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("アーティスト")
-                .font(.headline)
-            ForEach(artistResults) { artist in
-                NavigationLink {
-                    ArtistPageView(ref: artist)
-                } label: {
-                    HStack(spacing: 12) {
-                        Group {
-                            if let url = artist.thumbnailURL {
-                                AsyncImage(url: url) { phase in
-                                    switch phase {
-                                    case .success(let image):
-                                        image.resizable().scaledToFill()
-                                    default:
-                                        Color.secondary.opacity(0.15)
-                                    }
-                                }
-                            } else {
+    /// The results as a mixed top-results list, the way
+    /// the real app lays them out (the user's reference):
+    /// the best song first, then up to two albums, then
+    /// ONE artist — not a block of artists filling the
+    /// top of the screen so no song can be reached (the
+    /// user's report). The remaining songs follow under
+    /// a 曲 header.
+    private var topSong: Track? {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return results.first(where: { $0.title.lowercased() == q }) ?? results.first
+    }
+
+    private var topResultsSection: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(spacing: 0) {
+                if let top = topSong {
+                    SongRow(track: top, queue: results)
+                        .padding(.vertical, 5)
+                    Divider()
+                        .padding(.leading, 64)
+                }
+                ForEach(Array(albumResults.prefix(2))) { album in
+                    albumResultRow(album)
+                    Divider()
+                        .padding(.leading, 64)
+                }
+                if let artist = artistResults.first {
+                    artistRow(artist)
+                    Divider()
+                        .padding(.leading, 64)
+                }
+            }
+            let rest = results.filter { $0.id != topSong?.id }
+            if !rest.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("曲")
+                        .font(.headline)
+                    resultsList(rest)
+                }
+            }
+        }
+    }
+
+    /// One album in the top results: square artwork,
+    /// title, the アルバム byline, and a chevron —
+    /// tapping it opens the album page.
+    private func albumResultRow(_ album: ReleaseItem) -> some View {
+        NavigationLink {
+            AlbumPageView(item: album)
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if let url = album.thumbnailURL {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
                                 Color.secondary.opacity(0.15)
                             }
                         }
-                        .frame(width: 52, height: 52)
-                        .clipShape(Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(artist.name)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text("アーティスト")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                    } else {
+                        Color.secondary.opacity(0.15)
                     }
-                    .padding(.vertical, 5)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                Divider()
-                    .padding(.leading, 64)
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(album.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+
+    /// One artist row: circular artwork, name, an
+    /// アーティスト caption, and a chevron — tapping it
+    /// opens the artist page.
+    private func artistRow(_ artist: ArtistRef) -> some View {
+        NavigationLink {
+            ArtistPageView(ref: artist)
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if let url = artist.thumbnailURL {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
+                                Color.secondary.opacity(0.15)
+                            }
+                        }
+                    } else {
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(artist.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("アーティスト")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var libraryResults: [Track] {
@@ -831,6 +902,7 @@ struct SearchView: View {
             if trimmed.isEmpty {
                 results = []
                 artistResults = []
+                albumResults = []
                 errorMessage = nil
                 isSearching = false
             }
@@ -858,11 +930,14 @@ struct SearchView: View {
         do {
             async let songsFetch = InnertubeClient.shared.searchSongs(query: trimmed)
             async let artistsFetch = InnertubeClient.shared.searchArtists(query: trimmed)
+            async let albumsFetch = InnertubeClient.shared.searchAlbums(query: trimmed)
             let found = try await songsFetch
             let artists = (try? await artistsFetch) ?? []
+            let albums = (try? await albumsFetch) ?? []
             if Task.isCancelled { return }
             results = found
             artistResults = artists
+            albumResults = albums
             errorMessage = nil
         } catch {
             if Task.isCancelled { return }
@@ -876,6 +951,7 @@ struct SearchView: View {
         query = ""
         results = []
         artistResults = []
+        albumResults = []
         errorMessage = nil
         isSearching = false
         fieldFocused = false

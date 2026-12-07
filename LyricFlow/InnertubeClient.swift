@@ -891,19 +891,22 @@ final class InnertubeClient {
         return ArtistPageData(name: name, thumbnailURLString: thumb, bannerURLString: banner, songs: songs, albums: albums, singles: singles)
     }
 
-    /// Album-filtered search; returns the best title match.
-    func searchAlbum(title: String, artist: String) async throws -> ReleaseItem? {
+    /// Album-filtered search for a raw query: every album
+    /// candidate, best first, deduplicated.
+    func searchAlbums(query: String) async throws -> [ReleaseItem] {
         var body = webRemixContext()
-        body["query"] = artist.isEmpty ? title : "\(title) \(artist)"
+        body["query"] = query
         body["params"] = "EgWKAQIYAWoKEAoQAxAEEAUQCg=="
         let json = try await post(path: "search", body: body)
         var renderers: [[String: Any]] = []
         collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
         var candidates: [ReleaseItem] = []
+        var seen = Set<String>()
         for renderer in renderers {
             guard let nav = renderer["navigationEndpoint"] as? [String: Any],
                   let browseEndpoint = nav["browseEndpoint"] as? [String: Any],
                   let browseId = browseEndpoint["browseId"] as? String, !browseId.isEmpty,
+                  seen.insert(browseId).inserted,
                   let columns = renderer["flexColumns"] as? [[String: Any]], !columns.isEmpty,
                   let first = columns[0]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any]
             else { continue }
@@ -916,6 +919,12 @@ final class InnertubeClient {
             }
             candidates.append(ReleaseItem(browseId: browseId, title: albumTitle, subtitle: subtitle, thumbnailURLString: thumbnailString(from: renderer)))
         }
+        return candidates
+    }
+
+    /// Album-filtered search; returns the best title match.
+    func searchAlbum(title: String, artist: String) async throws -> ReleaseItem? {
+        let candidates = try await searchAlbums(query: artist.isEmpty ? title : "\(title) \(artist)")
         let wanted = title.lowercased()
         if let exact = candidates.first(where: { $0.title.lowercased() == wanted }) { return exact }
         if let partial = candidates.first(where: { $0.title.lowercased().contains(wanted) || wanted.contains($0.title.lowercased()) }) { return partial }
