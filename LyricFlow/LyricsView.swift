@@ -169,8 +169,9 @@ struct LyricsView: View {
 // onReceive updates the follow position only when the active line
 // actually changes, the karaoke sweep lives in a small leaf view
 // that observes the player on its own, and the interlude dots do
-// the same. Lines far from the follow position are not rendered
-// (an empty spacer keeps their height) to keep compositing cheap.
+// the same. All rows stay rendered: swapping rows in and out mid-
+// scroll changed the measured heights and rebuilt the list during
+// the spring, which was a source of stutter.
 // While the user drags, the follow and the blur/depth effects are
 // suspended so everything reads clearly; a few seconds after the
 // drag ends it springs back to the active line.
@@ -308,12 +309,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
                             Group {
-                                if !interacting && abs(pos - followPos) > 10 {
-                                    // Off-screen: keep the height, skip
-                                    // the text layout and blur entirely.
-                                    Color.clear
-                                        .frame(height: height(of: item, in: flow, contentWidth: contentWidth))
-                                } else if let lineIndex = item.lineIndex {
+                                if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
                                         .onTapGesture {
                                             endInteractionNow()
@@ -330,7 +326,7 @@ struct SyncedLyricsScroller: View, Equatable {
                                 }
                             }
                             .offset(y: followShift + dragShift)
-                            .animation(.spring(response: 0.5, dampingFraction: 0.86), value: followPos)
+                            .animation(.spring(response: 0.58, dampingFraction: 0.85).delay(pos > followPos ? min(Double(pos - followPos) * 0.02, 0.12) : 0), value: followPos)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -476,6 +472,7 @@ struct SyncedLyricsScroller: View, Equatable {
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
+        .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
