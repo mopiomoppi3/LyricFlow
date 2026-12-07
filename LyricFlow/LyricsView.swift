@@ -648,124 +648,125 @@ private struct ActiveSweepLine: View {
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
-    var body: some View {
-        // The row layout is computed once per line, NOT inside the
-        // frame loop: running full TextKit layout 60 times a
-        // second saturated the main thread during playback, which
-        // also made menus and pickers feel dead while a song was
-        // playing. Only the sweep fraction advances per frame.
-        let rowLayouts = wrappedRowGlyphs(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
-        return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-            sweepContent(rowLayouts: rowLayouts)
+    private var uiFont: UIFont {
+        let weight: UIFont.Weight
+        switch fontWeightName {
+        case "semibold": weight = .semibold
+        case "regular": weight = .regular
+        case "bold": weight = .bold
+        default: weight = .medium
+        }
+        return UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+    }
+
+    private var fontWeight: Font.Weight {
+        switch fontWeightName {
+        case "semibold": return .semibold
+        case "regular": return .regular
+        case "bold": return .bold
+        default: return .medium
         }
     }
 
-    private func sweepContent(rowLayouts: [RowLayout]) -> some View {
-        // Read the player's clock directly at display rate: the
-        // published currentTime arrives in bunches under load,
-        // which froze the sweep and then made it leap.
-        let adjusted = player.livePlaybackTime() + offset
-        let start = line.time
-        let span = max(end - start, 0.1)
-        let fraction: Double
-        let sungCount: Double
-        if let syllables = line.syllables, !syllables.isEmpty {
-            // Whitespace syllables are invisible, so they must not
-            // consume sweep travel: otherwise the front silently
-            // crosses the blank gap and appears to leap onto the
-            // next glyph (the reported jump after a held note that
-            // is followed by a space).
-            // Anchor points (time -> sung count), built per
-            // PHRASE segment rather than per syllable. Raw
-            // per-character timings are jerky (one character held
-            // for a second, the next three in a tenth), which made
-            // the front squirm; inside a segment the front now
-            // advances at one steady speed across the segment's
-            // whole span. Segments break at whitespace syllables
-            // and at silences longer than 0.3s. Interpolating
-            // between the segment anchors also glides the front
-            // across the gaps, so it never stops dead mid-line.
-            var anchors: [(time: Double, sung: Double)] = []
-            var cum = 0.0
-            var total = 0.0
-            var segStart: Double? = nil
-            var segEnd = 0.0
-            var segChars = 0.0
-            func closeSegment() {
-                guard let st = segStart else { return }
-                anchors.append((st, cum))
-                cum += segChars
-                total += segChars
-                anchors.append((segEnd, cum))
-                segStart = nil
-                segChars = 0
+    var body: some View {
+        // Everything that does not depend on the clock is
+        // computed ONCE per line, outside the frame loop: the
+        // TextKit glyph layout and the sweep anchors. The
+        // glyph layers are drawn in a single Canvas — one
+        // view, immediate-mode drawing — instead of dozens of
+        // one-character Text views re-laid-out every frame.
+        // That per-frame view churn dropped frames
+        // irregularly, and the rising glyphs, whose whole
+        // travel is only 2pt, showed every dropped frame as a
+        // visible stutter (the user's report).
+        let rowLayouts = wrappedRowGlyphs(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        let anchors = sweepAnchors()
+        return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+            sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+        }
+    }
+
+    /// Sweep anchors (time -> sung character count), built
+    /// per PHRASE segment rather than per syllable. Raw
+    /// per-character timings are jerky (one character held
+    /// for a second, the next three in a tenth), which made
+    /// the front squirm; inside a segment the front advances
+    /// at one steady speed across the segment's whole span.
+    /// Segments break at whitespace syllables and at
+    /// silences longer than 0.3s. Interpolating between the
+    /// anchors also glides the front across the gaps, so it
+    /// never stops dead mid-line. Whitespace syllables
+    /// consume no travel: otherwise the front silently
+    /// crosses the blank gap and appears to leap onto the
+    /// next glyph. A syllable held far longer than the line's
+    /// typical syllable (a sustained note: the \u{3066}\u{30fc} /
+    /// \u{308b}\u{30fc} in \u{3042}\u{3044}\u{3057}\u{3066}\u{30fc}\u{308b}\u{30fc}\u{304b}\u{3089}\u{30fc})
+    /// forms its own segment, so the front glides across it
+    /// at its own slow pace instead of dragging the whole
+    /// phrase's speed around.
+    private func sweepAnchors() -> (anchors: [(time: Double, sung: Double)], total: Double) {
+        guard let syllables = line.syllables, !syllables.isEmpty else { return ([], 0) }
+        var anchors: [(time: Double, sung: Double)] = []
+        var cum = 0.0
+        var total = 0.0
+        var segStart: Double? = nil
+        var segEnd = 0.0
+        var segChars = 0.0
+        func closeSegment() {
+            guard let st = segStart else { return }
+            anchors.append((st, cum))
+            cum += segChars
+            total += segChars
+            anchors.append((segEnd, cum))
+            segStart = nil
+            segChars = 0
+        }
+        let countable = syllables.filter { sweepCharCount($0.text) > 0 }
+        let sortedDurations = countable.map { $0.duration }.sorted()
+        let medianDuration = sortedDurations.isEmpty ? 0 : sortedDurations[sortedDurations.count / 2]
+        func isStretch(_ syllable: LyricSyllable) -> Bool {
+            countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
+        }
+        for syllable in syllables {
+            let count = sweepCharCount(syllable.text)
+            if count == 0 {
+                // Whitespace: a phrase boundary (and invisible,
+                // so it consumes no sweep travel).
+                closeSegment()
+                continue
             }
-            // A syllable held far longer than the line's typical
-            // syllable (a sustained note: the てー / るー in
-            // あいしてーるーからー) forms its own segment, so the
-            // front glides across it at its own slow pace instead
-            // of dragging the whole phrase's speed around; the
-            // user confirmed breaks at such onsets read naturally.
-            let countable = syllables.filter { sweepCharCount($0.text) > 0 }
-            let sortedDurations = countable.map { $0.duration }.sorted()
-            let medianDuration = sortedDurations.isEmpty ? 0 : sortedDurations[sortedDurations.count / 2]
-            func isStretch(_ syllable: LyricSyllable) -> Bool {
-                countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
+            if segStart != nil, syllable.time - segEnd > 0.3 {
+                closeSegment()
             }
-            for syllable in syllables {
-                let count = sweepCharCount(syllable.text)
-                if count == 0 {
-                    // Whitespace: a phrase boundary (and invisible,
-                    // so it consumes no sweep travel).
-                    closeSegment()
-                    continue
-                }
-                if let _ = segStart, syllable.time - segEnd > 0.3 {
-                    closeSegment()
-                }
-                if isStretch(syllable) {
-                    closeSegment()
-                    segStart = syllable.time
-                    segEnd = syllable.time + syllable.duration
-                    segChars = count
-                    closeSegment()
-                    continue
-                }
-                if segStart == nil { segStart = syllable.time }
+            if isStretch(syllable) {
+                closeSegment()
+                segStart = syllable.time
                 segEnd = syllable.time + syllable.duration
-                segChars += count
+                segChars = count
+                closeSegment()
+                continue
             }
-            closeSegment()
-            var sung = 0.0
-            if total > 0, let first = anchors.first, let last = anchors.last {
-                if adjusted <= first.time {
-                    sung = 0
-                } else if adjusted >= last.time {
-                    sung = total
-                } else {
-                    for i in 1..<anchors.count {
-                        let a = anchors[i - 1]
-                        let b = anchors[i]
-                        if adjusted <= b.time {
-                            let dt = b.time - a.time
-                            sung = dt > 0.0001 ? a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt : b.sung
-                            break
-                        }
-                    }
-                }
-            }
-            fraction = total > 0 ? min(max(sung / total, 0), 1) : 0
-            sungCount = sung
-        } else {
-            fraction = min(max((adjusted - start) / span, 0), 1)
-            sungCount = fraction * sweepCharCount(line.text)
+            if segStart == nil { segStart = syllable.time }
+            segEnd = syllable.time + syllable.duration
+            segChars += count
         }
-        let rowCount = max(rowLayouts.count, 1)
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(rowLayouts.indices, id: \.self) { rowIndex in
-                sweptRow(rowLayouts[rowIndex], localFraction: min(max(fraction * Double(rowCount) - Double(rowIndex), 0), 1), sung: sungCount)
+        closeSegment()
+        return (anchors, total)
+    }
+
+    private func sungCount(at adjusted: Double, anchors: [(time: Double, sung: Double)], total: Double) -> Double {
+        guard total > 0, let first = anchors.first, let last = anchors.last else { return 0 }
+        if adjusted <= first.time { return 0 }
+        if adjusted >= last.time { return total }
+        for i in 1..<anchors.count {
+            let a = anchors[i - 1]
+            let b = anchors[i]
+            if adjusted <= b.time {
+                let dt = b.time - a.time
+                return dt > 0.0001 ? a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt : b.sung
             }
         }
+        return total
     }
 
     /// The rise of one glyph as the sweep front passes: a
@@ -776,9 +777,9 @@ private struct ActiveSweepLine: View {
     /// slightly BEFORE the front reaches it, pulled along by
     /// its neighbour, crests as the front passes, and settles
     /// at the full 2pt behind the front. The smoothstep is
-    /// the easing (緩急): slow at both ends, quicker in the
-    /// middle. Both lyric layers use the same lift so a glyph
-    /// never shows twice at different heights.
+    /// the easing: slow at both ends, quicker in the middle.
+    /// Both lyric layers use the same lift so a glyph never
+    /// shows twice at different heights.
     private func waveLift(countableIndex: Int?, sung: Double) -> CGFloat {
         guard let index = countableIndex else { return 0 }
         let d = sung - (Double(index) + 1)
@@ -787,12 +788,79 @@ private struct ActiveSweepLine: View {
         return CGFloat(-2.0 * eased)
     }
 
-    private func sweptRow(_ row: RowLayout, localFraction: Double, sung: Double) -> some View {
-        // The sweep front's feather: 0.06 smeared across a
-        // whole character (the user's complaint at a wrapped
-        // row), 0.012 read as a hard cut with no gradient at
-        // all (their next complaint). 0.03 is the middle: a
-        // visible soft edge, well under a character wide.
+    @ViewBuilder
+    private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
+        // Read the player's clock directly at display rate:
+        // the published currentTime arrives in bunches under
+        // load, which froze the sweep and then made it leap.
+        let adjusted = player.livePlaybackTime() + offset
+        let sung: Double
+        let fraction: Double
+        if anchors.total > 0 {
+            sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total)
+            fraction = min(max(sung / anchors.total, 0), 1)
+        } else {
+            let span = max(end - line.time, 0.1)
+            fraction = min(max((adjusted - line.time) / span, 0), 1)
+            sung = fraction * Double(sweepCharCount(line.text))
+        }
+        if rowLayouts.contains(where: { !$0.glyphs.isEmpty }) {
+            Canvas { context, _ in
+                drawGlyphRows(context: &context, rowLayouts: rowLayouts, fraction: fraction, sung: sung)
+            }
+            .frame(height: uiFont.lineHeight * CGFloat(max(rowLayouts.count, 1)))
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rowLayouts.indices, id: \.self) { rowIndex in
+                    fallbackRow(rowLayouts[rowIndex], localFraction: min(max(fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
+                }
+            }
+        }
+    }
+
+    /// Both glyph layers in one immediate-mode pass. The dim
+    /// layer skips glyphs the front has passed (their bright
+    /// copy floats up, and the user did not want a faint
+    /// ghost lingering at the original position). The bright
+    /// layer's soft front — the feather the user settled at
+    /// 0.03 of the row width, between a smeared 0.06 and a
+    /// hard-cut 0.012 — is applied as a per-glyph alpha ramp
+    /// instead of a gradient mask.
+    private func drawGlyphRows(context: inout GraphicsContext, rowLayouts: [RowLayout], fraction: Double, sung: Double) {
+        let lineHeight = uiFont.lineHeight
+        let rowCount = Double(max(rowLayouts.count, 1))
+        for (rowIndex, row) in rowLayouts.enumerated() {
+            let rowTop = CGFloat(rowIndex) * lineHeight
+            let localFraction = min(max(fraction * rowCount - Double(rowIndex), 0), 1)
+            let frontX = localFraction * Double(row.width)
+            let featherPx = 0.03 * Double(row.width)
+            for (gi, glyph) in row.glyphs.enumerated() {
+                let glyphWidth = gi + 1 < row.glyphs.count
+                    ? Double(row.glyphs[gi + 1].x - glyph.x)
+                    : Double(row.width - glyph.x)
+                let lift = waveLift(countableIndex: glyph.countableIndex, sung: sung)
+                let point = CGPoint(x: Double(glyph.x), y: Double(rowTop) + Double(lift))
+                let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
+                if !passed {
+                    let dim = Text(glyph.char)
+                        .font(.system(size: fontSize, weight: fontWeight))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                    context.draw(dim, at: point, anchor: .topLeading)
+                }
+                let alpha = min(max((frontX + featherPx - Double(glyph.x)) / (max(glyphWidth, 1) + 2 * featherPx), 0), 1)
+                if alpha > 0.003 {
+                    let bright = Text(glyph.char)
+                        .font(.system(size: fontSize, weight: fontWeight))
+                        .foregroundStyle(Color.white.opacity(alpha))
+                    context.draw(bright, at: point, anchor: .topLeading)
+                }
+            }
+        }
+    }
+
+    /// Whole-row rendering for the rare line whose glyph
+    /// layout is unavailable.
+    private func fallbackRow(_ row: RowLayout, localFraction: Double) -> some View {
         let feather = 0.03
         let sweepMask = LinearGradient(
             stops: [
@@ -803,53 +871,16 @@ private struct ActiveSweepLine: View {
             endPoint: .trailing
         )
         return ZStack(alignment: .topLeading) {
-            if row.glyphs.isEmpty {
+            Text(row.text)
+                .foregroundStyle(Color.white.opacity(0.45))
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+            if localFraction > 0.001 {
                 Text(row.text)
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
-            } else {
-                // The dim layer is drawn per glyph too, and a
-                // glyph the front has passed is left out: its
-                // bright copy floats up, and the user did not
-                // want a faint ghost of it lingering at the
-                // original position underneath.
-                ZStack(alignment: .topLeading) {
-                    ForEach(row.glyphs.indices, id: \.self) { gi in
-                        let glyph = row.glyphs[gi]
-                        let passed = glyph.countableIndex.map { sung >= Double($0) + 1 } ?? false
-                        if !passed {
-                            Text(glyph.char)
-                                .foregroundStyle(Color.white.opacity(0.45))
-                                .offset(x: glyph.x, y: waveLift(countableIndex: glyph.countableIndex, sung: sung))
-                        }
-                    }
-                }
-                .frame(width: row.width, alignment: .topLeading)
-            }
-            if localFraction > 0.001 {
-                if row.glyphs.isEmpty {
-                    Text(row.text)
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.9)
-                        .mask(sweepMask)
-                } else {
-                    // The sung layer is drawn character by
-                    // character at the TextKit positions, each
-                    // glyph riding the travelling wave around
-                    // the sweep front (see waveLift).
-                    ZStack(alignment: .topLeading) {
-                        ForEach(row.glyphs.indices, id: \.self) { gi in
-                            let glyph = row.glyphs[gi]
-                            Text(glyph.char)
-                                .foregroundStyle(Color.white)
-                                .offset(x: glyph.x, y: waveLift(countableIndex: glyph.countableIndex, sung: sung))
-                        }
-                    }
-                    .frame(width: row.width, alignment: .topLeading)
                     .mask(sweepMask)
-                }
             }
         }
     }
