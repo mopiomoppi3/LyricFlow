@@ -15,6 +15,7 @@ struct PlayerView: View {
     @State private var scrubValue: Double = 0
     @State private var dragOffset: CGFloat = 0
     @State private var outputName: String = "iPhone"
+    @Namespace private var artworkNamespace
 
     var body: some View {
         GeometryReader { geo in
@@ -51,6 +52,8 @@ struct PlayerView: View {
                             }
                         }
                         .frame(height: max(geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 303, 0))
+                        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
+                        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -202,6 +205,7 @@ struct PlayerView: View {
         .shadow(color: .black.opacity(0.35), radius: 20, x: 0, y: 10)
         .scaleEffect(player.isPlaying ? 1.0 : 0.84)
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
+        .matchedGeometryEffect(id: "playerArtwork", in: artworkNamespace)
     }
 
     private var artworkPlaceholder: some View {
@@ -242,7 +246,7 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                favoriteTock()
                 library.toggleFavorite(track)
             } label: {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
@@ -275,12 +279,19 @@ struct PlayerView: View {
         }
     }
 
+    /// The favourite button's haptic: a single firm "tock" —
+    /// a rigid impact at full intensity instead of the softer
+    /// medium bump used before.
+    private func favoriteTock() {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
+    }
+
     /// The Now Playing ellipsis menu, mirroring the stock app:
     /// favourite, artist page, album page, show lyrics, share.
     private func playerMenu(track: Track, inHeader: Bool) -> some View {
         Menu {
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                favoriteTock()
                 library.toggleFavorite(track)
             } label: {
                 Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
@@ -328,22 +339,32 @@ struct PlayerView: View {
 
     private func lyricsHeader(track: Track) -> some View {
         HStack(spacing: 12) {
-            Group {
-                if let url = player.artworkURL(for: track) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            Color.white.opacity(0.12)
+            Button {
+                // Tapping the header artwork returns to the
+                // regular player, out of the lyrics (and out of
+                // the history panel, which shares this header).
+                showHistory = false
+                showLyrics = false
+            } label: {
+                Group {
+                    if let url = player.artworkURL(for: track) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
+                                Color.white.opacity(0.12)
+                            }
                         }
+                    } else {
+                        Color.white.opacity(0.12)
                     }
-                } else {
-                    Color.white.opacity(0.12)
                 }
+                .frame(width: 70, height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .matchedGeometryEffect(id: "playerArtwork", in: artworkNamespace)
             }
-            .frame(width: 70, height: 70)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Button {
@@ -371,7 +392,7 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                favoriteTock()
                 library.toggleFavorite(track)
             } label: {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")

@@ -162,6 +162,34 @@ final class PlayerController: ObservableObject {
     /// Continues playback with similar songs: YouTube Music's
     /// automix for the current track is appended to the queue
     /// and playback advances into it.
+    /// Autoplay ordering (the user's request): the same artist
+    /// first, then other Japanese tracks. Unrelated overseas
+    /// tracks are only used when there is almost nothing else,
+    /// so the automix does not wander off into random foreign
+    /// songs.
+    private func orderedAutoplay(_ tracks: [Track], current: Track) -> [Track] {
+        let sameArtist = tracks.filter { track in
+            !current.artist.isEmpty && !track.artist.isEmpty
+                && (track.artist.contains(current.artist) || current.artist.contains(track.artist))
+        }
+        let sameSet = Set(sameArtist.map { $0.videoId })
+        let japanese = tracks.filter { track in
+            !sameSet.contains(track.videoId)
+                && (containsJapanese(track.title) || containsJapanese(track.artist))
+        }
+        let jpSet = Set(japanese.map { $0.videoId })
+        let rest = tracks.filter { !sameSet.contains($0.videoId) && !jpSet.contains($0.videoId) }
+        var ordered = sameArtist + japanese
+        if ordered.count < 3 { ordered += rest }
+        return ordered
+    }
+
+    private func containsJapanese(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x3040...0x30FF).contains(scalar.value) || (0x4E00...0x9FFF).contains(scalar.value)
+        }
+    }
+
     private func startRadio() {
         guard let current = currentTrack, !radioLoading else { return }
         radioLoading = true
@@ -171,9 +199,10 @@ final class PlayerController: ObservableObject {
             guard currentTrack?.videoId == current.videoId else { return }
             let existing = Set(queue.map { $0.videoId })
             let fresh = related.filter { $0.videoId != current.videoId && !existing.contains($0.videoId) }
-            guard !fresh.isEmpty else { return }
+            let ordered = orderedAutoplay(fresh, current: current)
+            guard !ordered.isEmpty else { return }
             if currentQueueIndex == nil { queue = [current] }
-            queue.append(contentsOf: fresh)
+            queue.append(contentsOf: ordered)
             if let index = currentQueueIndex, index + 1 < queue.count {
                 playFromQueue(queue[index + 1])
             }

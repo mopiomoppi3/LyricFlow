@@ -857,10 +857,37 @@ struct InterludeDotsView: View {
         min(max(progress * 3 - Double(i), 0), 1)
     }
 
-    /// The gaps breathe with the pulse: spacing widens as the
-    /// dots swell so they never look cramped at full size.
+    /// Finale (the user's spec): once the interlude has about
+    /// 1.5 seconds left, the dots stop their regular pulse and
+    /// charge up instead — a slow, big swell — and then vanish
+    /// quickly right at the end.
+    private var remaining: Double { end - now }
+
+    private var charge: Double {
+        guard remaining < 1.5 else { return 0 }
+        return min(max(1 - remaining / 1.5, 0), 1)
+    }
+
+    private var finaleScale: CGFloat {
+        CGFloat(1.0 + 0.9 * pow(charge, 1.5))
+    }
+
+    /// The regular pulse hands over to the finale swell,
+    /// whichever is larger at the moment.
+    private var dotScale: CGFloat {
+        max(pulseScale, finaleScale)
+    }
+
+    /// The quick vanish: opacity ramps to zero over the final
+    /// fifth of a second, on top of the slot collapsing.
+    private var fadeFactor: Double {
+        remaining < 0.22 ? min(max(remaining / 0.22, 0), 1) : 1
+    }
+
+    /// The gaps breathe with the swell: spacing widens as the
+    /// dots grow so they never look cramped at full size.
     private var dotSpacing: CGFloat {
-        8 + (pulseScale - 1) * 12
+        8 + (dotScale - 1) * 12
     }
 
     var body: some View {
@@ -869,8 +896,8 @@ struct InterludeDotsView: View {
                 Circle()
                     .fill(Color.white)
                     .frame(width: 11, height: 11)
-                    .scaleEffect(pulseScale)
-                    .opacity(0.35 + 0.65 * lit(i))
+                    .scaleEffect(dotScale)
+                    .opacity((0.35 + 0.65 * lit(i)) * fadeFactor)
             }
         }
         .scaleEffect(expanded ? 1 : 0)

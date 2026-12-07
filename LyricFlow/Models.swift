@@ -150,6 +150,36 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func recordPlay(_ track: Track) {
+        history.removeAll { $0.videoId == track.videoId }
+        history.insert(track, at: 0)
+        if history.count > 200 { history = Array(history.prefix(200)) }
+        save()
+    }
+
+    func isFavorite(_ track: Track) -> Bool {
+        favorites.contains { $0.videoId == track.videoId }
+    }
+
+    func toggleFavorite(_ track: Track) {
+        if isFavorite(track) {
+            favorites.removeAll { $0.videoId == track.videoId }
+        } else {
+            favorites.insert(track, at: 0)
+        }
+        save()
+    }
+
+    func removeHistory(at offsets: IndexSet) {
+        history.remove(atOffsets: offsets)
+        save()
+    }
+
+    func removeFavorites(at offsets: IndexSet) {
+        favorites.remove(atOffsets: offsets)
+        save()
+    }
+
 }
 
 /// Tracks the user picked from search results, newest first —
@@ -188,33 +218,4 @@ final class SearchHistoryStore: ObservableObject {
         }
     }
 
-    func recordPlay(_ track: Track) {
-        history.removeAll { $0.videoId == track.videoId }
-        history.insert(track, at: 0)
-        if history.count > 200 { history = Array(history.prefix(200)) }
-        save()
-    }
-
-    func isFavorite(_ track: Track) -> Bool {
-        favorites.contains { $0.videoId == track.videoId }
-    }
-
-    func toggleFavorite(_ track: Track) {
-        if isFavorite(track) {
-            favorites.removeAll { $0.videoId == track.videoId }
-        } else {
-            favorites.insert(track, at: 0)
-        }
-        save()
-    }
-
-    func removeHistory(at offsets: IndexSet) {
-        history.remove(atOffsets: offsets)
-        save()
-    }
-
-    func removeFavorites(at offsets: IndexSet) {
-        favorites.remove(atOffsets: offsets)
-        save()
-    }
 }
