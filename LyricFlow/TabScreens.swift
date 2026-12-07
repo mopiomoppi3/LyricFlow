@@ -1390,8 +1390,24 @@ struct GenrePageView: View {
         .navigationTitle(category.label)
         .navigationBarTitleDisplayMode(.large)
         .task {
-            songs = (try? await InnertubeClient.shared.searchSongs(query: category.query)) ?? []
             playlists = await InnertubeClient.shared.genrePlaylists(query: category.query, tokens: category.tokens)
+            // The top 曲 section shows the genre's famous /
+            // currently-trending songs (the user's
+            // request): the tracks of the genre's top
+            // official playlist, which YouTube Music
+            // itself curates as the genre's current hits.
+            // Plain genre search is only the fallback when
+            // no official playlist (or no tracks) comes
+            // back.
+            if let top = playlists.first {
+                let tracks = await InnertubeClient.shared.fetchPlaylistTracks(top)
+                if !tracks.isEmpty {
+                    songs = Array(tracks.prefix(20))
+                }
+            }
+            if songs.isEmpty {
+                songs = (try? await InnertubeClient.shared.searchSongs(query: category.query)) ?? []
+            }
             loaded = true
         }
     }
