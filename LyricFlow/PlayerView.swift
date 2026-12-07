@@ -12,7 +12,12 @@ struct PlayerView: View {
     @State private var albumRef: ReleaseItem?
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
-    @State private var dragOffset: CGFloat = 0
+    /// The drag-to-dismiss offset, owned by the overlay
+    /// shell (see FullPlayerOverlay in ContentView): this
+    /// view only WRITES it from the drag gesture and never
+    /// reads it in its body, so drag writes no longer
+    /// re-render the player.
+    @Binding var dragOffset: CGFloat
     @State private var controlsHidden: Bool = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
     @State private var isScrubbing: Bool = false
@@ -124,7 +129,6 @@ struct PlayerView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .animation(.easeInOut(duration: 0.35), value: controlsHidden)
             }
-            .offset(y: dragOffset)
         }
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()

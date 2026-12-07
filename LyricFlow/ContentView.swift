@@ -61,7 +61,7 @@ struct ContentView: View {
             // player. The overlay slides up over the tabs
             // and reveals them again on the way down.
             if player.isFullPlayerPresented {
-                PlayerView()
+                FullPlayerOverlay()
                     .preferredColorScheme(.dark)
                     .ignoresSafeArea()
                     .transition(.move(edge: .bottom))
@@ -408,5 +408,24 @@ extension View {
             return 0
         }
         return player.currentTrack == nil ? 78 : 142
+    }
+}
+
+/// The full-player overlay shell. It owns ONLY the
+/// drag-to-dismiss offset: a drag writes the offset
+/// dozens of times a second, and while that state lived
+/// inside PlayerView every write re-rendered the whole
+/// player — its heavy body landed in bursts, so a slow
+/// drag stuttered in steps instead of tracking the
+/// finger (the user's report). With the offset here, a
+/// write re-renders only this shell; the player is
+/// passed identical inputs, its body is skipped, and
+/// the offset itself is applied by the render server.
+private struct FullPlayerOverlay: View {
+    @State private var dragOffset: CGFloat = 0
+
+    var body: some View {
+        PlayerView(dragOffset: $dragOffset)
+            .offset(y: dragOffset)
     }
 }
