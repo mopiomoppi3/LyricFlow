@@ -862,6 +862,7 @@ struct PlayerView: View {
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
+                    if !showHistory { showLyrics = false }
                     showHistory.toggle()
                 }
             } label: {
@@ -969,8 +970,9 @@ struct PlayerView: View {
             .padding(.horizontal, artworkInset)
             .padding(.top, 10)
             .padding(.bottom, 6)
+            ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 2) {
+                LazyVStack(spacing: 2) {
                     if library.history.isEmpty {
                         Text("履歴はありません")
                             .font(.system(size: 14))
@@ -985,6 +987,7 @@ struct PlayerView: View {
                                 showHistory = false
                             }
                         }
+                        .id("histrow-\(track.videoId)")
                     }
                     if !upcomingTracks.isEmpty {
                         Text("次に再生")
@@ -1006,6 +1009,16 @@ struct PlayerView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 12)
             }
+            .onAppear {
+                // Open at the very top, every time: the rows
+                // must be visible without scrolling (the user
+                // found them hidden below the fold, 2026-12-07).
+                if let first = library.history.first {
+                    proxy.scrollTo("histrow-\(first.videoId)", anchor: .top)
+                }
+            }
+            }
+            .id("history-scroll")
         }
     }
 
