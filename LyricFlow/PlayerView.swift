@@ -49,7 +49,7 @@ struct PlayerView: View {
                                 }
                             }
                         }
-                        .frame(height: max(geo.size.height - 303, 0))
+                        .frame(height: max(geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - 303, 0))
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -65,6 +65,8 @@ struct PlayerView: View {
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, geo.safeAreaInsets.top)
+                .padding(.bottom, geo.safeAreaInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -105,8 +107,13 @@ struct PlayerView: View {
     /// gapTop + 24 (half the block) == gapBottom + 12 (progress top
     /// padding) + 10 (bar centre in its hit area).
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
-        let regionHeight = max(geo.size.height - 303, 0)
-        let size = max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0)
+        // The layout numbers were tuned for the safe-rect height
+        // the player had under the full-screen cover. As an
+        // overlay the geometry is full-bleed, so subtract the
+        // safe-area insets to get the same content height.
+        let contentHeight = geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom
+        let regionHeight = max(contentHeight - 303, 0)
+        let size = max(min(geo.size.width * 0.879, contentHeight - 303 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
         let gapBottom = max((total - 22) / 2, 0)
         return (size, total - gapBottom, gapBottom)
