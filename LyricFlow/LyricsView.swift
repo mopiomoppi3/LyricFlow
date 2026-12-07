@@ -367,7 +367,7 @@ private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidt
     for rowText in rows {
         let storage = NSTextStorage(string: rowText, attributes: [.font: font])
         let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+        let container = NSTextContainer(size: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         storage.addLayoutManager(manager)
         manager.addTextContainer(container)

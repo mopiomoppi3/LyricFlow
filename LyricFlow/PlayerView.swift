@@ -564,7 +564,7 @@ struct PlayerView: View {
     private var progressSection: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = isScrubbing ? 15 : 10
+                let barHeight: CGFloat = isScrubbing ? 12 : 7
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -662,7 +662,7 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = isVolumeScrubbing ? 15 : 10
+                let barHeight: CGFloat = isVolumeScrubbing ? 12 : 7
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
