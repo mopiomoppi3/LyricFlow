@@ -46,6 +46,7 @@ enum AppSettings {
         switch name {
         case "regular": return .regular
         case "medium": return .medium
+        case "bold": return .bold
         default: return .semibold
         }
     }

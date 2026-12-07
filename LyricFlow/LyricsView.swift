@@ -142,7 +142,7 @@ struct LyricsView: View {
                 LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: fontWeightName)))
+                            .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: lyricWeightName(for: line, base: fontWeightName))))
                             .foregroundStyle(lyricsTextColor)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -181,12 +181,37 @@ private func sweepCharCount(_ text: String) -> Double {
     Double(text.filter { !$0.isWhitespace }.count)
 }
 
+/// Latin glyphs read visibly thinner than Japanese glyphs at
+/// the same nominal weight (the user's note), so a mostly-English
+/// line renders one weight step heavier than the setting. Used
+/// for both the SwiftUI font and the TextKit row measurement so
+/// the two never disagree.
+private func lyricWeightName(for text: String, base: String) -> String {
+    var latin = 0
+    var other = 0
+    for scalar in text.unicodeScalars {
+        let v = scalar.value
+        if (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F) {
+            latin += 1
+        } else if v > 0x7F {
+            other += 1
+        }
+    }
+    guard latin > 0, latin >= other else { return base }
+    switch base {
+    case "regular": return "medium"
+    case "medium": return "semibold"
+    default: return "bold"
+    }
+}
+
 private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     let weight: UIFont.Weight
     switch weightName {
     case "semibold": weight = .semibold
     case "regular": weight = .regular
+    case "bold": weight = .bold
     default: weight = .medium
     }
     let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
@@ -508,6 +533,7 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
+        let weightName = lyricWeightName(for: line.text, base: fontWeightName)
         let isCurrent = line.index == activeLineIndex
         let distance = abs(line.index - activeLineIndex)
         let blurRadius: CGFloat = isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
@@ -515,13 +541,13 @@ struct SyncedLyricsScroller: View, Equatable {
         let scale: CGFloat = isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         Group {
             if isCurrent {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: fontWeightName)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
             } else {
                 Text(line.text)
                     .foregroundStyle(Color.white)
             }
         }
-        .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: fontWeightName)))
+        .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
