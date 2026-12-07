@@ -127,18 +127,36 @@ struct PlayerView: View {
 
     // MARK: - Grab handle and drag to dismiss
 
+    /// The top row: the grab handle normally; while the history
+    /// panel is open it carries the panel's 履歴 / 消去 bar
+    /// instead, like the stock app. The row's height is fixed so
+    /// the layout below never shifts.
     private var grabHandle: some View {
-        HStack {
-            Spacer()
-            Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 36, height: 5)
-            Spacer()
+        ZStack {
+            if showHistory {
+                HStack {
+                    Text("履歴")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button("消去") {
+                        library.clearHistory()
+                    }
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 12)
+            } else {
+                Capsule()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 36, height: 5)
+            }
         }
-        .padding(.top, 16)
-        .padding(.bottom, 8)
+        .frame(height: 29)
         .contentShape(Rectangle())
-        .onTapGesture { dismissPlayer() }
+        .onTapGesture {
+            if !showHistory { dismissPlayer() }
+        }
     }
 
     private var dragGesture: some Gesture {
@@ -536,22 +554,13 @@ struct PlayerView: View {
     /// a History header with a Clear button and the play history
     /// as artwork rows, with the up-next queue below it. The
     /// controls under the region never move.
+    /// The history panel, modelled on the stock app's: the
+    /// current track's mini header (same as the lyrics header)
+    /// stays pinned at the top with a frosted backdrop while the
+    /// history rows scroll underneath it. The 履歴 / 消去 bar
+    /// lives in the grab-handle row (see grabHandle).
     private var historyPanel: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("履歴")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Button("消去") {
-                    library.clearHistory()
-                }
-                .font(.system(size: 15))
-                .foregroundStyle(.white)
-            }
-            .padding(.top, 4)
-            .padding(.bottom, 10)
-
+        ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
                     if library.history.isEmpty {
@@ -586,6 +595,13 @@ struct PlayerView: View {
                         }
                     }
                 }
+                .padding(.top, 94)
+                .padding(.bottom, 12)
+            }
+            if let track = player.currentTrack {
+                lyricsHeader(track: track)
+                    .background(.ultraThinMaterial)
+                    .zIndex(1)
             }
         }
     }

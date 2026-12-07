@@ -700,7 +700,7 @@ struct InterludeDotsView: View {
     /// smaller than the resting size, and they move as one, not
     /// one after another.
     private var pulseScale: CGFloat {
-        let phase = (now - start) / 2.0 * 2 * Double.pi
+        let phase = (now - start) / 2.8 * 2 * Double.pi
         let wave = 0.5 - 0.5 * cos(phase)
         return CGFloat(1.0 + 0.35 * wave)
     }
