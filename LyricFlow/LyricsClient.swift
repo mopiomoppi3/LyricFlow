@@ -1,23 +1,65 @@
 import Foundation
 
+/// Lyrics from several providers, chosen by quality: a time-synced
+/// result always beats a plain one, and among equals the candidate whose
+/// duration and title/artist best match the track wins.
 final class LyricsClient {
     static let shared = LyricsClient()
     private init() {}
 
+    private struct Candidate {
+        let result: LyricsResult
+        let score: Int
+        let note: String
+    }
+
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
-        // 1) LRCLIB exact get
-        if let result = try? await lrclibGet(track: track) {
-            return result
+        async let lrclibExact = try? lrclibGet(track: track)
+        async let lrclibSearched = try? lrclibSearch(track: track, withArtist: true)
+        async let lrclibTitleOnly = try? lrclibSearch(track: track, withArtist: false)
+
+        var candidates: [Candidate] = []
+        if let c = await lrclibExact { candidates.append(c) }
+        if let c = await lrclibSearched { candidates.append(c) }
+        if let c = await lrclibTitleOnly { candidates.append(c) }
+
+        if let best = candidates.max(by: { $0.score < $1.score }) {
+            AppLog.log("歌詞: \(best.result.provider) を選択 (score \(best.score)) / 候補: \(candidates.map { $0.note }.joined(separator: ", "))")
+            return best.result
         }
-        // 2) LRCLIB search fallback
-        if let result = try? await lrclibSearch(track: track) {
-            return result
-        }
-        // 3) YouTube Music plain lyrics fallback (throws with reason)
+        AppLog.log("歌詞: LRCLIB で見つからず YouTube Music にフォールバック")
         return try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
     }
 
-    private func lrclibGet(track: Track) async throws -> LyricsResult? {
+    // MARK: - Scoring
+
+    private func score(synced: Bool, durationDelta: Double?, titleMatch: Bool, artistMatch: Bool, provider: String) -> Candidate {
+        var value = synced ? 1000 : 0
+        if titleMatch { value += 60 }
+        if artistMatch { value += 40 }
+        if let delta = durationDelta {
+            value += max(0, 60 - Int(delta) * 6)
+        }
+        let note = "\(provider)(synced=\(synced), Δduration=\(durationDelta.map { String(format: "%.1f", $0) } ?? "-"))"
+        return Candidate(result: LyricsResult(provider: provider, syncedLines: nil, plainLines: nil), score: value, note: note)
+    }
+
+    private func normalized(_ text: String) -> String {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .joined()
+    }
+
+    private func nameMatch(_ candidate: String, _ target: String) -> Bool {
+        let a = normalized(candidate)
+        let b = normalized(target)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a == b || a.contains(b) || b.contains(a)
+    }
+
+    // MARK: - LRCLIB
+
+    private func lrclibGet(track: Track) async throws -> Candidate? {
         var components = URLComponents(string: "https://lrclib.net/api/get")
         var items = [
             URLQueryItem(name: "track_name", value: track.title),
@@ -34,42 +76,47 @@ final class LyricsClient {
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return result(fromLRCLIBJSON: json)
+        return candidate(fromLRCLIBJSON: json, track: track)
     }
 
-    private func lrclibSearch(track: Track) async throws -> LyricsResult? {
+    private func lrclibSearch(track: Track, withArtist: Bool) async throws -> Candidate? {
         var components = URLComponents(string: "https://lrclib.net/api/search")
-        components?.queryItems = [
-            URLQueryItem(name: "track_name", value: track.title),
-            URLQueryItem(name: "artist_name", value: track.artist)
-        ]
+        var items = [URLQueryItem(name: "track_name", value: track.title)]
+        if withArtist {
+            items.append(URLQueryItem(name: "artist_name", value: track.artist))
+        }
+        components?.queryItems = items
         guard let url = components?.url else { return nil }
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
         guard let array = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
-        for entry in array {
-            if let result = result(fromLRCLIBJSON: entry) {
-                return result
-            }
-        }
-        return nil
+        return array.compactMap { candidate(fromLRCLIBJSON: $0, track: track) }.max(by: { $0.score < $1.score })
     }
 
-    private func result(fromLRCLIBJSON json: [String: Any]) -> LyricsResult? {
+    private func candidate(fromLRCLIBJSON json: [String: Any], track: Track) -> Candidate? {
+        let duration = (json["duration"] as? NSNumber)?.doubleValue
+        let delta = duration.map { abs($0 - Double(track.durationSeconds)) }
+        let titleOK = nameMatch(json["trackName"] as? String ?? "", track.title)
+        let artistOK = nameMatch(json["artistName"] as? String ?? "", track.artist)
         if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
             let lines = LRCParser.parse(synced)
             if !lines.isEmpty {
-                return LyricsResult(provider: "LRCLIB", syncedLines: lines, plainLines: nil)
+                var c = score(synced: true, durationDelta: delta, titleMatch: titleOK, artistMatch: artistOK, provider: "LRCLIB")
+                c = Candidate(result: LyricsResult(provider: "LRCLIB", syncedLines: lines, plainLines: nil), score: c.score, note: c.note)
+                return c
             }
         }
         if let plain = json["plainLyrics"] as? String, !plain.isEmpty {
             let lines = plain.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if !lines.isEmpty {
-                return LyricsResult(provider: "LRCLIB", syncedLines: nil, plainLines: lines)
+                var c = score(synced: false, durationDelta: delta, titleMatch: titleOK, artistMatch: artistOK, provider: "LRCLIB")
+                c = Candidate(result: LyricsResult(provider: "LRCLIB", syncedLines: nil, plainLines: lines), score: c.score, note: c.note)
+                return c
             }
         }
         return nil
     }
+
 }
 
 enum LRCParser {

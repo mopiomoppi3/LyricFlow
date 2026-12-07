@@ -157,6 +157,7 @@ struct LyricsView: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 40)
                 }
+                .mask(edgeFadeMask)
                 .onChange(of: current) { _, newValue in
                     withAnimation(.easeInOut(duration: 0.35)) {
                         proxy.scrollTo(newValue, anchor: .center)
