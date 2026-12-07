@@ -11,6 +11,7 @@ struct PlayerView: View {
     @State private var albumRef: ReleaseItem?
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
+    @State private var dragOffset: CGFloat = 0
     @State private var isScrubbing: Bool = false
     @State private var isVolumeScrubbing: Bool = false
     @State private var scrubValue: Double = 0
@@ -30,6 +31,7 @@ struct PlayerView: View {
                             } else if showLyrics {
                                 VStack(spacing: 0) {
                                     lyricsHeader(track: track)
+                                        .gesture(dismissDrag)
                                     LyricsView(
                                         track: track,
                                         state: lyricsState,
@@ -49,6 +51,7 @@ struct PlayerView: View {
                                     titleBlock(track: track)
                                     Spacer().frame(height: layout.gapBottom)
                                 }
+                                .gesture(dismissDrag)
                             }
                         }
                         .frame(height: max(geo.size.height - 303, 0))
@@ -71,6 +74,7 @@ struct PlayerView: View {
                 .padding(.horizontal, 20)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
+            .offset(y: dragOffset)
         }
         .task(id: player.currentTrack?.videoId) {
             await loadLyrics()
@@ -164,10 +168,48 @@ struct PlayerView: View {
         .onTapGesture {
             if !showHistory { dismissPlayer() }
         }
+        .gesture(dismissDrag)
     }
 
     private func dismissPlayer() {
         player.isFullPlayerPresented = false
+    }
+
+    /// Drag down to dismiss, restored after the user missed
+    /// it (v0.79 removed it while fixing the open motion).
+    /// It hangs only on places no other gesture competes
+    /// for — the grab handle row, the artwork block, the
+    /// lyrics/history header — so it can never be cancelled
+    /// mid-drag and leave the player stuck halfway (the
+    /// v0.74 bug, whose gesture covered the whole player and
+    /// fought the seek/volume/scroll gestures). Past the
+    /// threshold (or a flick) the player slides the rest of
+    /// the way out and the cover closes without animation;
+    /// short drags spring firmly back.
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                dragOffset = max(value.translation.height, 0)
+            }
+            .onEnded { value in
+                if value.translation.height > 110 || value.predictedEndTranslation.height > 240 {
+                    withAnimation(.easeIn(duration: 0.22)) {
+                        dragOffset = 900
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.23) {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            dismissPlayer()
+                        }
+                        dragOffset = 0
+                    }
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     // MARK: - Artwork mode
@@ -502,7 +544,7 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.top, 24)
+        .padding(.top, 20)
         .padding(.bottom, 4)
     }
 
@@ -551,7 +593,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 40)
+        .padding(.top, 36)
         .padding(.horizontal, 12)
         .background {
             // Kept in the hierarchy (invisible, untouchable) so
