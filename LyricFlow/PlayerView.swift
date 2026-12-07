@@ -831,15 +831,32 @@ struct PlayerView: View {
                     showHistory.toggle()
                 }
             } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 20))
-                    .foregroundStyle(showHistory ? Color.black : Color.white.opacity(0.8))
-                    .frame(width: 44, height: 44)
-                    .background {
-                        if showHistory {
-                            Circle().fill(Color.white)
+                Group {
+                    if showHistory {
+                        // Same disc as the lyrics button's
+                        // active state (the user's request:
+                        // same size, same colour) — a pale
+                        // translucent 34pt disc with the
+                        // glyph cut out of it. (It used to be
+                        // a solid white disc filling the
+                        // whole 44pt frame.)
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.5))
+                                .frame(width: 34, height: 34)
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 16))
+                                .foregroundStyle(Color.black)
+                                .blendMode(.destinationOut)
                         }
+                        .compositingGroup()
+                    } else {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color.white.opacity(0.8))
                     }
+                }
+                .frame(width: 44, height: 44)
             }
         }
         .background {
@@ -880,7 +897,20 @@ struct PlayerView: View {
     }
 
     private func historyPanel(artworkInset: CGFloat) -> some View {
-        ZStack(alignment: .top) {
+        VStack(spacing: 0) {
+            // The pinned header is IN FLOW at the top (not
+            // an overlay), so it needs no background at all:
+            // it sits on the player's gradient exactly like
+            // the lyrics-mode header. The grey
+            // ultraThinMaterial band it used to carry is
+            // gone (the user's report: なぞの背景の灰色
+            // やめて), and the rows scroll in the area
+            // below the header instead of underneath it.
+            if let track = player.currentTrack {
+                lyricsHeader(track: track)
+                    .padding(.horizontal, artworkInset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
                     if library.history.isEmpty {
@@ -915,15 +945,8 @@ struct PlayerView: View {
                         }
                     }
                 }
-                .padding(.top, 94)
+                .padding(.top, 4)
                 .padding(.bottom, 12)
-            }
-            if let track = player.currentTrack {
-                lyricsHeader(track: track)
-                    .padding(.horizontal, artworkInset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial)
-                    .zIndex(1)
             }
         }
     }
