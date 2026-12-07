@@ -65,9 +65,9 @@ struct ContentView: View {
                 // truly full-bleed like it was under the cover.
                 PlayerView()
                     .preferredColorScheme(.dark)
-                    .clipShape(RoundedRectangle(cornerRadius: playerCardOpen ? 0 : 40, style: .continuous))
-                    .scaleEffect(playerCardOpen ? 1 : 0.92, anchor: .bottom)
-                    .offset(y: playerCardOpen ? 0 : 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 55, style: .continuous))
+                    .scaleEffect(playerCardOpen ? 1 : 0.96, anchor: .bottom)
+                    .offset(y: playerCardOpen ? 0 : 110)
                     .shadow(color: Color.black.opacity(playerCardOpen ? 0 : 0.25), radius: 26, x: 0, y: 10)
                     .ignoresSafeArea()
                     .zIndex(1)

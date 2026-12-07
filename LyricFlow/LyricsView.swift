@@ -301,7 +301,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// of the near-linear spring used before. Used for every
     /// follow scroll and for the settle-back after a manual drag.
     private var scrollAnimation: Animation {
-        .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.6)
+        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85)
     }
 
     private var focusSlotHeight: CGFloat {
