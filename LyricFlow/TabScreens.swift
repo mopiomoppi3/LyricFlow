@@ -1420,7 +1420,7 @@ struct GenrePageView: View {
             // no official playlist (or no tracks) comes
             // back.
             if let top = playlists.first {
-                let tracks = await InnertubeClient.shared.fetchPlaylistTracks(top)
+                let tracks = (try? await InnertubeClient.shared.fetchPlaylistTracks(top)) ?? []
                 if !tracks.isEmpty {
                     songs = Array(tracks.prefix(20))
                 }

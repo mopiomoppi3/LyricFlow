@@ -964,10 +964,8 @@ struct SyncedLyricsScroller: View, Equatable {
             // The moment (in playback time) the focused
             // line became active — when the list scrolled.
             let focusedMoment: Double = {
-                guard flow.indices.contains(followPos),
-                      let li = flow[followPos].lineIndex,
-                      lines.indices.contains(li) else { return -1 }
-                return lines[li].start - offset
+                guard items.indices.contains(followPos) else { return -1 }
+                return items[followPos].start - offset
             }()
             return AnyView(
                 WaitingWave(player: player, distance: rawDistance, interacting: interacting, focusMoment: focusedMoment) {
@@ -1018,12 +1016,8 @@ private struct WaitingWave<Content: View>: View {
             // This line's recoil clock: the scroll moment
             // plus a small delay per line of distance.
             let local = (t - focusMoment) - Double(distance) * 0.05
-            let hump: Double
-            if player.isPlaying && !interacting && local >= 0 && local < 1.1 {
-                hump = sin(local / 1.1 * Double.pi)
-            } else {
-                hump = 0
-            }
+            let live = player.isPlaying && !interacting && local >= 0 && local < 1.1
+            let hump = live ? sin(local / 1.1 * Double.pi) : 0
             content()
                 .offset(y: CGFloat(2.2 * hump))
                 .animation(.easeOut(duration: 0.3), value: hump)
