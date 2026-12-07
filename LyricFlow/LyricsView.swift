@@ -160,24 +160,20 @@ struct LyricsView: View {
     }
 }
 
-// MARK: - Synced lyrics scroller (single shared spring, no stagger)
+// MARK: - Synced lyrics scroller (plain ScrollView, like the real app)
 //
-// Every line shares ONE offset, animated by a single spring when the
-// active line changes -- no per-line stagger, no extra movement, the
-// whole block glides up by exactly one line like the real app.
-// The list itself never observes the playback clock: a guarded
-// onReceive updates the follow position only when the active line
-// actually changes, the karaoke sweep lives in a small leaf view
-// that observes the player on its own, and the interlude dots do
-// the same. All rows stay rendered: swapping rows in and out mid-
-// scroll changed the measured heights and rebuilt the list during
-// the spring, which was a source of stutter.
-// While the user drags, the follow and the blur/depth effects are
-// suspended so everything reads clearly; a few seconds after the
-// drag ends it springs back to the active line.
+// A regular ScrollView whose content is scrolled with scrollTo
+// when the active line changes: the previous line is anchored to
+// the top and the active line sits directly below it. Real layout
+// heights drive everything -- no offset arithmetic, no estimated
+// geometry -- so rows can never overlap or jump. The list itself
+// never observes the playback clock: a guarded onReceive updates
+// the follow position only when the active line actually changes,
+// the karaoke sweep lives in a small leaf view that observes the
+// player on its own, and the interlude dots do the same. While
+// the user drags, the follow is suspended; a few seconds after
+// the drag ends it scrolls back to the active line.
 
-/// Splits text into the rows it actually wraps to at the given font
-/// size/weight and width, using NSLayoutManager.
 private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     let weight: UIFont.Weight
@@ -228,15 +224,11 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
-    @State private var rowHeights: [Int: CGFloat] = [:]
     @State private var followPos: Int = 0
-    @State private var dragShift: CGFloat = 0
-    @State private var dragBase: CGFloat = 0
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
-    private var dotsHeight: CGFloat { CGFloat(fontSize) * 1.32 }
 
     /// One row of the flow: either a lyric line or an interlude-dots
     /// slot inserted where the gap to the next line is 5s or more
@@ -292,50 +284,69 @@ struct SyncedLyricsScroller: View, Equatable {
         return flow[followPos].lineIndex ?? -1
     }
 
+    /// The row scrolled to the top: the one just before the focused
+    /// row, so the previous line sits at the top and the active line
+    /// directly below it, like the real app.
+    private func anchorPos(for pos: Int) -> Int {
+        max(pos - 1, 0)
+    }
+
     var body: some View {
         let flow = items
         return VStack(spacing: 0) {
             GeometryReader { geo in
                 let contentWidth = max(geo.size.width - 24, 0)
-                let followShift = -prefixHeight(upTo: max(followPos - 1, 0), in: flow)
-                ZStack(alignment: .topLeading) {
-                    ForEach(flow.indices, id: \.self) { pos in
-                        let item = flow[pos]
-                        Group {
-                            if let lineIndex = item.lineIndex {
-                                lineView(line: lines[lineIndex], contentWidth: contentWidth)
-                                    .onTapGesture {
-                                        endInteractionNow()
-                                        onSeek(lines[lineIndex].time)
-                                    }
-                            } else {
-                                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: dotsHeight)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: spacing) {
+                        ForEach(flow.indices, id: \.self) { pos in
+                            let item = flow[pos]
+                            Group {
+                                if let lineIndex = item.lineIndex {
+                                    lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                        .onTapGesture {
+                                            endInteractionNow()
+                                            onSeek(lines[lineIndex].time)
+                                        }
+                                } else {
+                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
+                                }
                             }
+                            .id(item.id)
                         }
-                        .offset(y: 10 + topOf(pos, in: flow) + followShift + dragShift)
-                        .animation(.spring(response: 0.58, dampingFraction: 0.85).delay(pos > followPos ? min(Double(pos - followPos) * 0.02, 0.12) : 0), value: followPos)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+                    .padding(.bottom, 60)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .mask(edgeFadeMask)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 6)
+                        .onChanged { _ in
+                            settleTask?.cancel()
+                            interacting = true
+                        }
+                        .onEnded { _ in
+                            scheduleSettle(proxy: proxy, flow: flow)
+                        }
+                )
+                .onAppear {
+                    followPos = focusPos(for: player.currentTime + offset, in: flow)
+                    proxy.scrollTo(flow[anchorPos(for: followPos)].id, anchor: .top)
+                }
+                .onChange(of: followPos) { oldValue, newValue in
+                    guard !interacting, flow.indices.contains(newValue) else { return }
+                    let target = flow[anchorPos(for: newValue)].id
+                    if abs(newValue - oldValue) > 2 {
+                        proxy.scrollTo(target, anchor: .top)
+                    } else {
+                        withAnimation(.spring(response: 0.58, dampingFraction: 0.85)) {
+                            proxy.scrollTo(target, anchor: .top)
+                        }
                     }
                 }
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
-                .contentShape(Rectangle())
-                .gesture(dragGesture(containerHeight: geo.size.height, followShift: followShift, flow: flow))
-                .onAppear {
-                    rebuildHeights(contentWidth: contentWidth, flow: flow)
-                    followPos = focusPos(for: player.currentTime + offset, in: flow)
-                }
-                .onChange(of: geo.size.width) { _, newWidth in
-                    rebuildHeights(contentWidth: max(newWidth - 24, 0), flow: flow)
-                }
-                .onChange(of: fontSize) { _, _ in
-                    rebuildHeights(contentWidth: contentWidth, flow: flow)
-                }
-                .onChange(of: fontWeightName) { _, _ in
-                    rebuildHeights(contentWidth: contentWidth, flow: flow)
-                }
             }
-            .mask(edgeFadeMask)
             .onReceive(player.$currentTime) { t in
                 let f = focusPos(for: t + offset, in: flow)
                 if f != followPos && !interacting {
@@ -347,6 +358,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.55))
                     .padding(.bottom, 8)
+            }
             }
         }
     }
@@ -362,54 +374,6 @@ struct SyncedLyricsScroller: View, Equatable {
             startPoint: .top,
             endPoint: .bottom
         )
-    }
-
-    // MARK: - Geometry (deterministic: computed once, never measured back)
-    //
-    // Row heights come from the TextKit wrap estimate only. Nothing
-    // is read back from the layout, so a height can never change
-    // underneath an in-flight scroll -- the feedback loop through
-    // measured preferences (worst during the dots' height
-    // animation) was what made the scroll stutter and the rows
-    // jump. A dots slot contributes its full height only while it
-    // is the focused slot; that change rides the same spring as
-    // the scroll because both key on followPos.
-
-    private func rebuildHeights(contentWidth: CGFloat, flow: [FlowItem]) {
-        var heights: [Int: CGFloat] = [:]
-        for item in flow {
-            if let lineIndex = item.lineIndex {
-                let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
-                heights[item.id] = CGFloat(rows) * CGFloat(fontSize) * 1.32
-            } else {
-                heights[item.id] = 0
-            }
-        }
-        rowHeights = heights
-    }
-
-    private func effectiveHeight(_ item: FlowItem, at pos: Int) -> CGFloat {
-        if item.lineIndex == nil {
-            return pos == followPos ? dotsHeight : 0
-        }
-        return rowHeights[item.id] ?? dotsHeight
-    }
-
-    private func topOf(_ pos: Int, in flow: [FlowItem]) -> CGFloat {
-        var total: CGFloat = 0
-        for p in flow.indices where p < pos {
-            total += effectiveHeight(flow[p], at: p) + spacing
-        }
-        return total
-    }
-
-    private func prefixHeight(upTo pos: Int, in flow: [FlowItem]) -> CGFloat {
-        topOf(pos, in: flow)
-    }
-
-    private func totalHeight(in flow: [FlowItem]) -> CGFloat {
-        guard !flow.isEmpty else { return 0 }
-        return topOf(flow.count - 1, in: flow) + effectiveHeight(flow[flow.count - 1], at: flow.count - 1)
     }
 
     private func lineEnd(at index: Int) -> Double {
@@ -429,45 +393,24 @@ struct SyncedLyricsScroller: View, Equatable {
 
     // MARK: - Manual scrolling
 
-    private func dragGesture(containerHeight: CGFloat, followShift: CGFloat, flow: [FlowItem]) -> some Gesture {
-        DragGesture(minimumDistance: 6)
-            .onChanged { value in
-                settleTask?.cancel()
-                if !interacting {
-                    interacting = true
-                    dragBase = dragShift
-                }
-                let minTotal = -(totalHeight(in: flow) + 10 - containerHeight) - 40
-                let maxTotal: CGFloat = 30
-                let wanted = followShift + dragBase + value.translation.height
-                let clamped = min(max(wanted, minTotal), maxTotal)
-                dragShift = clamped - followShift
-            }
-            .onEnded { _ in
-                scheduleSettle()
-            }
-    }
-
-    private func scheduleSettle() {
+    private func scheduleSettle(proxy: ScrollViewProxy, flow: [FlowItem]) {
         settleTask?.cancel()
         settleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if Task.isCancelled { return }
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
-                dragShift = 0
-                interacting = false
-                followPos = focusPos(for: player.currentTime + offset, in: items)
+            interacting = false
+            followPos = focusPos(for: player.currentTime + offset, in: items)
+            if flow.indices.contains(followPos) {
+                withAnimation(.spring(response: 0.58, dampingFraction: 0.85)) {
+                    proxy.scrollTo(flow[anchorPos(for: followPos)].id, anchor: .top)
+                }
             }
         }
     }
 
     private func endInteractionNow() {
         settleTask?.cancel()
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
-            dragShift = 0
-            interacting = false
-            followPos = focusPos(for: player.currentTime + offset, in: items)
-        }
+        interacting = false
     }
 
     // MARK: - Lines
