@@ -80,9 +80,7 @@ struct ContentView: View {
             .tag(AppTab.search)
         }
         .tabViewBottomAccessory {
-            if player.currentTrack != nil {
-                MiniPlayerAccessory()
-            }
+            MiniPlayerAccessory()
         }
     }
 
@@ -133,9 +131,42 @@ struct ContentView: View {
 @available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
     @EnvironmentObject private var player: PlayerController
+    @EnvironmentObject private var library: LibraryStore
 
     var body: some View {
-        if let track = player.currentTrack {
+        if player.currentTrack == nil {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(.secondarySystemBackground))
+                    .frame(width: 30, height: 30)
+                    .overlay {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+                Text("再生停止中")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button {
+                    if let last = library.history.first {
+                        player.select(last, library: library, queue: library.history)
+                    }
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.title3)
+                        .foregroundStyle(library.history.isEmpty ? Color.secondary.opacity(0.4) : Color.primary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .disabled(library.history.isEmpty)
+                Image(systemName: "forward.fill")
+                    .font(.body)
+                    .foregroundStyle(Color.secondary.opacity(0.4))
+                    .frame(width: 36, height: 36)
+            }
+            .padding(.horizontal, 8)
+        } else if let track = player.currentTrack {
             HStack(spacing: 10) {
                 Group {
                     if let url = track.thumbnailURL {
@@ -155,8 +186,8 @@ struct MiniPlayerAccessory: View {
                             }
                     }
                 }
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .frame(width: 30, height: 30)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track.title)
@@ -170,6 +201,14 @@ struct MiniPlayerAccessory: View {
                     }
                 }
                 Spacer(minLength: 4)
+                Button {
+                    player.playPrevious()
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.body)
+                        .frame(width: 32, height: 36)
+                }
+                .buttonStyle(.plain)
                 Button {
                     player.togglePlayPause()
                 } label: {
