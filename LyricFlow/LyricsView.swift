@@ -961,8 +961,16 @@ struct SyncedLyricsScroller: View, Equatable {
         // offset: it never touches the layout, the scroll
         // position, or the lines' blur and opacity.
         if !isCurrent, line.index > referenceLineIndex, rawDistance <= 6 {
+            // The moment (in playback time) the focused
+            // line became active — when the list scrolled.
+            let focusedMoment: Double = {
+                guard flow.indices.contains(followPos),
+                      let li = flow[followPos].lineIndex,
+                      lines.indices.contains(li) else { return -1 }
+                return lines[li].start - offset
+            }()
             return AnyView(
-                WaitingWave(player: player, distance: rawDistance, active: !interacting && player.isPlaying) {
+                WaitingWave(player: player, distance: rawDistance, interacting: interacting, focusMoment: focusedMoment) {
                     base
                 }
             )
@@ -976,21 +984,36 @@ struct SyncedLyricsScroller: View, Equatable {
 /// active line, so a slow ripple runs down the stack. The
 /// clock ticks twice a second and the offset animates
 /// between ticks, so the motion is continuous without
-/// re-rendering the lines at frame rate. The wave runs
-/// ONLY while the synced lyrics are actually scrolling
-/// (the user's rule): following playback, not while the
-/// user is scrolling by hand and not while paused — in
-/// those states the offset eases back to zero.
+/// re-rendering the lines at frame rate.
+///
+/// The wave lives ONLY in the short window right after
+/// the list actually scrolls to a new line (the user's
+/// rule: 歌詞が同期歌詞でスクロールされた時だけ). The
+/// first version ran it for the whole time a song was
+/// playing — and because the gate read `isPlaying`
+/// through a non-observed player reference inside an
+/// Equatable scroller, it did not even stop on pause:
+/// the lines kept bobbing the whole time, which the
+/// user called 不快. Now the player is observed, and
+/// the window is measured on the playback clock itself:
+/// 1.6 seconds from the focused line's start, then the
+/// lines rest until the next scroll.
 private struct WaitingWave<Content: View>: View {
-    var player: PlayerController
+    @ObservedObject var player: PlayerController
     var distance: Int
-    var active: Bool
+    var interacting: Bool
+    /// Playback time (offset-adjusted) at which the
+    /// focused line became active — the scroll moment.
+    var focusMoment: Double
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.5)) { _ in
             let t = player.livePlaybackTime()
-            let wave = active ? sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55) : 0
+            let sinceScroll = t - focusMoment
+            let live = player.isPlaying && !interacting
+                && sinceScroll >= 0 && sinceScroll < 1.6
+            let wave = live ? sin(t / 2.8 * 2 * Double.pi - Double(distance) * 0.55) : 0
             content()
                 .offset(y: CGFloat(2.2 * wave))
                 .animation(.easeInOut(duration: 0.6), value: wave)
