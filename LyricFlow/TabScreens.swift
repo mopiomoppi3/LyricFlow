@@ -466,22 +466,26 @@ private struct SearchCategory: Identifiable {
 
 struct SearchView: View {
     @EnvironmentObject private var player: PlayerController
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var searchHistory = SearchHistoryStore.shared
     @State private var query: String = ""
     @State private var results: [Track] = []
     @State private var isSearching: Bool = false
     @State private var errorMessage: String?
-    @State private var hasSearched: Bool = false
     @State private var showSettings: Bool = false
+    @State private var segment: Int = 0
+    @State private var searchTask: Task<Void, Never>?
+    @FocusState private var fieldFocused: Bool
 
     private let categories: [SearchCategory] = [
         SearchCategory(label: "J-Pop", color: Color(red: 0.96, green: 0.25, blue: 0.40)),
         SearchCategory(label: "アニメ", color: .purple),
+        SearchCategory(label: "J-ヒップホップ", color: .blue),
         SearchCategory(label: "J-ロック", color: .orange),
         SearchCategory(label: "K-Pop", color: Color(red: 0.85, green: 0.20, blue: 0.55)),
         SearchCategory(label: "ポップ", color: .pink),
         SearchCategory(label: "キッズ", color: .green),
-        SearchCategory(label: "ランキング", color: Color(red: 0.42, green: 0.45, blue: 0.12)),
-        SearchCategory(label: "ラジオ", color: .red)
+        SearchCategory(label: "ランキング", color: Color(red: 0.42, green: 0.45, blue: 0.12))
     ]
 
     private let categoryColumns: [GridItem] = [
@@ -489,10 +493,22 @@ struct SearchView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    /// The search UI is in its active state while the field is
+    /// focused or a query is present.
+    private var searching: Bool { fieldFocused || !query.isEmpty }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                searchField
+                searchFieldRow
+                if searching {
+                    Picker("", selection: $segment) {
+                        Text("Apple Music").tag(0)
+                        Text("ライブラリ").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
                 content
             }
             .padding(.horizontal, 16)
@@ -505,7 +521,7 @@ struct SearchView: View {
                 Button {
                     showSettings = true
                 } label: {
-                    Image(systemName: "gearshape")
+                    accountIcon
                 }
             }
         }
@@ -513,78 +529,174 @@ struct SearchView: View {
             SettingsView()
         }
         .floatingChromeInset(player: player)
+        .onChange(of: query) { _, _ in scheduleSearch() }
+        .onChange(of: segment) { _, _ in scheduleSearch() }
+        .onChange(of: player.currentTrack?.videoId) { _, _ in
+            // Playing a song dismisses the keyboard (it used to
+            // stay up until the keyboard's own search button was
+            // pressed) and files the song under recent searches
+            // when it was picked from a search context.
+            if fieldFocused { fieldFocused = false }
+            if let track = player.currentTrack,
+               results.contains(where: { $0.videoId == track.videoId })
+                || libraryResults.contains(where: { $0.videoId == track.videoId })
+                || searchHistory.tracks.contains(where: { $0.videoId == track.videoId }) {
+                searchHistory.record(track)
+            }
+        }
     }
 
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("アーティスト、曲、歌詞、その他", text: $query)
-                .submitLabel(.search)
-                .onSubmit { runSearch() }
-            if !query.isEmpty {
+    /// The top-right account icon: the YouTube account's avatar
+    /// once login lands; until then the grey default icon.
+    private var accountIcon: some View {
+        ZStack {
+            Circle()
+                .fill(Color(.systemGray3))
+            Image(systemName: "person.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(.white)
+        }
+        .frame(width: 36, height: 36)
+    }
+
+    private var searchFieldRow: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("アーティスト、曲、歌詞、その他", text: $query)
+                    .submitLabel(.search)
+                    .focused($fieldFocused)
+                    .onSubmit { runSearchNow() }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: searching ? 20 : 10))
+            if searching {
                 Button {
-                    query = ""
-                    results = []
-                    hasSearched = false
-                    errorMessage = nil
+                    closeSearch()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .background(Color(.secondarySystemBackground), in: Circle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder
     private var content: some View {
-        if isSearching {
-            HStack {
-                ProgressView()
-                Text("Searching...")
-                    .foregroundStyle(.secondary)
-            }
-        } else if let errorMessage = errorMessage {
+        if !searching {
+            categorySection
+        } else if segment == 1 {
+            libraryContent
+        } else if query.isEmpty {
+            recentSection
+        } else if let errorMessage = errorMessage, results.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Search failed")
+                Text("検索できませんでした")
                     .font(.headline)
                 Text(errorMessage)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button("Retry") { runSearch() }
+                Button("リトライ") { runSearchNow() }
             }
-        } else if hasSearched && !query.isEmpty {
-            if results.isEmpty {
-                Text("No songs found. Try another keyword.")
+        } else if !results.isEmpty {
+            resultsList(results)
+        } else if isSearching {
+            HStack {
+                ProgressView()
+                Text("検索中...")
                     .foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(results) { track in
-                        SongRow(track: track, queue: results)
-                            .padding(.vertical, 5)
-                        Divider()
-                            .padding(.leading, 64)
-                    }
-                }
             }
         } else {
-            categorySection
+            Text("見つかりませんでした")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("最近検索された項目")
+                    .font(.headline)
+                Spacer()
+                if !searchHistory.tracks.isEmpty {
+                    Button("消去") {
+                        searchHistory.clear()
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                }
+            }
+            if searchHistory.tracks.isEmpty {
+                Text("まだ検索履歴がありません")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                resultsList(searchHistory.tracks)
+            }
+        }
+    }
+
+    private var libraryResults: [Track] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        var seen = Set<String>()
+        var all: [Track] = []
+        for track in library.favorites + library.history where seen.insert(track.videoId).inserted {
+            all.append(track)
+        }
+        if q.isEmpty { return all }
+        return all.filter {
+            $0.title.lowercased().contains(q)
+                || $0.artist.lowercased().contains(q)
+                || $0.album.lowercased().contains(q)
+        }
+    }
+
+    private var libraryContent: some View {
+        Group {
+            if libraryResults.isEmpty {
+                Text(query.isEmpty ? "ライブラリに曲がありません" : "ライブラリに見つかりませんでした")
+                    .foregroundStyle(.secondary)
+            } else {
+                resultsList(libraryResults)
+            }
+        }
+    }
+
+    private func resultsList(_ tracks: [Track]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(tracks) { track in
+                SongRow(track: track, queue: tracks)
+                    .padding(.vertical, 5)
+                Divider()
+                    .padding(.leading, 64)
+            }
         }
     }
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("カテゴリ")
-                .font(.title3.weight(.bold))
             LazyVGrid(columns: categoryColumns, spacing: 12) {
                 ForEach(categories) { category in
                     Button {
+                        segment = 0
                         query = category.label
-                        runSearch()
+                        fieldFocused = true
+                        runSearchNow()
                     } label: {
                         ZStack(alignment: .bottomLeading) {
                             category.color
@@ -599,29 +711,61 @@ struct SearchView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Text("Search YouTube Music songs. Results play directly.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
     }
 
-    private func runSearch() {
+    /// Live results while typing: every keystroke (IME
+    /// composition included) schedules a search after a short
+    /// debounce, without waiting for the search button.
+    private func scheduleSearch() {
+        searchTask?.cancel()
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return }
-        isSearching = true
-        errorMessage = nil
-        Task {
-            do {
-                let found = try await InnertubeClient.shared.searchSongs(query: trimmed)
-                results = found
-                hasSearched = true
-                isSearching = false
-            } catch {
-                errorMessage = error.localizedDescription
-                hasSearched = true
+        guard segment == 0, !trimmed.isEmpty else {
+            if trimmed.isEmpty {
+                results = []
+                errorMessage = nil
                 isSearching = false
             }
+            return
         }
+        isSearching = true
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if Task.isCancelled { return }
+            await performSearch(trimmed)
+        }
+    }
+
+    private func runSearchNow() {
+        searchTask?.cancel()
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard segment == 0, !trimmed.isEmpty else { return }
+        isSearching = true
+        searchTask = Task {
+            await performSearch(trimmed)
+        }
+    }
+
+    private func performSearch(_ trimmed: String) async {
+        do {
+            let found = try await InnertubeClient.shared.searchSongs(query: trimmed)
+            if Task.isCancelled { return }
+            results = found
+            errorMessage = nil
+        } catch {
+            if Task.isCancelled { return }
+            errorMessage = error.localizedDescription
+        }
+        isSearching = false
+    }
+
+    private func closeSearch() {
+        searchTask?.cancel()
+        query = ""
+        results = []
+        errorMessage = nil
+        isSearching = false
+        fieldFocused = false
     }
 }
 

@@ -150,6 +150,44 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+}
+
+/// Tracks the user picked from search results, newest first —
+/// the search tab's "recently searched items".
+final class SearchHistoryStore: ObservableObject {
+    static let shared = SearchHistoryStore()
+
+    @Published private(set) var tracks: [Track] = []
+
+    private let fileURL: URL
+
+    init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        fileURL = (docs ?? URL(fileURLWithPath: NSTemporaryDirectory())).appendingPathComponent("search-history.json")
+        if let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode([Track].self, from: data) {
+            tracks = decoded
+        }
+    }
+
+    func record(_ track: Track) {
+        tracks.removeAll { $0.videoId == track.videoId }
+        tracks.insert(track, at: 0)
+        if tracks.count > 30 { tracks = Array(tracks.prefix(30)) }
+        save()
+    }
+
+    func clear() {
+        tracks = []
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(tracks) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
+    }
+
     func recordPlay(_ track: Track) {
         history.removeAll { $0.videoId == track.videoId }
         history.insert(track, at: 0)
