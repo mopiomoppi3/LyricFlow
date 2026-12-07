@@ -122,7 +122,162 @@ struct LyricsView: View {
         )
     }
 
-    private func currentIndex(in lines: [LyricLine]) -> Int {
+    private func syncedView(lines: [LyricLine], provider: String) -> some View {
+        SyncedLyricsScroller(
+            lines: lines,
+            provider: provider,
+            currentTime: currentTime,
+            durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
+            onSeek: onSeek
+        )
+        .id(track?.videoId ?? "")
+    }
+
+    private func plainView(lines: [String], provider: String) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: fontWeightName)))
+                            .foregroundStyle(lyricsTextColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 40)
+            }
+            .mask(edgeFadeMask)
+            if showProvider {
+                Text("Lyrics: \(provider) (not time-synced)")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
+// MARK: - Synced lyrics scroller (per-line staggered spring wave)
+//
+// No ScrollViewReader and no bulk scrolling: every line carries its
+// own offset(y:), animated with a spring whose delay grows with the
+// line's distance from the active line, so a change ripples through
+// the list like a wave -- the active line moves first and the lines
+// below chase it 0.04s apart. While the user drags, the follow and
+// the blur/depth effects are suspended so everything reads clearly;
+// a few seconds after the drag ends it springs back to the active
+// line and the wave resumes.
+
+private struct LineHeightKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+struct SyncedLyricsScroller: View {
+    var lines: [LyricLine]
+    var provider: String
+    var currentTime: Double
+    var durationSeconds: Double
+    var onSeek: (Double) -> Void
+
+    @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
+    @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "medium"
+    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
+    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
+
+    @State private var lineHeights: [Int: CGFloat] = [:]
+    @State private var followIndex: Int = 0
+    @State private var dragShift: CGFloat = 0
+    @State private var dragBase: CGFloat = 0
+    @State private var interacting: Bool = false
+    @State private var settleTask: Task<Void, Never>? = nil
+
+    private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
+    private var current: Int { currentIndex() }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                let contentWidth = max(geo.size.width - 24, 0)
+                let followShift = -prefixHeight(upTo: max(followIndex - 1, 0), contentWidth: contentWidth)
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: spacing) {
+                        ForEach(lines) { line in
+                            lineView(line: line, contentWidth: contentWidth)
+                                .background(GeometryReader { g in
+                                    Color.clear.preference(key: LineHeightKey.self, value: [line.index: g.size.height])
+                                })
+                                .offset(y: followShift + dragShift)
+                                .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(min(abs(line.index - followIndex), 12)) * 0.04), value: followIndex)
+                                .onTapGesture {
+                                    endInteractionNow()
+                                    onSeek(line.time)
+                                }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(dragGesture(containerHeight: geo.size.height, contentWidth: contentWidth, followShift: followShift))
+            }
+            .mask(edgeFadeMask)
+            .onPreferenceChange(LineHeightKey.self) { heights in
+                lineHeights.merge(heights) { _, new in new }
+            }
+            .onAppear {
+                followIndex = current
+            }
+            .onChange(of: current) { _, newValue in
+                if !interacting {
+                    followIndex = newValue
+                }
+            }
+            if showProvider {
+                Text("Lyrics: \(provider)")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private var edgeFadeMask: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: 0.07),
+                .init(color: .black, location: 0.93),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    // MARK: - Geometry
+
+    private func height(of line: LyricLine, contentWidth: CGFloat) -> CGFloat {
+        if let measured = lineHeights[line.index] { return measured }
+        let rows = wrappedRows(text: line.text, maxWidth: contentWidth).count
+        return CGFloat(rows) * CGFloat(fontSize) * 1.32
+    }
+
+    private func prefixHeight(upTo index: Int, contentWidth: CGFloat) -> CGFloat {
+        var total: CGFloat = 0
+        for line in lines where line.index < index {
+            total += height(of: line, contentWidth: contentWidth) + spacing
+        }
+        return total
+    }
+
+    private func currentIndex() -> Int {
         let adjusted = currentTime + offset
         var index = 0
         for (i, line) in lines.enumerated() {
@@ -135,80 +290,89 @@ struct LyricsView: View {
         return index
     }
 
-    private func lineEnd(for lines: [LyricLine], at index: Int, trackDuration: Double) -> Double {
+    private func lineEnd(at index: Int) -> Double {
         if index + 1 < lines.count { return lines[index + 1].time }
-        if trackDuration > 0 { return trackDuration }
+        if durationSeconds > 0 { return durationSeconds }
         return lines[index].time + 5
     }
 
-    private func syncedView(lines: [LyricLine], provider: String) -> some View {
-        let current = currentIndex(in: lines)
-        return GeometryReader { geo in
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: fontSize * 0.9) {
-                        ForEach(lines) { line in
-                            lineView(line: line, lines: lines, current: current, contentWidth: max(geo.size.width - 24, 0))
-                                .id(line.index)
-                                .onTapGesture {
-                                    onSeek(line.time)
-                                }
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 40)
+    // MARK: - Manual scrolling
+
+    private func dragGesture(containerHeight: CGFloat, contentWidth: CGFloat, followShift: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                settleTask?.cancel()
+                if !interacting {
+                    interacting = true
+                    dragBase = dragShift
                 }
-                .mask(edgeFadeMask)
-                .onChange(of: current) { _, newValue in
-                    withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
-                        proxy.scrollTo(newValue, anchor: UnitPoint(x: 0.5, y: 0.16))
-                    }
-                }
-                .onAppear {
-                    proxy.scrollTo(current, anchor: UnitPoint(x: 0.5, y: 0.16))
-                }
+                let totalHeight = prefixHeight(upTo: lines.count, contentWidth: contentWidth) + 10
+                let minTotal = -(totalHeight - containerHeight) - 40
+                let maxTotal: CGFloat = 30
+                let wanted = followShift + dragBase + value.translation.height
+                let clamped = min(max(wanted, minTotal), maxTotal)
+                dragShift = clamped - followShift
             }
-            if showProvider {
-                Text("Lyrics: \(provider)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.bottom, 8)
+            .onEnded { _ in
+                scheduleSettle()
             }
-        }
+    }
+
+    private func scheduleSettle() {
+        settleTask?.cancel()
+        settleTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if Task.isCancelled { return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+                dragShift = 0
+                interacting = false
+                followIndex = current
+            }
         }
     }
 
+    private func endInteractionNow() {
+        settleTask?.cancel()
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+            dragShift = 0
+            interacting = false
+            followIndex = current
+        }
+    }
+
+    // MARK: - Lines
+
     @ViewBuilder
-    private func lineView(line: LyricLine, lines: [LyricLine], current: Int, contentWidth: CGFloat) -> some View {
-        let distance = abs(line.index - current)
+    private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         let isCurrent = line.index == current
-        let isPast = line.index < current
-        let blurRadius: CGFloat = isCurrent ? 0 : isPast ? (distance == 1 ? 0.8 : min(1.6 + CGFloat(distance - 2) * 1.3, 5)) : min(CGFloat(distance) * 1.3, 6.5)
-        let baseOpacity: Double = isCurrent ? 1.0 : isPast ? 0.35 : max(0.52 - Double(distance) * 0.055, 0.2)
+        let distance = abs(line.index - current)
+        let blurRadius: CGFloat = interacting ? 0 : isCurrent ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let baseOpacity: Double = interacting ? 0.95 : isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
+        let scale: CGFloat = interacting ? 1.0 : isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         Group {
-            if line.index == current {
-                sweptLine(line: line, lines: lines, contentWidth: contentWidth)
+            if isCurrent {
+                sweptLine(line: line, contentWidth: contentWidth)
             } else {
                 Text(line.text)
-                    .foregroundStyle(lyricsTextColor)
+                    .foregroundStyle(Color.white)
             }
         }
-        .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: fontWeightName)))
+        .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: fontWeightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
+        .scaleEffect(scale, anchor: .leading)
+        .animation(.easeInOut(duration: 0.25), value: interacting ? -1 : current)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The current line. The text is split into its REAL wrapped rows
-    /// (measured with TextKit for this exact font and width) and the
-    /// white sweep runs through the rows in reading order: row 1 fills,
-    /// then row 2, then row 3. Before this, one horizontal gradient
-    /// covered the whole wrapped block, so every row lit up at once.
-    private func sweptLine(line: LyricLine, lines: [LyricLine], contentWidth: CGFloat) -> some View {
+    /// The current line, swept row by row in reading order (the text
+    /// is split into its real wrapped rows with TextKit). LRCLIB gives
+    /// line-level timestamps only, so the sweep is distributed evenly
+    /// across the line's span.
+    private func sweptLine(line: LyricLine, contentWidth: CGFloat) -> some View {
         let adjusted = currentTime + offset
         let start = line.time
-        let end = lineEnd(for: lines, at: line.index, trackDuration: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0)
+        let end = lineEnd(at: line.index)
         let span = max(end - start, 0.1)
         let fraction = min(max((adjusted - start) / span, 0), 1)
         let rows = wrappedRows(text: line.text, maxWidth: contentWidth)
@@ -273,29 +437,5 @@ struct LyricsView: View {
             if glyphRange.length == 0 { break }
         }
         return rows.isEmpty ? [text] : rows
-    }
-
-    private func plainView(lines: [String], provider: String) -> some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: fontWeightName)))
-                            .foregroundStyle(lyricsTextColor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 40)
-            }
-            .mask(edgeFadeMask)
-            if showProvider {
-                Text("Lyrics: \(provider) (not time-synced)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.bottom, 8)
-            }
-        }
     }
 }
