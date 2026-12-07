@@ -1248,7 +1248,7 @@ struct InterludeDotsView: View {
     /// completing exactly when the next line enters and
     /// flowing into the dart-away shrink. No charge-up.
     private var finaleWindow: Double {
-        min(0.55, totalDuration / 2)
+        min(0.7, totalDuration / 2)
     }
 
     private var finaleStart: Double {
