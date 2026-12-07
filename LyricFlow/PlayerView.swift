@@ -573,7 +573,7 @@ struct PlayPauseMorph: Shape {
         path.move(to: ends[n - 1])
         for i in 0..<n {
             path.addLine(to: starts[i])
-            path.addQuadCurve(to: ends[i], controlPoint: pts[i])
+            path.addQuadCurve(to: ends[i], control: pts[i])
         }
         path.closeSubpath()
     }
