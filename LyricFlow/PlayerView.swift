@@ -30,7 +30,7 @@ struct PlayerView: View {
                                     LyricsView(
                                         track: track,
                                         state: lyricsState,
-                                        currentTime: player.currentTime,
+                                        player: player,
                                         transparentBackground: true
                                     ) { time in
                                         player.seek(to: time)
@@ -40,13 +40,13 @@ struct PlayerView: View {
                             } else {
                                 VStack(spacing: 0) {
                                     Spacer().frame(height: 8)
-                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 319 - 8 - 42 - 53), 0))
+                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0))
                                     Spacer()
                                     titleBlock(track: track)
                                 }
                             }
                         }
-                        .frame(height: max(geo.size.height - 319, 0))
+                        .frame(height: max(geo.size.height - 303, 0))
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -326,7 +326,7 @@ struct PlayerView: View {
             .font(.caption)
             .foregroundStyle(.white.opacity(0.55))
         }
-        .padding(.top, 33)
+        .padding(.top, 12)
         .padding(.horizontal, 12)
     }
 
@@ -360,7 +360,7 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.top, 0)
+        .padding(.top, 24)
         .padding(.bottom, 4)
     }
 
@@ -377,7 +377,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 15)
+        .padding(.top, 40)
         .padding(.horizontal, 12)
     }
 
@@ -412,8 +412,8 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
         }
-        .padding(.top, 35)
-        .padding(.bottom, 47)
+        .padding(.top, 8)
+        .padding(.bottom, 20)
         .padding(.horizontal, 48)
         .sheet(isPresented: $showQueue) {
             queueSheet
@@ -546,16 +546,22 @@ struct PlayPauseMorph: Shape {
             CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)),
             CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.75 * h, h))
         ]
+        // Corner radii: the outer corners are always fully rounded;
+        // the corners along the seam between the two pieces round
+        // only as the morph progresses, so at the play position the
+        // pieces meet flush and form one clean rounded triangle.
+        let r = h * 0.11
+        let pc = min(max(p, 0), 1)
         var path = Path()
-        addRoundedPiece(left, radius: h * 0.0625, to: &path)
-        addRoundedPiece(right, radius: h * 0.0625, to: &path)
+        addRoundedPiece(left, radii: [r, r * pc, r * pc, r], to: &path)
+        addRoundedPiece(right, radii: [r * pc, r, r, r * pc], to: &path)
         return path
     }
 
-    /// Adds a polygon with rounded corners. The radius is clamped
-    /// per corner to half the shorter adjoining edge, so the
-    /// degenerate mid-morph shapes (the collapsed tip) stay valid.
-    private func addRoundedPiece(_ pts: [CGPoint], radius: CGFloat, to path: inout Path) {
+    /// Adds a polygon with per-corner rounded radii, each clamped
+    /// to the adjoining edges so degenerate mid-morph shapes (the
+    /// collapsed tip) stay valid.
+    private func addRoundedPiece(_ pts: [CGPoint], radii: [CGFloat], to path: inout Path) {
         let n = pts.count
         guard n >= 3 else { return }
         var starts: [CGPoint] = []
@@ -566,7 +572,11 @@ struct PlayPauseMorph: Shape {
             let next = pts[(i + 1) % n]
             let dIn = max(hypot(curr.x - prev.x, curr.y - prev.y), 0.001)
             let dOut = max(hypot(next.x - curr.x, next.y - curr.y), 0.001)
-            let r = min(radius, dIn / 2, dOut / 2)
+            // A degenerate (zero-length) edge -- the collapsed tip at
+            // the play position -- must not force the corner sharp:
+            // clamp by the real edge instead.
+            let limit = min(dIn, dOut) < 0.5 ? max(dIn, dOut) / 2 : min(dIn, dOut) / 2
+            let r = min(radii[i], limit)
             starts.append(CGPoint(x: curr.x - (curr.x - prev.x) / dIn * r, y: curr.y - (curr.y - prev.y) / dIn * r))
             ends.append(CGPoint(x: curr.x + (next.x - curr.x) / dOut * r, y: curr.y + (next.y - curr.y) / dOut * r))
         }

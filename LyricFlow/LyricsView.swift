@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 enum LyricsLoadState {
     case loading
@@ -10,7 +11,7 @@ enum LyricsLoadState {
 struct LyricsView: View {
     var track: Track?
     var state: LyricsLoadState
-    var currentTime: Double
+    var player: PlayerController
     var transparentBackground: Bool = false
     var onSeek: (Double) -> Void
 
@@ -126,10 +127,11 @@ struct LyricsView: View {
         SyncedLyricsScroller(
             lines: lines,
             provider: provider,
-            currentTime: currentTime,
+            player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek
         )
+        .equatable()
         .id(track?.videoId ?? "")
     }
 
@@ -158,16 +160,20 @@ struct LyricsView: View {
     }
 }
 
-// MARK: - Synced lyrics scroller (per-line staggered spring wave)
+// MARK: - Synced lyrics scroller (single shared spring, Apple Music style)
 //
-// No ScrollViewReader and no bulk scrolling: every line carries its
-// own offset(y:), animated with a spring whose delay grows with the
-// line's distance from the active line, so a change ripples through
-// the list like a wave -- the active line moves first and the lines
-// below chase it 0.04s apart. While the user drags, the follow and
-// the blur/depth effects are suspended so everything reads clearly;
-// a few seconds after the drag ends it springs back to the active
-// line and the wave resumes.
+// Every line shares ONE offset, animated by a single spring when the
+// active line changes -- no per-line stagger, no extra movement, the
+// whole block glides up by exactly one line like the real app.
+// The list itself never observes the playback clock: a guarded
+// onReceive updates the follow position only when the active line
+// actually changes, the karaoke sweep lives in a small leaf view
+// that observes the player on its own, and the interlude dots do
+// the same. Lines far from the follow position are not rendered
+// (an empty spacer keeps their height) to keep compositing cheap.
+// While the user drags, the follow and the blur/depth effects are
+// suspended so everything reads clearly; a few seconds after the
+// drag ends it springs back to the active line.
 
 private struct LineHeightKey: PreferenceKey {
     static var defaultValue: [Int: CGFloat] = [:]
@@ -176,12 +182,52 @@ private struct LineHeightKey: PreferenceKey {
     }
 }
 
-struct SyncedLyricsScroller: View {
+/// Splits text into the rows it actually wraps to at the given font
+/// size/weight and width, using NSLayoutManager.
+private func wrappedRows(text: String, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
+    guard maxWidth > 0, !text.isEmpty else { return [text] }
+    let weight: UIFont.Weight
+    switch weightName {
+    case "semibold": weight = .semibold
+    case "regular": weight = .regular
+    default: weight = .medium
+    }
+    let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+    let storage = NSTextStorage(string: text, attributes: [.font: font])
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    storage.addLayoutManager(manager)
+    manager.addTextContainer(container)
+    var rows: [String] = []
+    var glyphIndex = 0
+    while glyphIndex < manager.numberOfGlyphs {
+        var glyphRange = NSRange()
+        _ = manager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &glyphRange)
+        let charRange = manager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        let row = (text as NSString).substring(with: charRange)
+        if !row.isEmpty { rows.append(row) }
+        glyphIndex = NSMaxRange(glyphRange)
+        if glyphRange.length == 0 { break }
+    }
+    return rows.isEmpty ? [text] : rows
+}
+
+struct SyncedLyricsScroller: View, Equatable {
     var lines: [LyricLine]
     var provider: String
-    var currentTime: Double
+    var player: PlayerController
     var durationSeconds: Double
     var onSeek: (Double) -> Void
+
+    static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
+        lhs.provider == rhs.provider
+            && lhs.lines.count == rhs.lines.count
+            && lhs.lines.first?.time == rhs.lines.first?.time
+            && lhs.lines.last?.time == rhs.lines.last?.time
+            && lhs.durationSeconds == rhs.durationSeconds
+            && lhs.player === rhs.player
+    }
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "medium"
@@ -196,7 +242,6 @@ struct SyncedLyricsScroller: View {
     @State private var settleTask: Task<Void, Never>? = nil
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.9 }
-    private var adjusted: Double { currentTime + offset }
 
     /// One row of the flow: either a lyric line or an interlude-dots
     /// slot inserted where the gap to the next line is 5s or more
@@ -231,12 +276,12 @@ struct SyncedLyricsScroller: View {
         return result
     }
 
-    /// The item the view is focused on right now: the last item whose
-    /// start has passed. During an interlude that is the dots slot,
-    /// so no lyric line stays active while the dots breathe.
-    private var focusPos: Int {
+    /// The item focused at the given playback time: the last item
+    /// whose start has passed. During an interlude that is the dots
+    /// slot, so no lyric line stays active while the dots breathe.
+    private func focusPos(for adjusted: Double, in flow: [FlowItem]) -> Int {
         var pos = 0
-        for (i, item) in items.enumerated() {
+        for (i, item) in flow.enumerated() {
             if item.start <= adjusted {
                 pos = i
             } else {
@@ -247,12 +292,13 @@ struct SyncedLyricsScroller: View {
     }
 
     private var activeLineIndex: Int {
-        items.indices.contains(focusPos) ? (items[focusPos].lineIndex ?? -1) : -1
+        let flow = items
+        guard flow.indices.contains(followPos) else { return -1 }
+        return flow[followPos].lineIndex ?? -1
     }
 
     var body: some View {
         let flow = items
-        let focus = focusPos
         return VStack(spacing: 0) {
             GeometryReader { geo in
                 let contentWidth = max(geo.size.width - 24, 0)
@@ -262,21 +308,29 @@ struct SyncedLyricsScroller: View {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
                             Group {
-                                if let lineIndex = item.lineIndex {
+                                if !interacting && abs(pos - followPos) > 10 {
+                                    // Off-screen: keep the height, skip
+                                    // the text layout and blur entirely.
+                                    Color.clear
+                                        .frame(height: height(of: item, in: flow, contentWidth: contentWidth))
+                                } else if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
                                         .onTapGesture {
                                             endInteractionNow()
                                             onSeek(lines[lineIndex].time)
                                         }
+                                        .background(GeometryReader { g in
+                                            Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
+                                        })
                                 } else {
-                                    InterludeDotsView(now: adjusted, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
+                                    InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: CGFloat(fontSize) * 1.32)
+                                        .background(GeometryReader { g in
+                                            Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
+                                        })
                                 }
                             }
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: LineHeightKey.self, value: [item.id: g.size.height])
-                            })
                             .offset(y: followShift + dragShift)
-                            .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(min(abs(pos - followPos), 12)) * 0.04), value: followPos)
+                            .animation(.spring(response: 0.5, dampingFraction: 0.86), value: followPos)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -293,11 +347,12 @@ struct SyncedLyricsScroller: View {
                 itemHeights.merge(heights) { _, new in new }
             }
             .onAppear {
-                followPos = focus
+                followPos = focusPos(for: player.currentTime + offset, in: flow)
             }
-            .onChange(of: focus) { _, newValue in
-                if !interacting {
-                    followPos = newValue
+            .onReceive(player.$currentTime) { t in
+                let f = focusPos(for: t + offset, in: flow)
+                if f != followPos && !interacting {
+                    followPos = f
                 }
             }
             if showProvider {
@@ -327,7 +382,7 @@ struct SyncedLyricsScroller: View {
     private func height(of item: FlowItem, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
         if let measured = itemHeights[item.id] { return measured }
         if let lineIndex = item.lineIndex {
-            let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth).count
+            let rows = wrappedRows(text: lines[lineIndex].text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
             return CGFloat(rows) * CGFloat(fontSize) * 1.32
         }
         return 0
@@ -386,7 +441,7 @@ struct SyncedLyricsScroller: View {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
                 dragShift = 0
                 interacting = false
-                followPos = focusPos
+                followPos = focusPos(for: player.currentTime + offset, in: items)
             }
         }
     }
@@ -396,7 +451,7 @@ struct SyncedLyricsScroller: View {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             dragShift = 0
             interacting = false
-            followPos = focusPos
+            followPos = focusPos(for: player.currentTime + offset, in: items)
         }
     }
 
@@ -411,7 +466,7 @@ struct SyncedLyricsScroller: View {
         let scale: CGFloat = interacting ? 1.0 : isCurrent ? 1.02 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         Group {
             if isCurrent {
-                sweptLine(line: line, contentWidth: contentWidth)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: fontWeightName)
             } else {
                 Text(line.text)
                     .foregroundStyle(Color.white)
@@ -421,17 +476,33 @@ struct SyncedLyricsScroller: View {
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
-        .animation(.easeInOut(duration: 0.25), value: interacting ? -1 : focusPos)
+        .animation(.easeInOut(duration: 0.25), value: interacting ? -1 : followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    /// The current line, swept row by row in reading order (the text
-    /// is split into its real wrapped rows with TextKit). LRCLIB gives
-    /// line-level timestamps only, so the sweep is distributed evenly
-    /// across the line's span.
-    private func sweptLine(line: LyricLine, contentWidth: CGFloat) -> some View {
+// MARK: - Active line sweep (leaf view)
+//
+// Only this leaf observes the playback clock, so the karaoke sweep
+// updates at the clock's rate while the rest of the list stays
+// still. The sweep runs row by row in reading order (the text is
+// split into its real wrapped rows with TextKit); with LyricsPlus
+// syllable timing it follows the actual sung syllables, otherwise
+// it is distributed across the line's span.
+
+private struct ActiveSweepLine: View {
+    @ObservedObject var player: PlayerController
+    var line: LyricLine
+    var end: Double
+    var contentWidth: CGFloat
+    var fontSize: Double
+    var fontWeightName: String
+
+    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
+
+    var body: some View {
+        let adjusted = player.currentTime + offset
         let start = line.time
-        let end = lineEnd(at: line.index)
         let span = max(end - start, 0.1)
         let fraction: Double
         if let syllables = line.syllables, !syllables.isEmpty {
@@ -452,7 +523,7 @@ struct SyncedLyricsScroller: View {
         } else {
             fraction = min(max((adjusted - start) / span, 0), 1)
         }
-        let rows = wrappedRows(text: line.text, maxWidth: contentWidth)
+        let rows = wrappedRows(text: line.text, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         let rowCount = max(rows.count, 1)
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(rows.indices, id: \.self) { rowIndex in
@@ -484,37 +555,6 @@ struct SyncedLyricsScroller: View {
             }
         }
     }
-
-    /// Splits text into the rows it actually wraps to at the current
-    /// font size/weight and width, using NSLayoutManager.
-    private func wrappedRows(text: String, maxWidth: CGFloat) -> [String] {
-        guard maxWidth > 0, !text.isEmpty else { return [text] }
-        let weight: UIFont.Weight
-        switch fontWeightName {
-        case "semibold": weight = .semibold
-        case "regular": weight = .regular
-        default: weight = .medium
-        }
-        let font = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
-        let storage = NSTextStorage(string: text, attributes: [.font: font])
-        let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        storage.addLayoutManager(manager)
-        manager.addTextContainer(container)
-        var rows: [String] = []
-        var glyphIndex = 0
-        while glyphIndex < manager.numberOfGlyphs {
-            var glyphRange = NSRange()
-            _ = manager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &glyphRange)
-            let charRange = manager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-            let row = (text as NSString).substring(with: charRange)
-            if !row.isEmpty { rows.append(row) }
-            glyphIndex = NSMaxRange(glyphRange)
-            if glyphRange.length == 0 { break }
-        }
-        return rows.isEmpty ? [text] : rows
-    }
 }
 
 // MARK: - Interlude dots
@@ -523,16 +563,20 @@ struct SyncedLyricsScroller: View {
 // spring open when the gap begins, breathe left-to-right while it
 // lasts (also lighting up with the gap's progress), swell in the
 // last 0.6s, then collapse with a fast spring in the last 0.25s so
-// the next line springs up into the freed space.
+// the next line springs up into the freed space. This leaf observes
+// the player itself, so the breathing runs even though the list
+// around it does not re-render with the clock.
 
 struct InterludeDotsView: View {
-    var now: Double
+    @ObservedObject var player: PlayerController
     var start: Double
     var end: Double
     var fullHeight: CGFloat
 
+    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var expanded: Bool = false
 
+    private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end - 0.25 }
     private var remaining: Double { end - now }
 
