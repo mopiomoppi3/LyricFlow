@@ -1241,14 +1241,14 @@ struct InterludeDotsView: View {
 
     /// The finale: the last stretch of the window. The
     /// user's image is a conductor's preparatory beats
-    /// (前振り): the "1・2" is the CONTRACTIONS — the dots
-    /// run exactly two pulse cycles inside the finale, so
-    /// a contraction lands on "1" (the finale's midpoint)
-    /// and the second contraction lands on "2" exactly
-    /// when the next line enters. No charge-up swell, no
-    /// per-dot beats.
+    /// (前振り): the "1・2" is the CONTRACTIONS, and they
+    /// land fast, in a "ターンタン" rhythm — two quick
+    /// pulse cycles, the first beat a little longer than
+    /// the second (a 60/40 split), the second contraction
+    /// completing exactly when the next line enters and
+    /// flowing into the dart-away shrink. No charge-up.
     private var finaleWindow: Double {
-        min(1.2, totalDuration / 2)
+        min(0.55, totalDuration / 2)
     }
 
     private var finaleStart: Double {
@@ -1266,12 +1266,20 @@ struct InterludeDotsView: View {
         return span / cycles
     }
 
-    /// Inside the finale the cycle is the finale window
-    /// halved: exactly two cycles, the second contraction
-    /// completing at `end`.
+    /// Inside the finale: exactly two cycles in the
+    /// ターンタン rhythm — the first takes 60% of the
+    /// window, the second 40% — and the second
+    /// contraction completes at `end`.
     private func scale(at now: Double) -> CGFloat {
         if now >= finaleStart {
-            let phase = (now - finaleStart) / (finaleWindow / 2) * 2 * Double.pi
+            let local = now - finaleStart
+            let firstLength = finaleWindow * 0.6
+            let phase: Double
+            if local < firstLength {
+                phase = local / firstLength * 2 * Double.pi
+            } else {
+                phase = (local - firstLength) / (finaleWindow - firstLength) * 2 * Double.pi
+            }
             let wave = 0.5 - 0.5 * cos(phase)
             return CGFloat(1.0 + 0.35 * wave)
         }
