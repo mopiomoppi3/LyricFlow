@@ -741,27 +741,35 @@ struct PlayerView: View {
                     showLyrics.toggle()
                 }
             } label: {
-                // The stock states (the user's spec): off is
-                // the hollow outline glyph; on is a solid
-                // white disc with the filled glyph knocked
-                // out dark — not a frosted disc. Mirrors the
-                // history button's active treatment.
-                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: showLyrics ? 16 : 20))
-                    .foregroundStyle(showLyrics ? Color.black.opacity(0.85) : Color.white.opacity(0.8))
-                    .frame(width: 44, height: 44)
-                    .background {
-                        if showLyrics {
-                            // The real app's active disc is a
-                            // pale translucent disc, smaller
-                            // than the button, with a smaller
-                            // dark glyph — not a solid white
-                            // fill (the user's side-by-side).
+                Group {
+                    if showLyrics {
+                        // The real app's active state: a pale
+                        // translucent disc with the glyph CUT
+                        // OUT of it — the glyph is a hole the
+                        // player's background shows through,
+                        // not a black glyph painted on top
+                        // (the user's close-up: the black part
+                        // is本来切り抜かれている). The glyph
+                        // is drawn with destinationOut, which
+                        // erases its shape from the disc
+                        // inside the compositing group.
+                        ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
+                            Image(systemName: "quote.bubble.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(Color.black)
+                                .blendMode(.destinationOut)
                         }
+                        .compositingGroup()
+                    } else {
+                        Image(systemName: "quote.bubble")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color.white.opacity(0.8))
                     }
+                }
+                .frame(width: 44, height: 44)
             }
             Spacer()
             // The route button: while AirPods are the output
