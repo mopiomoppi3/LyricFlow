@@ -182,18 +182,10 @@ struct LyricsView: View {
     @ViewBuilder
     private func lineView(line: LyricLine, lines: [LyricLine], current: Int, contentWidth: CGFloat) -> some View {
         let distance = abs(line.index - current)
-        let blurRadius: CGFloat
-        let baseOpacity: Double
-        if line.index == current {
-            blurRadius = 0
-            baseOpacity = 1.0
-        } else if line.index < current {
-            blurRadius = distance == 1 ? 0.8 : min(1.6 + CGFloat(distance - 2) * 1.3, 5)
-            baseOpacity = 0.35
-        } else {
-            blurRadius = min(CGFloat(distance) * 1.3, 6.5)
-            baseOpacity = max(0.52 - Double(distance) * 0.055, 0.2)
-        }
+        let isCurrent = line.index == current
+        let isPast = line.index < current
+        let blurRadius: CGFloat = isCurrent ? 0 : isPast ? (distance == 1 ? 0.8 : min(1.6 + CGFloat(distance - 2) * 1.3, 5)) : min(CGFloat(distance) * 1.3, 6.5)
+        let baseOpacity: Double = isCurrent ? 1.0 : isPast ? 0.35 : max(0.52 - Double(distance) * 0.055, 0.2)
         Group {
             if line.index == current {
                 sweptLine(line: line, lines: lines, contentWidth: contentWidth)
