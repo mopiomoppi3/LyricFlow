@@ -40,13 +40,13 @@ struct PlayerView: View {
                             } else {
                                 VStack(spacing: 0) {
                                     Spacer().frame(height: 8)
-                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 303 - 8 - 58), 0))
+                                    artworkView(track: track, size: max(min(geo.size.width * 0.879, geo.size.height - 319 - 8 - 42 - 53), 0))
                                     Spacer()
                                     titleBlock(track: track)
                                 }
                             }
                         }
-                        .frame(height: max(geo.size.height - 303, 0))
+                        .frame(height: max(geo.size.height - 319, 0))
                         if let error = player.errorMessage {
                             errorBanner(error)
                         }
@@ -326,7 +326,7 @@ struct PlayerView: View {
             .font(.caption)
             .foregroundStyle(.white.opacity(0.55))
         }
-        .padding(.top, 12)
+        .padding(.top, 33)
         .padding(.horizontal, 12)
     }
 
@@ -360,7 +360,7 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.top, 24)
+        .padding(.top, 0)
         .padding(.bottom, 4)
     }
 
@@ -377,7 +377,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 40)
+        .padding(.top, 15)
         .padding(.horizontal, 12)
     }
 
@@ -412,8 +412,8 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
         }
-        .padding(.top, 22)
-        .padding(.bottom, 6)
+        .padding(.top, 35)
+        .padding(.bottom, 47)
         .padding(.horizontal, 48)
         .sheet(isPresented: $showQueue) {
             queueSheet
