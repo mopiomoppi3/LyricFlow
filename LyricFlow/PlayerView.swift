@@ -360,7 +360,7 @@ struct PlayerView: View {
             .disabled(!player.hasNext)
             Spacer()
         }
-        .padding(.top, 34)
+        .padding(.top, 24)
         .padding(.bottom, 4)
     }
 
@@ -377,7 +377,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 30)
+        .padding(.top, 40)
         .padding(.horizontal, 12)
     }
 
@@ -532,20 +532,50 @@ struct PlayPauseMorph: Shape {
         let tR = p * p * (3 - 2 * p)
         func mixL(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tL }
         func mixR(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * tR }
+        // Left piece: left half of the triangle <-> left bar.
+        let left: [CGPoint] = [
+            CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.minY),
+            CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.75 * h, h)),
+            CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.maxY)
+        ]
+        // Right piece: the triangle's tip half <-> right bar.
+        let right: [CGPoint] = [
+            CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.25 * h, 0)),
+            CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, 0)),
+            CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)),
+            CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.75 * h, h))
+        ]
         var path = Path()
-        // Left piece: left half of the triangle <-> left bar (0 .. 0.35w).
-        path.move(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.25 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0.5 * w, 0.40 * w), y: rect.minY + mixL(0.75 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX + mixL(0, 0.07 * w), y: rect.maxY))
-        path.closeSubpath()
-        // Right piece: the triangle's tip half <-> right bar (0.65w .. w).
-        path.move(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.25 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, 0)))
-        path.addLine(to: CGPoint(x: rect.minX + mixR(w, 0.93 * w), y: rect.minY + mixR(0.5 * h, h)))
-        path.addLine(to: CGPoint(x: rect.minX + mixR(0.5 * w, 0.60 * w), y: rect.minY + mixR(0.75 * h, h)))
-        path.closeSubpath()
+        addRoundedPiece(left, radius: h * 0.0625, to: &path)
+        addRoundedPiece(right, radius: h * 0.0625, to: &path)
         return path
+    }
+
+    /// Adds a polygon with rounded corners. The radius is clamped
+    /// per corner to half the shorter adjoining edge, so the
+    /// degenerate mid-morph shapes (the collapsed tip) stay valid.
+    private func addRoundedPiece(_ pts: [CGPoint], radius: CGFloat, to path: inout Path) {
+        let n = pts.count
+        guard n >= 3 else { return }
+        var starts: [CGPoint] = []
+        var ends: [CGPoint] = []
+        for i in 0..<n {
+            let prev = pts[(i + n - 1) % n]
+            let curr = pts[i]
+            let next = pts[(i + 1) % n]
+            let dIn = max(hypot(curr.x - prev.x, curr.y - prev.y), 0.001)
+            let dOut = max(hypot(next.x - curr.x, next.y - curr.y), 0.001)
+            let r = min(radius, dIn / 2, dOut / 2)
+            starts.append(CGPoint(x: curr.x - (curr.x - prev.x) / dIn * r, y: curr.y - (curr.y - prev.y) / dIn * r))
+            ends.append(CGPoint(x: curr.x + (next.x - curr.x) / dOut * r, y: curr.y + (next.y - curr.y) / dOut * r))
+        }
+        path.move(to: ends[n - 1])
+        for i in 0..<n {
+            path.addLine(to: starts[i])
+            path.addQuadCurve(to: ends[i], controlPoint: pts[i])
+        }
+        path.closeSubpath()
     }
 }
 
