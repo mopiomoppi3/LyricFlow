@@ -30,7 +30,7 @@ final class PlayerController: ObservableObject {
         setupAudioSession()
         setupRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            forInterval: CMTime(seconds: 0.05, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
             guard let self = self else { return }

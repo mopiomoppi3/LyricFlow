@@ -169,9 +169,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if player.isLoading {
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.8)
+                        LoadingDotsView()
                     }
                 }
                 Text(track.artist)
@@ -181,6 +179,7 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 library.toggleFavorite(track)
             } label: {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
@@ -216,7 +215,7 @@ struct PlayerView: View {
                     Color.white.opacity(0.12)
                 }
             }
-            .frame(width: 60, height: 60)
+            .frame(width: 70, height: 70)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
@@ -225,9 +224,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if player.isLoading {
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.8)
+                        LoadingDotsView()
                     }
                 }
                 Text(track.artist)
@@ -237,21 +234,22 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 library.toggleFavorite(track)
             } label: {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
-                    .font(.system(size: 19))
+                    .font(.system(size: 16))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 36, height: 36)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
             Button {
                 showSettings = true
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 19))
+                    .font(.system(size: 16))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 36, height: 36)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
         }
@@ -335,6 +333,7 @@ struct PlayerView: View {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
+                    .frame(width: 64, height: 64)
             }
             Spacer()
             Button {
@@ -343,6 +342,7 @@ struct PlayerView: View {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 50))
                     .foregroundStyle(.white)
+                    .frame(width: 76, height: 76)
             }
             Spacer()
             Button {
@@ -352,6 +352,7 @@ struct PlayerView: View {
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .opacity(player.hasNext ? 1 : 0.3)
+                    .frame(width: 64, height: 64)
             }
             .disabled(!player.hasNext)
             Spacer()
@@ -502,6 +503,33 @@ extension UIColor {
         guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return self }
         let factor = max(1 - min(max(amount, 0), 1), 0)
         return UIColor(red: r * factor, green: g * factor, blue: b * factor, alpha: a)
+    }
+}
+
+/// Three bouncing dots, shown while a track loads (the indicator the
+/// real player uses next to the title). Fixed size so the title never
+/// shifts when it appears or disappears.
+struct LoadingDotsView: View {
+    @State private var animating = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 6, height: 6)
+                    .scaleEffect(animating ? 1.0 : 0.55)
+                    .opacity(animating ? 1.0 : 0.45)
+                    .animation(
+                        .easeInOut(duration: 0.45)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(index) * 0.15),
+                        value: animating
+                    )
+            }
+        }
+        .frame(width: 34, height: 12)
+        .onAppear { animating = true }
     }
 }
 

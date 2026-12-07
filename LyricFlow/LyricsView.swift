@@ -167,7 +167,7 @@ struct LyricsView: View {
         let baseOpacity: Double = line.index == current ? 1.0 : (line.index < current ? 0.35 : 0.45)
         Group {
             if line.index == current {
-                sweptText(line: line, lines: lines)
+                sweptLine(line: line, lines: lines)
             } else {
                 Text(line.text)
                     .foregroundStyle(lyricsTextColor)
@@ -179,43 +179,35 @@ struct LyricsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func sweptText(line: LyricLine, lines: [LyricLine]) -> Text {
+    /// The current line: a dim copy of the whole line with a white copy
+    /// on top, revealed through a horizontal gradient mask whose soft
+    /// leading edge follows the playback fraction, so the white sweep
+    /// glides instead of stepping word by word and its edge feathers out.
+    private func sweptLine(line: LyricLine, lines: [LyricLine]) -> some View {
         let adjusted = currentTime + offset
         let start = line.time
         let end = lineEnd(for: lines, at: line.index, trackDuration: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0)
         let span = max(end - start, 0.1)
         let fraction = min(max((adjusted - start) / span, 0), 1)
-        let tokens = tokenize(line.text)
-        let totalChars = max(tokens.reduce(0) { $0 + $1.count }, 1)
-        let elapsedChars = fraction * Double(totalChars)
-        let highlight = Color.white
-        var result = Text("")
-        var consumed = 0.0
-        for token in tokens {
-            let tokenLength = Double(token.count)
-            let tokenFraction = min(max((elapsedChars - consumed) / max(tokenLength, 1), 0), 1)
-            let color = highlight.opacity(0.35 + 0.65 * tokenFraction)
-            result = result + Text(token).foregroundColor(color)
-            consumed += tokenLength
-        }
-        return result
-    }
-
-    private func tokenize(_ text: String) -> [String] {
-        if text.contains(" ") {
-            var tokens: [String] = []
-            var current = ""
-            for character in text {
-                current.append(character)
-                if character == " " {
-                    tokens.append(current)
-                    current = ""
-                }
+        let feather = 0.05
+        return ZStack(alignment: .leading) {
+            Text(line.text)
+                .foregroundStyle(Color.white.opacity(0.45))
+            if fraction > 0.001 {
+                Text(line.text)
+                    .foregroundStyle(Color.white)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .white, location: max(fraction - feather, 0)),
+                                .init(color: .clear, location: min(fraction + feather, 1))
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
             }
-            if !current.isEmpty { tokens.append(current) }
-            return tokens
         }
-        return text.map { String($0) }
     }
 
     private func plainView(lines: [String], provider: String) -> some View {
