@@ -476,7 +476,6 @@ struct SyncedLyricsScroller: View, Equatable {
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
-        .animation(.easeInOut(duration: 0.25), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
