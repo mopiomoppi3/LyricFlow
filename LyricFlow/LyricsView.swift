@@ -1731,7 +1731,7 @@ struct InterludeDotsView: View {
     /// completing exactly when the next line enters and
     /// flowing into the dart-away shrink. No charge-up.
     private var finaleWindow: Double {
-        min(0.7, totalDuration / 2)
+        min(0.9, totalDuration / 2)
     }
 
     private var finaleStart: Double {
@@ -1756,15 +1756,17 @@ struct InterludeDotsView: View {
     /// Two readings were tried and rejected before this:
     /// two swell cycles (v1.28 on device: "swell, swell,
     /// shrink") and two contractions below resting size
-    /// (v1.33). The window is split in half: rise to the
-    /// finale peak in the first half, shrink from the
-    /// peak to zero in the second. The finale peak (1.6)
-    /// is bigger than the regular pulse peak (1.35) —
-    /// the user's request, 2026-12-08: 最後の収縮は
-    /// もっと大きく膨らんで. And at the peak it holds
-    /// still for just a moment (a seventh of the window,
-    /// about 0.1s — the user's words: ほんのちょっと
-    /// だけ静止して、ほんとに少し) before shrinking.
+    /// (v1.33). The finale peak (1.6) is bigger than the
+    /// regular pulse peak (1.35) — the user's request,
+    /// 2026-12-08: 最後の収縮はもっと大きく膨らんで.
+    /// The split: half the window swelling, then a
+    /// fifth held at the peak, then the shrink — the
+    /// user asked for the swell a little longer and a
+    /// real beat of hold once it has swelled (2026-12-08:
+    /// 膨らみだけちょっと長く / 膨らんだら少しだけ
+    /// タメて), so the window itself also grew from
+    /// 0.7s to 0.9s to keep the shrink from being
+    /// squeezed.
     private func scale(at now: Double) -> CGFloat {
         // Past the end the dots are GONE and stay gone:
         // the cosine shrink curve is periodic, so an
@@ -1774,8 +1776,8 @@ struct InterludeDotsView: View {
         if now >= end { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
-            let swellDur = finaleWindow * 3 / 7
-            let holdDur = finaleWindow / 7
+            let swellDur = finaleWindow * 0.5
+            let holdDur = finaleWindow * 0.2
             if local < swellDur {
                 let wave = 0.5 - 0.5 * cos(local / swellDur * Double.pi)
                 return CGFloat(1.0 + 0.6 * wave)
