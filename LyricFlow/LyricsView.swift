@@ -739,7 +739,9 @@ struct SyncedLyricsScroller: View, Equatable {
                             let item = flow[pos]
                             Group {
                                 if let lineIndex = item.lineIndex {
-                                    lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                    LaggingLine(focusKey: followPos, belowDistance: lineIndex - referenceLineIndex) {
+                                        lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                                    }
                                         .padding(.bottom, spacing)
                                         .onTapGesture {
                                             endInteractionNow()
@@ -1033,6 +1035,42 @@ private struct WaitingWave<Content: View>: View {
 // split into its real wrapped rows with TextKit); with LyricsPlus
 // syllable timing it follows the actual sung syllables, otherwise
 // it is distributed across the line's span.
+
+/// Scroll lag for the waiting lines (the user's
+/// request, 2026-12-08): when the synced scroll moves
+/// up, a line further below the focus starts moving
+/// later. On an ANIMATED focus change (a step of at
+/// most 2 items; bigger jumps scroll instantly and get
+/// no lag) each line below the focus jumps down by
+/// distance x 7pt at the moment the scroll starts and
+/// eases back to 0 with a delay of distance x 0.035s
+/// over the scroll's own duration and curve, so far
+/// lines trail behind and catch up. Lines at or above
+/// the focus never lag. The offset is render-only, so
+/// layout and the fixed focus slot are untouched.
+private struct LaggingLine<Content: View>: View {
+    var focusKey: Int
+    var belowDistance: Int
+    @ViewBuilder var content: () -> Content
+
+    @State private var extra: CGFloat = 0
+
+    var body: some View {
+        content()
+            .offset(y: extra)
+            .onChange(of: focusKey) { oldValue, newValue in
+                let d = min(max(belowDistance, 0), 6)
+                guard abs(newValue - oldValue) <= 2, d > 0 else {
+                    extra = 0
+                    return
+                }
+                extra = CGFloat(d) * 7
+                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85).delay(Double(d) * 0.035)) {
+                    extra = 0
+                }
+            }
+    }
+}
 
 private struct ActiveSweepLine: View {
     @ObservedObject var player: PlayerController
