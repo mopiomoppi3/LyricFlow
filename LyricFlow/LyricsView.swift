@@ -708,21 +708,40 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
-    /// Dots-slot compensation: the fraction of the
-    /// slot's growth that has NOT happened yet. Items
-    /// below the dots carry +dotsCompensation x
-    /// focusSlotHeight (downward), so their layout
-    /// always behaves as if the slot were already
-    /// fully open and the cascade alone moves them.
-    /// It is set to 1 in the same update that flips
-    /// the slot open and animates to 0 on the slot's
-    /// own 0.85s curve; its resting value is 0. (The
-    /// v1.74 form held it at 1 for the whole dots
-    /// window with the opposite sign, which pulled
-    /// the waiting line UP into the dots' own slot —
-    /// the overlap the user reported, 2026-12-08.)
-    @State private var dotsCompensation: CGFloat = 0
-    @State private var dotsCompIndex: Int? = nil
+    /// Dots choreography — the user's standing rule,
+    /// repeated many times (2026-12-08): when the
+    /// dots come out, the waiting lyrics must NOT
+    /// move. So entering the dots never scrolls and
+    /// never cascades. Instead a shift runs on the
+    /// slot's own 0.85s curve: the dots and everything
+    /// above them slide up by the previous item's
+    /// advance (the dots land on the focus slot, the
+    /// sung line leaves it), while every item below
+    /// the dots is offset up by exactly the slot's
+    /// growth so far — the growth is cancelled at
+    /// every instant, so the waiting lines stay
+    /// frozen where they were for the whole window.
+    /// Leaving the dots releases the shift on the
+    /// same curve, together with one animated scroll
+    /// to the next line; the three motions compose
+    /// into a single rigid travel. (Earlier designs
+    /// — the cascade counting the slot height, a
+    /// paired animated scrollTo, and a compensation
+    /// held for the whole window — all moved or
+    /// overlapped the waiting lines.)
+    @State private var dotsShift: CGFloat = 0
+    @State private var dotsShiftIndex: Int? = nil
+    @State private var dotsShiftAdvance: CGFloat = 0
+
+    /// The dots shift's per-row offset: the dots and
+    /// everything above them ride up by the previous
+    /// item's advance; everything below the dots is
+    /// held against the slot's growth.
+    private func dotsOffset(for pos: Int) -> CGFloat {
+        guard let idx = dotsShiftIndex, dotsShift != 0 else { return 0 }
+        if pos <= idx { return -dotsShift * dotsShiftAdvance }
+        return -dotsShift * focusSlotHeight
+    }
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
@@ -935,7 +954,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             let item = flow[pos]
                             flowRow(item: item, pos: pos, contentWidth: contentWidth)
                                 .modifier(CascadeTravelEffect(progress: cascadeProgress, delta: cascadeActive ? cascadeDelta : 0, distance: pos - cascadeTarget, totalDuration: cascadeDuration))
-                                .offset(y: dotsCompIndex.map { pos > $0 ? dotsCompensation * focusSlotHeight : 0 } ?? 0)
+                                .offset(y: dotsOffset(for: pos))
                         }
                     }
                     .padding(.horizontal, 12)
@@ -963,10 +982,6 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onAppear {
                     followPos = focusPos(for: player.currentTime + offset, in: flow)
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
-                    if flow.indices.contains(followPos), flow[followPos].lineIndex == nil, !flow[followPos].isCredits {
-                        dotsCompIndex = followPos
-                        dotsCompensation = 0
-                    }
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
@@ -978,51 +993,32 @@ struct SyncedLyricsScroller: View, Equatable {
                         // passed; one linear progress value
                         // drives every row's travel effect.
                         finishCascade(proxy: proxy, flow: flow)
-                        // Dots transitions: the slot's
-                        // height animation is cancelled
-                        // for the items below by the
-                        // dotsCompensation offset (see
-                        // its declaration), flipped in
-                        // this same handler on the same
-                        // 0.85s curve. LEAVING the dots
-                        // needs no scroll and no cascade;
-                        // ENTERING uses the ordinary
-                        // cascade for the focus move
-                        // itself. Earlier attempts — the
-                        // cascade counting the slot
-                        // height, and a paired animated
-                        // scrollTo — both left the lines
-                        // below moving (the user's
-                        // reports, 2026-12-08).
+                        // Dots transitions run on the
+                        // shift choreography (see the
+                        // declaration): entering never
+                        // scrolls and never cascades, so
+                        // the waiting lines stay frozen;
+                        // leaving releases the shift
+                        // with one animated scroll.
                         let oldIsDots = flow.indices.contains(oldValue) && flow[oldValue].lineIndex == nil && !flow[oldValue].isCredits
                         let newIsDots = flow.indices.contains(newValue) && flow[newValue].lineIndex == nil && !flow[newValue].isCredits
-                        if oldIsDots, !newIsDots {
-                            // Leaving the dots: the
-                            // compensation returns to zero
-                            // on the same curve as the
-                            // slot's collapse, so together
-                            // they carry the next line into
-                            // its pinned position — no
-                            // scroll, no cascade.
+                        if newIsDots, newValue > oldValue {
+                            dotsShiftIndex = newValue
+                            dotsShiftAdvance = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
+                            dotsShift = 0
                             withAnimation(scrollAnimation) {
-                                dotsCompensation = 0
+                                dotsShift = 1
                             }
-                            if newValue > oldValue {
-                                return
-                            }
+                            return
                         }
-                        if newIsDots {
-                            // Entering the dots: start
-                            // the compensation in the
-                            // same update that flips the
-                            // slot open, then let the
-                            // ordinary cascade below make
-                            // the focus move itself.
-                            dotsCompIndex = newValue
-                            dotsCompensation = 1
+                        if oldIsDots, !newIsDots {
                             withAnimation(scrollAnimation) {
-                                dotsCompensation = 0
+                                dotsShift = 0
+                                if newValue > oldValue {
+                                    proxy.scrollTo(flow[newValue].id, anchor: .top)
+                                }
                             }
+                            return
                         }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
                         cascadeTarget = newValue
@@ -1044,12 +1040,8 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     } else {
                         finishCascade(proxy: proxy, flow: flow)
-                        if flow.indices.contains(newValue), flow[newValue].lineIndex == nil, !flow[newValue].isCredits {
-                            dotsCompIndex = newValue
-                            dotsCompensation = 0
-                        } else {
-                            dotsCompensation = 0
-                        }
+                        dotsShift = 0
+                        dotsShiftIndex = nil
                         proxy.scrollTo(flow[newValue].id, anchor: .top)
                     }
                 }
