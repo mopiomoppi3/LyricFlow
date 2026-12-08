@@ -274,7 +274,7 @@ struct MiniPlayerAccessory: View {
                     }
                     .frame(height: 19)
                     if !track.artist.isEmpty {
-                        Text(track.artist)
+                        Text(track.displayArtist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -393,7 +393,7 @@ struct MiniPlayerBar: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if !track.artist.isEmpty {
-                        Text(track.artist)
+                        Text(track.displayArtist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

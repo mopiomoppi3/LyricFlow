@@ -41,7 +41,7 @@ struct SongRow: View {
 
     private var subtitle: String {
         var parts: [String] = []
-        if !track.artist.isEmpty { parts.append(track.artist) }
+        if !track.artist.isEmpty { parts.append(track.displayArtist) }
         if !track.album.isEmpty { parts.append(track.album) }
         return parts.joined(separator: " - ")
     }

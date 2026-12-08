@@ -16,6 +16,20 @@ struct Track: Identifiable, Codable, Hashable {
         return URL(string: thumbnailURLString)
     }
 
+    /// The artist name alone, for display: some feeds
+    /// store a whole byline in `artist` (the album name
+    /// or a view count riding along in the same
+    /// string), and the artist slots in the UI should
+    /// show only the name (the user's report,
+    /// 2026-12-08).
+    var displayArtist: String {
+        let parts = artist
+            .components(separatedBy: " \u{2022} ")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+        return parts.first ?? artist
+    }
+
     static func parseDuration(_ text: String) -> Int {
         let parts = text.split(separator: ":").compactMap { Int($0) }
         if parts.isEmpty { return 0 }

@@ -884,12 +884,19 @@ final class InnertubeClient {
                    let column = first["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any] {
                     durationText = runText(column["text"] as? [String: Any])
                 }
+                // The second column can be a whole
+                // byline ("Artist \u{2022} Album"); the
+                // artist slot takes only its first part.
+                let bylineParts = columnText(1)
+                    .components(separatedBy: " \u{2022} ")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
                 let album = columnText(2)
                 tracks.append(Track(
                     videoId: videoId,
                     title: Self.cleanedTitle(columnText(0)),
-                    artist: columnText(1),
-                    album: album.isEmpty ? item.title : album,
+                    artist: bylineParts.first ?? "",
+                    album: album.isEmpty ? (bylineParts.count >= 2 ? bylineParts[1] : item.title) : album,
                     durationText: durationText,
                     durationSeconds: Track.parseDuration(durationText),
                     thumbnailURLString: Self.upgradedThumbnailURL(thumbnailString(from: renderer))

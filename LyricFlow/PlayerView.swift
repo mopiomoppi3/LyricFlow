@@ -423,7 +423,7 @@ struct PlayerView: View {
                 openArtist()
             } label: {
                 MarqueeText(
-                    text: track.artist,
+                    text: track.displayArtist,
                     uiFont: .systemFont(ofSize: small ? 15 : 17, weight: .regular),
                     color: .white.opacity(0.55),
                     height: small ? 20 : 22,
@@ -991,7 +991,7 @@ struct PlayerView: View {
                         .font(.system(size: 16))
                         .foregroundStyle(.white.opacity(0.9))
                         .lineLimit(1)
-                    Text(track.artist)
+                    Text(track.displayArtist)
                         .font(.system(size: 14))
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
@@ -1235,7 +1235,7 @@ struct MiniPlayerView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(track.artist)
+                    Text(track.displayArtist)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1355,15 +1355,18 @@ struct MarqueeText: View {
             fadeOpacity = 1
         }
         guard overflow > 4, width > 0 else { return }
-        let scrollDuration = Double(overflow) / 36.0
+        // 24pt/s, with long holds at both ends: the
+        // 36pt/s scroll and the quick restart both
+        // felt rushed (the user's report, 2026-12-08).
+        let scrollDuration = Double(overflow) / 24.0
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: scrollDuration)) {
                     offsetX = -overflow
                 }
-                try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 1.2) * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 2.0) * 1_000_000_000))
                 if Task.isCancelled { break }
                 // No reverse scroll back to the start
                 // (the user's report, 2026-12-08): fade
