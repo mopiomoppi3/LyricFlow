@@ -956,60 +956,73 @@ struct PlayerView: View {
             .padding(.horizontal, artworkInset)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 2) {
-                    if !upcomingTracks.isEmpty {
-                        Text("次に再生")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
-                            .padding(.bottom, 4)
-                        ForEach(upcomingTracks) { track in
+            // The history sits ABOVE the queue in the
+            // scroll content, like the stock app (the
+            // user's annotated screenshot, 2026-12-08):
+            // the panel opens scrolled to the up-next
+            // section, and swiping down pulls the history
+            // tracks out from under the header. Display
+            // order in the history block is oldest first,
+            // so the most recently played track sits
+            // right above 次に再生. A plain VStack (not
+            // lazy) keeps the opening scrollTo exact even
+            // with a long history.
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 2) {
+                        HStack {
+                            Text("履歴")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Button("消去") {
+                                library.clearHistory()
+                            }
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.85))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
+                        if library.history.isEmpty {
+                            Text("履歴はありません")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
+                        }
+                        ForEach(Array(library.history.reversed())) { track in
                             panelRow(track) {
-                                player.select(track, library: library, queue: player.queue)
+                                player.select(track, library: library, queue: library.history)
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     showHistory = false
                                 }
                             }
                         }
-                    }
-                    // The history section, below the queue
-                    // like the stock app: its own 履歴 / 消去
-                    // header row inside the scroll content,
-                    // reached by scrolling down.
-                    HStack {
-                        Text("履歴")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                        Spacer()
-                        Button("消去") {
-                            library.clearHistory()
-                        }
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.85))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 18)
-                    .padding(.bottom, 4)
-                    if library.history.isEmpty {
-                        Text("履歴はありません")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 4)
-                    }
-                    ForEach(library.history) { track in
-                        panelRow(track) {
-                            player.select(track, library: library, queue: library.history)
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                showHistory = false
+                        if !upcomingTracks.isEmpty {
+                            Text("次に再生")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 18)
+                                .padding(.bottom, 4)
+                                .id("panelUpNext")
+                            ForEach(upcomingTracks) { track in
+                                panelRow(track) {
+                                    player.select(track, library: library, queue: player.queue)
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        showHistory = false
+                                    }
+                                }
                             }
                         }
                     }
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
                 }
-                .padding(.top, 4)
-                .padding(.bottom, 12)
+                .onAppear {
+                    proxy.scrollTo("panelUpNext", anchor: .top)
+                }
             }
         }
     }

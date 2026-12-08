@@ -739,9 +739,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             let item = flow[pos]
                             Group {
                                 if let lineIndex = item.lineIndex {
-                                    LaggingLine(focusKey: followPos, belowDistance: lineIndex - referenceLineIndex) {
-                                        lineView(line: lines[lineIndex], contentWidth: contentWidth)
-                                    }
+                                    lineView(line: lines[lineIndex], contentWidth: contentWidth)
                                         .padding(.bottom, spacing)
                                         .onTapGesture {
                                             endInteractionNow()
@@ -1050,49 +1048,6 @@ private struct WaitingWave<Content: View>: View {
 // split into its real wrapped rows with TextKit); with LyricsPlus
 // syllable timing it follows the actual sung syllables, otherwise
 // it is distributed across the line's span.
-
-/// Scroll lag for the waiting lines (the user's
-/// request, 2026-12-08): when the synced scroll moves
-/// up, a line further below the focus starts moving
-/// later. Tuned against the user's reference video of
-/// the real app the same day (frame-tracked): at 0.1s
-/// into a one-line scroll the lines 1/2/3 below the
-/// focus had moved 27/7/0 px of a 110 px step — each
-/// line runs the same motion shifted by roughly
-/// 0.05s per line of distance, fully converged by
-/// about 0.5s. Approximated here with a render-only
-/// offset: on an ANIMATED focus change (a step of at
-/// most 2 items; bigger jumps scroll instantly and
-/// get no lag) each line below the focus jumps down
-/// by distance x 9pt at the moment the scroll starts
-/// and eases back to 0 after a delay of distance x
-/// 0.05s over 0.65s on the scroll's curve, so far
-/// lines trail behind and catch up. Lines at or above
-/// the focus never lag. Layout and the fixed focus
-/// slot are untouched.
-private struct LaggingLine<Content: View>: View {
-    var focusKey: Int
-    var belowDistance: Int
-    @ViewBuilder var content: () -> Content
-
-    @State private var extra: CGFloat = 0
-
-    var body: some View {
-        content()
-            .offset(y: extra)
-            .onChange(of: focusKey) { oldValue, newValue in
-                let d = min(max(belowDistance, 0), 5)
-                guard abs(newValue - oldValue) <= 2, d > 0 else {
-                    extra = 0
-                    return
-                }
-                extra = CGFloat(d) * 9
-                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65).delay(Double(d) * 0.05)) {
-                    extra = 0
-                }
-            }
-    }
-}
 
 private struct ActiveSweepLine: View {
     @ObservedObject var player: PlayerController
