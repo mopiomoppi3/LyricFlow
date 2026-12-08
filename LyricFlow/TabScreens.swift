@@ -1159,24 +1159,48 @@ struct ArtistPageView: View {
     /// maxWidth inside the scroll view let the page grow
     /// wider than the screen and cut everything off), with
     /// a gradient at its foot blending into the page tint.
+    @ViewBuilder
+    private func heroImage(width: CGFloat) -> some View {
+        Group {
+            if let url = page?.bannerURL ?? ref.thumbnailURL {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        Color.white.opacity(0.08)
+                    }
+                }
+            } else {
+                Color.white.opacity(0.08)
+            }
+        }
+        .frame(width: width, height: 340)
+        .clipped()
+    }
+
     private func hero(width: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
-            Group {
-                if let url = page?.bannerURL ?? ref.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            Color.white.opacity(0.08)
-                        }
-                    }
-                } else {
-                    Color.white.opacity(0.08)
-                }
-            }
-            .frame(width: width, height: 340)
-            .clipped()
+            heroImage(width: width)
+            // The photo's own lower part blurs out
+            // into the page: a second copy of the same
+            // photo, blurred and masked to the lower
+            // stretch, over the sharp one and under the
+            // tint gradient — the reference's treatment
+            // (the user's request, 2026-12-08: ぼかし＋
+            // グラデーション).
+            heroImage(width: width)
+                .blur(radius: 22)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.45),
+                            .init(color: .black, location: 0.85)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             LinearGradient(
                 colors: [Color.clear, tintColor],
                 startPoint: .top,
