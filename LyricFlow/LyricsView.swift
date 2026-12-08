@@ -603,6 +603,17 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
     @State private var followPos: Int = 0
+    /// The scroll cascade (the real app's motion, copied
+    /// wholesale at the user's request, 2026-12-08): a
+    /// monotonically increasing token plus the exact
+    /// distance the content is about to jump. Every flow
+    /// item watches the token and runs the jump distance
+    /// back to zero on the scroll's own curve, delayed
+    /// by its distance from the new focus — so each line
+    /// travels the SAME path, time-shifted, and the
+    /// stack momentarily compresses like the original.
+    @State private var cascadeToken: Int = 0
+    @State private var cascadeDelta: CGFloat = 0
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
@@ -668,6 +679,33 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         return pos
+    }
+
+    /// One flow item's vertical advance: a line takes
+    /// its wrapped row count times the single-row height
+    /// plus the inter-line spacing; the dots slot and
+    /// the credits take exactly one row.
+    private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
+        if let lineIndex = item.lineIndex {
+            let line = lines[lineIndex]
+            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: lyricWeightName(for: line.text, base: fontWeightName)).count
+            return CGFloat(rows) * (focusSlotHeight - spacing) + spacing
+        }
+        return focusSlotHeight
+    }
+
+    /// The signed distance the scroll jumps when the
+    /// focus moves: the sum of the advances of the items
+    /// passed over.
+    private func cascadeAdvance(from old: Int, to new: Int, in flow: [FlowItem], contentWidth: CGFloat) -> CGFloat {
+        guard old != new else { return 0 }
+        let lo = min(old, new)
+        let hi = max(old, new)
+        var sum: CGFloat = 0
+        for i in lo..<hi {
+            sum += advance(of: flow[i], contentWidth: contentWidth)
+        }
+        return new > old ? sum : -sum
     }
 
     /// The line the focus sits on, if it sits on a line.
@@ -737,6 +775,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
+                            CascadeItem(token: cascadeToken, delta: cascadeDelta, distance: pos - followPos) {
                             Group {
                                 if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
@@ -753,6 +792,7 @@ struct SyncedLyricsScroller: View, Equatable {
                                 }
                             }
                             .id(item.id)
+                            }
                         }
                     }
                     .padding(.horizontal, 12)
@@ -783,13 +823,18 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
                     let target = flow[newValue].id
-                    if abs(newValue - oldValue) > 2 {
-                        proxy.scrollTo(target, anchor: .top)
+                    if abs(newValue - oldValue) <= 2 {
+                        // Jump instantly; the items
+                        // themselves animate the distance
+                        // back (see CascadeItem). The jump
+                        // distance is the exact sum of the
+                        // advances of the items passed.
+                        cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
+                        cascadeToken += 1
                     } else {
-                        withAnimation(scrollAnimation) {
-                            proxy.scrollTo(target, anchor: .top)
-                        }
+                        cascadeDelta = 0
                     }
+                    proxy.scrollTo(target, anchor: .top)
                 }
             }
             .onReceive(player.$currentTime) { t in
@@ -1048,6 +1093,42 @@ private struct WaitingWave<Content: View>: View {
 // split into its real wrapped rows with TextKit); with LyricsPlus
 // syllable timing it follows the actual sung syllables, otherwise
 // it is distributed across the line's span.
+
+/// One flow item in the scroll cascade: when the
+/// cascade token fires, the item instantly takes the
+/// jump distance as a render offset (putting it back
+/// where it was on screen before the jump) and then
+/// animates it back to zero on the scroll's curve,
+/// delayed by 0.05s per item of distance from the new
+/// focus. Every item runs the same path time-shifted,
+/// which is the real app's lyric scroll motion — the
+/// earlier approximation (a rigid animated scrollTo
+/// plus distance-proportional offsets stacked on top)
+/// read as squirming and was rejected by the user.
+private struct CascadeItem<Content: View>: View {
+    var token: Int
+    var delta: CGFloat
+    var distance: Int
+    @ViewBuilder var content: () -> Content
+
+    @State private var extra: CGFloat = 0
+
+    var body: some View {
+        content()
+            .offset(y: extra)
+            .onChange(of: token) { _, _ in
+                guard delta != 0 else {
+                    extra = 0
+                    return
+                }
+                extra = delta
+                let d = min(abs(distance), 6)
+                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.55).delay(Double(d) * 0.05)) {
+                    extra = 0
+                }
+            }
+    }
+}
 
 private struct ActiveSweepLine: View {
     @ObservedObject var player: PlayerController
