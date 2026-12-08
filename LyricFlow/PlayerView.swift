@@ -446,15 +446,7 @@ struct PlayerView: View {
             Color.clear
                 .frame(height: 49)
             Spacer()
-            Button {
-                favoriteTock()
-                library.toggleFavorite(track)
-            } label: {
-                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
-                    .font(.system(size: 21))
-                    .foregroundStyle(.white)
-            }
-            playerMenu(track: track, inHeader: false)
+            menuCluster(track: track, inHeader: false)
         }
         .padding(.horizontal, 12)
     }
@@ -487,53 +479,27 @@ struct PlayerView: View {
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
     }
 
-    /// The Now Playing ellipsis menu, mirroring the stock app:
-    /// favourite, artist page, album page, show lyrics, share.
-    private func playerMenu(track: Track, inHeader: Bool) -> some View {
-        Menu {
-            Button {
+    /// The star + ellipsis cluster for the title block
+    /// and the lyrics header.
+    private func menuCluster(track: Track, inHeader: Bool) -> some View {
+        PlayerMenuCluster(
+            track: track,
+            isFavorite: library.isFavorite(track),
+            inHeader: inHeader,
+            onFavorite: {
                 favoriteTock()
                 library.toggleFavorite(track)
-            } label: {
-                Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
-                      systemImage: library.isFavorite(track) ? "star.fill" : "star")
-            }
-            Button {
-                openArtist()
-            } label: {
-                Label("アーティストを表示", systemImage: "music.mic")
-            }
-            Button {
-                openAlbum()
-            } label: {
-                Label("アルバムを表示", systemImage: "square.stack")
-            }
-            Button {
+            },
+            onArtist: { openArtist() },
+            onAlbum: { openAlbum() },
+            onLyrics: {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     showHistory = false
                     showLyrics = true
                 }
-            } label: {
-                Label("歌詞を表示", systemImage: "quote.bubble")
             }
-            if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
-                ShareLink(item: url) {
-                    Label("曲を共有", systemImage: "square.and.arrow.up")
-                }
-            }
-        } label: {
-            if inHeader {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Color.white.opacity(0.15)))
-            } else {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 21))
-                    .foregroundStyle(.white)
-            }
-        }
+        )
+        .equatable()
     }
 
     // MARK: - Lyrics mode header
@@ -551,17 +517,7 @@ struct PlayerView: View {
             // the big title block); the header keeps the
             // star and the menu.
             Spacer()
-            Button {
-                favoriteTock()
-                library.toggleFavorite(track)
-            } label: {
-                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Color.white.opacity(0.15)))
-            }
-            playerMenu(track: track, inHeader: true)
+            menuCluster(track: track, inHeader: true)
         }
         .padding(.vertical, 8)
     }
@@ -1438,6 +1394,83 @@ struct MarqueeText: View {
                     offsetX = 0
                 }
                 try? await Task.sleep(nanoseconds: 600_000_000)
+            }
+        }
+    }
+}
+
+
+/// The player's star + ellipsis menu cluster, extracted
+/// as an Equatable view. The player body re-renders with
+/// the playback clock (the progress observer fires about
+/// twenty times a second), and a SwiftUI Menu whose
+/// anchor keeps re-rendering stops taking taps while it
+/// is open — the user's report: 再生中だとメニューが
+/// 押せない. Compared only on (track, favourite, header
+/// mode), the cluster's body — and its Menu — is left
+/// alone by the clock, so the menu stays tappable
+/// during playback.
+private struct PlayerMenuCluster: View, Equatable {
+    var track: Track
+    var isFavorite: Bool
+    var inHeader: Bool
+    var onFavorite: () -> Void
+    var onArtist: () -> Void
+    var onAlbum: () -> Void
+    var onLyrics: () -> Void
+
+    static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
+        lhs.track.videoId == rhs.track.videoId
+            && lhs.isFavorite == rhs.isFavorite
+            && lhs.inHeader == rhs.inHeader
+    }
+
+    var body: some View {
+        HStack(spacing: inHeader ? 12 : 14) {
+            Button(action: onFavorite) {
+                if inHeader {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Color.white.opacity(0.15)))
+                } else {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .font(.system(size: 21))
+                        .foregroundStyle(.white)
+                }
+            }
+            Menu {
+                Button(action: onFavorite) {
+                    Label(isFavorite ? "お気に入りから削除" : "お気に入りに追加",
+                          systemImage: isFavorite ? "star.fill" : "star")
+                }
+                Button(action: onArtist) {
+                    Label("アーティストを表示", systemImage: "music.mic")
+                }
+                Button(action: onAlbum) {
+                    Label("アルバムを表示", systemImage: "square.stack")
+                }
+                Button(action: onLyrics) {
+                    Label("歌詞を表示", systemImage: "quote.bubble")
+                }
+                if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                    ShareLink(item: url) {
+                        Label("曲を共有", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } label: {
+                if inHeader {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Color.white.opacity(0.15)))
+                } else {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 21))
+                        .foregroundStyle(.white)
+                }
             }
         }
     }
