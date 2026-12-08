@@ -1411,8 +1411,11 @@ struct InterludeDotsView: View {
     /// two swell cycles (v1.28 on device: "swell, swell,
     /// shrink") and two contractions below resting size
     /// (v1.33). The window is split in half: rise to the
-    /// usual pulse peak in the first half, shrink from
-    /// the peak to zero in the second.
+    /// finale peak in the first half, shrink from the
+    /// peak to zero in the second. The finale peak (1.6)
+    /// is bigger than the regular pulse peak (1.35) —
+    /// the user's request, 2026-12-08: 最後の収縮は
+    /// もっと大きく膨らんで.
     private func scale(at now: Double) -> CGFloat {
         // Past the end the dots are GONE and stay gone:
         // the cosine shrink curve is periodic, so an
@@ -1425,7 +1428,7 @@ struct InterludeDotsView: View {
             let half = finaleWindow / 2
             if local < half {
                 let wave = 0.5 - 0.5 * cos(local / half * Double.pi)
-                return CGFloat(1.0 + 0.35 * wave)
+                return CGFloat(1.0 + 0.6 * wave)
             }
             let p = min(max((local - half) / (finaleWindow - half), 0), 1)
             // A smooth, even shrink from the peak to
@@ -1435,7 +1438,7 @@ struct InterludeDotsView: View {
             // instant — the user called the vanishing
             // wrong (2026-12-08), so the shrink now
             // starts immediately and stays steady.
-            return CGFloat(1.35 * (0.5 + 0.5 * cos(p * Double.pi)))
+            return CGFloat(1.6 * (0.5 + 0.5 * cos(p * Double.pi)))
         }
         return pulseScale(at: now)
     }
