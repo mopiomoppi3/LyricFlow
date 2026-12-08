@@ -1419,7 +1419,10 @@ struct InterludeDotsView: View {
     /// peak to zero in the second. The finale peak (1.6)
     /// is bigger than the regular pulse peak (1.35) —
     /// the user's request, 2026-12-08: 最後の収縮は
-    /// もっと大きく膨らんで.
+    /// もっと大きく膨らんで. And at the peak it holds
+    /// still for just a moment (a seventh of the window,
+    /// about 0.1s — the user's words: ほんのちょっと
+    /// だけ静止して、ほんとに少し) before shrinking.
     private func scale(at now: Double) -> CGFloat {
         // Past the end the dots are GONE and stay gone:
         // the cosine shrink curve is periodic, so an
@@ -1429,12 +1432,16 @@ struct InterludeDotsView: View {
         if now >= end { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
-            let half = finaleWindow / 2
-            if local < half {
-                let wave = 0.5 - 0.5 * cos(local / half * Double.pi)
+            let swellDur = finaleWindow * 3 / 7
+            let holdDur = finaleWindow / 7
+            if local < swellDur {
+                let wave = 0.5 - 0.5 * cos(local / swellDur * Double.pi)
                 return CGFloat(1.0 + 0.6 * wave)
             }
-            let p = min(max((local - half) / (finaleWindow - half), 0), 1)
+            if local < swellDur + holdDur {
+                return 1.6
+            }
+            let p = min(max((local - swellDur - holdDur) / (finaleWindow - swellDur - holdDur), 0), 1)
             // A smooth, even shrink from the peak to
             // zero (cosine falloff). The first attempt
             // used 1 - p*p, which barely moves for half
