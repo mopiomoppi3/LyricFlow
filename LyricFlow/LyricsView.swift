@@ -116,7 +116,7 @@ struct LyricsView: View {
             stops: [
                 .init(color: .clear, location: 0),
                 .init(color: .black, location: 0.07),
-                .init(color: .black, location: 0.93),
+                .init(color: .black, location: 0.78),
                 .init(color: .clear, location: 1)
             ],
             startPoint: .top,
@@ -988,7 +988,7 @@ struct SyncedLyricsScroller: View, Equatable {
             stops: [
                 .init(color: .clear, location: 0),
                 .init(color: .black, location: 0.07),
-                .init(color: .black, location: 0.93),
+                .init(color: .black, location: 0.78),
                 .init(color: .clear, location: 1)
             ],
             startPoint: .top,
