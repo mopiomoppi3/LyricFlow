@@ -971,7 +971,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting || cascadeActive) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         return Text("作成：\(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
@@ -1005,7 +1005,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting || cascadeActive) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
@@ -1113,7 +1113,11 @@ private struct CascadeItem<Content: View>: View {
 
     private var offsetY: CGFloat {
         guard active, delta != 0 else { return 0 }
-        let delay = Double(min(abs(distance), 4)) * 0.05
+        // The stagger applies only BELOW the highlighted
+        // line (the user's rule, 2026-12-08): the focus
+        // line and everything above it travel together
+        // as one rigid block with no delay.
+        let delay = distance > 0 ? Double(min(distance, 4)) * 0.05 : 0
         let x = (clock.elapsed - delay) / 0.5
         if x <= 0 { return 0 }
         if x >= 1 { return -delta }
