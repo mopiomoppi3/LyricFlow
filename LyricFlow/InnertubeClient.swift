@@ -1921,11 +1921,21 @@ enum AppleMusicArtistInfo {
     /// transparent PNG URL from the template.
     private static func logoURLString(in html: String) -> String? {
         guard let marker = html.range(of: "\"artistLogo\":{\"dictionary\":{") else { return nil }
-        let window = html[marker.lowerBound...].prefix(600)
+        // A standalone String, NOT a Substring slice of
+        // the page: the regex ranges below are converted
+        // to indices of THIS string, and indices taken
+        // from a converted copy do not apply to a
+        // Substring (its indices are offset into the
+        // parent). That mix trapped in
+        // Substring.subscript and killed the artist
+        // page for every artist WITH a logo — Mrs.
+        // GREEN APPLE included (crash log 2026-12-08
+        // 22:28, symbolicated against v1.91).
+        let window = String(html[marker.lowerBound...].prefix(600))
         func field(_ pattern: String) -> String? {
             guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let m = regex.firstMatch(in: String(window), range: NSRange(String(window).startIndex..., in: String(window))),
-                  let r = Range(m.range(at: 1), in: String(window)) else { return nil }
+                  let m = regex.firstMatch(in: window, range: NSRange(window.startIndex..., in: window)),
+                  let r = Range(m.range(at: 1), in: window) else { return nil }
             return String(window[r])
         }
         guard let template = field("\"url\":\"([^\"]+)\""),
