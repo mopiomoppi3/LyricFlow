@@ -1364,7 +1364,40 @@ private struct ActiveSweepLine: View {
             let b = anchors[i]
             if adjusted <= b.time {
                 let dt = b.time - a.time
-                return dt > 0.0001 ? a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt : b.sung
+                guard dt > 0.0001 else { return b.sung }
+                var pos = a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt
+                // When the front is about to STOP mid-line
+                // (the interval after this anchor is much
+                // slower than this one — a silence gap, or
+                // a held note's own slow segment), ease
+                // into the stop over the approach's last
+                // stretch instead of halting at constant
+                // speed (the user's request, 2026-12-08:
+                // 止まる時に緩急をつけて). The easing
+                // curve enters at full speed (derivative
+                // 1) and leaves at zero speed exactly at
+                // the anchor, so the front settles into
+                // the pause.
+                if i + 1 < anchors.count {
+                    let c = anchors[i + 1]
+                    let nextDt = c.time - b.time
+                    if nextDt > 0.0001 {
+                        let vBefore = (b.sung - a.sung) / dt
+                        let vAfter = (c.sung - b.sung) / nextDt
+                        if vBefore > 0.5, vAfter <= 0.3 * vBefore {
+                            let window = min(0.2, 0.5 * dt)
+                            let windowStart = b.time - window
+                            if adjusted > windowStart {
+                                let u = (adjusted - windowStart) / window
+                                let s = u * u * (3 - 2 * u)
+                                let g = u + u * (s - u)
+                                let basePos = a.sung + (b.sung - a.sung) * (windowStart - a.time) / dt
+                                pos = basePos + (pos - basePos) * (g / max(u, 0.0001))
+                            }
+                        }
+                    }
+                }
+                return pos
             }
         }
         return total
