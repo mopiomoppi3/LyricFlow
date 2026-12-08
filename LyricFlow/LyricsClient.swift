@@ -56,12 +56,41 @@ final class LyricsClient {
             let n = normalizedForMatch(text)
             return n.contains(title) && n.contains(artist)
         }
+        // Split headers: some providers print the title
+        // and the artist across two lines ("Yes! 東京 -"
+        // / "恵比寿学園男子部)"), so neither line alone
+        // contains both and the header survived into the
+        // lyrics (the user's report, 2026-12-08). A
+        // leading pair is a split header when each line
+        // is itself a fragment of the combined
+        // title+artist string, the pair contains the
+        // title, and it contains a 4+ character fragment
+        // of the artist.
+        let combined = title + artist
+        func isSplitHeader(_ a: String, _ b: String) -> Bool {
+            let na = normalizedForMatch(a)
+            let nb = normalizedForMatch(b)
+            guard na.count >= 2, nb.count >= 2 else { return false }
+            guard combined.contains(na), combined.contains(nb) else { return false }
+            let joined = na + nb
+            guard joined.contains(title) else { return false }
+            let artistChars = Array(artist)
+            guard artistChars.count >= 4 else { return false }
+            for i in 0...(artistChars.count - 4) {
+                if joined.contains(String(artistChars[i..<(i + 4)])) { return true }
+            }
+            return false
+        }
         var result = result
         if var lines = result.syncedLines {
             var removed = 0
             while removed < 2, let first = lines.first, isHeader(first.text) {
                 lines.removeFirst()
                 removed += 1
+            }
+            if removed == 0, lines.count >= 2, isSplitHeader(lines[0].text, lines[1].text) {
+                lines.removeFirst(2)
+                removed = 2
             }
             if removed > 0 {
                 // Every parser establishes index == position,
@@ -80,6 +109,9 @@ final class LyricsClient {
             while removed < 2, let first = lines.first, isHeader(first) {
                 lines.removeFirst()
                 removed += 1
+            }
+            if removed == 0, lines.count >= 2, isSplitHeader(lines[0], lines[1]) {
+                lines.removeFirst(2)
             }
             result.plainLines = lines
         }

@@ -199,15 +199,15 @@ private func lyricWeightName(for text: String, base: String) -> String {
         }
     }
     guard latin > 0, latin >= other else { return base }
-    // English-dominant lines sit TWO steps above the
-    // base (the standard base is semibold, so English
-    // renders heavy): the user asked for English to be
-    // a bit bolder still (2026-12-08), on top of the
-    // one-step bump from v0.64.
+    // English-dominant lines sit ONE step above the
+    // base (standard semibold -> bold). Two steps
+    // (v1.67, up to heavy) was too much — the user
+    // called the bold parts too bold (2026-12-08) —
+    // so the bump is back to one step, capped at bold.
     switch base {
-    case "regular": return "semibold"
-    case "medium": return "bold"
-    default: return "heavy"
+    case "regular": return "medium"
+    case "medium": return "semibold"
+    default: return "bold"
     }
 }
 
@@ -1253,6 +1253,7 @@ private struct ActiveSweepLine: View {
         case "semibold": weight = .semibold
         case "regular": weight = .regular
         case "bold": weight = .bold
+        case "heavy": weight = .heavy
         default: weight = .medium
         }
         return UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
@@ -1263,6 +1264,7 @@ private struct ActiveSweepLine: View {
         case "semibold": return .semibold
         case "regular": return .regular
         case "bold": return .bold
+        case "heavy": return .heavy
         default: return .medium
         }
     }
@@ -1398,14 +1400,27 @@ private struct ActiveSweepLine: View {
                         let vBefore = (b.sung - a.sung) / dt
                         let vAfter = (c.sung - b.sung) / nextDt
                         if vBefore > 0.5, vAfter <= 0.3 * vBefore {
-                            let window = min(0.2, 0.5 * dt)
+                            // Reshaped per the user's feel
+                            // (2026-12-08, the repeated-word
+                            // case: each word stopping on
+                            // its own): the front starts
+                            // FASTER than linear — peak
+                            // 1.6x, deliberately capped,
+                            // too fast is no good — and
+                            // the speed falls fastest right
+                            // before the anchor, dropping
+                            // suddenly into the stop.
+                            // h(u) = -0.4u^3 - 0.2u^2 +
+                            // 1.6u: h(0)=0, h(1)=1, slope
+                            // 1.6 at the start, 0 at the
+                            // anchor, monotonic on [0,1].
+                            let window = min(0.25, 0.6 * dt)
                             let windowStart = b.time - window
                             if adjusted > windowStart {
                                 let u = (adjusted - windowStart) / window
-                                let s = u * u * (3 - 2 * u)
-                                let g = u + u * (s - u)
+                                let h = u * (1.6 - 0.2 * u - 0.4 * u * u)
                                 let basePos = a.sung + (b.sung - a.sung) * (windowStart - a.time) / dt
-                                pos = basePos + (pos - basePos) * (g / max(u, 0.0001))
+                                pos = basePos + (pos - basePos) * (h / max(u, 0.0001))
                             }
                         }
                     }
