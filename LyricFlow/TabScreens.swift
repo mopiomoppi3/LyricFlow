@@ -988,6 +988,10 @@ struct ArtistPageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: ArtistPageData?
     @State private var failed = false
+    /// The artist's Apple Music extras (custom name
+    /// logo, biography, genre), fetched by name.
+    @State private var amInfo: AppleMusicArtistInfo.Info?
+    @State private var showAbout = false
     /// The page's background tint, taken from the banner
     /// artwork once it loads (the reference tints the whole
     /// page to match the artist photo).
@@ -1007,9 +1011,6 @@ struct ArtistPageView: View {
                             nameAndPlay(page)
                             if let latest = page.latestRelease {
                                 VStack(alignment: .leading, spacing: 10) {
-                                    Text("最新リリース")
-                                        .font(.title3.weight(.bold))
-                                        .foregroundStyle(.white)
                                     latestReleaseCard(latest)
                                 }
                             }
@@ -1056,7 +1057,13 @@ struct ArtistPageView: View {
                 }
             }
         }
+        .sheet(isPresented: $showAbout) {
+            if let page {
+                ArtistAboutView(name: page.name, bannerURL: page.bannerURL ?? ref.thumbnailURL, info: amInfo, tint: tintColor)
+            }
+        }
         .task {
+            amInfo = await AppleMusicArtistInfo.fetch(artistName: ref.name)
             do {
                 let data = try await InnertubeClient.shared.fetchArtistPage(ref)
                 page = data
@@ -1162,23 +1169,71 @@ struct ArtistPageView: View {
     /// tint) was nearly invisible, and the tinted play
     /// button had the same problem (the user's report,
     /// 2026-12-08: 文字とかボタンが見づらい).
+    private func nameText(_ page: ArtistPageData) -> some View {
+        Text(page.name)
+            .font(.system(size: 30, weight: .bold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
+    }
+
     private func nameAndPlay(_ page: ArtistPageData) -> some View {
         VStack(spacing: 18) {
-            Text(page.name)
-                .font(.system(size: 30, weight: .bold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-            if let first = page.songs.first {
+            // The artist's custom name logo from Apple
+            // Music when the artist has one (the user's
+            // request); the plain white name otherwise.
+            if let logoURL = amInfo?.logoURL {
+                AsyncImage(url: logoURL) { phase in
+                    if let image = phase.image {
+                        image
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        nameText(page)
+                    }
+                }
+                .frame(maxWidth: 320, maxHeight: 48)
+            } else {
+                nameText(page)
+            }
+            HStack(spacing: 26) {
+                // Biography button, only when Apple Music
+                // actually has a biography for the artist.
+                if amInfo?.hasBio == true {
+                    Button {
+                        showAbout = true
+                    } label: {
+                        Image(systemName: "info")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let first = page.songs.first {
+                    Button {
+                        player.select(first, library: library, queue: page.songs)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 25, weight: .semibold))
+                            .foregroundStyle(Color.black.opacity(0.85))
+                            .frame(width: 64, height: 64)
+                            .background(Color.white, in: Circle())
+                            .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
+                    }
+                    .buttonStyle(.plain)
+                }
+                // Favourite artist (persisted in the
+                // library, like favourite tracks).
                 Button {
-                    player.select(first, library: library, queue: page.songs)
+                    library.toggleFavoriteArtist(ref)
                 } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(Color.black.opacity(0.85))
-                        .frame(width: 64, height: 64)
-                        .background(Color.white, in: Circle())
-                        .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
+                    Image(systemName: library.isFavoriteArtist(id: ref.id) ? "star.fill" : "star")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 46, height: 46)
+                        .background(Color.white.opacity(0.14), in: Circle())
                 }
                 .buttonStyle(.plain)
             }
@@ -1765,3 +1820,86 @@ struct AlbumPageView: View {
     }
 }
 
+
+// MARK: - Artist biography sheet (from Apple Music)
+
+/// The artist's about page, mirroring the reference's
+/// (i) sheet: banner, name, genre chip and the editorial
+/// biography from Apple Music. Shown only when a
+/// biography exists.
+struct ArtistAboutView: View {
+    var name: String
+    var bannerURL: URL?
+    var info: AppleMusicArtistInfo.Info?
+    var tint: Color
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let bannerURL {
+                            AsyncImage(url: bannerURL) { phase in
+                                if let image = phase.image {
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                } else {
+                                    Color.white.opacity(0.08)
+                                }
+                            }
+                            .frame(width: geo.size.width, height: 250)
+                            .clipped()
+                        }
+                        VStack(alignment: .leading, spacing: 20) {
+                            Text(name)
+                                .font(.title.weight(.bold))
+                                .foregroundStyle(.white)
+                            if let genre = info?.genre, !genre.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("ジャンル")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white.opacity(0.55))
+                                    Text(genre)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(Color.white.opacity(0.14), in: Capsule())
+                                }
+                            }
+                            if let bio = info?.bio, !bio.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("情報")
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(.white)
+                                    Text(bio)
+                                        .font(.body)
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .lineSpacing(5)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
+                        .padding(.bottom, 32)
+                    }
+                }
+            }
+            .background(tint.ignoresSafeArea())
+            .environment(\.colorScheme, .dark)
+            .preferredColorScheme(.dark)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                }
+            }
+        }
+    }
+}

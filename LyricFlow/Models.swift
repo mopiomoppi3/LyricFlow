@@ -147,15 +147,25 @@ struct ReleaseItem: Identifiable, Hashable {
 
 // MARK: - Local library (history + favorites), persisted as JSON in Documents
 
+/// A favourited artist (the star on the artist page).
+struct FavoriteArtist: Codable, Equatable {
+    let id: String
+    let name: String
+}
+
 final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
+    @Published var favoriteArtists: [FavoriteArtist] = []
 
     private let fileURL: URL
 
     private struct LibraryFile: Codable {
         var history: [Track]
         var favorites: [Track]
+        // Optional so library files written before
+        // artist favourites existed still decode.
+        var favoriteArtists: [FavoriteArtist]?
     }
 
     init() {
@@ -173,10 +183,11 @@ final class LibraryStore: ObservableObject {
         }
         history = decoded.history
         favorites = decoded.favorites
+        favoriteArtists = decoded.favoriteArtists ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -196,6 +207,19 @@ final class LibraryStore: ObservableObject {
 
     func isFavorite(_ track: Track) -> Bool {
         favorites.contains { $0.videoId == track.videoId }
+    }
+
+    func isFavoriteArtist(id: String) -> Bool {
+        favoriteArtists.contains { $0.id == id }
+    }
+
+    func toggleFavoriteArtist(_ ref: ArtistRef) {
+        if isFavoriteArtist(id: ref.id) {
+            favoriteArtists.removeAll { $0.id == ref.id }
+        } else {
+            favoriteArtists.insert(FavoriteArtist(id: ref.id, name: ref.name), at: 0)
+        }
+        save()
     }
 
     func toggleFavorite(_ track: Track) {

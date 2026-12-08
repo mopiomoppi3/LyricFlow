@@ -1828,3 +1828,140 @@ enum SHA1 {
         return out
     }
 }
+
+
+// MARK: - Artist info from Apple Music (custom name logo + biography)
+
+/// The artist-page extras that YouTube Music does not
+/// provide, fetched from Apple Music's public pages (the
+/// user's request, 2026-12-08): the artist's custom name
+/// logo (the stylised wordmark Apple Music shows instead
+/// of plain text), the editorial biography, and the
+/// genre. Resolution is by name through the keyless
+/// iTunes Search API; the logo and bio are read from the
+/// artist page's embedded data. Results — including
+/// "not found" — are cached per artist name.
+enum AppleMusicArtistInfo {
+    struct Info: Codable {
+        var logoURLString: String = ""
+        var bio: String = ""
+        var genre: String = ""
+
+        var logoURL: URL? {
+            logoURLString.isEmpty ? nil : URL(string: logoURLString)
+        }
+        var hasBio: Bool { !bio.isEmpty }
+    }
+
+    private static func cacheKey(_ name: String) -> String {
+        "amArtistInfo:" + name.lowercased()
+    }
+
+    static func fetch(artistName: String) async -> Info? {
+        let key = cacheKey(artistName)
+        if let data = UserDefaults.standard.data(forKey: key),
+           let cached = try? JSONDecoder().decode(Info.self, from: data) {
+            return (cached.logoURLString.isEmpty && cached.bio.isEmpty && cached.genre.isEmpty) ? nil : cached
+        }
+        let info = await fetchUncached(artistName: artistName)
+        let toCache = info ?? Info()
+        if let data = try? JSONEncoder().encode(toCache) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+        return info
+    }
+
+    private static func fetchUncached(artistName: String) async -> Info? {
+        // 1. Name -> Apple Music artist id + genre, via
+        // the keyless iTunes Search API.
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "term", value: artistName),
+            URLQueryItem(name: "entity", value: "musicArtist"),
+            URLQueryItem(name: "country", value: "JP"),
+            URLQueryItem(name: "limit", value: "5"),
+        ]
+        guard let searchURL = components?.url,
+              let (searchData, _) = try? await URLSession.shared.data(from: searchURL),
+              let searchJSON = try? JSONSerialization.jsonObject(with: searchData) as? [String: Any],
+              let results = searchJSON["results"] as? [[String: Any]], !results.isEmpty else { return nil }
+        let wanted = artistName.lowercased().replacingOccurrences(of: " ", with: "")
+        let match = results.first { (($0["artistName"] as? String) ?? "").lowercased().replacingOccurrences(of: " ", with: "") == wanted } ?? results[0]
+        guard let artistId = match["artistId"] as? Int else { return nil }
+        var info = Info()
+        info.genre = (match["primaryGenreName"] as? String) ?? ""
+
+        // 2. The artist page's embedded data carries the
+        // custom name logo and the editorial biography.
+        guard let pageURL = URL(string: "https://music.apple.com/jp/artist/\(artistId)") else { return nil }
+        var request = URLRequest(url: pageURL)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        guard let (pageData, _) = try? await URLSession.shared.data(for: request),
+              let html = String(data: pageData, encoding: .utf8) else {
+            return info.genre.isEmpty ? nil : info
+        }
+        if let logo = logoURLString(in: html) { info.logoURLString = logo }
+        if let bio = bioText(in: html) { info.bio = bio }
+        return (info.logoURLString.isEmpty && info.bio.isEmpty && info.genre.isEmpty) ? nil : info
+    }
+
+    /// "artistLogo":{"dictionary":{...,"url":".../{w}x{h}{c}.{f}",
+    /// "width":6332,"height":734}} — build a ~1264px-wide
+    /// transparent PNG URL from the template.
+    private static func logoURLString(in html: String) -> String? {
+        guard let marker = html.range(of: "\"artistLogo\":{\"dictionary\":{") else { return nil }
+        let window = html[marker.lowerBound...].prefix(600)
+        func field(_ pattern: String) -> String? {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let m = regex.firstMatch(in: String(window), range: NSRange(String(window).startIndex..., in: String(window))),
+                  let r = Range(m.range(at: 1), in: String(window)) else { return nil }
+            return String(window[r])
+        }
+        guard let template = field("\"url\":\"([^\"]+)\""),
+              let width = field("\"width\":(\\d+)").flatMap({ Int($0) }),
+              let height = field("\"height\":(\\d+)").flatMap({ Int($0) }),
+              width > 0, height > 0 else { return nil }
+        let w = 1264
+        let h = max(1, Int((Double(w) * Double(height) / Double(width)).rounded()))
+        return template
+            .replacingOccurrences(of: "{w}", with: String(w))
+            .replacingOccurrences(of: "{h}", with: String(h))
+            .replacingOccurrences(of: "{c}", with: "bb")
+            .replacingOccurrences(of: "{f}", with: "png")
+    }
+
+    /// The editorial biography is embedded as a JSON
+    /// string under the "bio" key; decode it properly so
+    /// the escape sequences (\n paragraph breaks etc.)
+    /// come out as real text.
+    private static func bioText(in html: String) -> String? {
+        var searchFrom = html.startIndex
+        while let marker = html.range(of: "\"bio\":\"", range: searchFrom..<html.endIndex) {
+            var i = marker.upperBound
+            var raw = ""
+            var escaped = false
+            while i < html.endIndex {
+                let ch = html[i]
+                if escaped {
+                    raw.append("\\")
+                    raw.append(ch)
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    break
+                } else {
+                    raw.append(ch)
+                }
+                i = html.index(after: i)
+            }
+            if let data = ("\"" + raw + "\"").data(using: .utf8),
+               let decoded = try? JSONSerialization.jsonObject(with: data) as? String,
+               decoded.count > 50 {
+                return decoded
+            }
+            searchFrom = marker.upperBound
+        }
+        return nil
+    }
+}
