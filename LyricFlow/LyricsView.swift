@@ -211,6 +211,78 @@ private func lyricWeightName(for text: String, base: String) -> String {
     }
 }
 
+/// One weight step above the given name, capped at
+/// bold (v1.73: heavy overshot).
+private func oneStepUpWeight(_ name: String) -> String {
+    switch name {
+    case "regular": return "medium"
+    case "medium": return "semibold"
+    default: return "bold"
+    }
+}
+
+/// Splits a string into Latin-letter runs and the rest.
+/// An ASCII-only run (spaces, digits, punctuation)
+/// sandwiched between two Latin runs joins them, so
+/// "Yes! Tokyo" stays one Latin run instead of three.
+private func latinSegments(of text: String) -> [(text: String, isLatin: Bool)] {
+    func isLatinLetter(_ ch: Character) -> Bool {
+        guard ch.unicodeScalars.count == 1, let v = ch.unicodeScalars.first?.value else { return false }
+        return (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F)
+    }
+    var runs: [(text: String, isLatin: Bool)] = []
+    for ch in text {
+        let latin = isLatinLetter(ch)
+        if let last = runs.last, last.isLatin == latin {
+            runs[runs.count - 1].text.append(ch)
+        } else {
+            runs.append((String(ch), latin))
+        }
+    }
+    for i in runs.indices where !runs[i].isLatin {
+        let glueOnly = runs[i].text.unicodeScalars.allSatisfy { $0.value < 0x80 }
+        if glueOnly, i > 0, i + 1 < runs.count, runs[i - 1].isLatin, runs[i + 1].isLatin {
+            runs[i].isLatin = true
+        }
+    }
+    var merged: [(text: String, isLatin: Bool)] = []
+    for run in runs {
+        if let last = merged.last, last.isLatin == run.isLatin {
+            merged[merged.count - 1].text += run.text
+        } else {
+            merged.append(run)
+        }
+    }
+    return merged
+}
+
+/// The string as an attributed string with per-run
+/// fonts: Latin runs one step above the base weight,
+/// everything else at the base. Latin characters are
+/// the ONLY ones that get bolder — the user pointed
+/// out that in lines where the English got bolder the
+/// Japanese got bolder too (2026-12-08), because the
+/// bump used to apply to the whole line.
+private func mixedLyricAttributed(_ text: String, fontSize: Double, baseWeightName: String) -> NSAttributedString {
+    let base = lyricUIFont(fontSize: fontSize, weightName: baseWeightName)
+    let latin = lyricUIFont(fontSize: fontSize, weightName: oneStepUpWeight(baseWeightName))
+    let result = NSMutableAttributedString()
+    for seg in latinSegments(of: text) {
+        result.append(NSAttributedString(string: seg.text, attributes: [.font: seg.isLatin ? latin : base]))
+    }
+    return result
+}
+
+/// A Text with per-run weights (Latin runs one step
+/// up, the rest at base), for the rendered layers.
+private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: String) -> Text {
+    let base = AppSettings.fontWeight(for: baseWeightName)
+    let latin = AppSettings.fontWeight(for: oneStepUpWeight(baseWeightName))
+    return latinSegments(of: text).reduce(Text("")) { acc, seg in
+        acc + Text(seg.text).font(.system(size: size, weight: seg.isLatin ? latin : base))
+    }
+}
+
 private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
     let weight: UIFont.Weight
     switch weightName {
@@ -485,7 +557,12 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
 /// TextKit.
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
-    let font = lyricUIFont(fontSize: fontSize, weightName: weightName)
+    // The single-font fallback helpers keep the
+    // line-level weight (the whole line at the bumped
+    // weight when English-dominant, as before); the
+    // phrase packing below measures per-run instead,
+    // matching the per-run rendering.
+    let font = lyricUIFont(fontSize: fontSize, weightName: lyricWeightName(for: text, base: weightName))
     let effectiveWidth = max(maxWidth - 6, 1)
     let (segments, forcedBreaks) = phraseSegments(text: text, syllables: syllables)
     guard segments.count > 1 else {
@@ -494,7 +571,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
         return particleFixed(widowFixed(single, text: text, font: font, effectiveWidth: effectiveWidth), font: font, effectiveWidth: effectiveWidth)
     }
     func width(of string: String) -> CGFloat {
-        (string as NSString).size(withAttributes: [.font: font]).width
+        mixedLyricAttributed(string, fontSize: fontSize, baseWeightName: weightName).size().width
     }
     // Forced breaks only bite when the line actually
     // wraps: a line that fits on one row stays one row.
@@ -550,12 +627,11 @@ private struct RowLayout {
 /// folding can no longer change when it becomes active.
 private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [RowLayout] {
     guard maxWidth > 0, !text.isEmpty else { return [RowLayout(text: text, width: 0, glyphs: [])] }
-    let font = lyricUIFont(fontSize: fontSize, weightName: weightName)
     let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
     var result: [RowLayout] = []
     var countable = 0
     for rowText in rows {
-        let storage = NSTextStorage(string: rowText, attributes: [.font: font])
+        let storage = NSTextStorage(attributedString: mixedLyricAttributed(rowText, fontSize: fontSize, baseWeightName: weightName))
         let manager = NSLayoutManager()
         let container = NSTextContainer(size: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
@@ -632,6 +708,18 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
+    /// Dots-slot compensation: while a dots slot is
+    /// open (or opening), every item below it carries
+    /// an offset of -dotsCompensation x focusSlotHeight,
+    /// animated on the very same 0.85s curve as the
+    /// slot's own height animation and flipped in the
+    /// same update, so the slot's growth is cancelled
+    /// point-for-point and the waiting lyrics below do
+    /// not move when the dots appear or vanish — the
+    /// user's repeated report, after both the cascade
+    /// and a paired scrollTo failed to cancel it.
+    @State private var dotsCompensation: CGFloat = 0
+    @State private var dotsCompIndex: Int? = nil
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
@@ -711,7 +799,7 @@ struct SyncedLyricsScroller: View, Equatable {
     private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
         if let lineIndex = item.lineIndex {
             let line = lines[lineIndex]
-            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: lyricWeightName(for: line.text, base: fontWeightName)).count
+            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
             return CGFloat(rows) * (focusSlotHeight - spacing) + spacing
         }
         return focusSlotHeight
@@ -844,6 +932,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             let item = flow[pos]
                             flowRow(item: item, pos: pos, contentWidth: contentWidth)
                                 .modifier(CascadeTravelEffect(progress: cascadeProgress, delta: cascadeActive ? cascadeDelta : 0, distance: pos - cascadeTarget, totalDuration: cascadeDuration))
+                                .offset(y: dotsCompIndex.map { pos > $0 ? -dotsCompensation * focusSlotHeight : 0 } ?? 0)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -871,6 +960,10 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onAppear {
                     followPos = focusPos(for: player.currentTime + offset, in: flow)
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
+                    if flow.indices.contains(followPos), flow[followPos].lineIndex == nil, !flow[followPos].isCredits {
+                        dotsCompIndex = followPos
+                        dotsCompensation = 1
+                    }
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
@@ -882,40 +975,50 @@ struct SyncedLyricsScroller: View, Equatable {
                         // passed; one linear progress value
                         // drives every row's travel effect.
                         finishCascade(proxy: proxy, flow: flow)
-                        // Dots transitions are NOT cascade
-                        // moves; the slot's own height
-                        // animation does the carrying, on
-                        // the same 0.85s curve throughout.
-                        // LEAVING the dots: no scroll at
-                        // all — the collapsing slot carries
-                        // the next line up into its pinned
-                        // position by itself (the scroll
-                        // offset already points where the
-                        // line lands once the slot is
-                        // gone). v1.66 paired an animated
-                        // scrollTo with the collapse and
-                        // the line still overshot, and the
-                        // cascade before that double-
-                        // counted the slot height.
-                        // ENTERING the dots: pair an
-                        // animated scrollTo (same curve)
-                        // with the slot's opening, so the
-                        // opening and the scroll cancel
-                        // out for the lines below the
-                        // dots and they stay still — the
-                        // cascade's separate clock made
-                        // them drift (the user's reports,
-                        // 2026-12-08).
+                        // Dots transitions: the slot's
+                        // height animation is cancelled
+                        // for the items below by the
+                        // dotsCompensation offset (see
+                        // its declaration), flipped in
+                        // this same handler on the same
+                        // 0.85s curve. LEAVING the dots
+                        // needs no scroll and no cascade;
+                        // ENTERING uses the ordinary
+                        // cascade for the focus move
+                        // itself. Earlier attempts — the
+                        // cascade counting the slot
+                        // height, and a paired animated
+                        // scrollTo — both left the lines
+                        // below moving (the user's
+                        // reports, 2026-12-08).
                         let oldIsDots = flow.indices.contains(oldValue) && flow[oldValue].lineIndex == nil && !flow[oldValue].isCredits
                         let newIsDots = flow.indices.contains(newValue) && flow[newValue].lineIndex == nil && !flow[newValue].isCredits
-                        if oldIsDots, newValue > oldValue {
-                            return
-                        }
-                        if newIsDots, newValue > oldValue {
+                        if oldIsDots, !newIsDots {
+                            // Leaving the dots: the
+                            // compensation returns to zero
+                            // on the same curve as the
+                            // slot's collapse, so together
+                            // they carry the next line into
+                            // its pinned position — no
+                            // scroll, no cascade.
                             withAnimation(scrollAnimation) {
-                                proxy.scrollTo(flow[newValue].id, anchor: .top)
+                                dotsCompensation = 0
                             }
-                            return
+                            if newValue > oldValue {
+                                return
+                            }
+                        }
+                        if newIsDots {
+                            // Entering the dots: start
+                            // the compensation in the
+                            // same update that flips the
+                            // slot open, then let the
+                            // ordinary cascade below make
+                            // the focus move itself.
+                            dotsCompIndex = newValue
+                            withAnimation(scrollAnimation) {
+                                dotsCompensation = 1
+                            }
                         }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
                         cascadeTarget = newValue
@@ -937,6 +1040,12 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     } else {
                         finishCascade(proxy: proxy, flow: flow)
+                        if flow.indices.contains(newValue), flow[newValue].lineIndex == nil, !flow[newValue].isCredits {
+                            dotsCompIndex = newValue
+                            dotsCompensation = 1
+                        } else {
+                            dotsCompensation = 0
+                        }
                         proxy.scrollTo(flow[newValue].id, anchor: .top)
                     }
                 }
@@ -958,7 +1067,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     // early. The flip off the dots must
                     // coincide with the slot's collapse,
                     // which runs on the true clock (see
-                    // the paired scroll in onChange).
+                    // the compensation in onChange).
                     let onDots = flow.indices.contains(followPos)
                         && flow[followPos].lineIndex == nil
                         && !flow[followPos].isCredits
@@ -1082,7 +1191,10 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
-        let weightName = lyricWeightName(for: line.text, base: fontWeightName)
+        // The BASE weight goes down from here; Latin
+        // runs are bumped per-run inside the renderers
+        // and measurement, never the whole line.
+        let weightName = fontWeightName
         // The sweep belongs to the CLOCK, not to the scroll:
         // a line whose singing time has come renders its
         // sweep even while it is still rising into the focus
@@ -1130,7 +1242,7 @@ struct SyncedLyricsScroller: View, Equatable {
             // TextKit rows).
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName).enumerated()), id: \.offset) { _, row in
-                    Text(row)
+                    weightedLyricText(row, size: CGFloat(fontSize), baseWeightName: weightName)
                         .foregroundStyle(Color.white)
                 }
             }
@@ -1490,12 +1602,12 @@ private struct ActiveSweepLine: View {
             endPoint: .trailing
         )
         return ZStack(alignment: .topLeading) {
-            Text(row.text)
+            weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName)
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
             if localFraction > 0.001 {
-                Text(row.text)
+                weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
