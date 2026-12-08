@@ -708,16 +708,19 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
-    /// Dots-slot compensation: while a dots slot is
-    /// open (or opening), every item below it carries
-    /// an offset of -dotsCompensation x focusSlotHeight,
-    /// animated on the very same 0.85s curve as the
-    /// slot's own height animation and flipped in the
-    /// same update, so the slot's growth is cancelled
-    /// point-for-point and the waiting lyrics below do
-    /// not move when the dots appear or vanish — the
-    /// user's repeated report, after both the cascade
-    /// and a paired scrollTo failed to cancel it.
+    /// Dots-slot compensation: the fraction of the
+    /// slot's growth that has NOT happened yet. Items
+    /// below the dots carry +dotsCompensation x
+    /// focusSlotHeight (downward), so their layout
+    /// always behaves as if the slot were already
+    /// fully open and the cascade alone moves them.
+    /// It is set to 1 in the same update that flips
+    /// the slot open and animates to 0 on the slot's
+    /// own 0.85s curve; its resting value is 0. (The
+    /// v1.74 form held it at 1 for the whole dots
+    /// window with the opposite sign, which pulled
+    /// the waiting line UP into the dots' own slot —
+    /// the overlap the user reported, 2026-12-08.)
     @State private var dotsCompensation: CGFloat = 0
     @State private var dotsCompIndex: Int? = nil
     @State private var interacting: Bool = false
@@ -932,7 +935,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             let item = flow[pos]
                             flowRow(item: item, pos: pos, contentWidth: contentWidth)
                                 .modifier(CascadeTravelEffect(progress: cascadeProgress, delta: cascadeActive ? cascadeDelta : 0, distance: pos - cascadeTarget, totalDuration: cascadeDuration))
-                                .offset(y: dotsCompIndex.map { pos > $0 ? -dotsCompensation * focusSlotHeight : 0 } ?? 0)
+                                .offset(y: dotsCompIndex.map { pos > $0 ? dotsCompensation * focusSlotHeight : 0 } ?? 0)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -962,7 +965,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
                     if flow.indices.contains(followPos), flow[followPos].lineIndex == nil, !flow[followPos].isCredits {
                         dotsCompIndex = followPos
-                        dotsCompensation = 1
+                        dotsCompensation = 0
                     }
                 }
                 .onChange(of: followPos) { oldValue, newValue in
@@ -1016,8 +1019,9 @@ struct SyncedLyricsScroller: View, Equatable {
                             // ordinary cascade below make
                             // the focus move itself.
                             dotsCompIndex = newValue
+                            dotsCompensation = 1
                             withAnimation(scrollAnimation) {
-                                dotsCompensation = 1
+                                dotsCompensation = 0
                             }
                         }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
@@ -1025,7 +1029,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 12), 0)
-                            cascadeDuration = 0.5 + Double(belowCount) * 0.09
+                            cascadeDuration = 0.5 + Double(belowCount) * 0.15
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1042,7 +1046,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         finishCascade(proxy: proxy, flow: flow)
                         if flow.indices.contains(newValue), flow[newValue].lineIndex == nil, !flow[newValue].isCredits {
                             dotsCompIndex = newValue
-                            dotsCompensation = 1
+                            dotsCompensation = 0
                         } else {
                             dotsCompensation = 0
                         }
@@ -1212,13 +1216,22 @@ struct SyncedLyricsScroller: View, Equatable {
             rawDistance = max(rawDistance, 1)
         }
         let distance = isCurrent ? 0 : rawDistance
+        // Lines whose highlight has finished recede
+        // one step further than upcoming lines at the
+        // same distance: they used to keep nearly the
+        // presence of a line about to be sung, which
+        // read as the finished line still being lit
+        // (the user's report, 2026-12-08).
+        let alreadySung = !isCurrent && (line.index < referenceLineIndex
+            || (focusLineIndex == nil && line.index == referenceLineIndex))
+        let appearanceDistance = distance + (alreadySung ? 1 : 0)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
-        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
-        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
+        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
+        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
+        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
         // off (the user's request, 2026-12-08): the
         // sweep view and the plain view are stacked and
@@ -1316,14 +1329,14 @@ private struct CascadeTravelEffect: GeometryEffect {
         // Below the focus, the travel takes longer the
         // further down the row sits — every row starts
         // together, but lower rows move slower and
-        // arrive later (the user's request, 2026-12-08:
-        // 待機歌詞の移動が下にいくにつれスピード遅くなる).
-        // The focus and everything above it keep the
-        // plain 0.5s travel. (A retune toward a modest
-        // start delay + slower base was tried in v1.67
-        // and reverted in v1.72: after seeing v1.66 on
-        // device the user called it unnecessary.)
-        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.09 : 0.5
+        // arrive later (the user's requests, 2026-12-08:
+        // 待機歌詞の移動が下にいくにつれスピード遅くなる,
+        // strengthened the same evening: 下に行けば
+        // 行くほど遅れるように — the per-line stretch
+        // went 0.09s -> 0.15s). The focus and
+        // everything above it keep the plain 0.5s
+        // travel.
+        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.15 : 0.5
         let x = elapsed / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
