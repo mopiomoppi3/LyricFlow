@@ -922,7 +922,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 12), 0)
-                            cascadeDuration = 0.55 + Double(belowCount) * 0.06
+                            cascadeDuration = 0.5 + Double(belowCount) * 0.09
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1194,21 +1194,18 @@ private struct CascadeTravelEffect: GeometryEffect {
             return ProjectionTransform(CGAffineTransform.identity)
         }
         let elapsed = progress * totalDuration
-        // Below the focus, two modest effects combine
-        // (the user's tuning, 2026-12-08): a row starts
-        // moving a little later the further down it sits
-        // (0.02s per line — the earlier 0.05s delay and
-        // the v1.63 all-at-once stretch both overshot),
-        // and its travel itself is slower the further
-        // down it sits (+0.04s of duration per line).
-        // The base travel also slowed slightly overall
-        // (0.5s -> 0.55s) — the user found the motion a
-        // bit too fast. The focus and everything above
-        // it keep the plain base travel, no delay.
-        let capped = Double(min(max(distance, 0), 12))
-        let delay = distance > 0 ? capped * 0.02 : 0
-        let localDuration = distance > 0 ? 0.55 + capped * 0.04 : 0.55
-        let x = (elapsed - delay) / localDuration
+        // Below the focus, the travel takes longer the
+        // further down the row sits — every row starts
+        // together, but lower rows move slower and
+        // arrive later (the user's request, 2026-12-08:
+        // 待機歌詞の移動が下にいくにつれスピード遅くなる).
+        // The focus and everything above it keep the
+        // plain 0.5s travel. (A retune toward a modest
+        // start delay + slower base was tried in v1.67
+        // and reverted in v1.72: after seeing v1.66 on
+        // device the user called it unnecessary.)
+        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.09 : 0.5
+        let x = elapsed / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
