@@ -389,6 +389,14 @@ struct PlayerView: View {
     /// modes (only the words move).
     private func morphTitle(track: Track, bigTop: CGFloat, inset: CGFloat, regionWidth: CGFloat) -> some View {
         let small = showLyrics || showHistory
+        // The exact width the title/artist may occupy,
+        // computed here and handed to the marquee: the
+        // marquee used to measure its own container, but
+        // inside this overlay the measurement came back
+        // as the text's full ideal width, so it never
+        // scrolled and long titles punched straight
+        // through the star / menu (the user's report).
+        let titleWidth = max(regionWidth - (small ? inset + 82 : 12) - 96, 80)
         return VStack(alignment: .leading, spacing: small ? 2 : 3) {
             HStack(spacing: 8) {
                 Button {
@@ -398,7 +406,8 @@ struct PlayerView: View {
                         text: track.title,
                         uiFont: .systemFont(ofSize: small ? 17 : 19, weight: small ? .semibold : .bold),
                         color: .white,
-                        height: small ? 22 : 24
+                        height: small ? 22 : 24,
+                        width: titleWidth - (player.isLoading ? 34 : 0)
                     )
                 }
                 .buttonStyle(.plain)
@@ -413,12 +422,13 @@ struct PlayerView: View {
                     text: track.artist,
                     uiFont: .systemFont(ofSize: small ? 15 : 17, weight: .regular),
                     color: .white.opacity(0.55),
-                    height: small ? 20 : 22
+                    height: small ? 20 : 22,
+                    width: titleWidth
                 )
             }
             .buttonStyle(.plain)
         }
-        .frame(width: max(regionWidth - (small ? inset + 82 : 12) - 96, 80), alignment: .leading)
+        .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
         .padding(.top, small ? 21 : bigTop)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
@@ -1276,13 +1286,18 @@ struct MarqueeText: View {
     var uiFont: UIFont
     var color: Color
     var height: CGFloat
-    @State private var containerWidth: CGFloat = 0
+    /// The viewport width, handed down by the caller —
+    /// the text is clipped and scrolled within exactly
+    /// this width.
+    var width: CGFloat
     @State private var offsetX: CGFloat = 0
     @State private var loopTask: Task<Void, Never>?
 
     private var textWidth: CGFloat {
         (text as NSString).size(withAttributes: [.font: uiFont]).width
     }
+
+    private var overflow: CGFloat { textWidth - width }
 
     var body: some View {
         Text(text)
@@ -1291,22 +1306,36 @@ struct MarqueeText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .offset(x: offsetX)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: height)
-            .background {
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { containerWidth = geo.size.width }
-                        .onChange(of: geo.size.width) { _, width in
-                            containerWidth = width
-                        }
-                }
-            }
+            .frame(width: width, height: height, alignment: .leading)
             .clipped()
+            .mask(edgeFadeMask)
             .onAppear { runLoop() }
             .onDisappear { loopTask?.cancel() }
             .onChange(of: text) { _, _ in runLoop() }
-            .onChange(of: containerWidth) { _, _ in runLoop() }
+            .onChange(of: width) { _, _ in runLoop() }
+    }
+
+    /// The edge fade the user asked for: whichever edge
+    /// currently cuts the text off fades out over 18pt;
+    /// an edge the text does not reach stays solid. At
+    /// rest the right edge fades; scrolled to the end,
+    /// the left one does. When the text fits, both
+    /// fades are zero and the mask is solid throughout.
+    private var edgeFadeMask: some View {
+        let fade: CGFloat = 18
+        let leftFade = min(max(-offsetX / fade, 0), 1)
+        let rightFade = min(max((overflow + offsetX) / fade, 0), 1)
+        let zone = width > 0 ? min(fade / width, 0.5) : 0
+        return LinearGradient(
+            stops: [
+                .init(color: .black.opacity(1 - Double(leftFade)), location: 0),
+                .init(color: .black, location: zone),
+                .init(color: .black, location: 1 - zone),
+                .init(color: .black.opacity(1 - Double(rightFade)), location: 1)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
     }
 
     private func runLoop() {
@@ -1314,8 +1343,7 @@ struct MarqueeText: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { offsetX = 0 }
-        let overflow = textWidth - containerWidth
-        guard overflow > 4, containerWidth > 0 else { return }
+        guard overflow > 4, width > 0 else { return }
         let scrollDuration = Double(overflow) / 36.0
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
