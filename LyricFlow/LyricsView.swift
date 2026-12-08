@@ -715,7 +715,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// clock-observed items re-rendered every row on
     /// every tick and stuttered (the user's report).
     @State private var cascadeProgress: Double = 0
-    @State private var cascadeDuration: Double = 0.5
+    @State private var cascadeDuration: Double = 0.65
     @State private var cascadeFinishTask: Task<Void, Never>? = nil
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
@@ -1043,8 +1043,8 @@ struct SyncedLyricsScroller: View, Equatable {
                         cascadeTarget = newValue
                         if cascadeDelta != 0 {
                             cascadeActive = true
-                            let belowCount = max(min(flow.count - 1 - newValue, 12), 0)
-                            cascadeDuration = 0.5 + Double(belowCount) * 0.15
+                            let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
+                            cascadeDuration = 0.65 + Double(belowCount) * 0.2
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1353,10 +1353,14 @@ private struct CascadeTravelEffect: GeometryEffect {
         // 待機歌詞の移動が下にいくにつれスピード遅くなる,
         // strengthened the same evening: 下に行けば
         // 行くほど遅れるように — the per-line stretch
-        // went 0.09s -> 0.15s). The focus and
-        // everything above it keep the plain 0.5s
-        // travel.
-        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.15 : 0.5
+        // went 0.09s -> 0.15s). The whole motion then
+        // read as too subdued (the user's word:
+        // 控えめすぎる), so the base travel went
+        // 0.5s -> 0.65s and the stretch 0.15s -> 0.2s
+        // per line, capped at ten lines down. The
+        // focus and everything above it keep the
+        // plain base travel.
+        let localDuration = distance > 0 ? 0.65 + Double(min(distance, 10)) * 0.2 : 0.65
         let x = elapsed / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
