@@ -1367,6 +1367,7 @@ private struct ActiveSweepLine: View {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var mountedAt: Double = 0
     @State private var mountedLine: Int = -1
+    @Environment(\.scenePhase) private var scenePhase
 
     private var uiFont: UIFont {
         let weight: UIFont.Weight
@@ -1403,8 +1404,19 @@ private struct ActiveSweepLine: View {
         // visible stutter (the user's report).
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         let anchors = sweepAnchors()
-        return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-            sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+        // The 60fps timeline only runs while the scene
+        // is active: backgrounded or inactive, the
+        // sweep freezes on a single static frame
+        // instead of churning (background optimisation,
+        // the user's report 2026-12-08).
+        return Group {
+            if scenePhase == .active {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+                    sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+                }
+            } else {
+                sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+            }
         }
         .onAppear {
             mountedAt = player.livePlaybackTime() + offset
@@ -1667,6 +1679,7 @@ struct InterludeDotsView: View {
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var expanded: Bool = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
@@ -1817,6 +1830,19 @@ struct InterludeDotsView: View {
         return scale(at: now)
     }
 
+    private func dotsRow(at liveNow: Double) -> some View {
+        HStack(spacing: dotSpacing(at: liveNow)) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 11, height: 11)
+                    .scaleEffect(dotScale(at: liveNow))
+                    .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     var body: some View {
         // The dots run on a TimelineView reading the
         // player's LIVE clock, like the sweep. They used to
@@ -1824,18 +1850,18 @@ struct InterludeDotsView: View {
         // coarse, bunched updates, so the smooth pulse
         // advanced in visible steps (the user's report:
         // the dots' animation is jerky).
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-            let liveNow = player.livePlaybackTime() + offset
-            HStack(spacing: dotSpacing(at: liveNow)) {
-                ForEach(0..<3, id: \.self) { i in
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 11, height: 11)
-                        .scaleEffect(dotScale(at: liveNow))
-                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+        // Like the sweep, the 60fps timeline only runs
+        // while the scene is active; otherwise the dots
+        // render one static frame (background
+        // optimisation, 2026-12-08).
+        Group {
+            if scenePhase == .active {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+                    dotsRow(at: player.livePlaybackTime() + offset)
                 }
+            } else {
+                dotsRow(at: player.livePlaybackTime() + offset)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .opacity(expanded ? 1 : 0)
         .frame(height: expanded ? fullHeight : 0)

@@ -724,9 +724,26 @@ final class PlayerController: ObservableObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
+    private var lastNowPlayingPush: Double = -10
+    private var lastNowPlayingPlaying: Bool = false
+
     private func updateNowPlayingElapsed() {
+        // Throttled to about once a second (and to
+        // play/pause changes): this runs off the 20Hz
+        // time observer, and pushing the whole Now
+        // Playing dictionary to the media server twenty
+        // times a second, forever, was a standing
+        // background cost while music played (the
+        // user's report: the phone gets heavy during
+        // background playback, 2026-12-08). The lock
+        // screen interpolates from elapsed + rate, so
+        // 1Hz pushes keep it accurate.
+        let elapsed = currentTime
+        guard abs(elapsed - lastNowPlayingPush) >= 1.0 || isPlaying != lastNowPlayingPlaying else { return }
+        lastNowPlayingPush = elapsed
+        lastNowPlayingPlaying = isPlaying
         guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
