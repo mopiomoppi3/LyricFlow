@@ -1312,7 +1312,14 @@ struct InterludeDotsView: View {
                 return CGFloat(1.0 + 0.35 * wave)
             }
             let p = (local - half) / (finaleWindow - half)
-            return CGFloat(1.35 * (1 - p * p))
+            // A smooth, even shrink from the peak to
+            // zero (cosine falloff). The first attempt
+            // used 1 - p*p, which barely moves for half
+            // the phase and then darts away in the last
+            // instant — the user called the vanishing
+            // wrong (2026-12-08), so the shrink now
+            // starts immediately and stays steady.
+            return CGFloat(1.35 * (0.5 + 0.5 * cos(p * Double.pi)))
         }
         return pulseScale(at: now)
     }
