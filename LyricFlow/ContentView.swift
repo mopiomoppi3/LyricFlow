@@ -79,30 +79,42 @@ struct ContentView: View {
     @available(iOS 26.0, *)
     private var nativeChrome: some View {
         TabView(selection: $selection) {
-            NavigationStack {
-                HomeView()
+            Tab(value: AppTab.home) {
+                NavigationStack {
+                    HomeView()
+                }
+            } label: {
+                Label(AppTab.home.title, systemImage: AppTab.home.icon)
             }
-            .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.icon) }
-            .tag(AppTab.home)
 
-            NavigationStack {
-                NewReleasesView()
+            Tab(value: AppTab.newReleases) {
+                NavigationStack {
+                    NewReleasesView()
+                }
+            } label: {
+                Label(AppTab.newReleases.title, systemImage: AppTab.newReleases.icon)
             }
-            .tabItem { Label(AppTab.newReleases.title, systemImage: AppTab.newReleases.icon) }
-            .tag(AppTab.newReleases)
 
-            NavigationStack {
-                LibraryView()
+            Tab(value: AppTab.library) {
+                NavigationStack {
+                    LibraryView()
+                }
+            } label: {
+                Label(AppTab.library.title, systemImage: AppTab.library.icon)
             }
-            .tabItem { Label(AppTab.library.title, systemImage: AppTab.library.icon) }
-            .tag(AppTab.library)
 
-            NavigationStack {
-                SearchView()
+            // The search role: when the tab bar
+            // minimizes on scroll-down, this tab becomes
+            // the separate round search button.
+            Tab(value: AppTab.search, role: .search) {
+                NavigationStack {
+                    SearchView()
+                }
+            } label: {
+                Label(AppTab.search.title, systemImage: AppTab.search.icon)
             }
-            .tabItem { Label(AppTab.search.title, systemImage: AppTab.search.icon) }
-            .tag(AppTab.search)
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             MiniPlayerAccessory()
         }
@@ -153,10 +165,17 @@ struct ContentView: View {
 // The system supplies the glass background; this is only the content row.
 
 @available(iOS 26.0, *)
+@available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    /// Inline: the accessory has merged into one row
+    /// with the minimized tab bar, so only the artwork,
+    /// the title (one line) and play/pause fit.
+    private var isInline: Bool { placement == .inline }
 
     var body: some View {
         if player.currentTrack == nil {
@@ -185,10 +204,12 @@ struct MiniPlayerAccessory: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(library.history.isEmpty)
-                Image(systemName: "forward.fill")
-                    .font(.body)
-                    .foregroundStyle(Color.secondary.opacity(0.4))
-                    .frame(width: 36, height: 36)
+                if !isInline {
+                    Image(systemName: "forward.fill")
+                        .font(.body)
+                        .foregroundStyle(Color.secondary.opacity(0.4))
+                        .frame(width: 36, height: 36)
+                }
             }
             .padding(.horizontal, 16)
         } else if let track = player.currentTrack {
@@ -218,7 +239,7 @@ struct MiniPlayerAccessory: View {
                     Text(track.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    if !track.artist.isEmpty {
+                    if !isInline, !track.artist.isEmpty {
                         Text(track.artist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -231,27 +252,31 @@ struct MiniPlayerAccessory: View {
                 // the three buttons spread too wide (the
                 // user's screenshot: ここちょっと広い).
                 HStack(spacing: 2) {
-                    Button {
-                        player.playPrevious()
-                    } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.body)
-                            .frame(width: 32, height: 36)
+                    if !isInline {
+                        Button {
+                            player.playPrevious()
+                        } label: {
+                            Image(systemName: "backward.fill")
+                                .font(.body)
+                                .frame(width: 32, height: 36)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                     PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphSize: 15, hitSize: 34) {
                         player.togglePlayPause()
                     }
-                    Button {
-                        player.playNext()
-                    } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.body)
-                            .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
-                            .frame(width: 32, height: 36)
+                    if !isInline {
+                        Button {
+                            player.playNext()
+                        } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.body)
+                                .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                                .frame(width: 32, height: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!player.hasNext)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!player.hasNext)
                 }
             }
             .padding(.horizontal, 16)
