@@ -1858,7 +1858,7 @@ enum AppleMusicArtistInfo {
     }
 
     private static func cacheKey(_ name: String) -> String {
-        "amArtistInfo:" + name.lowercased()
+        "amArtistInfo2:" + name.lowercased()
     }
 
     static func fetch(artistName: String) async -> Info? {
@@ -1946,8 +1946,16 @@ enum AppleMusicArtistInfo {
     /// image (og:image) is a crop of it, and the
     /// full artwork template carrying the same base
     /// URL sits in the embedded data — build a
-    /// 1440px version from that template (verified
-    /// against a real artist page).
+    /// 1200px version from that template (verified
+    /// against a real artist page). 1200px, not the
+    /// 1440px of the first version: the hero is
+    /// 393pt wide (1179px at 3x), and the app runs
+    /// inside LiveContainer, whose process shares
+    /// one memory budget with the guest app — the
+    /// Mrs. GREEN APPLE page (the only one pulling
+    /// this photo at the largest native size) kept
+    /// dying there, so the page's image load is kept
+    /// as light as the display allows.
     private static func artistImageURLString(in html: String) -> String? {
         guard let ogMarker = html.range(of: "og:image\" content=\"") else { return nil }
         let ogStart = ogMarker.upperBound
@@ -1973,7 +1981,7 @@ enum AppleMusicArtistInfo {
                 guard let width = field("\"width\":(\\d+)", in: String(html[afterStart..<afterEnd]), last: false),
                       let height = field("\"height\":(\\d+)", in: String(html[beforeStart..<afterStart]), last: true),
                       width > 0, height > 0 else { return nil }
-                let w = 1440
+                let w = 1200
                 let h = max(1, Int((Double(w) * Double(height) / Double(width)).rounded()))
                 return template
                     .replacingOccurrences(of: "{w}", with: String(w))

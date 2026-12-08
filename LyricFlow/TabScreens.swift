@@ -1110,7 +1110,13 @@ struct ArtistPageView: View {
                 if let latest = data.latestRelease {
                     latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
-                if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
+                // The tint only needs an average colour,
+                // so it reads the SMALLEST image at hand
+                // (the search thumbnail) instead of
+                // downloading the big hero photo a second
+                // time — the page runs inside
+                // LiveContainer's shared memory budget.
+                if let url = ref.thumbnailURL ?? data.bannerURL ?? amInfo?.imageURL {
                     await loadTint(from: url)
                 }
             } catch {
