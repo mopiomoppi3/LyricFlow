@@ -60,9 +60,10 @@ struct PlayerView: View {
             ZStack {
                 backgroundGradient
                 VStack(spacing: 0) {
+                    // The grab handle stays visible even
+                    // while the lyrics controls are hidden
+                    // (the user's request, 2026-12-08).
                     grabHandle
-                        .opacity(controlsHidden ? 0 : 1)
-                        .allowsHitTesting(!controlsHidden)
                     if let track = player.currentTrack {
                         ZStack(alignment: .topLeading) {
                             Group {
@@ -247,7 +248,7 @@ struct PlayerView: View {
         ZStack {
             Capsule()
                 .fill(Color.white.opacity(0.35))
-                .frame(width: 36, height: 5)
+                .frame(width: 54, height: 5)
         }
         .frame(height: 29)
         .contentShape(Rectangle())
@@ -525,7 +526,7 @@ struct PlayerView: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 19))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             } else {
                 Image(systemName: "ellipsis")
@@ -557,7 +558,7 @@ struct PlayerView: View {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
                     .font(.system(size: 19))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
             playerMenu(track: track, inHeader: true)
