@@ -1504,13 +1504,24 @@ struct InterludeDotsView: View {
 
     /// The gaps breathe with the swell: spacing widens as
     /// the dots grow so they never look cramped at full
-    /// size. It never narrows below the resting gap: while
-    /// the dots shrink away at the end, letting the gap
-    /// follow the scale down pulled the dots into each
-    /// other and they vanished as one merged blob (the
-    /// user's recording).
+    /// size. But once the finale's shrink begins, the
+    /// gaps FREEZE at the peak width and stay there
+    /// until the dots are gone — the user asked for the
+    /// spacing to not change at all while the dots
+    /// shrink away (2026-12-08: 最後に縮んで消える時は
+    /// 点と点の間隔は変わらないように). The spacing
+    /// therefore follows scale() — not the dart-shrink
+    /// factor — and pins at the finale peak (1.6)
+    /// through the whole shrink phase.
     private func dotSpacing(at now: Double) -> CGFloat {
-        8 + max(dotScale(at: now) - 1, 0) * 12
+        8 + max(spacingScale(at: now) - 1, 0) * 12
+    }
+
+    private func spacingScale(at now: Double) -> CGFloat {
+        if now >= finaleStart, now - finaleStart >= finaleWindow * 4 / 7 {
+            return 1.6
+        }
+        return scale(at: now)
     }
 
     var body: some View {
