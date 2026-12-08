@@ -805,7 +805,7 @@ struct SearchView: View {
     /// tapping it opens the album page.
     private func albumResultRow(_ album: ReleaseItem) -> some View {
         NavigationLink {
-            AlbumPageView(item: album)
+            AlbumPageView(item: album, showsDoneButton: false)
         } label: {
             HStack(spacing: 12) {
                 Group {
@@ -1221,7 +1221,9 @@ struct ArtistPageView: View {
     /// Average colour of the whole image via CIAreaAverage,
     /// rendered to a 1x1 bitmap, then darkened the way the
     /// player background is.
-    static func averageArtworkColor(of image: UIImage) -> UIColor? {
+    /// The artwork's plain average colour, with no
+    /// darkening applied.
+    static func rawAverageColor(of image: UIImage) -> UIColor? {
         guard let ciImage = CIImage(image: image) else { return nil }
         let extent = ciImage.extent
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
@@ -1238,12 +1240,16 @@ struct ArtistPageView: View {
             format: .RGBA8,
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
         )
-        let base = UIColor(
+        return UIColor(
             red: CGFloat(bitmap[0]) / 255,
             green: CGFloat(bitmap[1]) / 255,
             blue: CGFloat(bitmap[2]) / 255,
             alpha: 1
         )
+    }
+
+    static func averageArtworkColor(of image: UIImage) -> UIColor? {
+        guard let base = rawAverageColor(of: image) else { return nil }
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
         if base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
             return UIColor(
@@ -1845,9 +1851,13 @@ struct AlbumPageView: View {
     @State private var page: AlbumPageData?
     @State private var failed = false
     /// The page background, taken from the album
-    /// artwork's average colour (the reference tints
-    /// the whole page to match the jacket).
+    /// artwork's average colour.
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
+    /// Light artwork (a mostly white jacket) gets a
+    /// light page with dark text: a white jacket on a
+    /// grey page looked wrong (the user's report,
+    /// 2026-12-08).
+    @State private var isLight = false
     @State private var showFullDescription = false
 
     private var tintColor: Color { Color(tint) }
@@ -1855,10 +1865,16 @@ struct AlbumPageView: View {
     private var deepTintColor: Color {
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         if tint.getHue(&h, saturation: &sat, brightness: &b, alpha: &a) {
-            return Color(UIColor(hue: h, saturation: sat, brightness: b * 0.55, alpha: 1))
+            return Color(UIColor(hue: h, saturation: sat, brightness: isLight ? b * 0.93 : b * 0.55, alpha: 1))
         }
         return tintColor
     }
+
+    private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
+    private var secondaryText: Color { isLight ? Color.black.opacity(0.55) : Color.white.opacity(0.6) }
+    private var faintText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.5) }
+    private var circleFill: Color { isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.14) }
+    private var separatorColor: Color { isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.15) }
 
     /// The same rigid tock the player's favourite
     /// button gives.
@@ -1879,24 +1895,25 @@ struct AlbumPageView: View {
                     footer(page)
                 } else if failed {
                     Text("読み込めませんでした")
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(secondaryText)
                         .frame(maxWidth: .infinity, alignment: .center)
                 } else {
                     HStack {
                         Spacer()
                         ProgressView()
-                            .tint(.white)
+                            .tint(isLight ? .black : .white)
                         Spacer()
                     }
                 }
             }
             .padding(16)
+            .frame(maxWidth: .infinity)
         }
         .background {
             LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(isLight ? .light : .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -1908,7 +1925,7 @@ struct AlbumPageView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                 }
                 Menu {
                     if let page, !page.tracks.isEmpty {
@@ -1916,7 +1933,6 @@ struct AlbumPageView: View {
                             let shuffled = page.tracks.shuffled()
                             if let first = shuffled.first {
                                 player.select(first, library: library, queue: shuffled)
-                                dismiss()
                             }
                         } label: {
                             Label("シャッフル再生", systemImage: "shuffle")
@@ -1931,7 +1947,7 @@ struct AlbumPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                 }
             }
         }
@@ -1954,20 +1970,37 @@ struct AlbumPageView: View {
     }
 
     /// Downloads the jacket and takes its average
-    /// colour as the page tint (the artist page's
-    /// recipe).
+    /// colour as the page tint. A bright average
+    /// flips the page to the light theme; a dark one
+    /// keeps the deep tinted theme.
     private func loadTint(from url: URL) async {
         guard let (data, _) = try? await URLSession.shared.data(from: url),
               let image = UIImage(data: data),
-              let average = ArtistPageView.averageArtworkColor(of: image) else { return }
+              let raw = ArtistPageView.rawAverageColor(of: image) else { return }
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        let light = raw.getHue(&h, saturation: &sat, brightness: &b, alpha: &a) && b > 0.74
+        let target: UIColor
+        if light {
+            var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
+            raw.getRed(&r, green: &g, blue: &bl, alpha: &a)
+            target = UIColor(
+                red: r + (1 - r) * 0.45,
+                green: g + (1 - g) * 0.45,
+                blue: bl + (1 - bl) * 0.45,
+                alpha: 1
+            )
+        } else {
+            target = ArtistPageView.averageArtworkColor(of: image) ?? tint
+        }
         withAnimation(.easeInOut(duration: 0.6)) {
-            tint = average
+            tint = target
+            isLight = light
         }
     }
 
     /// Centred header: big artwork, the title, the
-    /// artist in white (a button — it opens the artist
-    /// page), and a small meta line.
+    /// artist (a button — it opens the artist page),
+    /// and a small meta line.
     private var header: some View {
         VStack(spacing: 10) {
             Group {
@@ -1977,19 +2010,23 @@ struct AlbumPageView: View {
                         case .success(let image):
                             image.resizable().scaledToFill()
                         default:
-                            Color.white.opacity(0.08)
+                            Color.secondary.opacity(0.15)
                         }
                     }
                 } else {
-                    Color.white.opacity(0.08)
+                    Color.secondary.opacity(0.15)
                 }
             }
-            .frame(width: 230, height: 230)
+            .frame(width: 270, height: 270)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.3), radius: 18, x: 0, y: 9)
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.1), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(isLight ? 0.18 : 0.3), radius: 18, x: 0, y: 9)
             Text(page?.title ?? item.title)
                 .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let page {
@@ -1998,7 +2035,7 @@ struct AlbumPageView: View {
                 } label: {
                     Text(page.artist)
                         .font(.system(size: 19))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(primaryText)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
@@ -2008,51 +2045,49 @@ struct AlbumPageView: View {
                 if !meta.isEmpty {
                     Text(meta)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(secondaryText)
                 }
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// The reference's button row: a translucent
-    /// shuffle circle, the big white play pill, and a
-    /// translucent add-to-library circle. All real:
-    /// the add button files the album under
-    /// ライブラリ → アルバム.
+    /// The reference's button row at a modest size: a
+    /// translucent shuffle circle, the big play pill,
+    /// and a translucent add-to-library circle.
+    /// Playing no longer closes the page (the user's
+    /// report, 2026-12-08).
     private func actionRow(_ page: AlbumPageData) -> some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 20) {
             Spacer()
             Button {
                 let shuffled = page.tracks.shuffled()
                 if let first = shuffled.first {
                     player.select(first, library: library, queue: shuffled)
-                    dismiss()
                 }
             } label: {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
-                    .background(Color.white.opacity(0.14), in: Circle())
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .frame(width: 48, height: 48)
+                    .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
             Button {
                 if let first = page.tracks.first {
                     player.select(first, library: library, queue: page.tracks)
-                    dismiss()
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                     Text("再生")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                 }
-                .foregroundStyle(.black.opacity(0.85))
-                .frame(width: 190, height: 56)
-                .background(Color.white, in: Capsule())
-                .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 5)
+                .foregroundStyle(isLight ? .white : .black.opacity(0.85))
+                .frame(width: 176, height: 48)
+                .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
+                .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
             }
             .buttonStyle(.plain)
             Button {
@@ -2060,10 +2095,10 @@ struct AlbumPageView: View {
                 library.toggleFavoriteAlbum(item)
             } label: {
                 Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
-                    .background(Color.white.opacity(0.14), in: Circle())
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .frame(width: 48, height: 48)
+                    .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
             Spacer()
@@ -2077,7 +2112,7 @@ struct AlbumPageView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(page.description)
                 .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(isLight ? Color.black.opacity(0.75) : Color.white.opacity(0.78))
                 .lineLimit(showFullDescription ? nil : 3)
             Button(showFullDescription ? "閉じる" : "さらに表示") {
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -2085,7 +2120,7 @@ struct AlbumPageView: View {
                 }
             }
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(primaryText)
             .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2095,7 +2130,7 @@ struct AlbumPageView: View {
         VStack(spacing: 0) {
             if page.tracks.isEmpty {
                 Text("曲が見つかりませんでした")
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(secondaryText)
             }
             ForEach(Array(page.tracks.enumerated()), id: \.element.id) { index, track in
                 HStack(spacing: 10) {
@@ -2104,27 +2139,26 @@ struct AlbumPageView: View {
                     // far left.
                     Image(systemName: "star.fill")
                         .font(.system(size: 8))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
                         .frame(width: 12)
                         .opacity(library.isFavorite(track) ? 1 : 0)
                     Button {
                         player.select(track, library: library, queue: page.tracks)
-                        dismiss()
                     } label: {
                         HStack(spacing: 12) {
                             Text("\(index + 1)")
                                 .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.55))
+                                .foregroundStyle(secondaryText)
                                 .frame(width: 22, alignment: .trailing)
                             Text(track.title)
                                 .font(.body)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(primaryText)
                                 .lineLimit(1)
                             Spacer()
                             if !track.durationText.isEmpty {
                                 Text(track.durationText)
                                     .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.5))
+                                    .foregroundStyle(faintText)
                             }
                         }
                         .contentShape(Rectangle())
@@ -2143,23 +2177,26 @@ struct AlbumPageView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(faintText)
                             .frame(width: 30, height: 30)
                     }
                 }
                 .padding(.vertical, 9)
                 if index < page.tracks.count - 1 {
                     Rectangle()
-                        .fill(Color.white.opacity(0.15))
+                        .fill(separatorColor)
                         .frame(height: 0.5)
                         .padding(.leading, 46)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Release year, track count and total duration,
-    /// the small print under the track list.
+    /// the small print under the track list. The
+    /// duration is left out when no track carries
+    /// one (a bare "0分" looked broken).
     private func footer(_ page: AlbumPageData) -> some View {
         let totalSeconds = page.tracks.reduce(0) { $0 + $1.durationSeconds }
         let durationText: String = {
@@ -2168,13 +2205,13 @@ struct AlbumPageView: View {
             }
             return "\(totalSeconds / 60)分"
         }()
-        let lines = [page.year, "\(page.tracks.count)曲、\(durationText)"]
-            .filter { !$0.isEmpty }
+        let countText = totalSeconds > 0 ? "\(page.tracks.count)曲、\(durationText)" : "\(page.tracks.count)曲"
+        let lines = [page.year, countText].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(faintText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -23,11 +23,32 @@ struct Track: Identifiable, Codable, Hashable {
     /// show only the name (the user's report,
     /// 2026-12-08).
     var displayArtist: String {
-        let parts = artist
+        var parts = artist
             .components(separatedBy: " \u{2022} ")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
-        return parts.first ?? artist
+        if parts.count == 1, let only = parts.first, only.contains("・") {
+            // A byline joined with ・ instead of the
+            // bullet ("アルバム・Artist・"): split it
+            // only when a release-type word shows
+            // that is what it is, so a name that
+            // itself contains ・ stays whole.
+            let sub = only
+                .components(separatedBy: "・")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            if sub.contains(where: { ["シングル", "アルバム", "EP", "プレイリスト"].contains($0) }) {
+                parts = sub
+            }
+        }
+        let name = parts.first { part in
+            let stripped = part.hasSuffix("年") ? String(part.dropLast()) : part
+            let isYear = stripped.count == 4 && Int(stripped) != nil
+            return !["シングル", "アルバム", "EP", "プレイリスト"].contains(part)
+                && !isYear
+                && Track.parseDuration(part) == 0
+        }
+        return name ?? artist
     }
 
     static func parseDuration(_ text: String) -> Int {

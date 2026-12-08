@@ -7,9 +7,8 @@ import MediaPlayer
 struct PlayerView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var router: AppRouter
     @State private var lyricsState: LyricsLoadState = .loading
-    @State private var artistRef: ArtistRef?
-    @State private var albumRef: ReleaseItem?
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     /// The drag-to-dismiss offset, owned by the overlay
@@ -181,20 +180,6 @@ struct PlayerView: View {
         )
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
-        }
-        // Full-screen covers, not sheets: the user asked
-        // for the artist / album pages opened from the
-        // player to be the real pages, not the simplified
-        // sheet presentation (2026-12-08).
-        .fullScreenCover(item: $artistRef) { ref in
-            NavigationStack {
-                ArtistPageView(ref: ref, showsDoneButton: true)
-            }
-        }
-        .fullScreenCover(item: $albumRef) { item in
-            NavigationStack {
-                AlbumPageView(item: item)
-            }
         }
     }
 
@@ -468,7 +453,13 @@ struct PlayerView: View {
         guard let track = player.currentTrack, !track.artist.isEmpty else { return }
         Task {
             if let ref = try? await InnertubeClient.shared.searchArtist(query: track.artist) {
-                artistRef = ref
+                // A real page in the selected tab's
+                // stack, not a cover inside the player
+                // (the user's request, 2026-12-08):
+                // route it, then close the player so
+                // the page is what is on screen.
+                router.openArtist(ref)
+                player.isFullPlayerPresented = false
             }
         }
     }
@@ -478,7 +469,8 @@ struct PlayerView: View {
         let albumName = track.album.isEmpty ? track.title : track.album
         Task {
             if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.artist) {
-                albumRef = item
+                router.openAlbum(item)
+                player.isFullPlayerPresented = false
             }
         }
     }
@@ -585,11 +577,11 @@ struct PlayerView: View {
                 Image(systemName: "forward.fill")
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
-                    .opacity(player.hasNext ? 1 : 0.3)
+                    .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 64, height: 64)
                     .contentShape(Circle())
             }
-            .disabled(!player.hasNext)
+            .disabled(!player.canPlayNext)
             Spacer()
         }
         .padding(.top, 20)
@@ -623,7 +615,15 @@ struct PlayerView: View {
                         .frame(height: barHeight)
                     Rectangle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(width: geo.size.width * CGFloat(shownVolume), height: barHeight)
+                        // A hair of volume still shows a
+                        // full round nub: at a few points
+                        // wide the capsule clip ate the
+                        // whole fill and the bar looked
+                        // empty (the user's report,
+                        // 2026-12-08).
+                        .frame(width: shownVolume > 0
+                               ? max(geo.size.width * CGFloat(shownVolume), barHeight)
+                               : 0, height: barHeight)
                 }
                 .frame(height: barHeight)
                 .clipShape(Capsule())
@@ -1506,7 +1506,9 @@ private struct ProgressSection: View {
                     // resting thickness (also requested).
                     Rectangle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(width: geo.size.width * progressFraction, height: barHeight)
+                        .frame(width: progressFraction > 0
+                               ? max(geo.size.width * progressFraction, barHeight)
+                               : 0, height: barHeight)
                 }
                 .frame(height: barHeight)
                 .clipShape(Capsule())

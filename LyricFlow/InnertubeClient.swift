@@ -682,6 +682,63 @@ final class InnertubeClient {
         return raw
     }
 
+    /// Splits an album byline ("シングル • Artist •
+    /// 2026", or the same joined with ・) into the
+    /// artist name and the year: the type word and
+    /// the year are not part of the artist's name.
+    static func parseAlbumByline(_ byline: String) -> (artist: String, year: String) {
+        var parts = byline
+            .components(separatedBy: " \u{2022} ")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if parts.count == 1, let only = parts.first,
+           ["シングル", "アルバム", "EP"].contains(where: { only.hasPrefix($0 + "・") }) {
+            parts = only
+                .components(separatedBy: "・")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+        var artist = ""
+        var year = ""
+        for part in parts {
+            let stripped = part.hasSuffix("年") ? String(part.dropLast()) : part
+            if stripped.count == 4, Int(stripped) != nil {
+                year = stripped
+            } else if ["シングル", "アルバム", "EP", "プレイリスト"].contains(part) {
+                continue
+            } else if artist.isEmpty {
+                artist = part
+            }
+        }
+        return (artist, year)
+    }
+
+    /// The segments of a track byline, split on the
+    /// bullet separator (or on ・ when that is how
+    /// the byline is joined and a release-type word
+    /// gives it away), with view counts and a leading
+    /// release-type word removed, so the first
+    /// segment is the artist.
+    static func bylineParts(_ text: String) -> [String] {
+        var parts = text
+            .components(separatedBy: " \u{2022} ")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+        if parts.count == 1, let only = parts.first, only.contains("・") {
+            let sub = only
+                .components(separatedBy: "・")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+            if sub.contains(where: { ["シングル", "アルバム", "EP", "プレイリスト"].contains($0) }) {
+                parts = sub
+            }
+        }
+        while let first = parts.first, ["シングル", "アルバム", "EP", "プレイリスト"].contains(first) {
+            parts.removeFirst()
+        }
+        return parts
+    }
+
     func parseSongRenderer(_ renderer: [String: Any]) -> Track? {
         guard let videoId = findWatchVideoId(in: renderer) else { return nil }
         guard let columns = renderer["flexColumns"] as? [[String: Any]], !columns.isEmpty else { return nil }
@@ -695,7 +752,7 @@ final class InnertubeClient {
         let second = columnText(1)
         // Some feeds (e.g. Explore) put a view count in the second column
         // ("Artist \u{2022} 1.2M views"); never store that as the album name.
-        let parts = second.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+        let parts = Self.bylineParts(second)
         var artist = ""
         var album = ""
         var durationText = ""
@@ -762,7 +819,7 @@ final class InnertubeClient {
             let title = Self.cleanedTitle(runText(renderer["title"] as? [String: Any]))
             if title.isEmpty { continue }
             let byline = runText(renderer["longBylineText"] as? [String: Any])
-            let parts = byline.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("\u{56DE}\u{8996}\u{8074}") }
+            let parts = Self.bylineParts(byline)
             let artist = parts.first ?? ""
             let album = parts.count >= 2 ? parts[1] : ""
             let duration = runText(renderer["lengthText"] as? [String: Any])
@@ -887,10 +944,7 @@ final class InnertubeClient {
                 // The second column can be a whole
                 // byline ("Artist \u{2022} Album"); the
                 // artist slot takes only its first part.
-                let bylineParts = columnText(1)
-                    .components(separatedBy: " \u{2022} ")
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+                let bylineParts = Self.bylineParts(columnText(1))
                 let album = columnText(2)
                 tracks.append(Track(
                     videoId: videoId,
@@ -1082,9 +1136,9 @@ final class InnertubeClient {
             let t = runText(header["title"] as? [String: Any])
             if !t.isEmpty { title = t }
             let subtitle = runText(header["subtitle"] as? [String: Any])
-            let parts = subtitle.components(separatedBy: " \u{2022} ").map { $0.trimmingCharacters(in: .whitespaces) }
-            if parts.count >= 2 { artist = parts[1] }
-            if let last = parts.last, last.count == 4, Int(last) != nil { year = last }
+            let parsed = Self.parseAlbumByline(subtitle)
+            artist = parsed.artist
+            year = parsed.year
             if let thumbRenderer = header["thumbnail"] as? [String: Any],
                let cropped = thumbRenderer["croppedSquareThumbnailRenderer"] as? [String: Any],
                let thumbDict = cropped["thumbnail"] as? [String: Any],
@@ -1093,7 +1147,15 @@ final class InnertubeClient {
                 thumb = Self.upgradedThumbnailURL(url)
             }
         }
-        if artist.isEmpty { artist = item.subtitle }
+        if artist.isEmpty {
+            // The list byline carries the type word and
+            // the year as well; only the name is the
+            // artist (the user's screenshot showed the
+            // whole byline in the artist slot).
+            let parsed = Self.parseAlbumByline(item.subtitle)
+            artist = parsed.artist.isEmpty ? item.subtitle : parsed.artist
+            if year.isEmpty { year = parsed.year }
+        }
         var tracks: [Track] = []
         var shelves: [[String: Any]] = []
         collectRenderers(json, key: "musicShelfRenderer", into: &shelves)

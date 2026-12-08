@@ -303,6 +303,18 @@ final class PlayerController: ObservableObject {
         return index + 1 < queue.count
     }
 
+    /// Whether the next button can do anything: a
+    /// queue successor, a repeat-all wrap, or the
+    /// automix the autoplay setting gates. The
+    /// button used to grey out on `hasNext` alone
+    /// even when playNext would have worked through
+    /// the automix (the user's report, 2026-12-08).
+    var canPlayNext: Bool {
+        if hasNext { return true }
+        if repeatMode == .all, !queue.isEmpty { return true }
+        return autoplayEnabled && currentTrack != nil
+    }
+
     var hasPrevious: Bool {
         guard let index = currentQueueIndex else { return false }
         return index > 0
