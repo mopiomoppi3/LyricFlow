@@ -1231,7 +1231,14 @@ struct SyncedLyricsScroller: View, Equatable {
         // instead of the branch swap that used to cut
         // the white off in one frame.
         let previousIndex: Int = focusLineIndex.map { $0 - 1 } ?? referenceLineIndex
-        let showSweep = isCurrent || line.index == previousIndex
+        // The sweep also pre-mounts shortly before the
+        // line starts, so it is already running when the
+        // singing begins wherever the line still is in
+        // its travel — the user would rather have the
+        // highlight start during the scroll than late
+        // (2026-12-08).
+        let preMount = adjustedNow >= line.time - 0.5 && adjustedNow < lineEnd(at: line.index) + 1.0
+        let showSweep = isCurrent || line.index == previousIndex || preMount
         let base = ZStack(alignment: .leading) {
             // Inactive lines render through the SAME
             // phrase-aware rows as the active line, so
@@ -1358,6 +1365,8 @@ private struct ActiveSweepLine: View {
     var fontWeightName: String
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
+    @State private var mountedAt: Double = 0
+    @State private var mountedLine: Int = -1
 
     private var uiFont: UIFont {
         let weight: UIFont.Weight
@@ -1396,6 +1405,14 @@ private struct ActiveSweepLine: View {
         let anchors = sweepAnchors()
         return TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
             sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+        }
+        .onAppear {
+            mountedAt = player.livePlaybackTime() + offset
+            mountedLine = line.index
+        }
+        .onChange(of: line.index) { _, newIndex in
+            mountedAt = player.livePlaybackTime() + offset
+            mountedLine = newIndex
         }
     }
 
@@ -1551,12 +1568,27 @@ private struct ActiveSweepLine: View {
     /// load, which froze the sweep and then made it leap.
     private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (sung: Double, fraction: Double) {
         let adjusted = player.livePlaybackTime() + offset
+        // The highlight must never be SEEN to start
+        // mid-line (the user's rule, 2026-12-08). If
+        // this view only mounted after the line had
+        // already started — a held follow flip, a
+        // bunched clock — the front ramps in from zero
+        // over 0.18s instead of appearing at the second
+        // or third character.
+        var factor = 1.0
+        if mountedLine == line.index, mountedAt > line.time {
+            let elapsed = adjusted - mountedAt
+            if elapsed < 0.18 {
+                let u = min(max(elapsed, 0) / 0.18, 1)
+                factor = 1 - (1 - u) * (1 - u)
+            }
+        }
         if anchors.total > 0 {
-            let sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total)
+            let sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total) * factor
             return (sung, min(max(sung / anchors.total, 0), 1))
         }
         let span = max(end - line.time, 0.1)
-        let fraction = min(max((adjusted - line.time) / span, 0), 1)
+        let fraction = min(max((adjusted - line.time) / span, 0), 1) * factor
         return (fraction * Double(sweepCharCount(line.text)), fraction)
     }
 
