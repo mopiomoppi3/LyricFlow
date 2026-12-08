@@ -1121,7 +1121,21 @@ final class InnertubeClient {
                 tracks.append(track)
             }
         }
-        return AlbumPageData(title: title, artist: artist, year: year, thumbnailURLString: thumb, tracks: tracks)
+        // The album's editorial description, when the
+        // browse carries one: a description shelf, or the
+        // detail header's own description field.
+        var albumDescription = ""
+        var descShelves: [[String: Any]] = []
+        collectRenderers(json, key: "musicDescriptionShelfRenderer", into: &descShelves)
+        if let shelf = descShelves.first,
+           let desc = shelf["description"] as? [String: Any] {
+            albumDescription = runText(desc)
+        }
+        if albumDescription.isEmpty, let header = headers.first,
+           let desc = header["description"] as? [String: Any] {
+            albumDescription = runText(desc)
+        }
+        return AlbumPageData(title: title, artist: artist, year: year, thumbnailURLString: thumb, tracks: tracks, description: albumDescription)
     }
 }
 // MARK: - PO token (BotGuard) support
@@ -1913,6 +1927,15 @@ enum AppleMusicArtistInfo {
         if let logo = logoURLString(in: html) { info.logoURLString = logo }
         if let bio = bioText(in: html) { info.bio = bio }
         if let image = artistImageURLString(in: html) { info.imageURLString = image }
+        if info.bio.isEmpty {
+            // Diagnostic (the user's report, 2026-12-08:
+            // the biography button never appears even for
+            // artists whose page carries one). The same
+            // code extracts the biography from the same
+            // page fetched off-device, so record what the
+            // device actually received.
+            AppLog.log("ArtistInfo \(artistName) id=\(artistId) bytes=\(html.count) logo=\(!info.logoURLString.isEmpty) image=\(!info.imageURLString.isEmpty) bioKey=\(html.contains("\"bio\":"))")
+        }
         return (info.logoURLString.isEmpty && info.bio.isEmpty && info.genre.isEmpty && info.imageURLString.isEmpty) ? nil : info
     }
 

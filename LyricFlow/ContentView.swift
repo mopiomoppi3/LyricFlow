@@ -257,10 +257,23 @@ struct MiniPlayerAccessory: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(track.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    if !isInline, !track.artist.isEmpty {
+                    // The title scrolls when it is long
+                    // instead of truncating with an
+                    // ellipsis (the user's report,
+                    // 2026-12-08); the artist stays
+                    // visible in the compact placement
+                    // too (the user's instruction).
+                    GeometryReader { geo in
+                        MarqueeText(
+                            text: track.title,
+                            uiFont: .systemFont(ofSize: 15, weight: .semibold),
+                            color: .primary,
+                            height: 19,
+                            width: geo.size.width
+                        )
+                    }
+                    .frame(height: 19)
+                    if !track.artist.isEmpty {
                         Text(track.artist)
                             .font(.caption)
                             .foregroundStyle(.secondary)

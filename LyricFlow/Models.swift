@@ -125,13 +125,16 @@ struct AlbumPageData {
     var year: String
     var thumbnailURLString: String
     var tracks: [Track]
+    /// The album's editorial description when YouTube
+    /// Music carries one (often empty).
+    var description: String = ""
 
     var thumbnailURL: URL? {
         thumbnailURLString.isEmpty ? nil : URL(string: thumbnailURLString)
     }
 }
 
-struct ReleaseItem: Identifiable, Hashable {
+struct ReleaseItem: Identifiable, Hashable, Codable {
     var browseId: String
     var title: String
     var subtitle: String
@@ -157,6 +160,7 @@ final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
     @Published var favoriteArtists: [FavoriteArtist] = []
+    @Published var favoriteAlbums: [ReleaseItem] = []
 
     private let fileURL: URL
 
@@ -166,6 +170,9 @@ final class LibraryStore: ObservableObject {
         // Optional so library files written before
         // artist favourites existed still decode.
         var favoriteArtists: [FavoriteArtist]?
+        // Optional so library files written before
+        // album favourites existed still decode.
+        var favoriteAlbums: [ReleaseItem]?
     }
 
     init() {
@@ -184,10 +191,11 @@ final class LibraryStore: ObservableObject {
         history = decoded.history
         favorites = decoded.favorites
         favoriteArtists = decoded.favoriteArtists ?? []
+        favoriteAlbums = decoded.favoriteAlbums ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -219,6 +227,24 @@ final class LibraryStore: ObservableObject {
         } else {
             favoriteArtists.insert(FavoriteArtist(id: ref.id, name: ref.name), at: 0)
         }
+        save()
+    }
+
+    func isFavoriteAlbum(_ item: ReleaseItem) -> Bool {
+        favoriteAlbums.contains { $0.browseId == item.browseId && !item.browseId.isEmpty }
+    }
+
+    func toggleFavoriteAlbum(_ item: ReleaseItem) {
+        if isFavoriteAlbum(item) {
+            favoriteAlbums.removeAll { $0.browseId == item.browseId }
+        } else {
+            favoriteAlbums.insert(item, at: 0)
+        }
+        save()
+    }
+
+    func removeFavoriteAlbums(at offsets: IndexSet) {
+        favoriteAlbums.remove(atOffsets: offsets)
         save()
     }
 

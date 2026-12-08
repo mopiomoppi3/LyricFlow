@@ -392,6 +392,11 @@ struct LibraryView: View {
                 } label: {
                     menuRow(icon: "clock.fill", title: "最近再生した曲")
                 }
+                NavigationLink {
+                    LibraryAlbumListView()
+                } label: {
+                    menuRow(icon: "rectangle.stack.fill", title: "アルバム")
+                }
             }
         }
         .listStyle(.plain)
@@ -410,6 +415,61 @@ struct LibraryView: View {
         }
         .padding(.vertical, 4)
     }
+}
+
+/// Albums added from the album page's add button,
+/// listed in the library; tapping one reopens its
+/// page, swiping removes it.
+struct LibraryAlbumListView: View {
+    @EnvironmentObject private var library: LibraryStore
+
+    var body: some View {
+        List {
+            if library.favoriteAlbums.isEmpty {
+                Text("追加したアルバムはまだありません")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(library.favoriteAlbums) { item in
+                NavigationLink {
+                    AlbumPageView(item: item, showsDoneButton: false)
+                } label: {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Color.secondary.opacity(0.15)
+                            if let url = item.thumbnailURL {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image {
+                                        image
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 52, height: 52)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                }
+                            }
+                        }
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title)
+                                .lineLimit(1)
+                            Text(item.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .onDelete { library.removeFavoriteAlbums(at: $0) }
+        }
+        .listStyle(.plain)
+        .navigationTitle("アルバム")
+        .floatingChromeInset(player: player)
+    }
+
+    @EnvironmentObject private var player: PlayerController
 }
 
 struct LibrarySongListView: View {
@@ -793,18 +853,18 @@ struct SearchView: View {
             ArtistPageView(ref: artist)
         } label: {
             HStack(spacing: 12) {
-                Group {
+                ZStack {
+                    Color.secondary.opacity(0.15)
                     if let url = artist.thumbnailURL {
                         AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
-                                Color.secondary.opacity(0.15)
+                            if let image = phase.image {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(Circle())
                             }
                         }
-                    } else {
-                        Color.secondary.opacity(0.15)
                     }
                 }
                 .frame(width: 52, height: 52)
@@ -992,6 +1052,9 @@ struct ArtistPageView: View {
     /// logo, biography, genre), fetched by name.
     @State private var amInfo: AppleMusicArtistInfo.Info?
     @State private var showAbout = false
+    /// The artist logo with its transparent margins
+    /// trimmed off (see loadTrimmedLogo).
+    @State private var logoImage: UIImage?
     /// The page's background tint, taken from the banner
     /// artwork once it loads (the reference tints the whole
     /// page to match the artist photo).
@@ -1075,6 +1138,7 @@ struct ArtistPageView: View {
                 if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
                     ShareLink(item: channelURL) {
                         Image(systemName: "square.and.arrow.up")
+                            .foregroundStyle(.white)
                     }
                 }
                 Menu {
@@ -1094,6 +1158,7 @@ struct ArtistPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
                 }
             }
         }
@@ -1104,25 +1169,41 @@ struct ArtistPageView: View {
         }
         .task {
             amInfo = await AppleMusicArtistInfo.fetch(artistName: ref.name)
+            if let logoURL = amInfo?.logoURL {
+                logoImage = await Self.loadTrimmedLogo(logoURL)
+            }
             do {
                 let data = try await InnertubeClient.shared.fetchArtistPage(ref)
                 page = data
                 if let latest = data.latestRelease {
                     latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
-                // The tint only needs an average colour,
-                // so it reads the SMALLEST image at hand
-                // (the search thumbnail) instead of
-                // downloading the big hero photo a second
-                // time — the page runs inside
-                // LiveContainer's shared memory budget.
-                if let url = ref.thumbnailURL ?? data.bannerURL ?? amInfo?.imageURL {
-                    await loadTint(from: url)
+                // The tint comes from the hero photo
+                // itself, read from a small variant: the
+                // search thumbnail's average came out
+                // grey and muddy next to the reference,
+                // whose background matches the photo
+                // (the user's report, 2026-12-08).
+                if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
+                    await loadTint(from: Self.smallVariant(of: url))
                 }
             } catch {
                 failed = true
             }
         }
+    }
+
+    /// A small variant of an artwork URL for the
+    /// average-colour read: mzstatic URLs carry their
+    /// size in the path (.../1200x1200bb.jpg), so swap
+    /// in a 120px version; anything else is used as-is.
+    private static func smallVariant(of url: URL) -> URL {
+        let string = url.absoluteString
+        guard string.contains("mzstatic.com"),
+              let range = string.range(of: #"/\d+x\d+bb\.(jpg|png)"#, options: .regularExpression)
+        else { return url }
+        let swapped = string.replacingCharacters(in: range, with: "/120x120bb.jpg")
+        return URL(string: swapped) ?? url
     }
 
     /// Downloads the banner and takes its average colour
@@ -1140,7 +1221,7 @@ struct ArtistPageView: View {
     /// Average colour of the whole image via CIAreaAverage,
     /// rendered to a 1x1 bitmap, then darkened the way the
     /// player background is.
-    private static func averageArtworkColor(of image: UIImage) -> UIColor? {
+    static func averageArtworkColor(of image: UIImage) -> UIColor? {
         guard let ciImage = CIImage(image: image) else { return nil }
         let extent = ciImage.extent
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
@@ -1167,12 +1248,66 @@ struct ArtistPageView: View {
         if base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
             return UIColor(
                 hue: hue,
-                saturation: min(1, saturation * 1.25),
-                brightness: min(brightness * 0.62, 0.55),
+                saturation: min(1, saturation * 1.55),
+                brightness: min(brightness * 0.55, 0.46),
                 alpha: 1
             )
         }
         return base
+    }
+
+    /// Downloads the artist logo and trims its
+    /// transparent margins: served logo files often
+    /// carry wide empty padding, which shrank the
+    /// visible logo inside its fixed frame (the
+    /// user's report, 2026-12-08).
+    private static func loadTrimmedLogo(_ url: URL) async -> UIImage? {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data) else { return nil }
+        return alphaTrimmed(image) ?? image
+    }
+
+    /// Crops an image to the bounding box of its
+    /// non-transparent pixels, measured on a
+    /// downscaled copy for speed. Bitmap-context rows
+    /// run bottom-up, so the box is flipped back into
+    /// image space before cropping.
+    private static func alphaTrimmed(_ image: UIImage) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        let maxDim: CGFloat = 300
+        let scale = min(1, maxDim / max(image.size.width, image.size.height))
+        let w = max(1, Int(image.size.width * scale))
+        let h = max(1, Int(image.size.height * scale))
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(
+            data: &pixels, width: w, height: h,
+            bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var minX = w, minY = h, maxX = -1, maxY = -1
+        for y in 0..<h {
+            for x in 0..<w where pixels[(y * w + x) * 4 + 3] > 8 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        let fx = CGFloat(cg.width) / CGFloat(w)
+        let fy = CGFloat(cg.height) / CGFloat(h)
+        let rect = CGRect(
+            x: CGFloat(minX) * fx,
+            y: CGFloat(h - 1 - maxY) * fy,
+            width: CGFloat(maxX - minX + 1) * fx,
+            height: CGFloat(maxY - minY + 1) * fy
+        ).integral
+        guard rect.width >= 2, rect.height >= 2,
+              rect.width < CGFloat(cg.width) || rect.height < CGFloat(cg.height),
+              let cropped = cg.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
     }
 
     /// The wide banner, full width at an explicit width (a
@@ -1214,8 +1349,8 @@ struct ArtistPageView: View {
                 .mask(
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: 0.45),
-                            .init(color: .black, location: 0.85)
+                            .init(color: .clear, location: 0.62),
+                            .init(color: .black, location: 0.95)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -1226,7 +1361,7 @@ struct ArtistPageView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(width: width, height: 130)
+            .frame(width: width, height: 84)
             // Top scrim: with some photos the subjects
             // reach the very top and collide with the
             // Dynamic Island, the status bar and the
@@ -1268,17 +1403,15 @@ struct ArtistPageView: View {
             // The artist's custom name logo from Apple
             // Music when the artist has one (the user's
             // request); the plain white name otherwise.
-            if let logoURL = amInfo?.logoURL {
-                AsyncImage(url: logoURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFit()
-                    } else {
-                        nameText(page)
-                    }
+            if amInfo?.logoURL != nil {
+                if let logoImage {
+                    Image(uiImage: logoImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 340, maxHeight: 56)
+                } else {
+                    nameText(page)
                 }
-                .frame(maxWidth: 320, maxHeight: 48)
             } else {
                 nameText(page)
             }
@@ -1711,50 +1844,130 @@ struct AlbumPageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: AlbumPageData?
     @State private var failed = false
-    @State private var selectedArtist: ArtistRef?
+    /// The page background, taken from the album
+    /// artwork's average colour (the reference tints
+    /// the whole page to match the jacket).
+    @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
+    @State private var showFullDescription = false
+
+    private var tintColor: Color { Color(tint) }
+
+    private var deepTintColor: Color {
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if tint.getHue(&h, saturation: &sat, brightness: &b, alpha: &a) {
+            return Color(UIColor(hue: h, saturation: sat, brightness: b * 0.55, alpha: 1))
+        }
+        return tintColor
+    }
+
+    /// The same rigid tock the player's favourite
+    /// button gives.
+    private func favoriteTock() {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(spacing: 22) {
                 header
                 if let page {
-                    playButtons(page)
+                    actionRow(page)
+                    if !page.description.isEmpty {
+                        descriptionBlock(page)
+                    }
                     trackList(page)
                     footer(page)
                 } else if failed {
                     Text("読み込めませんでした")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.7))
                         .frame(maxWidth: .infinity, alignment: .center)
                 } else {
                     HStack {
                         Spacer()
                         ProgressView()
+                            .tint(.white)
                         Spacer()
                     }
                 }
             }
             .padding(16)
         }
+        .background {
+            LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        }
+        .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
                 }
             }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(.white)
+                }
+                Menu {
+                    if let page, !page.tracks.isEmpty {
+                        Button {
+                            let shuffled = page.tracks.shuffled()
+                            if let first = shuffled.first {
+                                player.select(first, library: library, queue: shuffled)
+                                dismiss()
+                            }
+                        } label: {
+                            Label("シャッフル再生", systemImage: "shuffle")
+                        }
+                    }
+                    Button {
+                        favoriteTock()
+                        library.toggleFavoriteAlbum(item)
+                    } label: {
+                        Label(library.isFavoriteAlbum(item) ? "ライブラリから削除" : "ライブラリに追加",
+                              systemImage: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
+                }
+            }
         }
         .task {
             do {
-                page = try await InnertubeClient.shared.fetchAlbumPage(item)
+                let data = try await InnertubeClient.shared.fetchAlbumPage(item)
+                page = data
+                if let url = data.thumbnailURL {
+                    await loadTint(from: url)
+                }
             } catch {
                 failed = true
             }
         }
     }
 
-    /// The reference's centred header: big artwork, the
-    /// title, the artist in the accent colour (a button —
-    /// it opens the artist page), and a small meta line.
+    private var shareText: String {
+        let artist = page?.artist ?? item.subtitle
+        return artist.isEmpty ? item.title : "\(item.title) — \(artist)"
+    }
+
+    /// Downloads the jacket and takes its average
+    /// colour as the page tint (the artist page's
+    /// recipe).
+    private func loadTint(from url: URL) async {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data),
+              let average = ArtistPageView.averageArtworkColor(of: image) else { return }
+        withAnimation(.easeInOut(duration: 0.6)) {
+            tint = average
+        }
+    }
+
+    /// Centred header: big artwork, the title, the
+    /// artist in white (a button — it opens the artist
+    /// page), and a small meta line.
     private var header: some View {
         VStack(spacing: 10) {
             Group {
@@ -1764,18 +1977,19 @@ struct AlbumPageView: View {
                         case .success(let image):
                             image.resizable().scaledToFill()
                         default:
-                            Color.secondary.opacity(0.15)
+                            Color.white.opacity(0.08)
                         }
                     }
                 } else {
-                    Color.secondary.opacity(0.15)
+                    Color.white.opacity(0.08)
                 }
             }
-            .frame(width: 200, height: 200)
+            .frame(width: 230, height: 230)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 8)
+            .shadow(color: .black.opacity(0.3), radius: 18, x: 0, y: 9)
             Text(page?.title ?? item.title)
-                .font(.title3.weight(.bold))
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let page {
@@ -1783,43 +1997,32 @@ struct AlbumPageView: View {
                     ArtistNamePageView(name: page.artist)
                 } label: {
                     Text(page.artist)
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
+                        .font(.system(size: 19))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
                 let meta = [page.year, page.tracks.isEmpty ? "" : "\(page.tracks.count)曲"]
                     .filter { !$0.isEmpty }
-                    .joined(separator: " • ")
+                    .joined(separator: " ・ ")
                 if !meta.isEmpty {
                     Text(meta)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
                 }
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// Play / shuffle capsules, like the reference. Both
-    /// are real: shuffle plays the album in a shuffled
-    /// queue order.
-    private func playButtons(_ page: AlbumPageData) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                if let first = page.tracks.first {
-                    player.select(first, library: library, queue: page.tracks)
-                    dismiss()
-                }
-            } label: {
-                Label("再生", systemImage: "play.fill")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.accentColor, in: Capsule())
-                    .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
+    /// The reference's button row: a translucent
+    /// shuffle circle, the big white play pill, and a
+    /// translucent add-to-library circle. All real:
+    /// the add button files the album under
+    /// ライブラリ → アルバム.
+    private func actionRow(_ page: AlbumPageData) -> some View {
+        HStack(spacing: 22) {
+            Spacer()
             Button {
                 let shuffled = page.tracks.shuffled()
                 if let first = shuffled.first {
@@ -1827,58 +2030,136 @@ struct AlbumPageView: View {
                     dismiss()
                 }
             } label: {
-                Label("シャッフル", systemImage: "shuffle")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color(.secondarySystemBackground), in: Capsule())
-                    .foregroundStyle(Color.accentColor)
+                Image(systemName: "shuffle")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color.white.opacity(0.14), in: Circle())
             }
             .buttonStyle(.plain)
+            Button {
+                if let first = page.tracks.first {
+                    player.select(first, library: library, queue: page.tracks)
+                    dismiss()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("再生")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .foregroundStyle(.black.opacity(0.85))
+                .frame(width: 190, height: 56)
+                .background(Color.white, in: Capsule())
+                .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 5)
+            }
+            .buttonStyle(.plain)
+            Button {
+                favoriteTock()
+                library.toggleFavoriteAlbum(item)
+            } label: {
+                Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color.white.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.plain)
+            Spacer()
         }
+    }
+
+    /// The album's editorial description when YouTube
+    /// Music carries one, three lines with an expand
+    /// button like the reference.
+    private func descriptionBlock(_ page: AlbumPageData) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(page.description)
+                .font(.system(size: 14))
+                .foregroundStyle(.white.opacity(0.78))
+                .lineLimit(showFullDescription ? nil : 3)
+            Button(showFullDescription ? "閉じる" : "さらに表示") {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showFullDescription.toggle()
+                }
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func trackList(_ page: AlbumPageData) -> some View {
         VStack(spacing: 0) {
             if page.tracks.isEmpty {
                 Text("曲が見つかりませんでした")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.6))
             }
             ForEach(Array(page.tracks.enumerated()), id: \.element.id) { index, track in
-                Button {
-                    player.select(track, library: library, queue: page.tracks)
-                    dismiss()
-                } label: {
-                    HStack(spacing: 12) {
-                        Text("\(index + 1)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, alignment: .trailing)
-                        Text(track.title)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Spacer()
-                        if !track.durationText.isEmpty {
-                            Text(track.durationText)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    // The reference marks favourited
+                    // tracks with a small star at the
+                    // far left.
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 12)
+                        .opacity(library.isFavorite(track) ? 1 : 0)
+                    Button {
+                        player.select(track, library: library, queue: page.tracks)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text("\(index + 1)")
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.55))
+                                .frame(width: 22, alignment: .trailing)
+                            Text(track.title)
+                                .font(.body)
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Spacer()
+                            if !track.durationText.isEmpty {
+                                Text(track.durationText)
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.5))
+                            }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 9)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    Menu {
+                        Button {
+                            library.toggleFavorite(track)
+                        } label: {
+                            Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
+                                  systemImage: library.isFavorite(track) ? "star.slash" : "star")
+                        }
+                        ShareLink(item: "\(track.title) — \(track.artist)") {
+                            Label("曲を共有", systemImage: "square.and.arrow.up")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 30, height: 30)
+                    }
                 }
-                .buttonStyle(.plain)
+                .padding(.vertical, 9)
                 if index < page.tracks.count - 1 {
-                    Divider()
-                        .padding(.leading, 36)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(height: 0.5)
+                        .padding(.leading, 46)
                 }
             }
         }
     }
 
-    /// Release year, track count and total duration, the
-    /// small print under the reference's track list.
+    /// Release year, track count and total duration,
+    /// the small print under the track list.
     private func footer(_ page: AlbumPageData) -> some View {
         let totalSeconds = page.tracks.reduce(0) { $0 + $1.durationSeconds }
         let durationText: String = {
@@ -1893,17 +2174,10 @@ struct AlbumPageView: View {
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.55))
             }
         }
-    }
-
-    private func openArtist(named name: String) {
-        Task {
-            if let artist = try? await InnertubeClient.shared.searchArtist(query: name) {
-                selectedArtist = artist
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

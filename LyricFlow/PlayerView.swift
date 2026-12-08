@@ -572,6 +572,7 @@ struct PlayerView: View {
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .frame(width: 64, height: 64)
+                    .contentShape(Circle())
             }
             Spacer()
             PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 52, hitSize: 84) {
@@ -586,6 +587,7 @@ struct PlayerView: View {
                     .foregroundStyle(.white)
                     .opacity(player.hasNext ? 1 : 0.3)
                     .frame(width: 64, height: 64)
+                    .contentShape(Circle())
             }
             .disabled(!player.hasNext)
             Spacer()
@@ -1296,6 +1298,7 @@ struct MarqueeText: View {
     var width: CGFloat
     @State private var offsetX: CGFloat = 0
     @State private var loopTask: Task<Void, Never>?
+    @State private var fadeOpacity: Double = 1
 
     private var textWidth: CGFloat {
         (text as NSString).size(withAttributes: [.font: uiFont]).width
@@ -1310,6 +1313,7 @@ struct MarqueeText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .offset(x: offsetX)
+            .opacity(fadeOpacity)
             .frame(width: width, height: height, alignment: .leading)
             .clipped()
             .mask(edgeFadeMask)
@@ -1346,7 +1350,10 @@ struct MarqueeText: View {
         loopTask?.cancel()
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { offsetX = 0 }
+        withTransaction(transaction) {
+            offsetX = 0
+            fadeOpacity = 1
+        }
         guard overflow > 4, width > 0 else { return }
         let scrollDuration = Double(overflow) / 36.0
         loopTask = Task { @MainActor in
@@ -1358,10 +1365,21 @@ struct MarqueeText: View {
                 }
                 try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 1.2) * 1_000_000_000))
                 if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 0.5)) {
-                    offsetX = 0
+                // No reverse scroll back to the start
+                // (the user's report, 2026-12-08): fade
+                // out, jump back unseen, fade in.
+                withAnimation(.easeOut(duration: 0.25)) {
+                    fadeOpacity = 0
                 }
-                try? await Task.sleep(nanoseconds: 600_000_000)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                if Task.isCancelled { break }
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) { offsetX = 0 }
+                withAnimation(.easeIn(duration: 0.25)) {
+                    fadeOpacity = 1
+                }
+                try? await Task.sleep(nanoseconds: 300_000_000)
             }
         }
     }
