@@ -63,6 +63,16 @@ final class LyricsClient {
                 lines.removeFirst()
                 removed += 1
             }
+            if removed > 0 {
+                // Every parser establishes index == position,
+                // and the lyrics view addresses lines through
+                // the index field. Dropping lines here without
+                // re-indexing left the tail lines pointing past
+                // the end of the array, and opening lyrics mode
+                // on a song with a baked-in title header crashed
+                // (the user's report, 2026-12-08).
+                for i in lines.indices { lines[i].index = i }
+            }
             result.syncedLines = lines
         }
         if var lines = result.plainLines {
