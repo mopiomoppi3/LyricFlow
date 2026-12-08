@@ -901,7 +901,17 @@ struct SyncedLyricsScroller: View, Equatable {
                 }
             }
             .onReceive(player.clock.$currentTime) { t in
-                let f = focusPos(for: t + offset, in: flow)
+                // The follow runs 0.15s AHEAD of the clock:
+                // the scroll starts moving just before each
+                // line begins, so it never crashes into the
+                // line's start (the slight anticipatory
+                // feint the user described, 2026-12-08 —
+                // kept really small). The sweep itself
+                // still runs on the true clock inside
+                // ActiveSweepLine, so nothing highlights
+                // early; the line is simply in place and
+                // lit the moment its singing starts.
+                let f = focusPos(for: t + offset + 0.15, in: flow)
                 if f != followPos && !interacting {
                     followPos = f
                 }
@@ -1073,7 +1083,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     .opacity(isCurrent ? 1 : 0)
             }
         }
-        .animation(.easeInOut(duration: 0.45), value: followPos)
+        .animation(.easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: followPos)
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
