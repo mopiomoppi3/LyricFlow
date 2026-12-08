@@ -1198,15 +1198,24 @@ struct SyncedLyricsScroller: View, Equatable {
         // runs are bumped per-run inside the renderers
         // and measurement, never the whole line.
         let weightName = fontWeightName
-        // The sweep belongs to the CLOCK, not to the scroll:
-        // a line whose singing time has come renders its
-        // sweep even while it is still rising into the focus
-        // slot, and even while follow is suspended after a
-        // manual scroll — the user asked for the next line
-        // to already be highlighting as it comes up.
+        // "Current" is the FOCUS line only. It used to
+        // also include any line inside its singing
+        // window (a clock-based check), but this body
+        // re-evaluates only when the focus changes: at
+        // the flip the outgoing line's window still had
+        // the anticipation span (0.15s) to run, so the
+        // flag latched true and nothing re-evaluated it
+        // when the window ended — the finished line kept
+        // its full highlight, unblurred and undimmed,
+        // for the whole next line (the user's report,
+        // 2026-12-08). The focus already flips with the
+        // same anticipation the singing window uses, so
+        // the incoming line is still current — and
+        // highlighting — while it rises into the slot,
+        // and the outgoing line's sweep now fades as the
+        // focus leaves it.
         let adjustedNow = player.currentTime + offset
-        let singingNow = adjustedNow >= line.time && adjustedNow < lineEnd(at: line.index)
-        let isCurrent = line.index == focusLineIndex || singingNow
+        let isCurrent = line.index == focusLineIndex
         var rawDistance = abs(line.index - referenceLineIndex)
         if focusLineIndex == nil, line.index == referenceLineIndex {
             // The line just before the dots/credits: it has
@@ -1820,26 +1829,20 @@ struct InterludeDotsView: View {
         scale(at: now) * shrinkFactor(at: now)
     }
 
-    /// The gaps breathe with the swell: spacing widens as
-    /// the dots grow so they never look cramped at full
-    /// size. But once the finale's shrink begins, the
-    /// gaps FREEZE at the peak width and stay there
-    /// until the dots are gone — the user asked for the
-    /// spacing to not change at all while the dots
-    /// shrink away (2026-12-08: 最後に縮んで消える時は
-    /// 点と点の間隔は変わらないように). The spacing
-    /// therefore follows scale() — not the dart-shrink
-    /// factor — and pins at the finale peak (1.6)
-    /// through the whole shrink phase.
+    /// The gaps breathe with the dots: the spacing is a
+    /// function of the dots' full scale (pulse/finale
+    /// scale times the final dart-shrink), widening as
+    /// they grow and closing proportionally as they
+    /// shrink — all the way to zero as they vanish.
+    /// An earlier version froze the gaps at the peak
+    /// width during the finale shrink (a request from
+    /// earlier the same day); the user reversed it —
+    /// frozen gaps read wrong next to the regular
+    /// pulse, whose gaps close as the dots shrink
+    /// (2026-12-08).
     private func dotSpacing(at now: Double) -> CGFloat {
-        8 + max(spacingScale(at: now) - 1, 0) * 12
-    }
-
-    private func spacingScale(at now: Double) -> CGFloat {
-        if now >= finaleStart, now - finaleStart >= finaleWindow * 4 / 7 {
-            return 1.6
-        }
-        return scale(at: now)
+        let s = dotScale(at: now)
+        return s >= 1 ? 8 + (s - 1) * 12 : 8 * s
     }
 
     private func dotsRow(at liveNow: Double) -> some View {
