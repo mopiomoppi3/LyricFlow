@@ -1313,6 +1313,7 @@ private struct ActiveSweepLine: View {
         func isStretch(_ syllable: LyricSyllable) -> Bool {
             countable.count >= 3 && syllable.duration >= 0.45 && syllable.duration >= 2.0 * medianDuration
         }
+        var firstSyllableDone = false
         for syllable in syllables {
             let count = sweepCharCount(syllable.text)
             if count == 0 {
@@ -1330,11 +1331,25 @@ private struct ActiveSweepLine: View {
                 segEnd = syllable.time + syllable.duration
                 segChars = count
                 closeSegment()
+                firstSyllableDone = true
                 continue
             }
             if segStart == nil { segStart = syllable.time }
             segEnd = syllable.time + syllable.duration
             segChars += count
+            if !firstSyllableDone {
+                // The first syllable is always its own
+                // segment, so the front crosses the first
+                // character(s) in exactly their own sung
+                // time instead of the first phrase's
+                // average speed (the user's request,
+                // 2026-12-08: the highlight must be right
+                // from the first character's timing).
+                // Phrase averaging resumes from the
+                // second syllable on.
+                closeSegment()
+                firstSyllableDone = true
+            }
         }
         closeSegment()
         return (anchors, total)
