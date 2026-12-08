@@ -101,7 +101,7 @@ struct LyricsView: View {
             if let synced = result.syncedLines {
                 syncedView(lines: synced, provider: result.provider, composer: result.composer)
             } else if let plain = result.plainLines {
-                plainView(lines: plain, provider: result.provider)
+                plainView(lines: plain, provider: result.provider, composer: result.composer)
             } else {
                 Text("No lyrics")
                     .foregroundStyle(lyricsTextColor)
@@ -137,7 +137,7 @@ struct LyricsView: View {
         .id(track?.videoId ?? "")
     }
 
-    private func plainView(lines: [String], provider: String) -> some View {
+    private func plainView(lines: [String], provider: String, composer: String?) -> some View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
@@ -146,6 +146,18 @@ struct LyricsView: View {
                             .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: lyricWeightName(for: line, base: fontWeightName))))
                             .foregroundStyle(lyricsTextColor)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // The composer credit closes plain
+                    // lyrics too, in the same small style
+                    // as the synced credits row (the user
+                    // wants the credit at the end of the
+                    // lyrics on every song).
+                    if let composer, !composer.isEmpty {
+                        Text("作成：\(composer)")
+                            .font(.system(size: fontSize * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
+                            .foregroundStyle(lyricsTextColor.opacity(0.7))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
                     }
                 }
                 .padding(.horizontal, 12)

@@ -868,7 +868,10 @@ private enum QrcDes {
 /// not cached and is retried next time.
 private enum MusicBrainzComposer {
     static func lookup(track: Track) async -> String? {
-        let key = "mbComposer:" + track.title + "|" + track.artist
+        // The v2 key: the broader lookup below retries
+        // songs the recording-only version cached as
+        // "no credit".
+        let key = "mbComposer2:" + track.title + "|" + track.artist
         if let cached = UserDefaults.standard.string(forKey: key) {
             return cached.isEmpty ? nil : cached
         }
@@ -877,14 +880,44 @@ private enum MusicBrainzComposer {
         return answer
     }
 
-    /// The composer's name, or nil when the work has no
-    /// composer credit. A nil OUTER optional means the
-    /// lookup did not complete and must not be cached.
+    /// The composer's name(s), or nil when no credit
+    /// could be verified. A nil OUTER optional means
+    /// the lookup did not complete and must not be
+    /// cached.
     private static func fetch(track: Track) async -> String?? {
         guard !track.artist.isEmpty else { return .some(nil) }
+        // Path 1: the recording's own linked work.
+        let viaRecording = await composersViaRecording(track: track)
+        if viaRecording == nil { return nil }
+        if let names = viaRecording!, !names.isEmpty { return .some(names) }
+        // Path 2: works are not always linked from the
+        // recording (Mrs. GREEN APPLE's 夏の影 has a
+        // recording with NO work relation at all), so
+        // search the works by title and verify each
+        // candidate against the track's artist.
+        let viaWork = await composersViaWorkSearch(track: track)
+        if viaWork == nil { return nil }
+        if let names = viaWork!, !names.isEmpty { return .some(names) }
+        return .some(nil)
+    }
+
+    /// All composer names credited on a work's
+    /// relations, deduped, in order.
+    private static func composerNames(in relations: [[String: Any]]) -> [String] {
+        var names: [String] = []
+        for relation in relations where (relation["type"] as? String) == "composer" {
+            if let artist = relation["artist"] as? [String: Any],
+               let name = artist["name"] as? String, !name.isEmpty, !names.contains(name) {
+                names.append(name)
+            }
+        }
+        return names
+    }
+
+    private static func composersViaRecording(track: Track) async -> String?? {
         var search = URLComponents(string: "https://musicbrainz.org/ws/2/recording/")
         search?.queryItems = [
-            URLQueryItem(name: "query", value: "recording:\"\(track.title)\" AND artist:\"\(track.artist)\""),
+            URLQueryItem(name: "query", value: "recording:\"\(luceneEscaped(track.title))\" AND artist:\"\(luceneEscaped(track.artist))\""),
             URLQueryItem(name: "inc", value: "work-rels"),
             URLQueryItem(name: "fmt", value: "json"),
             URLQueryItem(name: "limit", value: "5")
@@ -906,21 +939,90 @@ private enum MusicBrainzComposer {
                       let workJson = try? JSONSerialization.jsonObject(with: workData) as? [String: Any],
                       let workRelations = workJson["relations"] as? [[String: Any]]
                 else { continue }
-                for workRelation in workRelations where (workRelation["type"] as? String) == "composer" {
-                    if let artist = workRelation["artist"] as? [String: Any],
-                       let name = artist["name"] as? String, !name.isEmpty {
-                        return .some(name)
-                    }
-                }
+                let names = composerNames(in: workRelations)
+                if !names.isEmpty { return .some(names.joined(separator: "、")) }
             }
         }
         return .some(nil)
     }
 
+    private static func composersViaWorkSearch(track: Track) async -> String?? {
+        var search = URLComponents(string: "https://musicbrainz.org/ws/2/work/")
+        search?.queryItems = [
+            URLQueryItem(name: "query", value: "work:\"\(luceneEscaped(track.title))\""),
+            URLQueryItem(name: "inc", value: "artist-rels+recording-rels"),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "10")
+        ]
+        guard let searchURL = search?.url,
+              let data = await get(searchURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let works = json["works"] as? [[String: Any]]
+        else { return nil }
+        var sawFailure = false
+        for work in works {
+            guard let score = (work["score"] as? NSNumber)?.intValue, score >= 60,
+                  let relations = work["relations"] as? [[String: Any]]
+            else { continue }
+            let names = composerNames(in: relations)
+            if names.isEmpty { continue }
+            // Same-title works by OTHER artists are
+            // common and can outscore the right one
+            // (夏の影: a different singer's work scores
+            // 100, Mrs. GREEN APPLE's 98), so a work
+            // only counts when one of its performed
+            // recordings is credited to this track's
+            // artist.
+            var recordingIds: [String] = []
+            for relation in relations where (relation["type"] as? String) == "performance" {
+                if let recording = relation["recording"] as? [String: Any],
+                   let rid = recording["id"] as? String {
+                    recordingIds.append(rid)
+                }
+            }
+            if recordingIds.isEmpty { continue }
+            var verified = false
+            for rid in recordingIds.prefix(2) {
+                guard let recURL = URL(string: "https://musicbrainz.org/ws/2/recording/\(rid)?fmt=json"),
+                      let recData = await get(recURL),
+                      let recJson = try? JSONSerialization.jsonObject(with: recData) as? [String: Any]
+                else { sawFailure = true; continue }
+                if artistMatches(recJson, trackArtist: track.artist) { verified = true; break }
+            }
+            if verified { return .some(names.joined(separator: "、")) }
+        }
+        return sawFailure ? nil : .some(nil)
+    }
+
+    /// Whether a recording's artist credit names the
+    /// track's artist (the full string or its primary
+    /// name before a featuring/duo separator).
+    private static func artistMatches(_ recording: [String: Any], trackArtist: String) -> Bool {
+        guard let credits = recording["artist-credit"] as? [[String: Any]] else { return false }
+        let creditText = credits.compactMap { $0["name"] as? String }.joined(separator: " ")
+        if creditText.isEmpty { return false }
+        let creditNorm = LyricsClient.normalizedForMatch(creditText)
+        if creditNorm.contains(LyricsClient.normalizedForMatch(trackArtist)) { return true }
+        var primary = trackArtist
+        for separator in [" feat. ", " feat ", " & ", "、", " × ", ", "] {
+            if let range = primary.range(of: separator) {
+                primary = String(primary[..<range.lowerBound])
+            }
+        }
+        let primaryNorm = LyricsClient.normalizedForMatch(primary)
+        return !primaryNorm.isEmpty && creditNorm.contains(primaryNorm)
+    }
+
+    private static func luceneEscaped(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: " ")
+    }
+
     private static func get(_ url: URL) async -> Data? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
-        request.setValue("LyricFlow/1.56 (iOS lyrics app; composer lookup)", forHTTPHeaderField: "User-Agent")
+        request.setValue("LyricFlow/1.87 (iOS lyrics app; composer lookup)", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200
         else { return nil }
