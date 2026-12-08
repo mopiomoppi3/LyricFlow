@@ -733,14 +733,21 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var dotsShiftIndex: Int? = nil
     @State private var dotsShiftAdvance: CGFloat = 0
 
-    /// The dots shift's per-row offset: the dots and
-    /// everything above them ride up by the previous
-    /// item's advance; everything below the dots is
-    /// held against the slot's growth.
+    /// The dots shift's per-row offset: every item
+    /// rides by the previous item's advance. Above
+    /// and including the dots that lands the dots on
+    /// the focus slot; below the dots it cancels the
+    /// slot's growth AND takes up the previous line's
+    /// extra rows — with a two-row previous line the
+    /// waiting lines rise by the extra row instead of
+    /// leaving a dead one-row gap under the dots (the
+    /// user's report, 2026-12-08). For a one-row
+    /// previous line the advance equals the slot
+    /// height, so the waiting lines stay frozen.
     private func dotsOffset(for pos: Int) -> CGFloat {
         guard let idx = dotsShiftIndex, dotsShift != 0 else { return 0 }
         if pos <= idx { return -dotsShift * dotsShiftAdvance }
-        return -dotsShift * focusSlotHeight
+        return -dotsShift * dotsShiftAdvance
     }
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
