@@ -50,6 +50,7 @@ enum AppSettings {
         case "regular": return .regular
         case "medium": return .medium
         case "bold": return .bold
+        case "heavy": return .heavy
         default: return .semibold
         }
     }

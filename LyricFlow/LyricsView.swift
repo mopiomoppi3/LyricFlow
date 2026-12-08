@@ -199,10 +199,15 @@ private func lyricWeightName(for text: String, base: String) -> String {
         }
     }
     guard latin > 0, latin >= other else { return base }
+    // English-dominant lines sit TWO steps above the
+    // base (the standard base is semibold, so English
+    // renders heavy): the user asked for English to be
+    // a bit bolder still (2026-12-08), on top of the
+    // one-step bump from v0.64.
     switch base {
-    case "regular": return "medium"
-    case "medium": return "semibold"
-    default: return "bold"
+    case "regular": return "semibold"
+    case "medium": return "bold"
+    default: return "heavy"
     }
 }
 
@@ -212,6 +217,7 @@ private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
     case "semibold": weight = .semibold
     case "regular": weight = .regular
     case "bold": weight = .bold
+    case "heavy": weight = .heavy
     default: weight = .medium
     }
     return UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
@@ -876,22 +882,36 @@ struct SyncedLyricsScroller: View, Equatable {
                         // passed; one linear progress value
                         // drives every row's travel effect.
                         finishCascade(proxy: proxy, flow: flow)
-                        // Leaving a dots slot is NOT a
-                        // cascade move: the slot itself
-                        // collapses over 0.85s on the
-                        // scroll curve, and an animated
-                        // scrollTo on the same curve
-                        // tracks the collapsing layout so
-                        // the line lands exactly on its
-                        // pinned position. The cascade
-                        // counted the slot's height in
-                        // its delta AND finished with an
-                        // instant scrollTo mid-collapse,
-                        // double-counting the slot and
-                        // pushing the first line above
-                        // its fixed position (the user's
-                        // report, 2026-12-08).
-                        if flow.indices.contains(oldValue), flow[oldValue].lineIndex == nil, !flow[oldValue].isCredits, newValue > oldValue {
+                        // Dots transitions are NOT cascade
+                        // moves; the slot's own height
+                        // animation does the carrying, on
+                        // the same 0.85s curve throughout.
+                        // LEAVING the dots: no scroll at
+                        // all — the collapsing slot carries
+                        // the next line up into its pinned
+                        // position by itself (the scroll
+                        // offset already points where the
+                        // line lands once the slot is
+                        // gone). v1.66 paired an animated
+                        // scrollTo with the collapse and
+                        // the line still overshot, and the
+                        // cascade before that double-
+                        // counted the slot height.
+                        // ENTERING the dots: pair an
+                        // animated scrollTo (same curve)
+                        // with the slot's opening, so the
+                        // opening and the scroll cancel
+                        // out for the lines below the
+                        // dots and they stay still — the
+                        // cascade's separate clock made
+                        // them drift (the user's reports,
+                        // 2026-12-08).
+                        let oldIsDots = flow.indices.contains(oldValue) && flow[oldValue].lineIndex == nil && !flow[oldValue].isCredits
+                        let newIsDots = flow.indices.contains(newValue) && flow[newValue].lineIndex == nil && !flow[newValue].isCredits
+                        if oldIsDots, newValue > oldValue {
+                            return
+                        }
+                        if newIsDots, newValue > oldValue {
                             withAnimation(scrollAnimation) {
                                 proxy.scrollTo(flow[newValue].id, anchor: .top)
                             }
@@ -902,7 +922,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 12), 0)
-                            cascadeDuration = 0.5 + Double(belowCount) * 0.09
+                            cascadeDuration = 0.55 + Double(belowCount) * 0.06
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -942,7 +962,10 @@ struct SyncedLyricsScroller: View, Equatable {
                     let onDots = flow.indices.contains(followPos)
                         && flow[followPos].lineIndex == nil
                         && !flow[followPos].isCredits
-                    if onDots && f > followPos && t + offset < flow[f].start {
+                    let intoDots = flow.indices.contains(f)
+                        && flow[f].lineIndex == nil
+                        && !flow[f].isCredits
+                    if (onDots || intoDots) && f > followPos && t + offset < flow[f].start {
                         // Stay on the dots until the gap
                         // truly ends.
                     } else {
@@ -1155,15 +1178,21 @@ private struct CascadeTravelEffect: GeometryEffect {
             return ProjectionTransform(CGAffineTransform.identity)
         }
         let elapsed = progress * totalDuration
-        // Below the focus, the travel takes longer the
-        // further down the row sits — every row starts
-        // together, but lower rows move slower and
-        // arrive later (the user's request, 2026-12-08:
-        // 待機歌詞の移動が下にいくにつれスピード遅くなる).
-        // The focus and everything above it keep the
-        // plain 0.5s travel.
-        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.09 : 0.5
-        let x = elapsed / localDuration
+        // Below the focus, two modest effects combine
+        // (the user's tuning, 2026-12-08): a row starts
+        // moving a little later the further down it sits
+        // (0.02s per line — the earlier 0.05s delay and
+        // the v1.63 all-at-once stretch both overshot),
+        // and its travel itself is slower the further
+        // down it sits (+0.04s of duration per line).
+        // The base travel also slowed slightly overall
+        // (0.5s -> 0.55s) — the user found the motion a
+        // bit too fast. The focus and everything above
+        // it keep the plain base travel, no delay.
+        let capped = Double(min(max(distance, 0), 12))
+        let delay = distance > 0 ? capped * 0.02 : 0
+        let localDuration = distance > 0 ? 0.55 + capped * 0.04 : 0.55
+        let x = (elapsed - delay) / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
