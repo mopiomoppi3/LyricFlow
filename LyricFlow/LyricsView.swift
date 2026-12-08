@@ -876,6 +876,27 @@ struct SyncedLyricsScroller: View, Equatable {
                         // passed; one linear progress value
                         // drives every row's travel effect.
                         finishCascade(proxy: proxy, flow: flow)
+                        // Leaving a dots slot is NOT a
+                        // cascade move: the slot itself
+                        // collapses over 0.85s on the
+                        // scroll curve, and an animated
+                        // scrollTo on the same curve
+                        // tracks the collapsing layout so
+                        // the line lands exactly on its
+                        // pinned position. The cascade
+                        // counted the slot's height in
+                        // its delta AND finished with an
+                        // instant scrollTo mid-collapse,
+                        // double-counting the slot and
+                        // pushing the first line above
+                        // its fixed position (the user's
+                        // report, 2026-12-08).
+                        if flow.indices.contains(oldValue), flow[oldValue].lineIndex == nil, !flow[oldValue].isCredits, newValue > oldValue {
+                            withAnimation(scrollAnimation) {
+                                proxy.scrollTo(flow[newValue].id, anchor: .top)
+                            }
+                            return
+                        }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
                         cascadeTarget = newValue
                         if cascadeDelta != 0 {
@@ -913,7 +934,20 @@ struct SyncedLyricsScroller: View, Equatable {
                 // lit the moment its singing starts.
                 let f = focusPos(for: t + offset + 0.15, in: flow)
                 if f != followPos && !interacting {
-                    followPos = f
+                    // Exception: never leave a dots slot
+                    // early. The flip off the dots must
+                    // coincide with the slot's collapse,
+                    // which runs on the true clock (see
+                    // the paired scroll in onChange).
+                    let onDots = flow.indices.contains(followPos)
+                        && flow[followPos].lineIndex == nil
+                        && !flow[followPos].isCredits
+                    if onDots && f > followPos && t + offset < flow[f].start {
+                        // Stay on the dots until the gap
+                        // truly ends.
+                    } else {
+                        followPos = f
+                    }
                 }
             }
             if showProvider {
