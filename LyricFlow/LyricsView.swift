@@ -1138,9 +1138,25 @@ struct SyncedLyricsScroller: View, Equatable {
             if showSweep {
                 ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
                     .opacity(isCurrent ? 1 : 0)
+                    // The crossfade animation applies to
+                    // the SWEEP layer only. It used to
+                    // cover the whole stack, so the plain
+                    // layer — solid white text — faded out
+                    // over the same interval while the row
+                    // itself was undimming to full
+                    // opacity: for the first instants of
+                    // every line change the ENTIRE line
+                    // rendered solid white, reading as a
+                    // full-line highlight flash when the
+                    // line reached the focus slot (the
+                    // user's report, 2026-12-08). The
+                    // plain layer now cuts instantly; the
+                    // sweep still fades, which keeps the
+                    // outgoing line's highlight fade-out
+                    // from v1.40 intact.
+                    .animation(.easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: isCurrent)
             }
         }
-        .animation(.easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: followPos)
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
