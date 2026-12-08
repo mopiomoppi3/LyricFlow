@@ -147,6 +147,10 @@ final class LyricsClient {
             result.composer = composer
             return result
         }
+        if let composer = await JLyricComposer.lookup(track: track), !composer.isEmpty {
+            result.composer = composer
+            return result
+        }
         if let composer = await MusicBrainzComposer.lookup(track: track), !composer.isEmpty {
             result.composer = composer
             return result
@@ -853,6 +857,125 @@ private enum QrcDes {
     }
 }
 
+
+// MARK: - Composer lookup (J-Lyric)
+
+/// Composer lookup against J-Lyric (j-lyric.net), a
+/// plain-HTML lyrics site whose song pages carry a
+/// credit line (作詞：…　作曲：…) — the user asked for
+/// credits to be gathered from other sites too
+/// (2026-12-08). The search filters by title AND
+/// artist, and only an exact normalized title match
+/// is followed, so a same-title song by someone else
+/// is never credited by mistake. Answers (including
+/// "no credit") are cached per title + artist; a
+/// lookup that never completed is not cached.
+private enum JLyricComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "jlComposer:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    /// The composer's name, or nil when the song has
+    /// no page or no credit there. A nil OUTER optional
+    /// means the lookup did not complete.
+    private static func fetch(track: Track) async -> String?? {
+        var comps = URLComponents(string: "https://j-lyric.net/search.php")
+        comps?.queryItems = [
+            URLQueryItem(name: "kt", value: track.title),
+            URLQueryItem(name: "ka", value: track.artist),
+            URLQueryItem(name: "kl", value: ""),
+            URLQueryItem(name: "ex", value: "on"),
+            URLQueryItem(name: "ct", value: "2"),
+            URLQueryItem(name: "ca", value: "2"),
+            URLQueryItem(name: "cl", value: "2")
+        ]
+        guard let url = comps?.url, let html = await getString(url) else { return nil }
+        guard let path = resultPath(in: html, title: track.title),
+              let pageURL = URL(string: "https://j-lyric.net" + path),
+              let page = await getString(pageURL)
+        else { return .some(nil) }
+        return .some(composer(in: page))
+    }
+
+    /// The song-page path of the result whose link
+    /// text is exactly the track title (normalized),
+    /// or nil when the results hold no such song.
+    private static func resultPath(in html: String, title: String) -> String? {
+        let target = LyricsClient.normalizedForMatch(title)
+        guard !target.isEmpty else { return nil }
+        let pattern = "<a href=\(quoted)(/artist/[a-z0-9]+/l[0-9]+\\.html)\(quoted)[^>]*>([^<]+)</a>"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(html.startIndex..., in: html)
+        for match in regex.matches(in: html, range: range) {
+            guard let pathRange = Range(match.range(at: 1), in: html),
+                  let textRange = Range(match.range(at: 2), in: html) else { continue }
+            if LyricsClient.normalizedForMatch(String(html[textRange])) == target {
+                return String(html[pathRange])
+            }
+        }
+        return nil
+    }
+
+    /// The composer from a song page: the credit line
+    /// above the lyrics (作詞：…　作曲：…) first, then
+    /// the page description's "…、作曲：…です" form.
+    private static func composer(in page: String) -> String? {
+        if let sml = firstMatch(in: page, pattern: "<p class=\(quoted)sml\(quoted)>(.*?)</p>") {
+            let text = sml.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            if let name = creditValue(in: text) { return name }
+        }
+        if let name = firstMatch(in: page, pattern: "作曲：(.+?)です") {
+            return cleaned(name)
+        }
+        return nil
+    }
+
+    /// 作曲：NAME inside a credit line; NAME runs to
+    /// the next credit label or the line's end and may
+    /// itself join several names with 、 or ・.
+    private static func creditValue(in text: String) -> String? {
+        guard let name = firstMatch(in: text, pattern: "作曲：([^　]+)") else { return nil }
+        var value = name
+        for label in ["作詞", "編曲", "作曲"] {
+            if let range = value.range(of: label), range.lowerBound != value.startIndex {
+                value = String(value[..<range.lowerBound])
+            }
+        }
+        return cleaned(value)
+    }
+
+    private static func cleaned(_ s: String) -> String? {
+        let value = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "　 "))
+        return value.isEmpty ? nil : value
+    }
+
+    private static let quoted = "\""
+
+    private static func firstMatch(in text: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        return String(text[range])
+    }
+
+    private static func getString(_ url: URL) async -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
 
 // MARK: - Composer lookup (MusicBrainz)
 
