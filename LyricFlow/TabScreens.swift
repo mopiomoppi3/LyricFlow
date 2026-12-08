@@ -1056,6 +1056,32 @@ struct ArtistPageView: View {
                     Button("完了") { dismiss() }
                 }
             }
+            // The reference's top-right cluster: share
+            // and a menu (the user's request, 2026-12-08).
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
+                    ShareLink(item: channelURL) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+                Menu {
+                    Button {
+                        if let first = page?.songs.first {
+                            player.select(first, library: library, queue: Array(page?.songs.shuffled() ?? []))
+                        }
+                    } label: {
+                        Label("シャッフル再生", systemImage: "shuffle")
+                    }
+                    Button {
+                        library.toggleFavoriteArtist(ref)
+                    } label: {
+                        Label(library.isFavoriteArtist(id: ref.id) ? "お気に入りから削除" : "お気に入りに追加",
+                              systemImage: library.isFavoriteArtist(id: ref.id) ? "star.slash" : "star")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+            }
         }
         .sheet(isPresented: $showAbout) {
             if let page {
