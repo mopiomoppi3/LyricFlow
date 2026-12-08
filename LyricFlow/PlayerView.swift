@@ -524,9 +524,9 @@ struct PlayerView: View {
         } label: {
             if inHeader {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 19))
+                    .font(.system(size: 17))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 32, height: 32)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             } else {
                 Image(systemName: "ellipsis")
@@ -556,9 +556,9 @@ struct PlayerView: View {
                 library.toggleFavorite(track)
             } label: {
                 Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
-                    .font(.system(size: 19))
+                    .font(.system(size: 17))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 32, height: 32)
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
             playerMenu(track: track, inHeader: true)

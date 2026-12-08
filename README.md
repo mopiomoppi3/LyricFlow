@@ -1,8 +1,11 @@
-# LyricFlow v1.47
+# LyricFlow v1.48
 
 YouTube Music クライアント。歌詞表示を Lyricify の見た目に寄せて一から書いた SwiftUI アプリで、Lyricify / BitChord のコードは使っていない。対象は iOS 17.0 以降、iPhone のみ。
 
 ## 変更履歴
+
+### v1.48
+- ヘッダーの星と…を円ごと2pt小さく（円34→32pt、中のアイコン19→17pt）
 
 ### v1.47
 - カスケードの時計をTask＋@State（全体を粗く再描画してカクついた）からCADisplayLink駆動に変更し、行だけが毎フレーム滑らかに動くようにした。移動中は歌詞のぼかしも切って描画を軽くした
