@@ -182,12 +182,16 @@ struct PlayerView: View {
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
         }
-        .sheet(item: $artistRef) { ref in
+        // Full-screen covers, not sheets: the user asked
+        // for the artist / album pages opened from the
+        // player to be the real pages, not the simplified
+        // sheet presentation (2026-12-08).
+        .fullScreenCover(item: $artistRef) { ref in
             NavigationStack {
                 ArtistPageView(ref: ref, showsDoneButton: true)
             }
         }
-        .sheet(item: $albumRef) { item in
+        .fullScreenCover(item: $albumRef) { item in
             NavigationStack {
                 AlbumPageView(item: item)
             }

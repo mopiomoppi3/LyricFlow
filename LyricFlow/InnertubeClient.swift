@@ -646,11 +646,26 @@ final class InnertubeClient {
     // googleusercontent thumbnail URLs end with a size suffix such as
     // "=w60-h60-l90-rj"; rewrite it to a larger size so artwork stays sharp
     // in the full-screen player.
-    static func upgradedThumbnailURL(_ url: String) -> String {
+    static func upgradedThumbnailURL(_ url: String, size: Int = 540) -> String {
         guard let eq = url.range(of: "=w", options: .backwards) else { return url }
         let tail = url[eq.lowerBound...]
         guard tail.contains("-h") else { return url }
-        return String(url[..<eq.lowerBound]) + "=w540-h540-l90-rj"
+        return String(url[..<eq.lowerBound]) + "=w\(size)-h\(size)-l90-rj"
+    }
+
+    /// The largest thumbnail URL exactly as the API gave
+    /// it — for wide images (the artist banner), where
+    /// the square rewrite in thumbnailString would crush
+    /// a 1440-wide banner down to 540 and the hero would
+    /// render blurry (the user's report, 2026-12-08).
+    private func wideThumbnailString(from renderer: [String: Any]) -> String {
+        guard let thumbRenderer = renderer["thumbnail"] as? [String: Any],
+              let musicThumb = thumbRenderer["musicThumbnailRenderer"] as? [String: Any],
+              let thumb = musicThumb["thumbnail"] as? [String: Any],
+              let thumbs = thumb["thumbnails"] as? [[String: Any]],
+              let last = thumbs.last,
+              let url = last["url"] as? String else { return "" }
+        return url
     }
 
     // Topic-style titles arrive as "共犯 - Kyohan": a Japanese title plus an
@@ -899,8 +914,9 @@ final class InnertubeClient {
             if !t.isEmpty { name = t }
             // The immersive header's thumbnail is the wide
             // banner (up to 1440x600) — the artist page's
-            // hero image. thumbnailString takes the largest.
-            let th = thumbnailString(from: header)
+            // hero image, taken at its native size (the
+            // square thumbnail rewrite would shrink it).
+            let th = wideThumbnailString(from: header)
             if !th.isEmpty { banner = th }
         }
         // Top songs: the shelf titled 人気曲 when several

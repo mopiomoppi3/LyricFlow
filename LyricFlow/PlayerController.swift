@@ -618,14 +618,19 @@ final class PlayerController: ObservableObject {
     }
 
     private func loadArtwork(for track: Track) async {
-        displayArtworkURL = track.thumbnailURL
-        var url = track.thumbnailURL
+        // The player's artwork is shown at up to ~330pt
+        // wide (nearly 1000 device pixels), so the shared
+        // 540px thumbnail renders soft (the user's
+        // report: ジャケ写の画質が悪い). The display copy
+        // is fetched at 1080 instead; list rows keep 540.
+        displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
+        var url = displayArtworkURL
         // Album artwork lives on googleusercontent; anything else
         // (an i.ytimg.com frame) is a video still, not the cover.
         // Resolve the album's cover art and show that instead.
         if !track.thumbnailURLString.contains("googleusercontent"),
            let resolved = await InnertubeClient.shared.albumArtworkURL(for: track),
-           let resolvedURL = URL(string: resolved) {
+           let resolvedURL = URL(string: InnertubeClient.upgradedThumbnailURL(resolved, size: 1080)) {
             guard currentTrack?.videoId == track.videoId else { return }
             displayArtworkURL = resolvedURL
             url = resolvedURL

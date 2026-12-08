@@ -1045,6 +1045,7 @@ struct ArtistPageView: View {
             .ignoresSafeArea(edges: .top)
         }
         .background(tintColor.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -1153,14 +1154,19 @@ struct ArtistPageView: View {
         .frame(width: width, height: 340)
     }
 
-    /// The artist's name in the artwork's vivid colour and
-    /// the big tinted play button, both centred — the
-    /// reference's arrangement.
+    /// The artist's name and the big play button, both
+    /// centred — the reference's arrangement. Both are
+    /// plain white / black-on-white: the name used to
+    /// take the artwork's vivid colour, which on a
+    /// same-hue page (a red artist photo on the red
+    /// tint) was nearly invisible, and the tinted play
+    /// button had the same problem (the user's report,
+    /// 2026-12-08: 文字とかボタンが見づらい).
     private func nameAndPlay(_ page: ArtistPageData) -> some View {
         VStack(spacing: 18) {
             Text(page.name)
                 .font(.system(size: 30, weight: .bold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, alignment: .center)
             if let first = page.songs.first {
@@ -1169,9 +1175,9 @@ struct ArtistPageView: View {
                 } label: {
                     Image(systemName: "play.fill")
                         .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(Color.black.opacity(0.8))
+                        .foregroundStyle(Color.black.opacity(0.85))
                         .frame(width: 64, height: 64)
-                        .background(accentColor, in: Circle())
+                        .background(Color.white, in: Circle())
                         .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
                 }
                 .buttonStyle(.plain)
@@ -1218,6 +1224,7 @@ struct ArtistPageView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("トップソング")
                 .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
             VStack(spacing: 0) {
                 ForEach(songs) { track in
                     SongRow(track: track, queue: songs)
@@ -1235,6 +1242,7 @@ struct ArtistPageView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(items) { item in
@@ -1245,12 +1253,12 @@ struct ArtistPageView: View {
                                 artwork(item.thumbnailURL, size: 160, radius: 10)
                                 Text(item.title)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(.white)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                                 Text(item.subtitle)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white.opacity(0.6))
                                     .lineLimit(1)
                             }
                             .frame(width: 160, alignment: .leading)
