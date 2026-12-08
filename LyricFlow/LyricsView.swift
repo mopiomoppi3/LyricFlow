@@ -613,15 +613,15 @@ struct SyncedLyricsScroller: View, Equatable {
     /// compresses like the original. When every item
     /// has arrived, the scroll is applied underneath
     /// them, landing exactly where they already are.
-    /// Driven by ONE clock (cascadeElapsed, ticked by
-    /// cascadeTask) — the first attempt let the instant
-    /// scrollTo and the per-item offset animations run
-    /// on separate clocks, and the lines tore through
-    /// each other (the user's report: 挙動がおかしい).
-    @State private var cascadeElapsed: Double? = nil
+    /// Driven by a vsync clock (CascadeClock) that only
+    /// the items observe — the second attempt ticked a
+    /// @State from a Task, which re-rendered the whole
+    /// scroller in coarse, uneven steps and stuttered
+    /// (the user's report: カクついてる).
+    @StateObject private var cascadeClock = CascadeClock()
+    @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
-    @State private var cascadeTask: Task<Void, Never>? = nil
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
@@ -723,10 +723,10 @@ struct SyncedLyricsScroller: View, Equatable {
     /// a new focus change supersedes it, and when the
     /// user grabs the list mid-flight.
     private func finishCascade(proxy: ScrollViewProxy, flow: [FlowItem]) {
-        cascadeTask?.cancel()
-        cascadeTask = nil
-        guard cascadeElapsed != nil else { return }
-        cascadeElapsed = nil
+        cascadeClock.stop()
+        cascadeClock.onFinish = nil
+        guard cascadeActive else { return }
+        cascadeActive = false
         if flow.indices.contains(cascadeTarget) {
             proxy.scrollTo(flow[cascadeTarget].id, anchor: .top)
         }
@@ -800,7 +800,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
-                            CascadeItem(elapsed: cascadeElapsed, delta: cascadeDelta, distance: pos - cascadeTarget) {
+                            CascadeItem(clock: cascadeClock, active: cascadeActive, delta: cascadeDelta, distance: pos - cascadeTarget) {
                             Group {
                                 if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
@@ -858,19 +858,11 @@ struct SyncedLyricsScroller: View, Equatable {
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
                         cascadeTarget = newValue
                         if cascadeDelta != 0 {
-                            cascadeElapsed = 0
-                            cascadeTask = Task { @MainActor in
-                                let start = Date()
-                                while !Task.isCancelled {
-                                    let elapsed = Date().timeIntervalSince(start)
-                                    if elapsed >= 0.72 { break }
-                                    cascadeElapsed = elapsed
-                                    try? await Task.sleep(for: .milliseconds(16))
-                                }
-                                if !Task.isCancelled {
-                                    finishCascade(proxy: proxy, flow: flow)
-                                }
+                            cascadeActive = true
+                            cascadeClock.onFinish = {
+                                finishCascade(proxy: proxy, flow: flow)
                             }
+                            cascadeClock.start(duration: 0.72)
                         }
                     } else {
                         finishCascade(proxy: proxy, flow: flow)
@@ -979,7 +971,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let blurRadius: CGFloat = (isCurrent || interacting || cascadeActive) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         return Text("作成：\(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
@@ -1013,7 +1005,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let blurRadius: CGFloat = (isCurrent || interacting || cascadeActive) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
@@ -1056,84 +1048,47 @@ struct SyncedLyricsScroller: View, Equatable {
         .scaleEffect(scale, anchor: .leading)
         .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Waiting lines — the ones still to come, below
-        // the active line — ride a gentle travelling wave
-        // (the user's request). It is a render-only
-        // offset: it never touches the layout, the scroll
-        // position, or the lines' blur and opacity.
-        if !isCurrent, line.index > referenceLineIndex, rawDistance <= 6 {
-            // The moment (in playback time) the focused
-            // line became active — when the list scrolled.
-            let focusedMoment: Double = {
-                guard items.indices.contains(followPos) else { return -1 }
-                return items[followPos].start - offset
-            }()
-            return AnyView(
-                WaitingWave(player: player, distance: rawDistance, interacting: interacting, focusMoment: focusedMoment) {
-                    base
-                }
-            )
-        }
         return AnyView(base)
     }
 }
 
-/// A gentle travelling wave for the waiting lyric lines.
-/// The phase steps with each line's distance below the
-/// active line, so a slow ripple runs down the stack. The
-/// clock ticks twice a second and the offset animates
-/// between ticks, so the motion is continuous without
-/// re-rendering the lines at frame rate.
-///
-/// The wave lives ONLY in the short window right after
-/// the list actually scrolls to a new line (the user's
-/// rule: 歌詞が同期歌詞でスクロールされた時だけ). The
-/// first version ran it for the whole time a song was
-/// playing — and because the gate read `isPlaying`
-/// through a non-observed player reference inside an
-/// Equatable scroller, it did not even stop on pause:
-/// the lines kept bobbing the whole time, which the
-/// user called 不快. Now the player is observed, and
-/// the window is measured on the playback clock itself.
-///
-/// And the motion is a SINGLE hump per scroll — the
-/// recoil of the move （動いた反動）, not an oscillation:
-/// each waiting line dips down once and settles back,
-/// the dip starting a beat later for each line further
-/// down, so one ripple passes through the stack and
-/// everything rests until the next scroll.
-private struct WaitingWave<Content: View>: View {
-    @ObservedObject var player: PlayerController
-    var distance: Int
-    var interacting: Bool
-    /// Playback time (offset-adjusted) at which the
-    /// focused line became active — the scroll moment.
-    var focusMoment: Double
-    @ViewBuilder var content: () -> Content
+/// The cascade's clock: a CADisplayLink ticking the
+/// elapsed time at the display's own rate, observed
+/// only by the cascade items — the scroller's body
+/// never re-renders for a tick, and the steps are
+/// exactly one frame each, so the travel is smooth.
+final class CascadeClock: NSObject, ObservableObject {
+    @Published private(set) var elapsed: Double = 0
+    var onFinish: (() -> Void)?
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.25)) { _ in
-            let t = player.livePlaybackTime()
-            // This line's recoil clock: the scroll moment
-            // plus a small delay per line of distance.
-            let local = (t - focusMoment) - Double(distance) * 0.05
-            let live = player.isPlaying && !interacting && local >= 0 && local < 1.1
-            let hump = live ? sin(local / 1.1 * Double.pi) : 0
-            content()
-                .offset(y: CGFloat(2.2 * hump))
-                .animation(.easeOut(duration: 0.3), value: hump)
+    private var link: CADisplayLink?
+    private var startDate = Date()
+    private var duration: Double = 0
+
+    func start(duration: Double) {
+        stop()
+        self.duration = duration
+        startDate = Date()
+        elapsed = 0
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    @objc private func tick() {
+        let e = Date().timeIntervalSince(startDate)
+        elapsed = e
+        if e >= duration {
+            stop()
+            onFinish?()
         }
     }
 }
-
-// MARK: - Active line sweep (leaf view)
-//
-// Only this leaf observes the playback clock, so the karaoke sweep
-// updates at the clock's rate while the rest of the list stays
-// still. The sweep runs row by row in reading order (the text is
-// split into its real wrapped rows with TextKit); with LyricsPlus
-// syllable timing it follows the actual sung syllables, otherwise
-// it is distributed across the line's span.
 
 /// One flow item in the scroll cascade. Its offset is
 /// a pure function of the shared cascade clock: zero
@@ -1145,7 +1100,8 @@ private struct WaitingWave<Content: View>: View {
 /// and the item's own subviews (the karaoke sweep,
 /// the highlight crossfade) are never recreated.
 private struct CascadeItem<Content: View>: View {
-    var elapsed: Double?
+    @ObservedObject var clock: CascadeClock
+    var active: Bool
     var delta: CGFloat
     var distance: Int
     @ViewBuilder var content: () -> Content
@@ -1156,9 +1112,9 @@ private struct CascadeItem<Content: View>: View {
     }
 
     private var offsetY: CGFloat {
-        guard let elapsed, delta != 0 else { return 0 }
+        guard active, delta != 0 else { return 0 }
         let delay = Double(min(abs(distance), 4)) * 0.05
-        let x = (elapsed - delay) / 0.5
+        let x = (clock.elapsed - delay) / 0.5
         if x <= 0 { return 0 }
         if x >= 1 { return -delta }
         return -delta * CGFloat(cascadeCurve(x))
