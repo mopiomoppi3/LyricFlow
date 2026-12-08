@@ -1342,6 +1342,12 @@ struct InterludeDotsView: View {
     /// usual pulse peak in the first half, shrink from
     /// the peak to zero in the second.
     private func scale(at now: Double) -> CGFloat {
+        // Past the end the dots are GONE and stay gone:
+        // the cosine shrink curve is periodic, so an
+        // unclamped p > 1 past `end` swelled the dots
+        // back up for an instant after they vanished
+        // (the user's report on v1.37, 2026-12-08).
+        if now >= end { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
             let half = finaleWindow / 2
@@ -1349,7 +1355,7 @@ struct InterludeDotsView: View {
                 let wave = 0.5 - 0.5 * cos(local / half * Double.pi)
                 return CGFloat(1.0 + 0.35 * wave)
             }
-            let p = (local - half) / (finaleWindow - half)
+            let p = min(max((local - half) / (finaleWindow - half), 0), 1)
             // A smooth, even shrink from the peak to
             // zero (cosine falloff). The first attempt
             // used 1 - p*p, which barely moves for half
