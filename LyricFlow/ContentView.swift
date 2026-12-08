@@ -35,6 +35,23 @@ enum AppTab: Int, CaseIterable {
     }
 }
 
+/// Custom tab glyphs drawn as template images.
+/// The home glyph is a house with a doorway cut
+/// out — the shape the user picked (2026-12-08);
+/// SF Symbols' house.fill has neither the doorway
+/// nor these proportions.
+enum TabGlyphs {
+    static let home: UIImage = {
+        if let data = Data(base64Encoded: homePNGBase64),
+           let image = UIImage(data: data, scale: 4) {
+            return image.withRenderingMode(.alwaysTemplate)
+        }
+        return UIImage(systemName: "house.fill") ?? UIImage()
+    }()
+
+    private static let homePNGBase64 = "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAEg0lEQVR4nO2dz27cVBTGvzOTsgEkEvEmaCoeAAlegW1EukOqxINknxax4SGC1C1SCQtYIt6ATSt12Xr8sbjnNnemdsd/jjPH4/OTorGS2L65v3uu7+eOO0AQBCcOyRXJ1bHbESDJKLaFpByzPYtFO3+t209J/lL8LKrlISmnKJLXvOeW5Ll+f33cVi6EvSnqRkVUJN/q9h3JC/15SJmSYoo612ogyXdFheTtf0lu9HcfHbfVJ0oh40KrYF9GptLXVyQf6z5nx239iZFHOcmNjv42GftS3pC8LI8RjCSPbpKPddSXHf4xtsX2lR5jzVgWD6eojEsd7V1llFLy71/rsSJE9oW7GeOqZdR3pS6k3BTnCCldYHPGqAbKKMnXnMgqXWF7xqhHytiXElnlEDycMayIrHIIds8YVkRWaYP9M4a1lMgqGQ7PGFZEVslwfMawYtlZhbYZw4plZhVOlzGsWE5W4fQZw4rTzyp8uIxhxdGyyuSrCZJrEdkyjbZbABsAFQDv6/4tgDWA1wC+E5E7kmciUk150kkvWiQfqYwNgJeYjwwgydgCOAfwguSliFRTV8pkFZJHE1MSvkX6w/KomxM17gfuExF5xjQF1yJC65NNUiFaGRVTAn6B+coAUh/VSO2/IXktIlsAwgmWxaYVwpRwVzpNXQHIa/pylM0VIv0dawDPROQJkFaPIlJbncRMSB4tIlIzJd6nSKNKMH8ZJfka+BuA70XkdV64WBzcREg5SpiS7hWSjJXVOZyRpfyJtAJ7ZSVl9MjVhtTUjIEko0Iq7VOUASQZFdKq8SXJjU7To1dgozpsxhnDCvOsMrhCZp4xrDDPKoMq5IQyhhVmWaV3hZxYxrDCLKt0rpATzxhWjM4qnYQsKGNYMTirHBSywIxhxaCs8tHRvdCMYcWgrNLaqZExzOiVVRorRHdYesawoi2rNPblBxWSrxkkv0KqjC8BvMWujLiQd6Pe217p1w8i8nPTDjsdq6spIfkjgDskGQDwSXGwkNGdss/OcN93z5ne6PEp0ztx3hfGTtloZawB/APgW6RpaoW0vhZ9/RzAr/qavx/skvvlJwB/4X7ayn2Y+zEvmt73Ye/O1LnvPwAXCCFt5OnpaxH5o8+OjRcWNr8PKdv9AiGhK59pX+YK2eeDe13NV/qG8EJSRIQkTf5lbCHUulpt7NMm4gLtjBDijBDijBDijBDijBDijBDijBDiDO+3083eM7uH24HoXYjbjpsKr0La7paOYRZ3q70L+b3v3dKDB053q99ZHtMSr0Iyh+6W9mEWd6u9C+l9t7SNudytXtxF0zshxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBkhxBlDnw+p9WuqR8Lyw57mHylUHN9l+4cIEaTn86asrnzsKR4oct3+zjsU/9HWGwDfDDnZAP7W19GPR8+9/cGRGPpxFQ/1SQiTfDTd3NsfBMvlf1AVyAb1+FayAAAAAElFTkSuQmCC"
+}
+
 struct ContentView: View {
     @EnvironmentObject private var player: PlayerController
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
@@ -84,7 +101,11 @@ struct ContentView: View {
                     HomeView()
                 }
             } label: {
-                Label(AppTab.home.title, systemImage: AppTab.home.icon)
+                Label {
+                    Text(AppTab.home.title)
+                } icon: {
+                    Image(uiImage: TabGlyphs.home)
+                }
             }
 
             Tab(value: AppTab.newReleases) {
@@ -200,7 +221,7 @@ struct MiniPlayerAccessory: View {
                     Image(systemName: "play.fill")
                         .font(.title3)
                         .foregroundStyle(library.history.isEmpty ? Color.secondary.opacity(0.4) : Color.primary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
                 .disabled(library.history.isEmpty)
@@ -262,7 +283,7 @@ struct MiniPlayerAccessory: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphSize: 15, hitSize: 34) {
+                    PlayPauseMorphButton(isPlaying: player.isPlaying, color: colorScheme == .dark ? .white : .black, glyphSize: 20, hitSize: 40) {
                         player.togglePlayPause()
                     }
                     if !isInline {
@@ -308,8 +329,15 @@ struct FloatingTabBar: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20))
+                        if tab == .home {
+                            Image(uiImage: TabGlyphs.home)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 22, height: 22)
+                        } else {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 20))
+                        }
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }
