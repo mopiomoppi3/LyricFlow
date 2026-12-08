@@ -939,16 +939,24 @@ struct PlayerView: View {
             // them the panel shows the history normally,
             // and the up-next tracks (in effective play
             // order, so a shuffled order during shuffle).
-            HStack(spacing: 8) {
+            // Each pill is exactly as wide as the small
+            // artwork at the panel's top-left (70pt, the
+            // user's request), spread across the artwork
+            // column with spacers so the row starts and
+            // ends flush with the artwork above.
+            HStack(spacing: 0) {
                 playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
                     player.toggleShuffle()
                 }
+                Spacer()
                 playbackPill(systemImage: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) {
                     player.cycleRepeat()
                 }
+                Spacer()
                 playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
                     player.autoplayEnabled.toggle()
                 }
+                Spacer()
                 playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
                     player.crossfadeEnabled.toggle()
                 }
@@ -1043,9 +1051,9 @@ struct PlayerView: View {
     private func playbackPill(systemImage: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(active ? Color.black : Color.white)
-                .frame(maxWidth: .infinity)
+                .frame(width: 70)
                 .frame(height: 38)
                 .background(Capsule().fill(active ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
         }

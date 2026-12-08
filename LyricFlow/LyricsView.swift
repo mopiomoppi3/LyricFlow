@@ -604,16 +604,24 @@ struct SyncedLyricsScroller: View, Equatable {
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
-    /// wholesale at the user's request, 2026-12-08): a
-    /// monotonically increasing token plus the exact
-    /// distance the content is about to jump. Every flow
-    /// item watches the token and runs the jump distance
-    /// back to zero on the scroll's own curve, delayed
-    /// by its distance from the new focus — so each line
-    /// travels the SAME path, time-shifted, and the
-    /// stack momentarily compresses like the original.
-    @State private var cascadeToken: Int = 0
+    /// wholesale at the user's request, 2026-12-08): on
+    /// a focus change the scroll does NOT move yet.
+    /// Instead every flow item travels the jump distance
+    /// itself, on the scroll's own curve, delayed by its
+    /// distance from the new focus — each line runs the
+    /// same path time-shifted, so the stack momentarily
+    /// compresses like the original. When every item
+    /// has arrived, the scroll is applied underneath
+    /// them, landing exactly where they already are.
+    /// Driven by ONE clock (cascadeElapsed, ticked by
+    /// cascadeTask) — the first attempt let the instant
+    /// scrollTo and the per-item offset animations run
+    /// on separate clocks, and the lines tore through
+    /// each other (the user's report: 挙動がおかしい).
+    @State private var cascadeElapsed: Double? = nil
     @State private var cascadeDelta: CGFloat = 0
+    @State private var cascadeTarget: Int = 0
+    @State private var cascadeTask: Task<Void, Never>? = nil
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
 
@@ -708,6 +716,23 @@ struct SyncedLyricsScroller: View, Equatable {
         return new > old ? sum : -sum
     }
 
+    /// Ends the running cascade (if any) by applying
+    /// its scroll instantly: the items snap the last of
+    /// their travel as the scroll lands where they were
+    /// heading. Called when the cascade completes, when
+    /// a new focus change supersedes it, and when the
+    /// user grabs the list mid-flight.
+    private func finishCascade(proxy: ScrollViewProxy, flow: [FlowItem]) {
+        cascadeTask?.cancel()
+        cascadeTask = nil
+        guard cascadeElapsed != nil else { return }
+        cascadeElapsed = nil
+        if flow.indices.contains(cascadeTarget) {
+            proxy.scrollTo(flow[cascadeTarget].id, anchor: .top)
+        }
+        cascadeDelta = 0
+    }
+
     /// The line the focus sits on, if it sits on a line.
     private var focusLineIndex: Int? {
         let flow = items
@@ -775,7 +800,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(flow.indices, id: \.self) { pos in
                             let item = flow[pos]
-                            CascadeItem(token: cascadeToken, delta: cascadeDelta, distance: pos - followPos) {
+                            CascadeItem(elapsed: cascadeElapsed, delta: cascadeDelta, distance: pos - cascadeTarget) {
                             Group {
                                 if let lineIndex = item.lineIndex {
                                     lineView(line: lines[lineIndex], contentWidth: contentWidth)
@@ -810,6 +835,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     DragGesture(minimumDistance: 6)
                         .onChanged { _ in
                             settleTask?.cancel()
+                            finishCascade(proxy: proxy, flow: flow)
                             interacting = true
                         }
                         .onEnded { _ in
@@ -822,19 +848,34 @@ struct SyncedLyricsScroller: View, Equatable {
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
-                    let target = flow[newValue].id
                     if abs(newValue - oldValue) <= 2 {
-                        // Jump instantly; the items
-                        // themselves animate the distance
-                        // back (see CascadeItem). The jump
-                        // distance is the exact sum of the
-                        // advances of the items passed.
+                        // Settle any cascade still in
+                        // flight, then start the new one.
+                        // The travel distance is the exact
+                        // sum of the advances of the items
+                        // passed.
+                        finishCascade(proxy: proxy, flow: flow)
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
-                        cascadeToken += 1
+                        cascadeTarget = newValue
+                        if cascadeDelta != 0 {
+                            cascadeElapsed = 0
+                            cascadeTask = Task { @MainActor in
+                                let start = Date()
+                                while !Task.isCancelled {
+                                    let elapsed = Date().timeIntervalSince(start)
+                                    if elapsed >= 0.72 { break }
+                                    cascadeElapsed = elapsed
+                                    try? await Task.sleep(for: .milliseconds(16))
+                                }
+                                if !Task.isCancelled {
+                                    finishCascade(proxy: proxy, flow: flow)
+                                }
+                            }
+                        }
                     } else {
-                        cascadeDelta = 0
+                        finishCascade(proxy: proxy, flow: flow)
+                        proxy.scrollTo(flow[newValue].id, anchor: .top)
                     }
-                    proxy.scrollTo(target, anchor: .top)
                 }
             }
             .onReceive(player.$currentTime) { t in
@@ -1094,40 +1135,57 @@ private struct WaitingWave<Content: View>: View {
 // syllable timing it follows the actual sung syllables, otherwise
 // it is distributed across the line's span.
 
-/// One flow item in the scroll cascade: when the
-/// cascade token fires, the item instantly takes the
-/// jump distance as a render offset (putting it back
-/// where it was on screen before the jump) and then
-/// animates it back to zero on the scroll's curve,
-/// delayed by 0.05s per item of distance from the new
-/// focus. Every item runs the same path time-shifted,
-/// which is the real app's lyric scroll motion — the
-/// earlier approximation (a rigid animated scrollTo
-/// plus distance-proportional offsets stacked on top)
-/// read as squirming and was rejected by the user.
+/// One flow item in the scroll cascade. Its offset is
+/// a pure function of the shared cascade clock: zero
+/// before its delay (0.05s per item of distance from
+/// the focus, capped at four items), then the full
+/// jump distance travelled on the scroll's timing
+/// curve over 0.5s. No per-item animation state, so
+/// every item stays in lockstep with the same clock —
+/// and the item's own subviews (the karaoke sweep,
+/// the highlight crossfade) are never recreated.
 private struct CascadeItem<Content: View>: View {
-    var token: Int
+    var elapsed: Double?
     var delta: CGFloat
     var distance: Int
     @ViewBuilder var content: () -> Content
 
-    @State private var extra: CGFloat = 0
-
     var body: some View {
         content()
-            .offset(y: extra)
-            .onChange(of: token) { _, _ in
-                guard delta != 0 else {
-                    extra = 0
-                    return
-                }
-                extra = delta
-                let d = min(abs(distance), 6)
-                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.55).delay(Double(d) * 0.05)) {
-                    extra = 0
-                }
-            }
+            .offset(y: offsetY)
     }
+
+    private var offsetY: CGFloat {
+        guard let elapsed, delta != 0 else { return 0 }
+        let delay = Double(min(abs(distance), 4)) * 0.05
+        let x = (elapsed - delay) / 0.5
+        if x <= 0 { return 0 }
+        if x >= 1 { return -delta }
+        return -delta * CGFloat(cascadeCurve(x))
+    }
+}
+
+/// The scroll's timing curve (0.3, 0.85, 0.25, 1.0) as
+/// a function: given the time fraction x, returns the
+/// progress fraction y of the cubic bezier through
+/// (0, 0), (0.3, 0.85), (0.25, 1.0), (1, 1), solved by
+/// bisection on the bezier's x(t).
+private func cascadeCurve(_ x: Double) -> Double {
+    func bx(_ t: Double) -> Double {
+        let u = 1 - t
+        return 3 * u * u * t * 0.3 + 3 * u * t * t * 0.25 + t * t * t
+    }
+    func by(_ t: Double) -> Double {
+        let u = 1 - t
+        return 3 * u * u * t * 0.85 + 3 * u * t * t * 1.0 + t * t * t
+    }
+    var lo = 0.0
+    var hi = 1.0
+    for _ in 0..<24 {
+        let mid = (lo + hi) / 2
+        if bx(mid) < x { lo = mid } else { hi = mid }
+    }
+    return by((lo + hi) / 2)
 }
 
 private struct ActiveSweepLine: View {
