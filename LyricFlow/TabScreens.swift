@@ -1221,6 +1221,22 @@ struct ArtistPageView: View {
                 endPoint: .bottom
             )
             .frame(width: width, height: 130)
+            // Top scrim: with some photos the subjects
+            // reach the very top and collide with the
+            // Dynamic Island, the status bar and the
+            // toolbar buttons (the user's report,
+            // 2026-12-08) — darken the top stretch so
+            // they stay readable whatever the photo.
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [Color.black.opacity(0.45), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(width: width, height: 130)
+                Spacer(minLength: 0)
+            }
+            .frame(width: width, height: 340)
         }
         .frame(width: width, height: 340)
     }
