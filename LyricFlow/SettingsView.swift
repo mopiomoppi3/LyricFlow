@@ -43,9 +43,9 @@ struct SettingsView: View {
                         Slider(value: $fontSize, in: 20...44, step: 1)
                     }
                     Picker("歌詞の文字の太さ", selection: $fontWeightName) {
-                        Text("標準").tag("regular")
-                        Text("ミディアム").tag("medium")
-                        Text("セミボールド").tag("semibold")
+                        Text("細め").tag("medium")
+                        Text("標準").tag("semibold")
+                        Text("太め").tag("bold")
                     }
                     Picker("歌詞の提供元", selection: $lyricsProvider) {
                         Text("自動").tag("auto")

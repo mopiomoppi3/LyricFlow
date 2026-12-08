@@ -47,7 +47,7 @@ enum AppSettings {
 
     static func fontWeight(for name: String) -> Font.Weight {
         switch name {
-        case "regular": return .regular
+        case "regular": return .semibold // legacy tag: the old picker's 標準 stored "regular"; the standard IS semibold
         case "medium": return .medium
         case "bold": return .bold
         case "heavy": return .heavy

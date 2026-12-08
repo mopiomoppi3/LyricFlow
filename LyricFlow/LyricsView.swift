@@ -205,7 +205,7 @@ private func lyricWeightName(for text: String, base: String) -> String {
     // called the bold parts too bold (2026-12-08) —
     // so the bump is back to one step, capped at bold.
     switch base {
-    case "regular": return "medium"
+    case "regular": return "bold" // "regular" is the legacy tag for the standard, which IS semibold
     case "medium": return "semibold"
     default: return "bold"
     }
@@ -215,7 +215,7 @@ private func lyricWeightName(for text: String, base: String) -> String {
 /// bold (v1.73: heavy overshot).
 private func oneStepUpWeight(_ name: String) -> String {
     switch name {
-    case "regular": return "medium"
+    case "regular": return "bold" // legacy tag for the standard (semibold); one step up is bold
     case "medium": return "semibold"
     default: return "bold"
     }
@@ -287,7 +287,7 @@ private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
     let weight: UIFont.Weight
     switch weightName {
     case "semibold": weight = .semibold
-    case "regular": weight = .regular
+    case "regular": weight = .semibold // legacy tag: standard == semibold
     case "bold": weight = .bold
     case "heavy": weight = .heavy
     default: weight = .medium
@@ -935,7 +935,7 @@ struct SyncedLyricsScroller: View, Equatable {
         let weight: UIFont.Weight
         switch fontWeightName {
         case "semibold": weight = .semibold
-        case "regular": weight = .regular
+        case "regular": weight = .semibold // legacy tag: standard == semibold
         default: weight = .medium
         }
         let lineHeight = UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight).lineHeight
@@ -1378,7 +1378,7 @@ private struct ActiveSweepLine: View {
         let weight: UIFont.Weight
         switch fontWeightName {
         case "semibold": weight = .semibold
-        case "regular": weight = .regular
+        case "regular": weight = .semibold // legacy tag: standard == semibold
         case "bold": weight = .bold
         case "heavy": weight = .heavy
         default: weight = .medium
@@ -1389,7 +1389,7 @@ private struct ActiveSweepLine: View {
     private var fontWeight: Font.Weight {
         switch fontWeightName {
         case "semibold": return .semibold
-        case "regular": return .regular
+        case "regular": return .semibold // legacy tag: standard == semibold
         case "bold": return .bold
         case "heavy": return .heavy
         default: return .medium
