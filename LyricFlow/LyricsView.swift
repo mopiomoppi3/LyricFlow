@@ -881,7 +881,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 12), 0)
-                            cascadeDuration = 0.5 + Double(belowCount) * 0.05
+                            cascadeDuration = 0.5 + Double(belowCount) * 0.09
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1111,8 +1111,15 @@ private struct CascadeTravelEffect: GeometryEffect {
             return ProjectionTransform(CGAffineTransform.identity)
         }
         let elapsed = progress * totalDuration
-        let delay = distance > 0 ? Double(min(distance, 12)) * 0.05 : 0
-        let x = (elapsed - delay) / 0.5
+        // Below the focus, the travel takes longer the
+        // further down the row sits — every row starts
+        // together, but lower rows move slower and
+        // arrive later (the user's request, 2026-12-08:
+        // 待機歌詞の移動が下にいくにつれスピード遅くなる).
+        // The focus and everything above it keep the
+        // plain 0.5s travel.
+        let localDuration = distance > 0 ? 0.5 + Double(min(distance, 12)) * 0.09 : 0.5
+        let x = elapsed / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
