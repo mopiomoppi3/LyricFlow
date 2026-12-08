@@ -1846,9 +1846,13 @@ enum AppleMusicArtistInfo {
         var logoURLString: String = ""
         var bio: String = ""
         var genre: String = ""
+        var imageURLString: String = ""
 
         var logoURL: URL? {
             logoURLString.isEmpty ? nil : URL(string: logoURLString)
+        }
+        var imageURL: URL? {
+            imageURLString.isEmpty ? nil : URL(string: imageURLString)
         }
         var hasBio: Bool { !bio.isEmpty }
     }
@@ -1860,9 +1864,15 @@ enum AppleMusicArtistInfo {
     static func fetch(artistName: String) async -> Info? {
         let key = cacheKey(artistName)
         if let data = UserDefaults.standard.data(forKey: key),
-           let cached = try? JSONDecoder().decode(Info.self, from: data) {
-            return (cached.logoURLString.isEmpty && cached.bio.isEmpty && cached.genre.isEmpty) ? nil : cached
+           let cached = try? JSONDecoder().decode(Info.self, from: data),
+           !(cached.logoURLString.isEmpty && cached.bio.isEmpty && cached.imageURLString.isEmpty) {
+            return cached
         }
+        // A cache entry without any page-scraped field
+        // means the page fetch never succeeded (one
+        // transient failure used to stick forever and,
+        // among other things, the biography button
+        // never appeared) — fall through and retry.
         let info = await fetchUncached(artistName: artistName)
         let toCache = info ?? Info()
         if let data = try? JSONEncoder().encode(toCache) {
@@ -1902,7 +1912,8 @@ enum AppleMusicArtistInfo {
         }
         if let logo = logoURLString(in: html) { info.logoURLString = logo }
         if let bio = bioText(in: html) { info.bio = bio }
-        return (info.logoURLString.isEmpty && info.bio.isEmpty && info.genre.isEmpty) ? nil : info
+        if let image = artistImageURLString(in: html) { info.imageURLString = image }
+        return (info.logoURLString.isEmpty && info.bio.isEmpty && info.genre.isEmpty && info.imageURLString.isEmpty) ? nil : info
     }
 
     /// "artistLogo":{"dictionary":{...,"url":".../{w}x{h}{c}.{f}",
@@ -1928,6 +1939,51 @@ enum AppleMusicArtistInfo {
             .replacingOccurrences(of: "{h}", with: String(h))
             .replacingOccurrences(of: "{c}", with: "bb")
             .replacingOccurrences(of: "{f}", with: "png")
+    }
+
+
+    /// The artist's own photo: the page's social
+    /// image (og:image) is a crop of it, and the
+    /// full artwork template carrying the same base
+    /// URL sits in the embedded data — build a
+    /// 1440px version from that template (verified
+    /// against a real artist page).
+    private static func artistImageURLString(in html: String) -> String? {
+        guard let ogMarker = html.range(of: "og:image\" content=\"") else { return nil }
+        let ogStart = ogMarker.upperBound
+        guard let ogEnd = html[ogStart...].firstIndex(of: "\"") else { return nil }
+        let ogURL = String(html[ogStart..<ogEnd])
+        guard let slash = ogURL.lastIndex(of: "/") else { return nil }
+        let base = String(ogURL[..<slash])
+        var searchFrom = html.startIndex
+        while let hit = html.range(of: base, range: searchFrom..<html.endIndex) {
+            if html[hit.upperBound...].hasPrefix("/{w}") {
+                guard let quoteEnd = html[hit.lowerBound...].firstIndex(of: "\"") else { return nil }
+                let template = String(html[hit.lowerBound..<quoteEnd])
+                func field(_ pattern: String, in window: String, last: Bool) -> Int? {
+                    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+                    let matches = regex.matches(in: window, range: NSRange(window.startIndex..., in: window))
+                    guard let m = last ? matches.last : matches.first,
+                          let r = Range(m.range(at: 1), in: window) else { return nil }
+                    return Int(window[r])
+                }
+                let afterStart = hit.lowerBound
+                let afterEnd = html.index(afterStart, offsetBy: 800, limitedBy: html.endIndex) ?? html.endIndex
+                let beforeStart = html.index(afterStart, offsetBy: -500, limitedBy: html.startIndex) ?? html.startIndex
+                guard let width = field("\"width\":(\\d+)", in: String(html[afterStart..<afterEnd]), last: false),
+                      let height = field("\"height\":(\\d+)", in: String(html[beforeStart..<afterStart]), last: true),
+                      width > 0, height > 0 else { return nil }
+                let w = 1440
+                let h = max(1, Int((Double(w) * Double(height) / Double(width)).rounded()))
+                return template
+                    .replacingOccurrences(of: "{w}", with: String(w))
+                    .replacingOccurrences(of: "{h}", with: String(h))
+                    .replacingOccurrences(of: "{c}", with: "bb")
+                    .replacingOccurrences(of: "{f}", with: "jpg")
+            }
+            searchFrom = hit.upperBound
+        }
+        return nil
     }
 
     /// The editorial biography is embedded as a JSON

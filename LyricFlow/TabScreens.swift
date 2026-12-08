@@ -998,6 +998,19 @@ struct ArtistPageView: View {
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
     @State private var latestTrackCount: Int?
 
+    /// The hero photo: Apple Music's official artist
+    /// photo when it could be fetched (the user's
+    /// request), the YouTube Music banner otherwise.
+    private var heroURL: URL? {
+        amInfo?.imageURL ?? page?.bannerURL ?? ref.thumbnailURL
+    }
+
+    /// The same rigid tock the player's favourite
+    /// button gives (the user's request).
+    private func favoriteTock() {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
+    }
+
     private var tintColor: Color { Color(tint) }
     private var accentColor: Color { Color(tint.vibrantized()) }
 
@@ -1073,6 +1086,7 @@ struct ArtistPageView: View {
                         Label("シャッフル再生", systemImage: "shuffle")
                     }
                     Button {
+                        favoriteTock()
                         library.toggleFavoriteArtist(ref)
                     } label: {
                         Label(library.isFavoriteArtist(id: ref.id) ? "お気に入りから削除" : "お気に入りに追加",
@@ -1085,7 +1099,7 @@ struct ArtistPageView: View {
         }
         .sheet(isPresented: $showAbout) {
             if let page {
-                ArtistAboutView(name: page.name, bannerURL: page.bannerURL ?? ref.thumbnailURL, info: amInfo, tint: tintColor)
+                ArtistAboutView(name: page.name, bannerURL: heroURL, info: amInfo, tint: tintColor)
             }
         }
         .task {
@@ -1096,7 +1110,7 @@ struct ArtistPageView: View {
                 if let latest = data.latestRelease {
                     latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
-                if let url = data.bannerURL ?? ref.thumbnailURL {
+                if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
                     await loadTint(from: url)
                 }
             } catch {
@@ -1162,7 +1176,7 @@ struct ArtistPageView: View {
     @ViewBuilder
     private func heroImage(width: CGFloat) -> some View {
         Group {
-            if let url = page?.bannerURL ?? ref.thumbnailURL {
+            if let url = heroURL {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -1277,6 +1291,7 @@ struct ArtistPageView: View {
                 // Favourite artist (persisted in the
                 // library, like favourite tracks).
                 Button {
+                    favoriteTock()
                     library.toggleFavoriteArtist(ref)
                 } label: {
                     Image(systemName: library.isFavoriteArtist(id: ref.id) ? "star.fill" : "star")
