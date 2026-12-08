@@ -667,7 +667,7 @@ struct PlayerView: View {
                     .frame(width: 64, height: 64)
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 38, hitSize: 76) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 42, hitSize: 84) {
                 player.togglePlayPause()
             }
             Spacer()
