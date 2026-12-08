@@ -932,25 +932,40 @@ struct SyncedLyricsScroller: View, Equatable {
         let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
-        let base = Group {
-            if isCurrent {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
-            } else {
-                // Inactive lines render through the SAME
-                // phrase-aware rows as the active line, so
-                // a line's folding never changes when it
-                // becomes active (the sudden re-wrap while
-                // scrolling came from SwiftUI's own
-                // wrapping disagreeing with the sweep's
-                // TextKit rows).
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName).enumerated()), id: \.offset) { _, row in
-                        Text(row)
-                            .foregroundStyle(Color.white)
-                    }
+        // The highlight FADES out instead of snapping
+        // off (the user's request, 2026-12-08): the
+        // sweep view and the plain view are stacked and
+        // crossfaded. The sweep stays mounted for the
+        // current line AND the line just sung (the one
+        // before the focus, or the reference line while
+        // the dots hold the focus), so when the focus
+        // moves on, that line's white sweep eases to 0
+        // over the plain rows fading in beneath it,
+        // instead of the branch swap that used to cut
+        // the white off in one frame.
+        let previousIndex: Int = focusLineIndex.map { $0 - 1 } ?? referenceLineIndex
+        let showSweep = isCurrent || line.index == previousIndex
+        let base = ZStack(alignment: .leading) {
+            // Inactive lines render through the SAME
+            // phrase-aware rows as the active line, so
+            // a line's folding never changes when it
+            // becomes active (the sudden re-wrap while
+            // scrolling came from SwiftUI's own
+            // wrapping disagreeing with the sweep's
+            // TextKit rows).
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName).enumerated()), id: \.offset) { _, row in
+                    Text(row)
+                        .foregroundStyle(Color.white)
                 }
             }
+            .opacity(isCurrent ? 0 : 1)
+            if showSweep {
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
+                    .opacity(isCurrent ? 1 : 0)
+            }
         }
+        .animation(.easeInOut(duration: 0.45), value: followPos)
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
