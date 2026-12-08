@@ -4,19 +4,44 @@ import CoreImage
 import MediaPlayer
 import UIKit
 
+/// The playback clock, split off the controller (the
+/// user's prescribed fix, 2026-12-08): the periodic
+/// observer ticks it twenty times a second, and only
+/// the views that truly need the live time — the seek
+/// bar, the lyrics follow — observe it. While the time
+/// was published on the controller itself, every tick
+/// re-rendered every screen observing the controller,
+/// and any open menu anywhere in the app (the player's
+/// ellipsis, Settings' pull-downs) stopped taking taps
+/// for as long as playback ran.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published private(set) var currentTime: Double = 0
+    /// Wall-clock time of the last update; the lyrics
+    /// sweep interpolates between the ticks with it.
+    private(set) var updatedAt: Date = Date()
+
+    func update(_ time: Double) {
+        currentTime = time
+        updatedAt = Date()
+    }
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
     @Published var currentTrack: Track?
     @Published var isPlaying: Bool = false
     @Published var isLoading: Bool = false
-    @Published var currentTime: Double = 0
+    /// The live playback time lives on its own clock
+    /// object (see PlaybackClock); this is a read-only
+    /// passthrough for the readers that just need the
+    /// value and must not subscribe to its ticks.
+    let clock = PlaybackClock()
+    var currentTime: Double { clock.currentTime }
+    var currentTimeUpdatedAt: Date { clock.updatedAt }
     @Published var outputVolume: Double = Double(AVAudioSession.sharedInstance().outputVolume)
     private var volumeObservation: NSKeyValueObservation?
     private var currentLoudnessDb: Double?
-    /// Wall-clock time of the last currentTime update; the lyrics
-    /// sweep interpolates between the 0.05s clock ticks with it.
-    private(set) var currentTimeUpdatedAt: Date = Date()
-
     /// The player's own clock, read directly. The published
     /// currentTime arrives through a periodic observer whose
     /// main-queue delivery can bunch up under render load, which
@@ -184,12 +209,19 @@ final class PlayerController: ObservableObject {
         ) { [weak self] time in
             guard let self = self else { return }
             Task { @MainActor in
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.currentTimeUpdatedAt = Date()
-                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
+                self.clock.update(time.seconds.isFinite ? time.seconds : 0)
+                // duration / isPlaying live on the
+                // controller: republish only on a real
+                // change, so the controller's observers
+                // are not churned twenty times a second.
+                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
+                   abs(itemDuration - self.duration) > 0.5 {
                     self.duration = itemDuration
                 }
-                self.isPlaying = self.player.timeControlStatus == .playing
+                let playingNow = self.player.timeControlStatus == .playing
+                if playingNow != self.isPlaying {
+                    self.isPlaying = playingNow
+                }
                 self.updateNowPlayingElapsed()
                 self.updateCrossfade()
             }
@@ -429,7 +461,7 @@ final class PlayerController: ObservableObject {
         currentTrack = track
         errorMessage = nil
         isLoading = true
-        currentTime = 0
+        clock.update(0)
         duration = Double(track.durationSeconds)
         artworkImage = nil
         dominantColor = .black
@@ -668,7 +700,7 @@ final class PlayerController: ObservableObject {
     func seek(to seconds: Double) {
         let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-        currentTime = seconds
+        clock.update(seconds)
         updateNowPlayingElapsed()
     }
 

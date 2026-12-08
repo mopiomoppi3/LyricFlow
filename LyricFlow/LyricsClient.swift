@@ -105,6 +105,10 @@ final class LyricsClient {
             result.composer = composer
             return result
         }
+        if let composer = await MusicBrainzComposer.lookup(track: track), !composer.isEmpty {
+            result.composer = composer
+            return result
+        }
         return result
     }
 
@@ -804,5 +808,80 @@ private enum QrcDes {
         }
         state[0] = f(state[1], schedule[15]) ^ state[0]
         return invIp(state)
+    }
+}
+
+
+// MARK: - Composer lookup (MusicBrainz)
+
+/// Composer lookup against MusicBrainz, the open music
+/// database, for the end-of-lyrics credits line: the
+/// user wants the credit on every song, and the lyric
+/// providers' own credit blocks are often empty for
+/// Japanese releases. A recording links to its work,
+/// and the work carries the composer relationships.
+/// The answer (including "no credit") is cached per
+/// title + artist, so each song is looked up once; a
+/// lookup that never completed (a network failure) is
+/// not cached and is retried next time.
+private enum MusicBrainzComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "mbComposer:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    /// The composer's name, or nil when the work has no
+    /// composer credit. A nil OUTER optional means the
+    /// lookup did not complete and must not be cached.
+    private static func fetch(track: Track) async -> String?? {
+        guard !track.artist.isEmpty else { return .some(nil) }
+        var search = URLComponents(string: "https://musicbrainz.org/ws/2/recording/")
+        search?.queryItems = [
+            URLQueryItem(name: "query", value: "recording:\"\(track.title)\" AND artist:\"\(track.artist)\""),
+            URLQueryItem(name: "inc", value: "work-rels"),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "5")
+        ]
+        guard let searchURL = search?.url,
+              let data = await get(searchURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let recordings = json["recordings"] as? [[String: Any]]
+        else { return nil }
+        for recording in recordings {
+            guard let score = (recording["score"] as? NSNumber)?.intValue, score >= 80,
+                  let relations = recording["relations"] as? [[String: Any]]
+            else { continue }
+            for relation in relations where (relation["type"] as? String) == "performance" {
+                guard let work = relation["work"] as? [String: Any],
+                      let workId = work["id"] as? String,
+                      let workURL = URL(string: "https://musicbrainz.org/ws/2/work/\(workId)?inc=artist-rels&fmt=json"),
+                      let workData = await get(workURL),
+                      let workJson = try? JSONSerialization.jsonObject(with: workData) as? [String: Any],
+                      let workRelations = workJson["relations"] as? [[String: Any]]
+                else { continue }
+                for workRelation in workRelations where (workRelation["type"] as? String) == "composer" {
+                    if let artist = workRelation["artist"] as? [String: Any],
+                       let name = artist["name"] as? String, !name.isEmpty {
+                        return .some(name)
+                    }
+                }
+            }
+        }
+        return .some(nil)
+    }
+
+    private static func get(_ url: URL) async -> Data? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("LyricFlow/1.56 (iOS lyrics app; composer lookup)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200
+        else { return nil }
+        return data
     }
 }

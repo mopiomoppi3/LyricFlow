@@ -20,18 +20,14 @@ struct PlayerView: View {
     @Binding var dragOffset: CGFloat
     @State private var controlsHidden: Bool = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
-    @State private var isScrubbing: Bool = false
     @State private var isVolumeScrubbing: Bool = false
     /// The bars grow to twice their resting thickness
     /// once a touch has been held on them for half a
     /// second (the user's request); a quick scrub keeps
     /// them thin.
-    @State private var seekBarThick: Bool = false
     @State private var volumeBarThick: Bool = false
-    @State private var seekPressTask: Task<Void, Never>?
     @State private var volumePressTask: Task<Void, Never>?
     @State private var volumeDragFraction: Double? = nil
-    @State private var scrubValue: Double = 0
     @State private var outputName: String = "iPhone"
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsCustomName: String = ""
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
@@ -212,6 +208,7 @@ struct PlayerView: View {
             endPoint: .bottom
         )
         .ignoresSafeArea()
+        .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.6), value: player.dominantColor)
     }
 
@@ -537,77 +534,16 @@ struct PlayerView: View {
 
     // MARK: - Progress bar
 
-    private var displayTime: Double {
-        isScrubbing ? scrubValue : player.currentTime
-    }
-
-    private var progressFraction: Double {
-        guard player.duration > 0 else { return 0 }
-        return min(max(displayTime / player.duration, 0), 1)
-    }
-
+    /// The seek bar lives in its own leaf view that
+    /// observes the playback clock directly, so the
+    /// twenty-times-a-second time ticks re-render only
+    /// the bar — never the rest of the player, whose
+    /// menus must stay tappable during playback (the
+    /// user's prescribed fix, 2026-12-08).
     private var progressSection: some View {
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                let barHeight: CGFloat = seekBarThick ? 14 : 7
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.25))
-                        .frame(height: barHeight)
-                    // The fill is a plain rectangle clipped by
-                    // the track's capsule shape: the playhead
-                    // edge stays flat instead of rounding into
-                    // a cap (the user's request), while the
-                    // start still follows the rounded track end.
-                    // Held for half a second or more, the
-                    // bar grows to twice its resting
-                    // thickness (the user's request).
-                    Rectangle()
-                        .fill(Color.white.opacity(0.95))
-                        .frame(width: geo.size.width * progressFraction, height: barHeight)
-                }
-                .frame(height: barHeight)
-                .clipShape(Capsule())
-                .animation(.easeInOut(duration: 0.25), value: seekBarThick)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if !isScrubbing {
-                                seekPressTask?.cancel()
-                                seekPressTask = Task { @MainActor in
-                                    try? await Task.sleep(for: .milliseconds(500))
-                                    if isScrubbing { seekBarThick = true }
-                                }
-                            }
-                            isScrubbing = true
-                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
-                            scrubValue = fraction * max(player.duration, 0)
-                        }
-                        .onEnded { value in
-                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
-                            let target = fraction * max(player.duration, 0)
-                            player.seek(to: target)
-                            scrubValue = target
-                            seekPressTask?.cancel()
-                            seekPressTask = nil
-                            seekBarThick = false
-                            isScrubbing = false
-                        }
-                )
-            }
-            .frame(height: 20)
-            HStack {
-                Text(Track.formatTime(displayTime))
-                Spacer()
-                Text("-" + Track.formatTime(max(player.duration - displayTime, 0)))
-            }
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.55))
+        ProgressSection(clock: player.clock, duration: player.duration) { target in
+            player.seek(to: target)
         }
-        .padding(.top, 12)
-        .padding(.horizontal, 12)
     }
 
     // MARK: - Transport
@@ -1473,5 +1409,93 @@ private struct PlayerMenuCluster: View, Equatable {
                 }
             }
         }
+    }
+}
+
+
+/// The player's seek bar and time labels. It observes
+/// the playback clock directly, so it is the ONLY part
+/// of the player that re-renders with the time ticks;
+/// everything around it (menus included) stays calm
+/// during playback.
+private struct ProgressSection: View {
+    @ObservedObject var clock: PlaybackClock
+    var duration: Double
+    var onSeek: (Double) -> Void
+
+    @State private var isScrubbing: Bool = false
+    @State private var seekBarThick: Bool = false
+    @State private var seekPressTask: Task<Void, Never>?
+    @State private var scrubValue: Double = 0
+
+    private var displayTime: Double {
+        isScrubbing ? scrubValue : clock.currentTime
+    }
+
+    private var progressFraction: Double {
+        guard duration > 0 else { return 0 }
+        return min(max(displayTime / duration, 0), 1)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let barHeight: CGFloat = seekBarThick ? 14 : 7
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.25))
+                        .frame(height: barHeight)
+                    // The fill is a plain rectangle clipped
+                    // by the track's capsule shape: the
+                    // playhead edge stays flat (the user's
+                    // request). Held for half a second or
+                    // more, the bar grows to twice its
+                    // resting thickness (also requested).
+                    Rectangle()
+                        .fill(Color.white.opacity(0.95))
+                        .frame(width: geo.size.width * progressFraction, height: barHeight)
+                }
+                .frame(height: barHeight)
+                .clipShape(Capsule())
+                .animation(.easeInOut(duration: 0.25), value: seekBarThick)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if !isScrubbing {
+                                seekPressTask?.cancel()
+                                seekPressTask = Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(500))
+                                    if isScrubbing { seekBarThick = true }
+                                }
+                            }
+                            isScrubbing = true
+                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            scrubValue = fraction * max(duration, 0)
+                        }
+                        .onEnded { value in
+                            let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            let target = fraction * max(duration, 0)
+                            onSeek(target)
+                            scrubValue = target
+                            seekPressTask?.cancel()
+                            seekPressTask = nil
+                            seekBarThick = false
+                            isScrubbing = false
+                        }
+                )
+            }
+            .frame(height: 20)
+            HStack {
+                Text(Track.formatTime(displayTime))
+                Spacer()
+                Text("-" + Track.formatTime(max(duration - displayTime, 0)))
+            }
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.top, 12)
+        .padding(.horizontal, 12)
     }
 }
