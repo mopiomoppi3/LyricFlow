@@ -1019,6 +1019,7 @@ struct PlayerView: View {
                     }
                     .padding(.top, 4)
                     .padding(.bottom, 12)
+                    .padding(.horizontal, artworkInset)
                 }
                 .onAppear {
                     proxy.scrollTo("panelUpNext", anchor: .top)
@@ -1045,7 +1046,7 @@ struct PlayerView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(active ? Color.black : Color.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(height: 38)
                 .background(Capsule().fill(active ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
         }
         .buttonStyle(.plain)
