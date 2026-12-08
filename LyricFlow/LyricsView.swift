@@ -664,14 +664,19 @@ struct SyncedLyricsScroller: View, Equatable {
         return result
     }
 
-    /// When the last line's sung part ends: the last syllable's
-    /// end with syllable timing, otherwise a nominal line span.
+    /// When the credits line takes the focus: exactly when
+    /// the last line's sung part ends — the same lineEnd
+    /// the last line itself uses. The user's rule
+    /// (2026-12-08): the credits are treated like any
+    /// other lyric line, so with no outro after the last
+    /// line they never take the focus or the highlight,
+    /// and when outro silence remains they scroll in and
+    /// highlight like a normal line. (The old +3s guess
+    /// lit them up while the last line was still being
+    /// sung, and at the end of songs with no outro.)
     private var creditsStart: Double {
-        guard let last = lines.last else { return 0 }
-        if let syllables = last.syllables, let lastSyllable = syllables.last {
-            return lastSyllable.time + lastSyllable.duration
-        }
-        return last.time + 3
+        guard !lines.isEmpty else { return 0 }
+        return lineEnd(at: lines.count - 1)
     }
 
     /// The item focused at the given playback time: the last item
@@ -973,11 +978,13 @@ struct SyncedLyricsScroller: View, Equatable {
         // readable — the user's request.
         let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
+        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         return Text("作成：\(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
             .foregroundStyle(Color.white)
             .opacity(baseOpacity)
             .blur(radius: blurRadius)
+            .scaleEffect(scale, anchor: .leading)
             .animation(.easeInOut(duration: 0.3), value: followPos)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

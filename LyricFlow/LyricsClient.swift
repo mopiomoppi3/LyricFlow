@@ -83,6 +83,31 @@ final class LyricsClient {
         String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
+    /// When the winning provider carried no composer
+    /// credit, ask the other word-timed provider for one
+    /// before giving up on the end-of-lyrics credits
+    /// line: QQ and LyricsPlus carry credits for
+    /// different catalogues, so each covers the other's
+    /// gaps. Costs one extra lookup, only when the
+    /// credit is missing.
+    private func fillComposer(_ result: LyricsResult, track: Track, tried: Set<String>) async -> LyricsResult {
+        guard result.composer?.isEmpty != false else { return result }
+        var result = result
+        if !tried.contains("lyricsplus"),
+           let plus = await lyricsPlus(track: track),
+           let composer = plus.composer, !composer.isEmpty {
+            result.composer = composer
+            return result
+        }
+        if !tried.contains("qq"),
+           let qq = await QQMusic.fetchLyrics(track: track),
+           let composer = qq.composer, !composer.isEmpty {
+            result.composer = composer
+            return result
+        }
+        return result
+    }
+
     private func fetchLyricsRaw(for track: Track) async throws -> LyricsResult {
         // The Settings lyrics-provider choice only reorders
         // the attempts: the chosen provider is tried first
@@ -102,7 +127,7 @@ final class LyricsClient {
                 // from QQ itself.
                 if let qq = await QQMusic.fetchLyrics(track: track) {
                     AppLog.log("歌詞: QQ Music を選択 (\(qq.syncedLines?.count ?? 0)行)")
-                    return qq
+                    return await fillComposer(qq, track: track, tried: ["qq"])
                 }
                 AppLog.log("歌詞: QQ Music で見つからず次へ")
             case "lyricsplus":
@@ -110,18 +135,18 @@ final class LyricsClient {
                 // Musixmatch and carries per-syllable timing.
                 if let plus = await lyricsPlus(track: track) {
                     AppLog.log("歌詞: LyricsPlus を選択 (\(plus.syncedLines?.count ?? 0)行)")
-                    return plus
+                    return await fillComposer(plus, track: track, tried: ["lyricsplus"])
                 }
                 AppLog.log("歌詞: LyricsPlus で見つからず次へ")
             case "lrclib":
                 if let result = await lrclibBest(track: track) {
-                    return result
+                    return await fillComposer(result, track: track, tried: [])
                 }
                 AppLog.log("歌詞: LRCLIB で見つからず次へ")
             default:
                 if let result = try? await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId) {
                     AppLog.log("歌詞: YouTube Music を選択")
-                    return result
+                    return await fillComposer(result, track: track, tried: [])
                 }
                 AppLog.log("歌詞: YouTube Music で見つからず次へ")
             }
@@ -241,6 +266,14 @@ final class LyricsClient {
             guard isCreditLine(trimmed) else { return false }
             if composer == nil { composer = composerName(in: trimmed) }
             return true
+        }
+        // No credit block in the lines: the response
+        // metadata's writer list is the next best source
+        // for the credits line.
+        if composer == nil,
+           let metadata = json["metadata"] as? [String: Any],
+           let writers = metadata["songWriters"] as? [String] {
+            composer = writers.first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         }
         guard !lines.isEmpty else { return nil }
         lines.sort { $0.time < $1.time }
