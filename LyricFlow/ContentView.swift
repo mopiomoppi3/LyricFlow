@@ -78,7 +78,6 @@ struct ContentView: View {
     // player. Hand-rolled glass imitations looked off next to the real one.
     @available(iOS 26.0, *)
     private var nativeChrome: some View {
-        ZStack {
         TabView(selection: $selection) {
             NavigationStack {
                 HomeView()
@@ -104,14 +103,8 @@ struct ContentView: View {
             .tabItem { Label(AppTab.search.title, systemImage: AppTab.search.icon) }
             .tag(AppTab.search)
         }
-        // The mini player is a custom capsule, not the
-        // system bottom accessory: the accessory's frame
-        // is fixed by iOS and cannot be shrunk, and the
-        // user drew the exact frame they want
-        // (2026-12-08) — side margins of about 36pt,
-        // height hugging the artwork at about 30.5pt,
-        // same centre the system capsule had.
-        CustomMiniPlayer()
+        .tabViewBottomAccessory {
+            MiniPlayerAccessory()
         }
     }
 
@@ -156,32 +149,8 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Custom mini player capsule (iOS 26)
-
-/// A free-floating mini player sized exactly as the
-/// user drew it on their screenshot (2026-12-08): the
-/// capsule's left and right edges sit 36pt in from the
-/// screen edges (symmetrically), its height hugs the
-/// 26pt artwork (30.5pt), and it keeps the vertical
-/// centre the system capsule had (108pt above the
-/// screen's bottom edge on the user's phone). The row
-/// content is MiniPlayerAccessory's, unchanged.
-@available(iOS 26.0, *)
-struct CustomMiniPlayer: View {
-    var body: some View {
-        GeometryReader { geo in
-            MiniPlayerAccessory()
-                .frame(width: max(geo.size.width - 72, 0), height: 30.5)
-                .glassEffect(.regular, in: Capsule())
-                .position(x: geo.size.width / 2, y: geo.size.height - 108)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-// MARK: - Mini player row content
-// Only the content row; the custom capsule above
-// supplies the glass background and the frame.
+// MARK: - Mini player content for the iOS 26 tab bar bottom accessory
+// The system supplies the glass background; this is only the content row.
 
 @available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
@@ -192,12 +161,12 @@ struct MiniPlayerAccessory: View {
     var body: some View {
         if player.currentTrack == nil {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 7)
                     .fill(Color(.secondarySystemBackground))
-                    .frame(width: 26, height: 26)
+                    .frame(width: 30.5, height: 30.5)
                     .overlay {
                         Image(systemName: "music.note")
-                            .font(.system(size: 14))
+                            .font(.system(size: 16))
                             .foregroundStyle(.secondary)
                     }
                 Text("再生停止中")
@@ -221,7 +190,7 @@ struct MiniPlayerAccessory: View {
                     .foregroundStyle(Color.secondary.opacity(0.4))
                     .frame(width: 36, height: 36)
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 16)
         } else if let track = player.currentTrack {
             HStack(spacing: 10) {
                 Group {
@@ -242,8 +211,8 @@ struct MiniPlayerAccessory: View {
                             }
                     }
                 }
-                .frame(width: 26, height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(width: 30.5, height: 30.5)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track.title)
@@ -285,7 +254,7 @@ struct MiniPlayerAccessory: View {
                     .disabled(!player.hasNext)
                 }
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 16)
             .contentShape(Rectangle())
             .onTapGesture {
                 player.isFullPlayerPresented = true
