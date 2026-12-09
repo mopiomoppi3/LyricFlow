@@ -12,6 +12,7 @@ struct PlayerView: View {
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
+    @State private var showArtistAlbumMenu = false
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
     /// The drag-to-dismiss offset, owned by the overlay
     /// shell (see FullPlayerOverlay in ContentView): this
@@ -162,6 +163,11 @@ struct PlayerView: View {
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
+        }
+        .confirmationDialog("表示先", isPresented: $showArtistAlbumMenu, titleVisibility: .hidden) {
+            Button("アーティストページ") { openArtist() }
+            Button("アルバムページ") { openAlbum() }
+            Button("キャンセル", role: .cancel) {}
         }
         .sheet(isPresented: $showLyricsSettings) {
             if let track = player.currentTrack {
@@ -436,7 +442,10 @@ struct PlayerView: View {
                 }
             }
             Button {
-                openArtist()
+                // Not straight to the artist page: a
+                // chooser asks artist page or album page
+                // (the user's request, 2026-12-09).
+                showArtistAlbumMenu = true
             } label: {
                 MarqueeText(
                     text: track.displayArtist,
