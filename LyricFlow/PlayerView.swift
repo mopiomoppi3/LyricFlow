@@ -744,16 +744,13 @@ struct PlayerView: View {
                 routePickerStore.present()
             } label: {
                 if isAirPodsOutput {
-                    // The user's own AirPods image (they asked
-                    // for that exact glyph; the SF Symbol read
-                    // as "somehow different"). The black
-                    // background is keyed into the alpha
-                    // channel and it draws as a white template.
-                    Image(uiImage: AirPodsGlyph.image)
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 32, height: 32)
+                    // The SF Symbol for the user's
+                    // first-generation AirPods Pro (their
+                    // pick, 2026-12-09; it replaces the
+                    // embedded image of their own AirPods
+                    // used until v1.97).
+                    Image(systemName: "airpods.pro.gen1")
+                        .font(.system(size: 24))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
                 } else {
@@ -1185,21 +1182,6 @@ struct VolumeView: UIViewRepresentable {
     }
 }
 
-/// The user's AirPods glyph — the image they sent, embedded
-/// as base64 because the push pipeline carries text only.
-/// The source is white buds on black; in the stored PNG the
-/// luminance is baked into the alpha channel, so drawn as a
-/// template image it reproduces the same white glyph, grey
-/// speaker-mesh shading included, on any background.
-enum AirPodsGlyph {
-    static let image: UIImage = {
-        let base64 = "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"
-        if let data = Data(base64Encoded: base64), let decoded = UIImage(data: data) {
-            return decoded
-        }
-        return UIImage()
-    }()
-}
 
 /// Holds the (hidden) route picker so the visible custom
 /// button can present the system output menu by firing the
