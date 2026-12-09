@@ -790,6 +790,24 @@ struct SyncedLyricsScroller: View, Equatable {
     /// user's report, 2026-12-08). For a one-row
     /// previous line the advance equals the slot
     /// height, so the waiting lines stay frozen.
+    /// When the song OPENS with the dots there is no
+    /// line above them, so the top content margin
+    /// (one full slot, meant to frame the previous
+    /// line) leaves a hole above the dots and the
+    /// spacing reads unbalanced — much more air above
+    /// than below (the user's report, 2026-12-09).
+    /// Lift the opening dots until the gap above them
+    /// is about the ordinary line spacing, like the
+    /// gap below. Only the first item, only when it
+    /// is the dots; the scroll and slot math are
+    /// untouched (an offset is purely visual, and by
+    /// the time the first line takes the focus the
+    /// dots have scrolled away).
+    private func introDotsLift(pos: Int, item: FlowItem) -> CGFloat {
+        guard pos == 0, item.lineIndex == nil, !item.isCredits else { return 0 }
+        return -(focusSlotHeight - spacing - 8)
+    }
+
     private func dotsOffset(for pos: Int) -> CGFloat {
         guard let idx = dotsShiftIndex, dotsShift != 0 else { return 0 }
         if pos <= idx { return -dotsShift * dotsShiftAdvance }
@@ -1008,6 +1026,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             flowRow(item: item, pos: pos, contentWidth: contentWidth)
                                 .modifier(CascadeTravelEffect(progress: cascadeProgress, delta: cascadeActive ? cascadeDelta : 0, distance: pos - cascadeTarget, totalDuration: cascadeDuration))
                                 .offset(y: dotsOffset(for: pos))
+                                .offset(y: introDotsLift(pos: pos, item: item))
                         }
                     }
                     .padding(.horizontal, 12)
