@@ -1820,24 +1820,34 @@ private struct ActiveSweepLine: View {
                 factor = 1 - (1 - u) * (1 - u)
             }
         }
-        // Tail speed-up (the user's request, 2026-12-09):
-        // on fast lines the front was still travelling
-        // when the focus flipped and the highlight faded
-        // out, so the last character never lit up fully.
-        // Over the last 35% of the line's span the sweep
-        // clock runs progressively faster (up to ~1.5x
-        // at the very end), so the front reaches the
-        // final character with time to spare and rests
-        // there until the line ends. The first two
-        // thirds keep the exact sung timing.
+        // Tail speed-up, ONLY when the front would
+        // otherwise not finish in time (the user's
+        // refinement, 2026-12-09): the front completes
+        // at the last syllable's end, and the focus
+        // flip + fade-out starts at the line's end, so
+        // when the sung end sits too close to the line
+        // end the last character never lights up fully.
+        // In that case alone, the tail of the sweep
+        // clock runs progressively faster so completion
+        // lands a margin before the line ends; lines
+        // with time to spare keep the exact sung timing
+        // all the way to the last character.
         let spanEnd = anchors.total > 0 ? (anchors.anchors.last?.time ?? end) : end
         let span = max(spanEnd - line.time, 0.1)
         let p = (adjusted - line.time) / span
         var warped = adjusted
-        if p > 0.65 {
-            let u = min((p - 0.65) / 0.35, 1)
-            let boost = 1 + 0.5 * u * u
-            warped = line.time + span * min(p * boost, 1.2)
+        let deadline = end - 0.12
+        if spanEnd > deadline {
+            let pDeadline = (deadline - line.time) / span
+            if pDeadline > 0.05 {
+                let warpStart = min(0.65, pDeadline * 0.7)
+                if p > warpStart {
+                    let u = min((p - warpStart) / max(pDeadline - warpStart, 0.01), 1)
+                    let uD = min((pDeadline - warpStart) / max(pDeadline - warpStart, 0.01), 1)
+                    let k = min((1 / pDeadline - 1) / max(uD * uD, 0.01), 3)
+                    warped = line.time + span * min(p * (1 + k * u * u), 1.2)
+                }
+            }
         }
         if anchors.total > 0 {
             let sung = sungCount(at: warped, anchors: anchors.anchors, total: anchors.total) * factor
