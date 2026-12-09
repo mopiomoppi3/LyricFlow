@@ -1097,7 +1097,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.65 + Double(belowCount) * 0.2
+                            cascadeDuration = 0.65 + Double(belowCount) * 0.1
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1399,22 +1399,22 @@ private struct CascadeTravelEffect: GeometryEffect {
             return ProjectionTransform(CGAffineTransform.identity)
         }
         let elapsed = progress * totalDuration
-        // Below the focus, the travel takes longer the
-        // further down the row sits — every row starts
-        // together, but lower rows move slower and
-        // arrive later (the user's requests, 2026-12-08:
-        // 待機歌詞の移動が下にいくにつれスピード遅くなる,
-        // strengthened the same evening: 下に行けば
-        // 行くほど遅れるように — the per-line stretch
-        // went 0.09s -> 0.15s). The whole motion then
-        // read as too subdued (the user's word:
-        // 控えめすぎる), so the base travel went
-        // 0.5s -> 0.65s and the stretch 0.15s -> 0.2s
-        // per line, capped at ten lines down. The
-        // focus and everything above it keep the
-        // plain base travel.
-        let localDuration = distance > 0 ? 0.65 + Double(min(distance, 10)) * 0.2 : 0.65
-        let x = elapsed / localDuration
+        // Below the focus, each row starts a little
+        // later the further down it sits, then travels
+        // at the SAME speed as the focus row. The
+        // earlier model stretched the travel duration
+        // per row instead (start together, move slower
+        // the lower the row): mid-flight the lower
+        // rows had barely moved, so their travel read
+        // as smaller in amplitude and the stagger was
+        // hard to see (the user's report, 2026-12-09).
+        // A delayed start keeps every row's motion
+        // full-size, so the lag reads as a lag. The
+        // delay is 0.1s per row, capped at ten rows
+        // down; the focus and everything above it
+        // start at once.
+        let delay = distance > 0 ? Double(min(distance, 10)) * 0.1 : 0
+        let x = (elapsed - delay) / 0.65
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
