@@ -67,7 +67,24 @@ final class LyricsClient {
         guard title.count >= 2, !artistCandidates.isEmpty else { return result }
         func isHeader(_ text: String) -> Bool {
             let n = normalizedForMatch(text)
-            return n.contains(title) && artistCandidates.contains { n.contains($0) }
+            guard n.contains(title) else { return false }
+            if artistCandidates.contains(where: { n.contains($0) }) { return true }
+            // The full artist string can miss when the
+            // track's stored artist carries a suffix
+            // the header does not (or the reverse):
+            // a 4-character fragment of the artist in
+            // the same leading line as the title is
+            // still a header, not a sung lyric (the
+            // クリスマスソング header survived on
+            // device, 2026-12-09).
+            for artist in artistCandidates {
+                let chars = Array(artist)
+                guard chars.count >= 4 else { continue }
+                for i in 0...(chars.count - 4) {
+                    if n.contains(String(chars[i..<(i + 4)])) { return true }
+                }
+            }
+            return false
         }
         // Split headers: some providers print the title
         // and the artist across two lines ("Yes! 東京 -"
