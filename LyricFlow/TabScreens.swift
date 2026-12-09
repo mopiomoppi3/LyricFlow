@@ -1832,6 +1832,34 @@ struct ArtistPageView: View {
                 endPoint: .bottom
             )
             .frame(width: width, height: 170)
+            // The same treatment at the top edge (the
+            // user's request, 2026-12-10): a blurred
+            // copy masked to the top stretch plus a
+            // tint gradient, so the photo dissolves
+            // into the tint band above it instead of
+            // starting with a hard edge.
+            heroImage(width: width, height: 286)
+                .blur(radius: 30)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .clear, location: 0.25)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [tintColor, tintColor.opacity(0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(width: width, height: 70)
+                Spacer(minLength: 0)
+            }
+            .frame(width: width, height: 286)
             // Top scrim: with some photos the subjects
             // reach the very top and collide with the
             // Dynamic Island, the status bar and the
