@@ -1689,9 +1689,34 @@ private struct ActiveSweepLine: View {
         let progress = sweepProgress(anchors: anchors)
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
-                sweepRow(rowLayouts[rowIndex], localFraction: min(max(progress.fraction * Double(max(rowLayouts.count, 1)) - Double(rowIndex), 0), 1))
+                sweepRow(rowLayouts[rowIndex], localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung))
             }
         }
+    }
+
+    /// Where the sweep front sits inside one row, as a
+    /// fraction of the row's own width. This used to be
+    /// fraction x rowCount - rowIndex, which assumes
+    /// every row holds an equal share of the line's
+    /// characters; phrase-wrapped rows are uneven, so
+    /// on a line whose early row holds few characters
+    /// the front reached the next row long after the
+    /// singing did, and that row's highlight stayed
+    /// pale while it was being sung (the user's
+    /// report, 2026-12-09). The front now follows the
+    /// sung character count through the row's actual
+    /// glyph positions.
+    private func rowFrontFraction(_ row: RowLayout, sung: Double) -> Double {
+        let countable = row.glyphs.filter { $0.countableIndex != nil }
+        guard let first = countable.first?.countableIndex, row.width > 1 else { return 0 }
+        let rowSung = sung - Double(first)
+        if rowSung <= 0 { return 0 }
+        if rowSung >= Double(countable.count) { return 1 }
+        let whole = Int(rowSung)
+        let glyph = countable[whole]
+        let nextX = whole + 1 < countable.count ? countable[whole + 1].x : row.width
+        let x = glyph.x + (nextX - glyph.x) * CGFloat(rowSung - Double(whole))
+        return Double(min(max(x / row.width, 0), 1))
     }
 
     /// One wrapped row of the active line: dim base text
