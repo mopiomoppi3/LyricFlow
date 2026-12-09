@@ -636,11 +636,11 @@ struct PlayerView: View {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 52, hitSize: 84) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 52, hitSize: 64) {
                 player.togglePlayPause()
             }
             Spacer()
@@ -651,7 +651,7 @@ struct PlayerView: View {
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .disabled(!player.canPlayNext)
