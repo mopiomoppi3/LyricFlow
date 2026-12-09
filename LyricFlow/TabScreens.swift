@@ -571,6 +571,29 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if !searching {
+                    // The header lives in the content
+                    // now: no navigation bar on this tab
+                    // at all (the user asked for the
+                    // empty bar to go away and the title
+                    // to move up, 2026-12-09). The account
+                    // icon keeps its top-right spot, the
+                    // large title sits right under it.
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Spacer()
+                            Button {
+                                showSettings = true
+                            } label: {
+                                accountIcon
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text("検索")
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+                }
                 searchFieldRow
                 if searching {
                     Picker("", selection: $segment) {
@@ -586,24 +609,13 @@ struct SearchView: View {
             .padding(.top, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("検索")
-        // While searching, the real app collapses the whole
-        // header: the big title and the account icon go away
-        // and the search field sits at the very top of the
-        // screen. LyricFlow kept the large-title navigation
-        // bar in place, which pushed the field, the segment
-        // control and the results far too low (the user's
-        // side-by-side report).
-        .toolbar(searching ? .hidden : .visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showSettings = true
-                } label: {
-                    accountIcon
-                }
-            }
-        }
+        // No navigation bar on the search tab: the
+        // header (account icon + large title) is part of
+        // the content above, and while searching it
+        // collapses away entirely so the field sits at
+        // the very top of the screen (the real app's
+        // behaviour, kept from the earlier report).
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
