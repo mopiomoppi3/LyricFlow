@@ -462,6 +462,15 @@ struct LibraryView: View {
     @State private var showCreatePlaylist = false
     @State private var newPlaylistName = ""
     @State private var playlistSort = 0 // 0 = recent, 1 = name
+    // Grid navigation is state-driven with ONE
+    // destination per type: a grid full of live
+    // NavigationLinks cross-activated — tapping
+    // one card opened a different (newly created)
+    // playlist, and the back button then stepped
+    // back through the stacked playlist pages one
+    // by one (the user's report, 2026-12-09).
+    @State private var openPlaylistSource: LocalPlaylistPageView.Source?
+    @State private var openAlbumItem: ReleaseItem?
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
@@ -556,8 +565,8 @@ struct LibraryView: View {
                     // singles added to the library
                     // (the user's request, 2026-12-09).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
-                        NavigationLink {
-                            LocalPlaylistPageView(source: .favorites)
+                        Button {
+                            openPlaylistSource = .favorites
                         } label: {
                             playlistCard(name: "お気に入り", count: library.favorites.count) {
                                 FavouritesArtworkView()
@@ -565,8 +574,8 @@ struct LibraryView: View {
                         }
                         .buttonStyle(.plain)
                         ForEach(sortedPlaylists) { playlist in
-                            NavigationLink {
-                                LocalPlaylistPageView(source: .user(playlist.id))
+                            Button {
+                                openPlaylistSource = .user(playlist.id)
                             } label: {
                                 playlistCard(name: playlist.name, count: playlist.tracks.count) {
                                     UserPlaylistArtworkView(track: playlist.tracks.first)
@@ -575,16 +584,16 @@ struct LibraryView: View {
                             .buttonStyle(.plain)
                         }
                         ForEach(libraryAlbums) { item in
-                            NavigationLink {
-                                AlbumPageView(item: item, showsDoneButton: false)
+                            Button {
+                                openAlbumItem = item
                             } label: {
                                 albumCard(item)
                             }
                             .buttonStyle(.plain)
                         }
                         ForEach(librarySingles) { item in
-                            NavigationLink {
-                                AlbumPageView(item: item, showsDoneButton: false)
+                            Button {
+                                openAlbumItem = item
                             } label: {
                                 albumCard(item)
                             }
@@ -596,6 +605,12 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .floatingChromeInset(player: player)
+            .navigationDestination(item: $openPlaylistSource) { source in
+                LocalPlaylistPageView(source: source)
+            }
+            .navigationDestination(item: $openAlbumItem) { item in
+                AlbumPageView(item: item, showsDoneButton: false)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showSettings) {
@@ -745,7 +760,7 @@ struct UserPlaylistArtworkView: View {
 /// the same header and play/shuffle controls as the
 /// remote playlist page.
 struct LocalPlaylistPageView: View {
-    enum Source: Equatable {
+    enum Source: Hashable {
         case favorites
         case user(String)
     }
