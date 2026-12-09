@@ -4,6 +4,43 @@ import CoreImage
 
 // MARK: - Home tab
 
+/// The account icon shown at the top right of
+/// every tab: the YouTube account's avatar once
+/// logged in, otherwise the grey default. One
+/// shared view so the tabs can never drift apart
+/// again.
+struct AccountIconView: View {
+    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+
+    var body: some View {
+        Group {
+            if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        defaultIcon
+                    }
+                }
+            } else {
+                defaultIcon
+            }
+        }
+        .frame(width: 36, height: 36)
+        .clipShape(Circle())
+    }
+
+    private var defaultIcon: some View {
+        ZStack {
+            Circle()
+                .fill(Color(.systemGray3))
+            Image(systemName: "person.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
@@ -42,9 +79,7 @@ struct HomeView: View {
                     Button {
                         showSettings = true
                     } label: {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundStyle(.gray)
+                        AccountIconView()
                     }
                     .buttonStyle(.plain)
                 }
@@ -215,6 +250,7 @@ struct NewReleasesView: View {
     @State private var releases: [ReleaseItem] = []
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
+    @State private var showSettings = false
 
     private let columns: [GridItem] = [
         GridItem(.flexible(), spacing: 16),
@@ -224,9 +260,18 @@ struct NewReleasesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("新着")
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(.primary)
+                HStack(alignment: .center) {
+                    Text("新着")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Button {
+                        showSettings = true
+                    } label: {
+                        AccountIconView()
+                    }
+                    .buttonStyle(.plain)
+                }
                 if isLoading {
                     HStack {
                         ProgressView()
@@ -269,6 +314,9 @@ struct NewReleasesView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: ReleaseItem.self) { item in
             ReleaseTracksView(item: item)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
         }
         .floatingChromeInset(player: player)
         .task { load() }
@@ -461,9 +509,7 @@ struct LibraryView: View {
                     Button {
                         showSettings = true
                     } label: {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.gray)
+                        AccountIconView()
                     }
                     .buttonStyle(.plain)
                 }
@@ -906,7 +952,7 @@ struct SearchView: View {
                         Button {
                             showSettings = true
                         } label: {
-                            accountIcon
+                            AccountIconView()
                         }
                         .buttonStyle(.plain)
                     }
@@ -958,39 +1004,6 @@ struct SearchView: View {
                 || searchHistory.tracks.contains(where: { $0.videoId == track.videoId }) {
                 searchHistory.record(track)
             }
-        }
-    }
-
-    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
-
-    /// The top-right account icon: the YouTube account's
-    /// avatar once logged in; otherwise the grey default
-    /// icon.
-    private var accountIcon: some View {
-        Group {
-            if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        accountDefaultIcon
-                    }
-                }
-            } else {
-                accountDefaultIcon
-            }
-        }
-        .frame(width: 36, height: 36)
-        .clipShape(Circle())
-    }
-
-    private var accountDefaultIcon: some View {
-        ZStack {
-            Circle()
-                .fill(Color(.systemGray3))
-            Image(systemName: "person.fill")
-                .font(.system(size: 18))
-                .foregroundStyle(.white)
         }
     }
 
