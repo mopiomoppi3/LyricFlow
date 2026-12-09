@@ -1186,7 +1186,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.55 + Double(belowCount) * 0.025
+                            cascadeDuration = 0.55 + Double(belowCount) * 0.04
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1543,7 +1543,11 @@ private struct CascadeTravelEffect: GeometryEffect {
         // ten rows down; the focus and everything
         // above it travel the plain 0.5s at once.
         let steps = Double(min(max(distance, 0), 10))
-        let delay = distance > 0 ? steps * 0.03 : 0
+        // Per-row stagger: 0.06 read as too much lag
+        // between rows and 0.03 as rows moving in
+        // lockstep (the user's reports, 2026-12-09) —
+        // the middle value.
+        let delay = distance > 0 ? steps * 0.045 : 0
         let localDuration = distance > 0 ? max(0.55 - steps * 0.02, 0.3) : 0.55
         let x = (elapsed - delay) / localDuration
         let travelled: Double

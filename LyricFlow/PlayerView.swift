@@ -541,7 +541,11 @@ struct PlayerView: View {
                     showLyrics = true
                 }
             },
-            onLyricsSettings: { showLyricsSettings = true }
+            onLyricsSettings: { showLyricsSettings = true },
+            playlists: library.userPlaylists,
+            onAddToPlaylist: { playlist in
+                library.addToPlaylist(track, playlistId: playlist.id)
+            }
         )
         .equatable()
     }
@@ -1463,11 +1467,14 @@ private struct PlayerMenuCluster: View, Equatable {
     var onAlbum: () -> Void
     var onLyrics: () -> Void
     var onLyricsSettings: () -> Void
+    var playlists: [UserPlaylist]
+    var onAddToPlaylist: (UserPlaylist) -> Void
 
     static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
         lhs.track.videoId == rhs.track.videoId
             && lhs.isFavorite == rhs.isFavorite
             && lhs.inHeader == rhs.inHeader
+            && lhs.playlists.map(\.id) == rhs.playlists.map(\.id)
     }
 
     var body: some View {
@@ -1501,6 +1508,16 @@ private struct PlayerMenuCluster: View, Equatable {
                 }
                 Button(action: onLyricsSettings) {
                     Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
+                }
+                Menu {
+                    ForEach(playlists) { playlist in
+                        Button(playlist.name) { onAddToPlaylist(playlist) }
+                    }
+                    if playlists.isEmpty {
+                        Text("プレイリストがありません")
+                    }
+                } label: {
+                    Label("プレイリストに追加", systemImage: "text.badge.plus")
                 }
                 if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
                     ShareLink(item: url) {
