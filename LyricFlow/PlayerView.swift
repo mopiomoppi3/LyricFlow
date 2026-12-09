@@ -12,6 +12,7 @@ struct PlayerView: View {
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
+    @State private var showShareSheet = false
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
     /// The drag-to-dismiss offset, owned by the overlay
     /// shell (see FullPlayerOverlay in ContentView): this
@@ -162,6 +163,12 @@ struct PlayerView: View {
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
+        }
+        .sheet(isPresented: $showShareSheet) {
+            if let track = player.currentTrack,
+               let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                ShareSheet(items: [url])
+            }
         }
         .sheet(isPresented: $showLyricsSettings) {
             if let track = player.currentTrack {
@@ -550,7 +557,8 @@ struct PlayerView: View {
             playlists: library.userPlaylists,
             onAddToPlaylist: { playlist in
                 library.addToPlaylist(track, playlistId: playlist.id)
-            }
+            },
+            onShare: { showShareSheet = true }
         )
         .equatable()
     }
@@ -1472,6 +1480,20 @@ struct MarqueeText: View {
 /// icons are the SF Symbols matching the reference:
 /// rectangle.stack for the album, music.mic for the
 /// artist.
+/// The system share sheet for the player menu's
+/// share quick action (a plain Button in the menu's
+/// control group, so the sheet is presented from
+/// the player instead of a ShareLink).
+private struct ShareSheet: UIViewControllerRepresentable {
+    var items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 private struct ArtistNameMenuButton: UIViewRepresentable {
     var albumTitle: String
     var artistName: String
@@ -1511,6 +1533,7 @@ private struct PlayerMenuCluster: View, Equatable {
     var onLyricsSettings: () -> Void
     var playlists: [UserPlaylist]
     var onAddToPlaylist: (UserPlaylist) -> Void
+    var onShare: () -> Void
 
     static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
         lhs.track.videoId == rhs.track.videoId
@@ -1535,21 +1558,20 @@ private struct PlayerMenuCluster: View, Equatable {
                 }
             }
             Menu {
-                Button(action: onFavorite) {
-                    Label(isFavorite ? "お気に入りから削除" : "お気に入りに追加",
-                          systemImage: isFavorite ? "star.fill" : "star")
+                ControlGroup {
+                    Button(action: onFavorite) {
+                        Label(isFavorite ? "お気に入りから削除" : "お気に入りに追加",
+                              systemImage: isFavorite ? "star.fill" : "star")
+                    }
+                    Button(action: onShare) {
+                        Label("曲を共有", systemImage: "square.and.arrow.up")
+                    }
                 }
                 Button(action: onArtist) {
                     Label("アーティストを表示", systemImage: "music.mic")
                 }
                 Button(action: onAlbum) {
                     Label("アルバムを表示", systemImage: "rectangle.stack")
-                }
-                Button(action: onLyrics) {
-                    Label("歌詞を表示", systemImage: "quote.bubble")
-                }
-                Button(action: onLyricsSettings) {
-                    Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
                 }
                 Menu {
                     ForEach(playlists) { playlist in
@@ -1561,10 +1583,12 @@ private struct PlayerMenuCluster: View, Equatable {
                 } label: {
                     Label("プレイリストに追加", systemImage: "text.badge.plus")
                 }
-                if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
-                    ShareLink(item: url) {
-                        Label("曲を共有", systemImage: "square.and.arrow.up")
-                    }
+                Divider()
+                Button(action: onLyrics) {
+                    Label("歌詞を表示", systemImage: "quote.bubble")
+                }
+                Button(action: onLyricsSettings) {
+                    Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
                 }
             } label: {
                 if inHeader {
