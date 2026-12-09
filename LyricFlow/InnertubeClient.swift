@@ -2055,14 +2055,37 @@ enum AppleMusicArtistInfo {
         // user's repeated report). Bumping the key
         // forces one refetch; the guard still keeps
         // any entry with a page-scraped field.
-        "amArtistInfo3:" + name.lowercased()
+        "amArtistInfo4:" + name.lowercased()
     }
+
+    /// Artists whose cached entry has an empty
+    /// biography and were already retried this launch.
+    private static var bioRetriedThisLaunch: Set<String> = []
 
     static func fetch(artistName: String) async -> Info? {
         let key = cacheKey(artistName)
         if let data = UserDefaults.standard.data(forKey: key),
            let cached = try? JSONDecoder().decode(Info.self, from: data),
            !(cached.logoURLString.isEmpty && cached.bio.isEmpty && cached.imageURLString.isEmpty) {
+            // An entry with a logo/photo but an EMPTY
+            // biography can be a partial scrape from a
+            // page variant the extractor missed — and
+            // it sticks forever, so the artist page's
+            // information button never appears (back
+            // number, 2026-12-09; the page does carry a
+            // biography, verified off-device). Retry
+            // the fetch once per launch for such
+            // entries and keep whichever is fuller.
+            if cached.bio.isEmpty, !bioRetriedThisLaunch.contains(key) {
+                bioRetriedThisLaunch.insert(key)
+                if let fresh = await fetchUncached(artistName: artistName),
+                   !fresh.bio.isEmpty {
+                    if let data = try? JSONEncoder().encode(fresh) {
+                        UserDefaults.standard.set(data, forKey: key)
+                    }
+                    return fresh
+                }
+            }
             return cached
         }
         // A cache entry without any page-scraped field
