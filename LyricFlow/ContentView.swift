@@ -36,6 +36,60 @@ enum AppTab: Int, CaseIterable {
 }
 
 
+/// The home glyph the user specced (2026-12-09):
+/// house.fill's silhouette with the door punched
+/// through the bottom, no separate roof elements,
+/// and every corner rounded — their reading of the
+/// reference icon. SF Symbols cannot be edited, so
+/// it is drawn as a vector path (proportions
+/// measured from the reference) and rendered once
+/// to a template image; it stays crisp at any size,
+/// unlike the traced PNG rejected earlier.
+enum TabGlyphs {
+    static let home: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 8
+        let size = CGSize(width: 25, height: 25)
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            UIColor.black.setFill()
+            housePath(in: CGRect(origin: .zero, size: size)).fill()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }()
+
+    /// The house outline in a 100x100 unit space,
+    /// traced clockwise from the bottom-left corner:
+    /// peak, eaves and bottom corners rounded, and
+    /// the door a notch open at the bottom.
+    static func housePath(in rect: CGRect) -> UIBezierPath {
+        let sx = rect.width / 100
+        let sy = rect.height / 100
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
+        }
+        let path = UIBezierPath()
+        path.move(to: p(13, 94))
+        path.addQuadCurve(to: p(5, 86), controlPoint: p(5, 94))
+        path.addLine(to: p(5, 45))
+        path.addQuadCurve(to: p(9.8, 35.5), controlPoint: p(5, 39))
+        path.addLine(to: p(44.4, 10.1))
+        path.addQuadCurve(to: p(55.6, 10.1), controlPoint: p(50, 6))
+        path.addLine(to: p(90.2, 35.5))
+        path.addQuadCurve(to: p(95, 45), controlPoint: p(95, 39))
+        path.addLine(to: p(95, 86))
+        path.addQuadCurve(to: p(87, 94), controlPoint: p(95, 94))
+        path.addLine(to: p(63, 94))
+        path.addLine(to: p(63, 61))
+        path.addQuadCurve(to: p(59, 57), controlPoint: p(63, 57))
+        path.addLine(to: p(41, 57))
+        path.addQuadCurve(to: p(37, 61), controlPoint: p(37, 57))
+        path.addLine(to: p(37, 94))
+        path.close()
+        return path
+    }
+}
+
 /// A routed album push, wrapped so it cannot clash
 /// with the ReleaseItem destinations some tabs
 /// register for their own cards.
@@ -150,7 +204,7 @@ struct ContentView: View {
                 Label {
                     Text(AppTab.home.title)
                 } icon: {
-                    Image(systemName: AppTab.home.icon)
+                    Image(uiImage: TabGlyphs.home)
                 }
             }
 
@@ -388,8 +442,15 @@ struct FloatingTabBar: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20))
+                        if tab == .home {
+                            Image(uiImage: TabGlyphs.home)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 22, height: 22)
+                        } else {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 20))
+                        }
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }
