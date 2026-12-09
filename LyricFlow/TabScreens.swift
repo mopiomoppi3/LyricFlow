@@ -23,6 +23,26 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                // In-content header (no navigation
+                // bar): the empty bar above the large
+                // title read as wasted space on every
+                // tab (the user's report, 2026-12-09).
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Spacer()
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 30))
+                                .foregroundStyle(.gray)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("ホーム")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.primary)
+                }
                 if isLoading {
                     HStack {
                         ProgressView()
@@ -52,21 +72,10 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("ホーム")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 30))
-                        .foregroundStyle(.gray)
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -210,6 +219,9 @@ struct NewReleasesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                Text("新着")
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(.primary)
                 if isLoading {
                     HStack {
                         ProgressView()
@@ -246,10 +258,10 @@ struct NewReleasesView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("新着")
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: ReleaseItem.self) { item in
             ReleaseTracksView(item: item)
         }
@@ -382,6 +394,13 @@ struct LibraryView: View {
     var body: some View {
         List {
             Section {
+                Text("ライブラリ")
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
+                    .listRowSeparator(.hidden)
+            }
+            Section {
                 NavigationLink {
                     LibrarySongListView(kind: .favorites)
                 } label: {
@@ -400,7 +419,7 @@ struct LibraryView: View {
             }
         }
         .listStyle(.plain)
-        .navigationTitle("ライブラリ")
+        .toolbar(.hidden, for: .navigationBar)
         .floatingChromeInset(player: player)
     }
 
@@ -579,7 +598,7 @@ struct SearchView: View {
                     // to move up, 2026-12-09). The account
                     // icon keeps its top-right spot, the
                     // large title sits right under it.
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Spacer()
                             Button {
@@ -606,7 +625,7 @@ struct SearchView: View {
                 content
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // No navigation bar on the search tab: the
