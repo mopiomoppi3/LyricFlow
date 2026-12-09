@@ -386,6 +386,16 @@ struct PlayerView: View {
         // scrolled and long titles punched straight
         // through the star / menu (the user's report).
         let titleWidth = max(regionWidth - (small ? inset + 82 : 12) - 96, 80)
+        // The buttons hug their words: at the full
+        // available width, the empty stretch beside a
+        // short title was still part of the button, so
+        // tapping the background in the lyrics header
+        // opened the album page (the user's report,
+        // 2026-12-09).
+        let titleFont = UIFont.systemFont(ofSize: small ? 17 : 19, weight: small ? .semibold : .bold)
+        let artistFont = UIFont.systemFont(ofSize: small ? 15 : 17, weight: .regular)
+        let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
+        let artistTextWidth = ceil((track.displayArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
         return VStack(alignment: .leading, spacing: small ? 2 : 3) {
             HStack(spacing: 8) {
                 Button {
@@ -393,10 +403,10 @@ struct PlayerView: View {
                 } label: {
                     MarqueeText(
                         text: track.title,
-                        uiFont: .systemFont(ofSize: small ? 17 : 19, weight: small ? .semibold : .bold),
+                        uiFont: titleFont,
                         color: .white,
                         height: small ? 22 : 24,
-                        width: titleWidth - (player.isLoading ? 34 : 0)
+                        width: min(titleTextWidth, titleWidth - (player.isLoading ? 34 : 0))
                     )
                 }
                 .buttonStyle(.plain)
@@ -409,10 +419,10 @@ struct PlayerView: View {
             } label: {
                 MarqueeText(
                     text: track.displayArtist,
-                    uiFont: .systemFont(ofSize: small ? 15 : 17, weight: .regular),
+                    uiFont: artistFont,
                     color: .white.opacity(0.55),
                     height: small ? 20 : 22,
-                    width: titleWidth
+                    width: min(artistTextWidth, titleWidth)
                 )
             }
             .buttonStyle(.plain)

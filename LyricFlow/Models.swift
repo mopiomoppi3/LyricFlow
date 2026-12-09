@@ -48,7 +48,11 @@ struct Track: Identifiable, Codable, Hashable {
                 && !isYear
                 && Track.parseDuration(part) == 0
         }
-        return name ?? artist
+        // No name segment at all (a byline fragment
+        // like "シングル • 2026年" stored as the
+        // artist): show nothing rather than the
+        // fragment (the user's report, 2026-12-09).
+        return name ?? ""
     }
 
     static func parseDuration(_ text: String) -> Int {

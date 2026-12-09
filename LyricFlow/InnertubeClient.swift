@@ -1147,13 +1147,46 @@ final class InnertubeClient {
                 thumb = Self.upgradedThumbnailURL(url)
             }
         }
+        // Current browse responses carry a responsive
+        // header instead of the old detail header: its
+        // subtitle is only the type word and the year
+        // ("シングル • 2026年"), and the artist's name
+        // lives in the strapline. Without this, the
+        // name never reached the page and the byline
+        // fragment ended up shown as the artist (the
+        // user's report, 2026-12-09; verified against
+        // the live response for the Brand New single).
+        var responsiveHeaders: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveHeaderRenderer", into: &responsiveHeaders)
+        if let header = responsiveHeaders.first {
+            let t = runText(header["title"] as? [String: Any])
+            if !t.isEmpty { title = t }
+            if artist.isEmpty,
+               let strapline = header["straplineTextOne"] as? [String: Any] {
+                let name = runText(strapline)
+                if !name.isEmpty { artist = name }
+            }
+            let parsed = Self.parseAlbumByline(runText(header["subtitle"] as? [String: Any]))
+            if artist.isEmpty, !parsed.artist.isEmpty { artist = parsed.artist }
+            if year.isEmpty, !parsed.year.isEmpty { year = parsed.year }
+            if let thumbRenderer = header["thumbnail"] as? [String: Any],
+               let musicThumb = thumbRenderer["musicThumbnailRenderer"] as? [String: Any],
+               let thumbDict = musicThumb["thumbnail"] as? [String: Any],
+               let thumbs = thumbDict["thumbnails"] as? [[String: Any]],
+               let last = thumbs.last, let url = last["url"] as? String {
+                thumb = Self.upgradedThumbnailURL(url)
+            }
+        }
         if artist.isEmpty {
             // The list byline carries the type word and
             // the year as well; only the name is the
             // artist (the user's screenshot showed the
-            // whole byline in the artist slot).
+            // whole byline in the artist slot). Never
+            // the raw subtitle: when it holds no name
+            // ("シングル • 2026年"), the fragment is
+            // worse than an empty artist.
             let parsed = Self.parseAlbumByline(item.subtitle)
-            artist = parsed.artist.isEmpty ? item.subtitle : parsed.artist
+            artist = parsed.artist
             if year.isEmpty { year = parsed.year }
         }
         var tracks: [Track] = []
