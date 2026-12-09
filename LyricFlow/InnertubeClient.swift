@@ -267,6 +267,70 @@ final class InnertubeClient {
         return nil
     }
 
+    /// What kind of video a videoId is, from the
+    /// player metadata (videoDetails.musicVideoType):
+    /// the album audio version is MUSIC_VIDEO_TYPE_ATV,
+    /// the official music video MUSIC_VIDEO_TYPE_OMV.
+    /// Cached per id — the answer never changes for a
+    /// given video.
+    func musicVideoType(videoId: String) async -> String? {
+        let key = "mvType:" + videoId
+        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+        var body = webRemixContext()
+        body["videoId"] = videoId
+        body["contentCheckOk"] = true
+        body["racyCheckOk"] = true
+        guard let json = try? await post(path: "player", body: body),
+              let details = json["videoDetails"] as? [String: Any],
+              let type = details["musicVideoType"] as? String else { return nil }
+        UserDefaults.standard.set(type, forKey: key)
+        return type
+    }
+
+    /// The id to actually fetch audio for. When the
+    /// track's own video is the official music video,
+    /// its audio is the MV edit — a different intro
+    /// length than the album audio the synced lyrics
+    /// are timed against, so the lyrics drift (the
+    /// user's report, 2026-12-09). When an album audio
+    /// (ATV) version of the same song exists, play
+    /// that instead; the track on screen stays the
+    /// same. A found substitution is cached; a miss
+    /// is not, so a song whose audio version appears
+    /// later still gets picked up.
+    func playbackVideoId(for track: Track) async -> String {
+        let key = "atvVersion:" + track.videoId
+        if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
+            return saved
+        }
+        guard await musicVideoType(videoId: track.videoId) == "MUSIC_VIDEO_TYPE_OMV" else {
+            return track.videoId
+        }
+        let artistName = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let title = LyricsClient.normalizedForMatch(track.title)
+        let artist = LyricsClient.normalizedForMatch(artistName)
+        guard title.count >= 2, artist.count >= 2,
+              let candidates = try? await searchSongs(query: "\(track.title) \(artistName)") else {
+            return track.videoId
+        }
+        var checked = 0
+        for candidate in candidates {
+            guard candidate.videoId != track.videoId else { continue }
+            guard LyricsClient.normalizedForMatch(candidate.title) == title else { continue }
+            let candidateName = candidate.displayArtist.isEmpty ? candidate.artist : candidate.displayArtist
+            let candidateArtist = LyricsClient.normalizedForMatch(candidateName)
+            guard candidateArtist.contains(artist) || artist.contains(candidateArtist) else { continue }
+            checked += 1
+            if checked > 3 { break }
+            if await musicVideoType(videoId: candidate.videoId) == "MUSIC_VIDEO_TYPE_ATV" {
+                UserDefaults.standard.set(candidate.videoId, forKey: key)
+                AppLog.log("MV音源のためアルバム音源に差し替え: \(track.videoId) -> \(candidate.videoId)")
+                return candidate.videoId
+            }
+        }
+        return track.videoId
+    }
+
     func streamURL(videoId: String) async throws -> ResolvedStream {
         // First try: the visionOS client (the identity NewPipe uses and
         // BitChord's resolver puts first). Measured working with direct

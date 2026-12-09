@@ -485,7 +485,11 @@ final class PlayerController: ObservableObject {
         // just because playback failed.
         Task { await loadArtwork(for: track) }
         do {
-            let resolved = try await InnertubeClient.shared.streamURL(videoId: track.videoId)
+            // An MV-sourced track plays its album audio
+            // version instead when one exists, so the
+            // synced lyrics line up (see InnertubeClient).
+            let playId = await InnertubeClient.shared.playbackVideoId(for: track)
+            let resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
             currentLoudnessDb = resolved.loudnessDb
             pendingRemoteURL = resolved.url
             pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel)
@@ -502,7 +506,7 @@ final class PlayerController: ObservableObject {
                 return
             }
             do {
-                let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
+                let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: playId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
                 guard currentTrack?.videoId == track.videoId else { return }
                 AppLog.log("ダウンロード成功 (\(resolved.clientLabel))")
                 install(AVPlayerItem(url: localURL))
