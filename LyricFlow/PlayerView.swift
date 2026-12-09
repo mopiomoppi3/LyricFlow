@@ -124,10 +124,14 @@ struct PlayerView: View {
                         // report). 274 = 303 - 29 (the grab
                         // row keeps its height).
                         VStack(spacing: 0) {
-                            progressSection
-                            transportRow
-                            volumeRow
-                            bottomRow
+                            // The whole control block sits
+                            // 5 pt higher than the base
+                            // layout (the user's adjustment,
+                            // 2026-12-09).
+                            progressSection.offset(y: -5)
+                            transportRow.offset(y: -5)
+                            volumeRow.offset(y: -5)
+                            bottomRow.offset(y: -5)
                         }
                         .frame(height: controlsHidden ? 0 : 274, alignment: .top)
                         .clipped()
