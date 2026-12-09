@@ -1869,7 +1869,11 @@ struct ArtistPageView: View {
                     Image(uiImage: logoImage)
                         .resizable()
                         .scaledToFit()
-                        .frame(maxWidth: 340, maxHeight: 56)
+                        // Slightly larger caps: wide
+                        // wordmarks like LE SSERAFIM's
+                        // read small at 340x56 (the
+                        // user's report, 2026-12-09).
+                        .frame(maxWidth: 358, maxHeight: 66)
                 } else {
                     nameText(page)
                 }
