@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 enum AppSettings {
     static let fontSizeKey = "lyricsFontSize"
@@ -78,5 +79,71 @@ enum AppLog {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+/// Per-track lyrics preferences (the user's request,
+/// 2026-12-09): the best provider differs by song, and
+/// some songs need their own timing nudge, so a track
+/// can carry its own provider choice and timing offset,
+/// saved across launches. Anything unset falls back to
+/// the global Settings values.
+final class LyricsPrefsStore: ObservableObject {
+    static let shared = LyricsPrefsStore()
+
+    struct Entry: Codable {
+        var provider: String?
+        var offset: Double?
+    }
+
+    @Published private(set) var entries: [String: Entry] = [:]
+
+    private static let defaultsKey = "lyricTrackPrefs.v1"
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {
+            entries = decoded
+        }
+    }
+
+    func provider(for videoId: String) -> String? {
+        entries[videoId]?.provider
+    }
+
+    func offset(for videoId: String) -> Double? {
+        entries[videoId]?.offset
+    }
+
+    func setProvider(_ provider: String?, for videoId: String) {
+        var entry = entries[videoId] ?? Entry()
+        entry.provider = provider
+        store(entry, for: videoId)
+    }
+
+    func setOffset(_ offset: Double?, for videoId: String) {
+        var entry = entries[videoId] ?? Entry()
+        entry.offset = offset
+        store(entry, for: videoId)
+    }
+
+    func clear(for videoId: String) {
+        entries.removeValue(forKey: videoId)
+        persist()
+    }
+
+    private func store(_ entry: Entry, for videoId: String) {
+        if entry.provider == nil && entry.offset == nil {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = entry
+        }
+        persist()
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        }
     }
 }

@@ -21,6 +21,7 @@ struct LyricsView: View {
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
+    @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
 
     @State private var backgroundAnimated: Bool = false
 
@@ -131,7 +132,8 @@ struct LyricsView: View {
             composer: composer,
             player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
-            onSeek: onSeek
+            onSeek: onSeek,
+            timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset
         )
         .equatable()
         .id(track?.videoId ?? "")
@@ -714,6 +716,10 @@ struct SyncedLyricsScroller: View, Equatable {
     var player: PlayerController
     var durationSeconds: Double
     var onSeek: (Double) -> Void
+    /// The effective timing offset for this track: its
+    /// own saved value when one exists, else the global
+    /// Settings offset (resolved by LyricsView).
+    var timingOffset: Double = 0
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
@@ -722,13 +728,13 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.first?.time == rhs.lines.first?.time
             && lhs.lines.last?.time == rhs.lines.last?.time
             && lhs.durationSeconds == rhs.durationSeconds
+            && lhs.timingOffset == rhs.timingOffset
             && lhs.player === rhs.player
     }
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
-    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
@@ -1001,7 +1007,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     .padding(.top, -spacing * 0.5)
                     .padding(.bottom, spacing)
             } else {
-                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing, collapseProgress: pos == dotsExitPos ? dotsExitProgress : nil)
+                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing, collapseProgress: pos == dotsExitPos ? dotsExitProgress : nil, timingOffset: timingOffset)
             }
         }
         .id(item.id)
@@ -1110,7 +1116,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                 )
                 .onAppear {
-                    followPos = focusPos(for: player.currentTime + offset, in: flow)
+                    followPos = focusPos(for: player.currentTime + timingOffset, in: flow)
                     introLift = followPos == 0 ? introLiftAmount : 0
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
                 }
@@ -1207,7 +1213,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // ActiveSweepLine, so nothing highlights
                 // early; the line is simply in place and
                 // lit the moment its singing starts.
-                let f = focusPos(for: t + offset + 0.15, in: flow)
+                let f = focusPos(for: t + timingOffset + 0.15, in: flow)
                 if f != followPos && !interacting {
                     // Exception: never leave a dots slot
                     // early. The flip off the dots must
@@ -1220,7 +1226,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     let intoDots = flow.indices.contains(f)
                         && flow[f].lineIndex == nil
                         && !flow[f].isCredits
-                    if (onDots || intoDots) && f > followPos && t + offset < flow[f].start {
+                    if (onDots || intoDots) && f > followPos && t + timingOffset < flow[f].start {
                         // Stay on the dots until the gap
                         // truly ends.
                     } else {
@@ -1296,7 +1302,7 @@ struct SyncedLyricsScroller: View, Equatable {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if Task.isCancelled { return }
             interacting = false
-            followPos = focusPos(for: player.currentTime + offset, in: items)
+            followPos = focusPos(for: player.currentTime + timingOffset, in: items)
             if flow.indices.contains(followPos) {
                 withAnimation(scrollAnimation) {
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
@@ -1364,7 +1370,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // highlighting — while it rises into the slot,
         // and the outgoing line's sweep now fades as the
         // focus leaves it.
-        let adjustedNow = player.currentTime + offset
+        let adjustedNow = player.currentTime + timingOffset
         let isCurrent = line.index == focusLineIndex
         var rawDistance = abs(line.index - referenceLineIndex)
         if focusLineIndex == nil, line.index == referenceLineIndex {
@@ -1426,7 +1432,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             .opacity(isCurrent ? 0 : 1)
             if showSweep {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset)
                     .opacity(isCurrent ? 1 : 0)
                     // The crossfade animation applies to
                     // the SWEEP layer only. It used to
@@ -1557,8 +1563,8 @@ private struct ActiveSweepLine: View {
     var contentWidth: CGFloat
     var fontSize: Double
     var fontWeightName: String
+    var timingOffset: Double = 0
 
-    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var mountedAt: Double = 0
     @State private var mountedLine: Int = -1
     @Environment(\.scenePhase) private var scenePhase
@@ -1613,11 +1619,11 @@ private struct ActiveSweepLine: View {
             }
         }
         .onAppear {
-            mountedAt = player.livePlaybackTime() + offset
+            mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = line.index
         }
         .onChange(of: line.index) { _, newIndex in
-            mountedAt = player.livePlaybackTime() + offset
+            mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = newIndex
         }
     }
@@ -1773,7 +1779,7 @@ private struct ActiveSweepLine: View {
     /// the published currentTime arrives in bunches under
     /// load, which froze the sweep and then made it leap.
     private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (sung: Double, fraction: Double) {
-        let adjusted = player.livePlaybackTime() + offset
+        let adjusted = player.livePlaybackTime() + timingOffset
         // The highlight must never be SEEN to start
         // mid-line (the user's rule, 2026-12-08). If
         // this view only mounted after the line had
@@ -1901,12 +1907,12 @@ struct InterludeDotsView: View {
     /// time-triggered close stands down — the two
     /// clocks disagreeing was the exit hop.
     var collapseProgress: Double? = nil
+    var timingOffset: Double = 0
 
-    @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var expanded: Bool = false
     @Environment(\.scenePhase) private var scenePhase
 
-    private var now: Double { player.currentTime + offset }
+    private var now: Double { player.currentTime + timingOffset }
     private var expandedTarget: Bool { now >= start && now < end }
 
     /// How open the slot is: the scroller's exit
@@ -2086,10 +2092,10 @@ struct InterludeDotsView: View {
         Group {
             if scenePhase == .active {
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-                    dotsRow(at: player.livePlaybackTime() + offset)
+                    dotsRow(at: player.livePlaybackTime() + timingOffset)
                 }
             } else {
-                dotsRow(at: player.livePlaybackTime() + offset)
+                dotsRow(at: player.livePlaybackTime() + timingOffset)
             }
         }
         .opacity(collapseProgress != nil ? Double(slotFraction) : (expanded ? 1 : 0))

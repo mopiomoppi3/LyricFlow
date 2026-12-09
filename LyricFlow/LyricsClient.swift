@@ -220,7 +220,11 @@ final class LyricsClient {
         // the attempts: the chosen provider is tried first
         // and the rest follow in the standard order, so a
         // miss still falls back instead of showing nothing.
-        let preference = UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
+        // A per-track provider choice (saved from the
+        // player's lyrics settings) wins over the
+        // global Settings preference.
+        let preference = LyricsPrefsStore.shared.provider(for: track.videoId)
+            ?? UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
         var order = ["qq", "lyricsplus", "lrclib", "ytmusic"]
         if preference != "auto", let index = order.firstIndex(of: preference) {
             order.remove(at: index)

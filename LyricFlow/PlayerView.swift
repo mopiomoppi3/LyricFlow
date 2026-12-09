@@ -11,6 +11,8 @@ struct PlayerView: View {
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
+    @State private var showLyricsSettings = false
+    @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
     /// The drag-to-dismiss offset, owned by the overlay
     /// shell (see FullPlayerOverlay in ContentView): this
     /// view only WRITES it from the drag gesture and never
@@ -145,8 +147,13 @@ struct PlayerView: View {
                 .animation(.easeInOut(duration: 0.35), value: controlsHidden)
             }
         }
-        .task(id: player.currentTrack?.videoId) {
+        .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
+        }
+        .sheet(isPresented: $showLyricsSettings) {
+            if let track = player.currentTrack {
+                TrackLyricsSettingsView(track: track, currentProviderLabel: currentLyricsProviderLabel)
+            }
         }
         .onAppear { refreshOutputName() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
@@ -511,7 +518,8 @@ struct PlayerView: View {
                     showHistory = false
                     showLyrics = true
                 }
-            }
+            },
+            onLyricsSettings: { showLyricsSettings = true }
         )
         .equatable()
     }
@@ -1073,6 +1081,11 @@ struct PlayerView: View {
         return !custom.isEmpty && outputName.contains(custom)
     }
 
+    private var currentLyricsProviderLabel: String? {
+        if case .loaded(let result) = lyricsState { return result.provider }
+        return nil
+    }
+
     private func loadLyrics() async {
         guard let track = player.currentTrack else { return }
         lyricsState = .loading
@@ -1427,6 +1440,7 @@ private struct PlayerMenuCluster: View, Equatable {
     var onArtist: () -> Void
     var onAlbum: () -> Void
     var onLyrics: () -> Void
+    var onLyricsSettings: () -> Void
 
     static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
         lhs.track.videoId == rhs.track.videoId
@@ -1462,6 +1476,9 @@ private struct PlayerMenuCluster: View, Equatable {
                 }
                 Button(action: onLyrics) {
                     Label("歌詞を表示", systemImage: "quote.bubble")
+                }
+                Button(action: onLyricsSettings) {
+                    Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
                 }
                 if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
                     ShareLink(item: url) {
@@ -1572,5 +1589,108 @@ private struct ProgressSection: View {
         }
         .padding(.top, 12)
         .padding(.horizontal, 12)
+    }
+}
+
+
+/// Per-track lyrics settings (the user's request,
+/// 2026-12-09): pick the provider for this song only
+/// and/or give it its own timing offset. Saved in
+/// LyricsPrefsStore; unset values fall back to the
+/// global Settings.
+struct TrackLyricsSettingsView: View {
+    var track: Track
+    var currentProviderLabel: String?
+
+    @ObservedObject private var prefs = LyricsPrefsStore.shared
+    @AppStorage(AppSettings.offsetKey) private var globalOffset: Double = 0
+    @Environment(\.dismiss) private var dismiss
+
+    private var providerBinding: Binding<String?> {
+        Binding(
+            get: { prefs.provider(for: track.videoId) },
+            set: { prefs.setProvider($0, for: track.videoId) }
+        )
+    }
+
+    private var offsetBinding: Binding<Double> {
+        Binding(
+            get: { prefs.offset(for: track.videoId) ?? globalOffset },
+            set: { prefs.setOffset($0, for: track.videoId) }
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Text(track.displayArtist)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Section("取得元") {
+                    Picker("取得元", selection: providerBinding) {
+                        Text("自動（既定）").tag(String?.none)
+                        Text("QQ Music").tag(Optional("qq"))
+                        Text("LyricsPlus").tag(Optional("lyricsplus"))
+                        Text("LRCLIB").tag(Optional("lrclib"))
+                        Text("YouTube Music").tag(Optional("ytmusic"))
+                    }
+                    if let currentProviderLabel {
+                        LabeledContent("読み込まれた取得元", value: currentProviderLabel)
+                    }
+                }
+                Section("タイミング調整") {
+                    if prefs.offset(for: track.videoId) != nil {
+                        HStack {
+                            Text("ずれ")
+                            Spacer()
+                            Text(String(format: "%+.2f秒", prefs.offset(for: track.videoId) ?? 0))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(value: offsetBinding, in: -2...2, step: 0.05)
+                        HStack {
+                            Button("-0.1秒") { nudge(-0.1) }
+                            Spacer()
+                            Button("+0.1秒") { nudge(0.1) }
+                        }
+                        Button("全体設定に戻す") {
+                            prefs.setOffset(nil, for: track.videoId)
+                        }
+                    } else {
+                        LabeledContent("ずれ", value: "全体設定（" + String(format: "%+.2f秒", globalOffset) + "）")
+                        Button("この曲だけ調整する") {
+                            prefs.setOffset(globalOffset, for: track.videoId)
+                        }
+                    }
+                }
+                if prefs.provider(for: track.videoId) != nil || prefs.offset(for: track.videoId) != nil {
+                    Section {
+                        Button("この曲の設定をリセット", role: .destructive) {
+                            prefs.clear(for: track.videoId)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("歌詞設定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func nudge(_ delta: Double) {
+        let current = prefs.offset(for: track.videoId) ?? globalOffset
+        prefs.setOffset(min(2, max(-2, current + delta)), for: track.videoId)
     }
 }
