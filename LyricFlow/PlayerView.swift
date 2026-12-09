@@ -436,20 +436,15 @@ struct PlayerView: View {
                 }
             }
             // Not straight to the artist page: the
-            // name itself is a Menu of the same type
-            // as the ellipsis menu (the user's
-            // request, 2026-12-09), offering the
-            // artist page or the album page with the
-            // same labels and icons as the player
-            // menu's items.
-            Menu {
-                Button(action: openArtist) {
-                    Label("アーティストを表示", systemImage: "music.mic")
-                }
-                Button(action: openAlbum) {
-                    Label("アルバムを表示", systemImage: "square.stack")
-                }
-            } label: {
+            // name carries a pop-up menu in the Apple
+            // Music form the user sent (2026-12-09) —
+            // "アルバムへ移動" with the album name under
+            // it, then "アーティストへ移動" with the
+            // artist name under it. SwiftUI menus
+            // cannot show subtitles, so the tap target
+            // is a UIKit menu button laid over the
+            // name (see ArtistNameMenuButton).
+            ZStack {
                 MarqueeText(
                     text: track.displayArtist,
                     uiFont: artistFont,
@@ -457,7 +452,15 @@ struct PlayerView: View {
                     height: small ? 20 : 22,
                     width: min(artistTextWidth, titleWidth)
                 )
+                ArtistNameMenuButton(
+                    albumTitle: track.album.isEmpty ? track.title : track.album,
+                    artistName: track.displayArtist,
+                    onAlbum: openAlbum,
+                    onArtist: openArtist
+                )
+                .frame(width: min(artistTextWidth, titleWidth), height: small ? 20 : 22)
             }
+            .frame(width: min(artistTextWidth, titleWidth), alignment: .leading)
         }
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
@@ -1460,6 +1463,43 @@ struct MarqueeText: View {
 /// mode), the cluster's body — and its Menu — is left
 /// alone by the clock, so the menu stays tappable
 /// during playback.
+/// A transparent UIKit menu button laid over the
+/// artist name in the player title block. UIKit is
+/// used because the reference menu (Apple Music's
+/// "Go to Album / Go to Artist") shows a subtitle
+/// under each item — the album name and the artist
+/// name — which SwiftUI menus cannot render. The
+/// icons are the SF Symbols matching the reference:
+/// rectangle.stack for the album, music.mic for the
+/// artist.
+private struct ArtistNameMenuButton: UIViewRepresentable {
+    var albumTitle: String
+    var artistName: String
+    var onAlbum: () -> Void
+    var onArtist: () -> Void
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.backgroundColor = .clear
+        button.showsMenuAsPrimaryAction = true
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        let album = UIAction(
+            title: "アルバムへ移動",
+            subtitle: albumTitle,
+            image: UIImage(systemName: "rectangle.stack")
+        ) { _ in onAlbum() }
+        let artist = UIAction(
+            title: "アーティストへ移動",
+            subtitle: artistName,
+            image: UIImage(systemName: "music.mic")
+        ) { _ in onArtist() }
+        button.menu = UIMenu(children: [album, artist])
+    }
+}
+
 private struct PlayerMenuCluster: View, Equatable {
     var track: Track
     var isFavorite: Bool
@@ -1503,7 +1543,7 @@ private struct PlayerMenuCluster: View, Equatable {
                     Label("アーティストを表示", systemImage: "music.mic")
                 }
                 Button(action: onAlbum) {
-                    Label("アルバムを表示", systemImage: "square.stack")
+                    Label("アルバムを表示", systemImage: "rectangle.stack")
                 }
                 Button(action: onLyrics) {
                     Label("歌詞を表示", systemImage: "quote.bubble")
