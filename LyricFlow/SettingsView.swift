@@ -13,6 +13,12 @@ struct SettingsView: View {
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsName: String = ""
     @AppStorage(AppSettings.routeNameVisibleKey) private var routeNameVisible: Bool = true
     @AppStorage(AppSettings.airpodsIconKey) private var airpodsIconChoice: String = "pro1"
+    @AppStorage(AppSettings.crossfadeSecondsKey) private var crossfadeSeconds: Double = 4
+    @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
+    @EnvironmentObject private var library: LibraryStore
+    @State private var confirmClearHistory = false
+    @State private var confirmResetTrackPrefs = false
+    @State private var cacheCleared = false
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -57,6 +63,7 @@ struct SettingsView: View {
                         Text("YouTube Music").tag("ytmusic")
                     }
                     Toggle("歌詞の提供元を表示", isOn: $showProvider)
+                    Toggle("間奏ドットを表示", isOn: $showDots)
                     VStack(alignment: .leading) {
                         Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
                         Slider(value: $offset, in: -2.0...2.0, step: 0.1)
@@ -76,6 +83,12 @@ struct SettingsView: View {
                         ForEach(AppSettings.airpodsIconOptions, id: \.id) { option in
                             Text(option.label).tag(option.id)
                         }
+                    }
+                    Picker("クロスフェードの長さ", selection: $crossfadeSeconds) {
+                        Text("2秒").tag(2.0)
+                        Text("4秒").tag(4.0)
+                        Text("6秒").tag(6.0)
+                        Text("8秒").tag(8.0)
                     }
                 } header: {
                     Text("再生")
@@ -121,6 +134,33 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除") {
+                        AppSettings.clearCaches()
+                        cacheCleared = true
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                            cacheCleared = false
+                        }
+                    }
+                    Button("再生履歴を消去", role: .destructive) {
+                        confirmClearHistory = true
+                    }
+                    Button("曲ごとの歌詞設定をすべてリセット", role: .destructive) {
+                        confirmResetTrackPrefs = true
+                    }
+                    HStack {
+                        Text("バージョン")
+                        Spacer()
+                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("データと情報")
+                } footer: {
+                    Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります。")
+                }
+
+                Section {
                     Button("エラーログを見る") {
                         logText = AppLog.text
                         showLog = true
@@ -146,7 +186,15 @@ struct SettingsView: View {
             .sheet(isPresented: $showYouTubeLogin) {
                 YouTubeLoginView()
             }
-            .sheet(isPresented: $showLog) {
+            .confirmationDialog("再生履歴を消去しますか？", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+                        Button("消去", role: .destructive) { library.clearHistory() }
+                        Button("キャンセル", role: .cancel) {}
+                    }
+                    .confirmationDialog("曲ごとの歌詞設定をすべてリセットしますか？", isPresented: $confirmResetTrackPrefs, titleVisibility: .visible) {
+                        Button("リセット", role: .destructive) { LyricsPrefsStore.shared.clearAll() }
+                        Button("キャンセル", role: .cancel) {}
+                    }
+                    .sheet(isPresented: $showLog) {
                 NavigationStack {
                     ScrollView {
                         Text(logText)

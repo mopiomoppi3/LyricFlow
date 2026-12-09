@@ -744,6 +744,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
+    @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
@@ -897,14 +898,14 @@ struct SyncedLyricsScroller: View, Equatable {
     private var items: [FlowItem] {
         var result: [FlowItem] = []
         var nextId = 0
-        if let first = lines.first, first.time >= 5 {
+        if showDots, let first = lines.first, first.time >= 5 {
             result.append(FlowItem(id: nextId, lineIndex: nil, start: 0, dotsEnd: first.time))
             nextId += 1
         }
         for line in lines {
             result.append(FlowItem(id: nextId, lineIndex: line.index, start: line.time, dotsEnd: 0))
             nextId += 1
-            if line.index + 1 < lines.count, let dotsStart = interludeStart(after: line.index) {
+            if showDots, line.index + 1 < lines.count, let dotsStart = interludeStart(after: line.index) {
                 let next = lines[line.index + 1]
                 result.append(FlowItem(id: nextId, lineIndex: nil, start: dotsStart, dotsEnd: next.time))
                 nextId += 1

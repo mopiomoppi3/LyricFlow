@@ -101,6 +101,12 @@ final class PlayerController: ObservableObject {
     /// the last four seconds of a track with a successor
     /// fade out, and a track that follows a fade-out
     /// fades in over its first four seconds.
+    /// The crossfade length in seconds, from
+    /// Settings (default 4).
+    private var crossfadeSeconds: Double {
+        (UserDefaults.standard.object(forKey: AppSettings.crossfadeSecondsKey) as? Double) ?? 4
+    }
+
     private func updateCrossfade() {
         guard crossfadeEnabled else {
             if fadeFactor != 1 {
@@ -112,15 +118,15 @@ final class PlayerController: ObservableObject {
         var factor = 1.0
         if isPlaying {
             if fadeInPending {
-                if currentTime < 4 {
-                    factor = min(max(currentTime / 4, 0), 1)
+                if currentTime < crossfadeSeconds {
+                    factor = min(max(currentTime / crossfadeSeconds, 0), 1)
                 } else {
                     fadeInPending = false
                 }
             }
             let remaining = duration - currentTime
-            if duration > 10, remaining > 0, remaining < 4, hasNextTrackComing {
-                factor = min(factor, max(remaining / 4, 0))
+            if duration > 10, remaining > 0, remaining < crossfadeSeconds, hasNextTrackComing {
+                factor = min(factor, max(remaining / crossfadeSeconds, 0))
             }
         }
         if abs(factor - fadeFactor) > 0.005 {

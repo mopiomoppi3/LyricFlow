@@ -12,6 +12,25 @@ enum AppSettings {
     static let providerKey = "lyricsProvider"
     static let airPodsNameKey = "airPodsName"
     static let routeNameVisibleKey = "routeNameVisible"
+    static let crossfadeSecondsKey = "crossfadeSeconds"
+    static let showDotsKey = "showInterludeDots"
+
+    /// Clears the disposable caches: the URL cache
+    /// (artwork and page downloads) and the scraped
+    /// info caches (artist info, composer lookups,
+    /// MV-type / album-version lookups). Library,
+    /// favourites and per-track lyrics settings are
+    /// user data and are NOT touched.
+    static func clearCaches() {
+        URLCache.shared.removeAllCachedResponses()
+        let defaults = UserDefaults.standard
+        let prefixes = ["amArtistInfo5:", "amComposer1:", "jlComposer2:", "mbComposer2:", "mvType:", "atvVersion:"]
+        for key in defaults.dictionaryRepresentation().keys
+        where prefixes.contains(where: { key.hasPrefix($0) }) {
+            defaults.removeObject(forKey: key)
+        }
+        defaults.removeObject(forKey: "lyricsPlusLastGoodMirror")
+    }
     static let airpodsIconKey = "airpodsIconChoice"
 
     /// The AirPods icon choices for the player's
@@ -147,6 +166,11 @@ final class LyricsPrefsStore: ObservableObject {
 
     func clear(for videoId: String) {
         entries.removeValue(forKey: videoId)
+        persist()
+    }
+
+    func clearAll() {
+        entries = [:]
         persist()
     }
 
