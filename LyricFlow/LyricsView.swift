@@ -1816,12 +1816,30 @@ private struct ActiveSweepLine: View {
                 factor = 1 - (1 - u) * (1 - u)
             }
         }
+        // Tail speed-up (the user's request, 2026-12-09):
+        // on fast lines the front was still travelling
+        // when the focus flipped and the highlight faded
+        // out, so the last character never lit up fully.
+        // Over the last 35% of the line's span the sweep
+        // clock runs progressively faster (up to ~1.5x
+        // at the very end), so the front reaches the
+        // final character with time to spare and rests
+        // there until the line ends. The first two
+        // thirds keep the exact sung timing.
+        let spanEnd = anchors.total > 0 ? (anchors.anchors.last?.time ?? end) : end
+        let span = max(spanEnd - line.time, 0.1)
+        let p = (adjusted - line.time) / span
+        var warped = adjusted
+        if p > 0.65 {
+            let u = min((p - 0.65) / 0.35, 1)
+            let boost = 1 + 0.5 * u * u
+            warped = line.time + span * min(p * boost, 1.2)
+        }
         if anchors.total > 0 {
-            let sung = sungCount(at: adjusted, anchors: anchors.anchors, total: anchors.total) * factor
+            let sung = sungCount(at: warped, anchors: anchors.anchors, total: anchors.total) * factor
             return (sung, min(max(sung / anchors.total, 0), 1))
         }
-        let span = max(end - line.time, 0.1)
-        let fraction = min(max((adjusted - line.time) / span, 0), 1) * factor
+        let fraction = min(max((warped - line.time) / span, 0), 1) * factor
         return (fraction * Double(sweepCharCount(line.text)), fraction)
     }
 
