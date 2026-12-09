@@ -1633,7 +1633,7 @@ struct ArtistPageView: View {
     /// wider than the screen and cut everything off), with
     /// a gradient at its foot blending into the page tint.
     @ViewBuilder
-    private func heroImage(width: CGFloat) -> some View {
+    private func heroImage(width: CGFloat, height: CGFloat = 340) -> some View {
         Group {
             if let url = heroURL {
                 AsyncImage(url: url) { phase in
@@ -1648,13 +1648,27 @@ struct ArtistPageView: View {
                 Color.white.opacity(0.08)
             }
         }
-        .frame(width: width, height: 340)
+        .frame(width: width, height: height)
         .clipped()
     }
 
     private func hero(width: CGFloat) -> some View {
+        // The photo starts 54 pt down so it clears the
+        // Dynamic Island (the user's report, 2026-12-09);
+        // the band above it is plain page tint, the hero
+        // block stays 340 tall overall, and nothing
+        // below it moves.
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(width: width, height: 54)
+            heroPhoto(width: width)
+        }
+        .frame(width: width, height: 340)
+    }
+
+    private func heroPhoto(width: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
-            heroImage(width: width)
+            heroImage(width: width, height: 286)
             // The photo's own lower part blurs out
             // into the page: a second copy of the same
             // photo, blurred and masked to the lower
@@ -1662,7 +1676,7 @@ struct ArtistPageView: View {
             // tint gradient — the reference's treatment
             // (the user's request, 2026-12-08: ぼかし＋
             // グラデーション).
-            heroImage(width: width)
+            heroImage(width: width, height: 286)
                 .blur(radius: 22)
                 .mask(
                     LinearGradient(
@@ -1695,9 +1709,9 @@ struct ArtistPageView: View {
                 .frame(width: width, height: 130)
                 Spacer(minLength: 0)
             }
-            .frame(width: width, height: 340)
+            .frame(width: width, height: 286)
         }
-        .frame(width: width, height: 340)
+        .frame(width: width, height: 286)
     }
 
     /// The artist's name and the big play button, both
