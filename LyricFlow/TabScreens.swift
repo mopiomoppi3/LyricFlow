@@ -1150,7 +1150,7 @@ struct ArtistPageView: View {
                 if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
                     ShareLink(item: channelURL) {
                         Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.white)
                     }
                 }
                 Menu {
@@ -1170,7 +1170,7 @@ struct ArtistPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                 }
             }
         }
@@ -1938,7 +1938,7 @@ struct AlbumPageView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(primaryText)
                 }
                 Menu {
                     if let page, !page.tracks.isEmpty {
@@ -1960,7 +1960,7 @@ struct AlbumPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(primaryText)
                 }
             }
         }
