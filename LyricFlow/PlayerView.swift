@@ -108,7 +108,7 @@ struct PlayerView: View {
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo))
                             morphTitle(track: track, bigTop: 8 + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: artworkCornerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
-                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 303), 0))
+                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 331), 0))
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -124,8 +124,14 @@ struct PlayerView: View {
                         // controls are gone; here they
                         // stopped at the old region boundary
                         // and left an empty band (the user's
-                        // report). 274 = 303 - 29 (the grab
-                        // row keeps its height).
+                        // report). 302 = 331 - 29 (the grab
+                        // row keeps its height). The block
+                        // grew from 274 to 302 in v2.49: the
+                        // circled control area read cramped
+                        // (the user's report, 2026-12-09), so
+                        // the rows inside got more air and
+                        // the region above gave up the
+                        // height (the artwork stays 330).
                         VStack(spacing: 0) {
                             // The whole control block sits
                             // 5 pt higher than the base
@@ -145,7 +151,7 @@ struct PlayerView: View {
                         // opens the space it lives in
                         // without moving any content (the
                         // frame is top-aligned).
-                        .frame(height: controlsHidden ? 0 : (externalRouteName == nil ? 274 : 290), alignment: .top)
+                        .frame(height: controlsHidden ? 0 : (externalRouteName == nil ? 302 : 318), alignment: .top)
                         .clipped()
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)
@@ -259,8 +265,8 @@ struct PlayerView: View {
         // double-counted and collapsed the layout; that is
         // why v0.80 removed it while the cover lasted.)
         let contentHeight = geo.size.height - windowInsets.top - windowInsets.bottom
-        let regionHeight = max(contentHeight - 303, 0)
-        let size = max(min(geo.size.width * 0.84, contentHeight - 303 - 8 - 58), 0)
+        let regionHeight = max(contentHeight - 331, 0)
+        let size = max(min(geo.size.width * 0.84, contentHeight - 331 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
         let gapBottom = max((total - 22) / 2, 0)
         return (size, total - gapBottom, gapBottom)
@@ -657,7 +663,7 @@ struct PlayerView: View {
             .disabled(!player.canPlayNext)
             Spacer()
         }
-        .padding(.top, 20)
+        .padding(.top, 26)
         .padding(.bottom, 4)
     }
 
@@ -739,7 +745,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 36)
+        .padding(.top, 48)
         .padding(.horizontal, 12)
         .background {
             // Kept in the hierarchy (invisible, untouchable) so
@@ -882,7 +888,7 @@ struct PlayerView: View {
                 .opacity(0.01)
                 .allowsHitTesting(false)
         }
-        .padding(.top, 8)
+        .padding(.top, 18)
         .padding(.bottom, 20)
         .padding(.horizontal, 48)
     }
