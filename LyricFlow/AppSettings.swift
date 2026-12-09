@@ -11,6 +11,24 @@ enum AppSettings {
     static let soundCheckKey = "soundCheckEnabled"
     static let providerKey = "lyricsProvider"
     static let airPodsNameKey = "airPodsName"
+    static let routeNameVisibleKey = "routeNameVisible"
+    static let airpodsIconKey = "airpodsIconChoice"
+
+    /// The AirPods icon choices for the player's
+    /// route button (the user's request, 2026-12-10):
+    /// stored id, settings label, SF Symbol name.
+    static let airpodsIconOptions: [(id: String, label: String, symbol: String)] = [
+        ("pro1", "AirPods Pro（第1世代）", "airpods.pro.gen1"),
+        ("pro2", "AirPods Pro（第2世代）", "airpods.pro.gen2"),
+        ("pro3", "AirPods Pro（第3世代）", "airpods.pro.gen3"),
+        ("gen12", "AirPods（第1・2世代）", "airpods"),
+        ("gen3", "AirPods（第3世代）", "airpods.gen3"),
+        ("gen4", "AirPods（第4世代）", "airpods.gen4")
+    ]
+
+    static func airpodsSymbol(for id: String) -> String {
+        airpodsIconOptions.first { $0.id == id }?.symbol ?? "airpods.pro.gen1"
+    }
 
     static let accentNames: [String] = ["red", "orange", "pink", "purple", "blue", "green", "monochrome"]
 

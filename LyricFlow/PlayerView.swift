@@ -34,6 +34,8 @@ struct PlayerView: View {
     @State private var volumeDragFraction: Double? = nil
     @State private var outputName: String = "iPhone"
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsCustomName: String = ""
+    @AppStorage(AppSettings.routeNameVisibleKey) private var routeNameVisible: Bool = true
+    @AppStorage(AppSettings.airpodsIconKey) private var airpodsIconChoice: String = "pro1"
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = true
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
@@ -154,7 +156,7 @@ struct PlayerView: View {
                         // opens the space it lives in
                         // without moving any content (the
                         // frame is top-aligned).
-                        .frame(height: controlsHidden ? 0 : (externalRouteName == nil ? 302 : 318), alignment: .top)
+                        .frame(height: controlsHidden ? 0 : (shownRouteName == nil ? 302 : 318), alignment: .top)
                         .clipped()
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)
@@ -823,7 +825,7 @@ struct PlayerView: View {
                     // pick, 2026-12-09; it replaces the
                     // embedded image of their own AirPods
                     // used until v1.97).
-                    Image(systemName: "airpods.pro.gen1")
+                    Image(systemName: resolvedAirpodsSymbol)
                         .font(.system(size: 24))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
@@ -839,8 +841,8 @@ struct PlayerView: View {
                 // the route button, only while the
                 // output is external; an overlay so
                 // the frozen row layout never moves.
-                if let externalRouteName {
-                    Text(externalRouteName)
+                if let shownRouteName {
+                    Text(shownRouteName)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
@@ -1130,6 +1132,28 @@ struct PlayerView: View {
     /// 2026-12-09).
     private var externalRouteName: String? {
         outputIsExternal && !outputName.isEmpty ? outputName : nil
+    }
+
+    /// The device name actually shown: the Settings
+    /// toggle (added 2026-12-10) can hide it. The
+    /// controls container's extra height follows
+    /// this, not the raw route name, so hiding the
+    /// name also closes the gap it lived in.
+    private var shownRouteName: String? {
+        routeNameVisible ? externalRouteName : nil
+    }
+
+    /// The AirPods glyph for the route button, from
+    /// the Settings icon choice (added 2026-12-10).
+    /// Falls back through plainer symbols when the
+    /// chosen generation's symbol is not in the
+    /// system catalogue, so the button never renders
+    /// empty.
+    private var resolvedAirpodsSymbol: String {
+        let wanted = AppSettings.airpodsSymbol(for: airpodsIconChoice)
+        if UIImage(systemName: wanted) != nil { return wanted }
+        if UIImage(systemName: "airpods.pro") != nil { return "airpods.pro" }
+        return "airpods"
     }
 
     private var isAirPodsOutput: Bool {

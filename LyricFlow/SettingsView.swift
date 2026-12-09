@@ -11,6 +11,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = true
     @AppStorage(AppSettings.providerKey) private var lyricsProvider: String = "auto"
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsName: String = ""
+    @AppStorage(AppSettings.routeNameVisibleKey) private var routeNameVisible: Bool = true
+    @AppStorage(AppSettings.airpodsIconKey) private var airpodsIconChoice: String = "pro1"
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -69,10 +71,16 @@ struct SettingsView: View {
                     Toggle("音量を自動調整", isOn: $soundCheck)
                     TextField("AirPods の名前", text: $airPodsName)
                         .autocorrectionDisabled()
+                    Toggle("デバイス名を表示", isOn: $routeNameVisible)
+                    Picker("AirPods のアイコン", selection: $airpodsIconChoice) {
+                        ForEach(AppSettings.airpodsIconOptions, id: \.id) { option in
+                            Text(option.label).tag(option.id)
+                        }
+                    }
                 } header: {
                     Text("再生")
                 } footer: {
-                    Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。")
+                    Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
                 }
 
                 Section {
