@@ -650,7 +650,16 @@ final class InnertubeClient {
         guard let eq = url.range(of: "=w", options: .backwards) else { return url }
         let tail = url[eq.lowerBound...]
         guard tail.contains("-h") else { return url }
-        return String(url[..<eq.lowerBound]) + "=w\(size)-h\(size)-l90-rj"
+        // The -c crop matters: without it the server
+        // FITS a wide source inside the bounds and
+        // returns a rectangle (540x304 for the Mrs.
+        // GREEN APPLE channel image), and the artist
+        // row's circular clip then showed a D-shape
+        // (the user's report, 2026-12-09). With -c
+        // the server returns a true centre-cropped
+        // square. Every caller displays the image
+        // square, so the crop is safe everywhere.
+        return String(url[..<eq.lowerBound]) + "=w\(size)-h\(size)-c-l90-rj"
     }
 
     /// The largest thumbnail URL exactly as the API gave
@@ -1974,7 +1983,15 @@ enum AppleMusicArtistInfo {
     }
 
     private static func cacheKey(_ name: String) -> String {
-        "amArtistInfo2:" + name.lowercased()
+        // v3 (2026-12-09): the v2 cache could hold a
+        // logo + photo entry with an empty biography
+        // from the crash-era build, and the cache
+        // guard kept serving it, so the artist page's
+        // information button never appeared (the
+        // user's repeated report). Bumping the key
+        // forces one refetch; the guard still keeps
+        // any entry with a page-scraped field.
+        "amArtistInfo3:" + name.lowercased()
     }
 
     static func fetch(artistName: String) async -> Info? {

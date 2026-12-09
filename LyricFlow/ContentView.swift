@@ -35,22 +35,6 @@ enum AppTab: Int, CaseIterable {
     }
 }
 
-/// Custom tab glyphs drawn as template images.
-/// The home glyph is a house with a doorway cut
-/// out — the shape the user picked (2026-12-08);
-/// SF Symbols' house.fill has neither the doorway
-/// nor these proportions.
-enum TabGlyphs {
-    static let home: UIImage = {
-        if let data = Data(base64Encoded: homePNGBase64),
-           let image = UIImage(data: data, scale: 4) {
-            return image.withRenderingMode(.alwaysTemplate)
-        }
-        return UIImage(systemName: "house.fill") ?? UIImage()
-    }()
-
-    private static let homePNGBase64 = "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"
-}
 
 /// A routed album push, wrapped so it cannot clash
 /// with the ReleaseItem destinations some tabs
@@ -166,7 +150,7 @@ struct ContentView: View {
                 Label {
                     Text(AppTab.home.title)
                 } icon: {
-                    Image(uiImage: TabGlyphs.home)
+                    Image(systemName: AppTab.home.icon)
                 }
             }
 
@@ -404,15 +388,8 @@ struct FloatingTabBar: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        if tab == .home {
-                            Image(uiImage: TabGlyphs.home)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 22, height: 22)
-                        } else {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 20))
-                        }
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 20))
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }
