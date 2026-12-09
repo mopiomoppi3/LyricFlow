@@ -686,7 +686,7 @@ struct SearchView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: searching ? 20 : 10))
+            .background(Color(.secondarySystemBackground), in: Capsule())
             if searching {
                 Button {
                     closeSearch()

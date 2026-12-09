@@ -37,7 +37,10 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
-        let result = try await fetchLyricsRaw(for: track)
+        var result = try await fetchLyricsRaw(for: track)
+        // The winning provider's own credit passes the
+        // same sanity gate as the filled-in ones.
+        result.composer = Self.sanitizedComposerName(result.composer)
         return Self.strippingTitleHeader(result, track: track)
     }
 
@@ -144,26 +147,51 @@ final class LyricsClient {
     /// different catalogues, so each covers the other's
     /// gaps. Costs one extra lookup, only when the
     /// credit is missing.
+    /// A composer credit is a person's name (or a few
+    /// names joined by 、 or ・) — never markup. One
+    /// J-Lyric page's fallback scrape swallowed the
+    /// page's HTML after the name (the credit rendered
+    /// as "大森元貴</p><p id=...>" plus the whole lyric
+    /// text, the user's report, 2026-12-09), so every
+    /// credit passes through here: cut at the first
+    /// tag, drop a trailing です, and reject anything
+    /// that still carries markup, a label colon, a
+    /// newline, or implausible length.
+    static func sanitizedComposerName(_ raw: String?) -> String? {
+        guard var value = raw else { return nil }
+        if let cut = value.firstIndex(of: "<") {
+            value = String(value[..<cut])
+        }
+        value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasSuffix("です") {
+            value = String(value.dropLast(2)).trimmingCharacters(in: .whitespaces)
+        }
+        guard !value.isEmpty, value.count <= 40,
+              !value.contains(">"), !value.contains("\n"),
+              !value.contains("："), !value.contains(":") else { return nil }
+        return value
+    }
+
     private func fillComposer(_ result: LyricsResult, track: Track, tried: Set<String>) async -> LyricsResult {
         guard result.composer?.isEmpty != false else { return result }
         var result = result
         if !tried.contains("lyricsplus"),
            let plus = await lyricsPlus(track: track),
-           let composer = plus.composer, !composer.isEmpty {
+           let composer = LyricsClient.sanitizedComposerName(plus.composer) {
             result.composer = composer
             return result
         }
         if !tried.contains("qq"),
            let qq = await QQMusic.fetchLyrics(track: track),
-           let composer = qq.composer, !composer.isEmpty {
+           let composer = LyricsClient.sanitizedComposerName(qq.composer) {
             result.composer = composer
             return result
         }
-        if let composer = await JLyricComposer.lookup(track: track), !composer.isEmpty {
+        if let composer = LyricsClient.sanitizedComposerName(await JLyricComposer.lookup(track: track)) {
             result.composer = composer
             return result
         }
-        if let composer = await MusicBrainzComposer.lookup(track: track), !composer.isEmpty {
+        if let composer = LyricsClient.sanitizedComposerName(await MusicBrainzComposer.lookup(track: track)) {
             result.composer = composer
             return result
         }
@@ -884,7 +912,7 @@ private enum QrcDes {
 /// lookup that never completed is not cached.
 private enum JLyricComposer {
     static func lookup(track: Track) async -> String? {
-        let key = "jlComposer:" + track.title + "|" + track.artist
+        let key = "jlComposer2:" + track.title + "|" + track.artist
         if let cached = UserDefaults.standard.string(forKey: key) {
             return cached.isEmpty ? nil : cached
         }
@@ -942,7 +970,7 @@ private enum JLyricComposer {
             let text = sml.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             if let name = creditValue(in: text) { return name }
         }
-        if let name = firstMatch(in: page, pattern: "作曲：(.+?)です") {
+        if let name = firstMatch(in: page, pattern: "作曲：([^<]{1,60}?)です") {
             return cleaned(name)
         }
         return nil

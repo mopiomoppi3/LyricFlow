@@ -779,6 +779,53 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var dotsShiftIndex: Int? = nil
     @State private var dotsShiftAdvance: CGFloat = 0
 
+    /// Leaving the dots, reworked (2026-12-09): the
+    /// exit used to run three animations at once — the
+    /// shift release, an animated scrollTo, and the
+    /// dots slot's own time-triggered collapse — and
+    /// their slight desync made the sung line above
+    /// the dots hop up for an instant as the dots
+    /// vanished (the user's report). Now the scroller
+    /// drives the collapse itself through
+    /// dotsExitProgress: forward, the shift stays put
+    /// while the slot collapses (the next line rises
+    /// through the closing slot; the line above never
+    /// moves), then ONE instant scroll lands the next
+    /// line on the slot in the same frame the shift
+    /// clears — the finishCascade pattern. Backward,
+    /// the collapse and the shift release animate
+    /// together and nothing snaps.
+    @State private var dotsExitPos: Int? = nil
+    @State private var dotsExitProgress: Double = 0
+    @State private var dotsExitTask: Task<Void, Never>? = nil
+
+    private func startDotsExit(pos: Int, scrollTarget: Int?, proxy: ScrollViewProxy, flow: [FlowItem]) {
+        dotsExitTask?.cancel()
+        dotsExitPos = pos
+        dotsExitProgress = 0
+        withAnimation(scrollAnimation) {
+            dotsExitProgress = 1
+            if scrollTarget == nil {
+                dotsShift = 0
+            }
+        }
+        dotsExitTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.7))
+            guard !Task.isCancelled, dotsExitPos == pos else { return }
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                if let scrollTarget, flow.indices.contains(scrollTarget) {
+                    proxy.scrollTo(flow[scrollTarget].id, anchor: .top)
+                    dotsShift = 0
+                }
+                dotsShiftIndex = nil
+                dotsExitPos = nil
+                dotsExitProgress = 0
+            }
+        }
+    }
+
     /// The dots shift's per-row offset: every item
     /// rides by the previous item's advance. Above
     /// and including the dots that lands the dots on
@@ -846,8 +893,9 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         // Credits line: after the last line's sung end, the small
-        // "作成：composer" row takes the focus slot and stays
-        // highlighted for however much outro remains.
+        // "作成：composer" row sits under the last line. It never
+        // takes the focus slot and never scrolls (see creditsView
+        // and the focus-change handler).
         if let composer, !composer.isEmpty, !lines.isEmpty {
             result.append(FlowItem(id: nextId, lineIndex: nil, start: creditsStart, dotsEnd: 0, isCredits: true))
             nextId += 1
@@ -855,16 +903,15 @@ struct SyncedLyricsScroller: View, Equatable {
         return result
     }
 
-    /// When the credits line takes the focus: exactly when
+    /// When the credits line's turn comes: exactly when
     /// the last line's sung part ends — the same lineEnd
-    /// the last line itself uses. The user's rule
-    /// (2026-12-08): the credits are treated like any
-    /// other lyric line, so with no outro after the last
-    /// line they never take the focus or the highlight,
-    /// and when outro silence remains they scroll in and
-    /// highlight like a normal line. (The old +3s guess
-    /// lit them up while the last line was still being
-    /// sung, and at the end of songs with no outro.)
+    /// the last line itself uses. The user's current
+    /// rule (2026-12-09, replacing the 2026-12-08
+    /// treat-like-a-line rule): the credits never
+    /// scroll and never take the focus; the last line's
+    /// highlight simply hands over to them in place,
+    /// and they are already sharp while the last line
+    /// is being sung.
     private var creditsStart: Double {
         guard !lines.isEmpty else { return 0 }
         return lineEnd(at: lines.count - 1)
@@ -948,9 +995,10 @@ struct SyncedLyricsScroller: View, Equatable {
                     }
             } else if item.isCredits {
                 creditsView(pos: pos)
+                    .padding(.top, -spacing * 0.5)
                     .padding(.bottom, spacing)
             } else {
-                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing)
+                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing, collapseProgress: pos == dotsExitPos ? dotsExitProgress : nil)
             }
         }
         .id(item.id)
@@ -1045,6 +1093,13 @@ struct SyncedLyricsScroller: View, Equatable {
                         .onChanged { _ in
                             settleTask?.cancel()
                             finishCascade(proxy: proxy, flow: flow)
+                            if dotsExitPos != nil {
+                                dotsExitTask?.cancel()
+                                dotsExitPos = nil
+                                dotsExitProgress = 0
+                                dotsShift = 0
+                                dotsShiftIndex = nil
+                            }
                             interacting = true
                         }
                         .onEnded { _ in
@@ -1075,6 +1130,11 @@ struct SyncedLyricsScroller: View, Equatable {
                         let oldIsDots = flow.indices.contains(oldValue) && flow[oldValue].lineIndex == nil && !flow[oldValue].isCredits
                         let newIsDots = flow.indices.contains(newValue) && flow[newValue].lineIndex == nil && !flow[newValue].isCredits
                         if newIsDots, newValue > oldValue {
+                            if dotsExitPos == newValue {
+                                dotsExitTask?.cancel()
+                                dotsExitPos = nil
+                                dotsExitProgress = 0
+                            }
                             dotsShiftIndex = newValue
                             dotsShiftAdvance = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
                             dotsShift = 0
@@ -1084,12 +1144,18 @@ struct SyncedLyricsScroller: View, Equatable {
                             return
                         }
                         if oldIsDots, !newIsDots {
-                            withAnimation(scrollAnimation) {
-                                dotsShift = 0
-                                if newValue > oldValue {
-                                    proxy.scrollTo(flow[newValue].id, anchor: .top)
-                                }
-                            }
+                            startDotsExit(pos: oldValue, scrollTarget: newValue > oldValue ? newValue : nil, proxy: proxy, flow: flow)
+                            return
+                        }
+                        if flow[newValue].isCredits {
+                            // The credits are never a
+                            // scroll target: the focus
+                            // resting on them only drives
+                            // their appearance (the last
+                            // line recedes, the credits
+                            // stay sharp) — no cascade, no
+                            // scroll (the user's rule,
+                            // 2026-12-09).
                             return
                         }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
@@ -1112,6 +1178,9 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     } else {
                         finishCascade(proxy: proxy, flow: flow)
+                        dotsExitTask?.cancel()
+                        dotsExitPos = nil
+                        dotsExitProgress = 0
                         dotsShift = 0
                         dotsShiftIndex = nil
                         proxy.scrollTo(flow[newValue].id, anchor: .top)
@@ -1239,8 +1308,15 @@ struct SyncedLyricsScroller: View, Equatable {
     /// plain emphasis only (no karaoke sweep front) — it just
     /// takes the focus appearance while the outro plays out.
     private func creditsView(pos: Int) -> some View {
-        let isCurrent = pos == followPos
-        let distance = abs(pos - followPos)
+        // Sharp from the moment the LAST line takes the
+        // focus (the user's request, 2026-12-09), and
+        // the "current" treatment passes to the credits
+        // in place when the last line ends — they are
+        // never scrolled to (the focus-change handler
+        // skips them as a target).
+        let lastLinePos = (pos > 0 && items[pos - 1].lineIndex != nil) ? pos - 1 : pos
+        let isCurrent = followPos >= lastLinePos
+        let distance = isCurrent ? 0 : (pos - followPos)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
@@ -1796,6 +1872,12 @@ struct InterludeDotsView: View {
     var end: Double
     var fullHeight: CGFloat
     var spacing: CGFloat
+    /// When the scroller is running this slot's exit,
+    /// it drives the collapse through here (0 = fully
+    /// open, 1 = fully closed) and the view's own
+    /// time-triggered close stands down — the two
+    /// clocks disagreeing was the exit hop.
+    var collapseProgress: Double? = nil
 
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @State private var expanded: Bool = false
@@ -1803,6 +1885,14 @@ struct InterludeDotsView: View {
 
     private var now: Double { player.currentTime + offset }
     private var expandedTarget: Bool { now >= start && now < end }
+
+    /// How open the slot is: the scroller's exit
+    /// progress while it drives the collapse, else
+    /// the view's own expanded state.
+    private var slotFraction: CGFloat {
+        if let collapseProgress { return CGFloat(1 - collapseProgress) }
+        return expanded ? 1 : 0
+    }
 
     /// The whole dots window.
     private var totalDuration: Double {
@@ -1979,9 +2069,9 @@ struct InterludeDotsView: View {
                 dotsRow(at: player.livePlaybackTime() + offset)
             }
         }
-        .opacity(expanded ? 1 : 0)
-        .frame(height: expanded ? fullHeight : 0)
-        .padding(.bottom, expanded ? spacing : 0)
+        .opacity(collapseProgress != nil ? Double(slotFraction) : (expanded ? 1 : 0))
+        .frame(height: fullHeight * slotFraction)
+        .padding(.bottom, spacing * slotFraction)
         // No .clipped(): at full swell the first dot extends
         // a couple of points past the slot's leading edge,
         // and the user explicitly wants that overflow left
@@ -1990,11 +2080,18 @@ struct InterludeDotsView: View {
             expanded = expandedTarget
         }
         .onChange(of: expandedTarget) { _, target in
-            // The slot opens and closes on the SAME timing
-            // curve as the lyric scroll itself, and the dots
-            // only fade in or out.
-            withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)) {
+            if collapseProgress != nil {
+                // The scroller's exit owns the slot's
+                // height; just keep the fallback state
+                // correct for when it hands control back.
                 expanded = target
+            } else {
+                // The slot opens and closes on the SAME timing
+                // curve as the lyric scroll itself, and the dots
+                // only fade in or out.
+                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)) {
+                    expanded = target
+                }
             }
         }
     }
