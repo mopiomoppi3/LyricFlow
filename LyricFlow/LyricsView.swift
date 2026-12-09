@@ -1097,7 +1097,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.5 + Double(belowCount) * 0.1
+                            cascadeDuration = 0.6 + Double(belowCount) * 0.05
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1400,21 +1400,26 @@ private struct CascadeTravelEffect: GeometryEffect {
         }
         let elapsed = progress * totalDuration
         // Below the focus, each row starts a little
-        // later the further down it sits, then travels
-        // at the SAME speed as the focus row. The
-        // earlier model stretched the travel duration
-        // per row instead (start together, move slower
-        // the lower the row): mid-flight the lower
-        // rows had barely moved, so their travel read
-        // as smaller in amplitude and the stagger was
-        // hard to see (the user's report, 2026-12-09).
-        // A delayed start keeps every row's motion
-        // full-size, so the lag reads as a lag. The
-        // delay is 0.1s per row, capped at ten rows
-        // down; the focus and everything above it
-        // start at once.
-        let delay = distance > 0 ? Double(min(distance, 10)) * 0.1 : 0
-        let x = (elapsed - delay) / 0.5
+        // later the further down it sits — but then
+        // travels FASTER than the focus row, so every
+        // row still completes its full travel quickly.
+        // Two earlier models failed the user's eye:
+        // stretching each row's duration (start
+        // together, move slower the lower the row)
+        // made the lower rows' travel read as smaller
+        // in amplitude; a delayed start at the SAME
+        // speed left the lower rows still travelling
+        // when the next line change cut them off, so
+        // they read as not moving a full line at all
+        // (the user's reports, 2026-12-09). Delay
+        // 0.06s per row, travel 0.5s shrinking by
+        // 0.03s per row (floor 0.28s), both capped at
+        // ten rows down; the focus and everything
+        // above it travel the plain 0.5s at once.
+        let steps = Double(min(max(distance, 0), 10))
+        let delay = distance > 0 ? steps * 0.06 : 0
+        let localDuration = distance > 0 ? max(0.5 - steps * 0.03, 0.28) : 0.5
+        let x = (elapsed - delay) / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
