@@ -1444,7 +1444,21 @@ struct SyncedLyricsScroller: View, Equatable {
                     // sweep still fades, which keeps the
                     // outgoing line's highlight fade-out
                     // from v1.40 intact.
-                    .animation(.easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: isCurrent)
+                    // Asymmetric on purpose: the fade
+                    // exists for the OUTGOING line
+                    // (its highlight eases off), but
+                    // the INCOMING line must be solid
+                    // from the first frame. With the
+                    // same easeInOut both ways, a
+                    // short line's sweep front raced
+                    // ahead while its layer was still
+                    // fading in, so the highlight
+                    // itself read as a fade-in (the
+                    // user's report, 2026-12-09 — only
+                    // some lines: the short, fast
+                    // ones where the front outruns
+                    // the 0.45s fade).
+                    .animation(isCurrent ? .linear(duration: 0.01) : .easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: isCurrent)
             }
         }
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
