@@ -421,11 +421,11 @@ struct MiniPlayerAccessory: View {
                         } label: {
                             Image(systemName: "forward.fill")
                                 .font(.body)
-                                .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                                .foregroundStyle(player.canPlayNext ? Color.primary : Color.secondary.opacity(0.4))
                                 .frame(width: 32, height: 36)
                         }
                         .buttonStyle(.plain)
-                        .disabled(!player.hasNext)
+                        .disabled(!player.canPlayNext)
                     }
                 }
             }
@@ -530,11 +530,11 @@ struct MiniPlayerBar: View {
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.body)
-                        .foregroundStyle(player.hasNext ? Color.primary : Color.secondary.opacity(0.4))
+                        .foregroundStyle(player.canPlayNext ? Color.primary : Color.secondary.opacity(0.4))
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                .disabled(!player.hasNext)
+                .disabled(!player.canPlayNext)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
