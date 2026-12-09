@@ -186,12 +186,28 @@ final class LyricsClient {
         guard !value.isEmpty, value.count <= 40,
               !value.contains(">"), !value.contains("\n"),
               !value.contains("："), !value.contains(":") else { return nil }
-        return value
+        // One composer only (the user's rule,
+        // 2026-12-09): when a source lists several
+        // names, keep just the first.
+        let first = value
+            .split(whereSeparator: { "、・，,／/＆&".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+        return first
     }
 
     private func fillComposer(_ result: LyricsResult, track: Track, tried: Set<String>) async -> LyricsResult {
         guard result.composer?.isEmpty != false else { return result }
         var result = result
+        // The designated credit source first (the
+        // user's rule, 2026-12-09): the song's Apple
+        // Music credits. The older sources below stay
+        // as fallbacks for songs Apple Music has no
+        // credit for.
+        if let composer = LyricsClient.sanitizedComposerName(await AppleMusicComposer.lookup(track: track)) {
+            result.composer = composer
+            return result
+        }
         if !tried.contains("lyricsplus"),
            let plus = await lyricsPlus(track: track),
            let composer = LyricsClient.sanitizedComposerName(plus.composer) {
@@ -1050,6 +1066,87 @@ private enum JLyricComposer {
 /// title + artist, so each song is looked up once; a
 /// lookup that never completed (a network failure) is
 /// not cached and is retried next time.
+
+/// Composer credit from the song's Apple Music page
+/// (the user's designated source, 2026-12-09). The
+/// song page embeds a "composer-and-lyrics" section
+/// (作詞／作曲) whose items carry a name and roleNames;
+/// the person whose roles include 作曲者 is the
+/// composer. Verified against the real page
+/// (クスシキ -> 大森元貴, role 作曲者). Spotify's
+/// anonymous credits API answered 403 from here and
+/// YouTube Music's credits need a menu-token flow,
+/// so Apple Music is the implemented source; the
+/// older sources remain as fallbacks in fillComposer.
+private enum AppleMusicComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "amComposer1:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    /// The composer's name, or nil when the page has
+    /// no composer credit. A nil OUTER optional means
+    /// the lookup did not complete and must not be
+    /// cached.
+    private static func fetch(track: Track) async -> String?? {
+        // 1. The song's Apple Music id via iTunes
+        // Search (exact title + artist match).
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "term", value: track.title + " " + track.displayArtist),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "country", value: "JP"),
+            URLQueryItem(name: "limit", value: "5"),
+        ]
+        guard let searchURL = components?.url,
+              let (searchData, _) = try? await URLSession.shared.data(from: searchURL),
+              let searchJSON = try? JSONSerialization.jsonObject(with: searchData) as? [String: Any],
+              let results = searchJSON["results"] as? [[String: Any]] else { return nil }
+        let wantedTitle = LyricsClient.normalizedForMatch(track.title)
+        let wantedArtist = LyricsClient.normalizedForMatch(track.displayArtist)
+        var trackId: Int?
+        for result in results {
+            guard let name = result["trackName"] as? String,
+                  let artist = result["artistName"] as? String,
+                  let id = result["trackId"] as? Int else { continue }
+            let titleOK = LyricsClient.normalizedForMatch(name) == wantedTitle
+            let artistNorm = LyricsClient.normalizedForMatch(artist)
+            let artistOK = wantedArtist.isEmpty || artistNorm == wantedArtist
+                || artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm)
+            if titleOK && artistOK { trackId = id; break }
+        }
+        guard let trackId else { return .some(nil) }
+
+        // 2. The song page's credits section.
+        guard let pageURL = URL(string: "https://music.apple.com/jp/song/\(trackId)") else { return nil }
+        var request = URLRequest(url: pageURL)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        guard let (pageData, _) = try? await URLSession.shared.data(for: request),
+              let html = String(data: pageData, encoding: .utf8) else { return nil }
+        guard let marker = html.range(of: "\"id\":\"composer-and-lyrics\"") else { return .some(nil) }
+        let window = String(html[marker.lowerBound...].prefix(30000))
+        guard let regex = try? NSRegularExpression(pattern: #""name":"((?:[^"\\]|\\.)*)","roleNames":\[([^\]]*)\]"#) else { return .some(nil) }
+        let matches = regex.matches(in: window, range: NSRange(window.startIndex..., in: window))
+        for match in matches {
+            guard let nameRange = Range(match.range(at: 1), in: window),
+                  let roleRange = Range(match.range(at: 2), in: window) else { continue }
+            guard String(window[roleRange]).contains("作曲者") else { continue }
+            let rawName = String(window[nameRange])
+            if let data = ("\"" + rawName + "\"").data(using: .utf8),
+               let decoded = try? JSONSerialization.jsonObject(with: data, options: [.allowFragments]) as? String,
+               !decoded.isEmpty {
+                return .some(decoded)
+            }
+        }
+        return .some(nil)
+    }
+}
+
 private enum MusicBrainzComposer {
     static func lookup(track: Track) async -> String? {
         // The v2 key: the broader lookup below retries
