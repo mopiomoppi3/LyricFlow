@@ -195,11 +195,21 @@ struct FavoriteArtist: Codable, Equatable {
     let name: String
 }
 
+/// A user-created playlist (the library header's create
+/// button, 2026-12-09): a name and its tracks, stored
+/// with the rest of the library.
+struct UserPlaylist: Codable, Identifiable, Equatable {
+    let id: String
+    var name: String
+    var tracks: [Track]
+}
+
 final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
     @Published var favoriteArtists: [FavoriteArtist] = []
     @Published var favoriteAlbums: [ReleaseItem] = []
+    @Published var userPlaylists: [UserPlaylist] = []
 
     private let fileURL: URL
 
@@ -212,6 +222,9 @@ final class LibraryStore: ObservableObject {
         // Optional so library files written before
         // album favourites existed still decode.
         var favoriteAlbums: [ReleaseItem]?
+        // Optional so library files written before
+        // user playlists existed still decode.
+        var userPlaylists: [UserPlaylist]?
     }
 
     init() {
@@ -231,10 +244,11 @@ final class LibraryStore: ObservableObject {
         favorites = decoded.favorites
         favoriteArtists = decoded.favoriteArtists ?? []
         favoriteAlbums = decoded.favoriteAlbums ?? []
+        userPlaylists = decoded.userPlaylists ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -293,6 +307,34 @@ final class LibraryStore: ObservableObject {
         } else {
             favorites.insert(track, at: 0)
         }
+        save()
+    }
+
+    // MARK: User playlists
+
+    @discardableResult
+    func createPlaylist(name: String) -> UserPlaylist {
+        let playlist = UserPlaylist(id: UUID().uuidString, name: name, tracks: [])
+        userPlaylists.insert(playlist, at: 0)
+        save()
+        return playlist
+    }
+
+    func deletePlaylist(id: String) {
+        userPlaylists.removeAll { $0.id == id }
+        save()
+    }
+
+    func addToPlaylist(_ track: Track, playlistId: String) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == playlistId }) else { return }
+        userPlaylists[index].tracks.removeAll { $0.videoId == track.videoId }
+        userPlaylists[index].tracks.insert(track, at: 0)
+        save()
+    }
+
+    func removeFromPlaylist(at offsets: IndexSet, playlistId: String) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == playlistId }) else { return }
+        userPlaylists[index].tracks.remove(atOffsets: offsets)
         save()
     }
 

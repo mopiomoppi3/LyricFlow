@@ -387,18 +387,83 @@ struct ReleaseTracksView: View {
 
 struct LibraryView: View {
     @EnvironmentObject private var player: PlayerController
+    @EnvironmentObject private var library: LibraryStore
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
+    @State private var showSettings = false
+    @State private var showCreatePlaylist = false
+    @State private var newPlaylistName = ""
+    @State private var playlistSort = 0 // 0 = recent, 1 = name
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
+
+    private var sortedPlaylists: [UserPlaylist] {
+        playlistSort == 1
+            ? library.userPlaylists.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+            : library.userPlaylists
+    }
 
     var body: some View {
         List {
             Section {
-                Text("ライブラリ")
-                    .font(.largeTitle.weight(.bold))
+                // Title row with the header controls
+                // modelled on the real app (the user's
+                // reference, 2026-12-09): a pill holding
+                // create-playlist and sort buttons, and
+                // the account button beside it.
+                HStack(alignment: .center, spacing: 10) {
+                    Text("ライブラリ")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    HStack(spacing: 0) {
+                        Button {
+                            newPlaylistName = ""
+                            showCreatePlaylist = true
+                        } label: {
+                            Image(systemName: "text.badge.plus")
+                                .font(.system(size: 17))
+                                .frame(width: 42, height: 40)
+                        }
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button {
+                                playlistSort = 0
+                            } label: {
+                                if playlistSort == 0 {
+                                    Label("最近追加した順", systemImage: "checkmark")
+                                } else {
+                                    Text("最近追加した順")
+                                }
+                            }
+                            Button {
+                                playlistSort = 1
+                            } label: {
+                                if playlistSort == 1 {
+                                    Label("名前順", systemImage: "checkmark")
+                                } else {
+                                    Text("名前順")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "checklist")
+                                .font(.system(size: 17))
+                                .frame(width: 42, height: 40)
+                        }
+                    }
                     .foregroundStyle(.primary)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
-                    .listRowSeparator(.hidden)
+                    .background(Color(.secondarySystemBackground), in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
+                .listRowSeparator(.hidden)
             }
             Section {
                 NavigationLink {
@@ -417,10 +482,67 @@ struct LibraryView: View {
                     menuRow(icon: "rectangle.stack.fill", title: "アルバム")
                 }
             }
+            Section {
+                // Playlists in a two-column grid under
+                // the menu rows, like the real app: the
+                // favourites playlist first (white
+                // artwork, red filled star), then the
+                // user's own playlists.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
+                    NavigationLink {
+                        LocalPlaylistPageView(source: .favorites)
+                    } label: {
+                        playlistCard(name: "お気に入り", count: library.favorites.count) {
+                            FavouritesArtworkView()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(sortedPlaylists) { playlist in
+                        NavigationLink {
+                            LocalPlaylistPageView(source: .user(playlist.id))
+                        } label: {
+                            playlistCard(name: playlist.name, count: playlist.tracks.count) {
+                                UserPlaylistArtworkView(track: playlist.tracks.first)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16))
+                .listRowSeparator(.hidden)
+            }
         }
         .listStyle(.plain)
         .toolbar(.hidden, for: .navigationBar)
         .floatingChromeInset(player: player)
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .alert("新規プレイリスト", isPresented: $showCreatePlaylist) {
+            TextField("プレイリスト名", text: $newPlaylistName)
+            Button("作成") {
+                let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
+                library.createPlaylist(name: name.isEmpty ? "プレイリスト" : name)
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
+    }
+
+    private func playlistCard<Artwork: View>(name: String, count: Int, @ViewBuilder artwork: () -> Artwork) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            artwork()
+                .aspectRatio(1, contentMode: .fit)
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text("\(count)曲")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func menuRow(icon: String, title: String) -> some View {
@@ -433,6 +555,173 @@ struct LibraryView: View {
                 .foregroundStyle(.primary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// The favourites playlist's artwork: a white square
+/// with a filled red star (the user's spec, 2026-12-09).
+struct FavouritesArtworkView: View {
+    var body: some View {
+        ZStack {
+            Color.white
+            Image(systemName: "star.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(.red)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.08), lineWidth: 1))
+    }
+}
+
+/// A user playlist's artwork: its first track's jacket,
+/// or a plain note placeholder while it is empty.
+struct UserPlaylistArtworkView: View {
+    var track: Track?
+
+    var body: some View {
+        ZStack {
+            Color(.secondarySystemBackground)
+            if let url = track?.thumbnailURL {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    }
+                }
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: 34))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// A local playlist page: the favourites playlist
+/// (live from the library) or one user playlist, with
+/// the same header and play/shuffle controls as the
+/// remote playlist page.
+struct LocalPlaylistPageView: View {
+    enum Source: Equatable {
+        case favorites
+        case user(String)
+    }
+
+    var source: Source
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @Environment(\.dismiss) private var dismiss
+
+    private var userPlaylist: UserPlaylist? {
+        if case .user(let id) = source {
+            return library.userPlaylists.first { $0.id == id }
+        }
+        return nil
+    }
+
+    private var tracks: [Track] {
+        switch source {
+        case .favorites: return library.favorites
+        case .user: return userPlaylist?.tracks ?? []
+        }
+    }
+
+    private var title: String {
+        switch source {
+        case .favorites: return "お気に入り"
+        case .user: return userPlaylist?.name ?? "プレイリスト"
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 10) {
+                    headerArtwork
+                        .frame(width: 200, height: 200)
+                        .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 8)
+                    Text(title)
+                        .font(.title3.weight(.bold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    Text("\(tracks.count)曲")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if !tracks.isEmpty {
+                        HStack(spacing: 12) {
+                            playButton(shuffle: false)
+                            playButton(shuffle: true)
+                        }
+                        .padding(.top, 6)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+                .listRowSeparator(.hidden)
+            }
+            Section {
+                if tracks.isEmpty {
+                    Text(source == .favorites ? "お気に入りの曲はまだありません" : "曲はまだありません。プレイヤーのメニューから追加できます")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(tracks) { track in
+                    SongRow(track: track, queue: tracks)
+                }
+                .onDelete { offsets in
+                    switch source {
+                    case .favorites:
+                        library.removeFavorites(at: offsets)
+                    case .user(let id):
+                        library.removeFromPlaylist(at: offsets, playlistId: id)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if case .user(let id) = source {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("プレイリストを削除", role: .destructive) {
+                            library.deletePlaylist(id: id)
+                            dismiss()
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .floatingChromeInset(player: player)
+    }
+
+    @ViewBuilder
+    private var headerArtwork: some View {
+        switch source {
+        case .favorites:
+            FavouritesArtworkView()
+        case .user:
+            UserPlaylistArtworkView(track: tracks.first)
+        }
+    }
+
+    private func playButton(shuffle: Bool) -> some View {
+        Button {
+            let queue = shuffle ? tracks.shuffled() : tracks
+            if let first = queue.first {
+                player.select(first, library: library, queue: queue)
+            }
+        } label: {
+            Label(shuffle ? "シャッフル" : "再生", systemImage: shuffle ? "shuffle" : "play.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.secondary.opacity(0.15), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
