@@ -133,7 +133,16 @@ struct PlayerView: View {
                             volumeRow.offset(y: -5)
                             bottomRow.offset(y: -5)
                         }
-                        .frame(height: controlsHidden ? 0 : 274, alignment: .top)
+                        // +16 while a route name shows:
+                        // the name is an overlay hanging
+                        // 15 pt below the bottom row, and
+                        // this container's clip cut it off
+                        // entirely (the user's report,
+                        // 2026-12-09) — the extra height
+                        // opens the space it lives in
+                        // without moving any content (the
+                        // frame is top-aligned).
+                        .frame(height: controlsHidden ? 0 : (externalRouteName == nil ? 274 : 290), alignment: .top)
                         .clipped()
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)
