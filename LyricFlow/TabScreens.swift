@@ -2076,6 +2076,28 @@ struct GenrePageView: View {
     @State private var songs: [Track] = []
     @State private var playlists: [ReleaseItem] = []
     @State private var loaded = false
+    /// Album artwork resolved per track (videoId ->
+    /// URL string) for tracks whose own thumbnail is
+    /// a YouTube video still.
+    @State private var artworks: [String: String] = [:]
+
+    /// Playlist tracks carry video thumbnails
+    /// (i.ytimg.com stills from the MV), never album
+    /// art — verified against the live playlist
+    /// response (2026-12-10). The standing rule is
+    /// that artwork is never an MV still, so those
+    /// tracks show a placeholder until their album
+    /// artwork resolves.
+    private static func isVideoThumbnail(_ urlString: String) -> Bool {
+        urlString.contains("ytimg.com")
+    }
+
+    private func displayArtworkURL(for track: Track) -> URL? {
+        if Self.isVideoThumbnail(track.thumbnailURLString) {
+            return artworks[track.videoId].flatMap { URL(string: $0) }
+        }
+        return track.thumbnailURL
+    }
 
     var body: some View {
         ScrollView {
@@ -2091,7 +2113,7 @@ struct GenrePageView: View {
                                         player.select(track, library: library, queue: songs)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            artwork(track.thumbnailURL, size: 160, radius: 10)
+                                            artwork(displayArtworkURL(for: track), size: 160, radius: 10)
                                             Text(track.title)
                                                 .font(.subheadline.weight(.medium))
                                                 .foregroundStyle(.primary)
@@ -2177,6 +2199,25 @@ struct GenrePageView: View {
                 songs = (try? await InnertubeClient.shared.searchSongs(query: category.query)) ?? []
             }
             loaded = true
+            // Resolve album artwork for the tracks
+            // whose thumbnail is a video still, in
+            // parallel; each card fills in as its
+            // artwork lands.
+            let videoTracks = songs.filter { Self.isVideoThumbnail($0.thumbnailURLString) }
+            if !videoTracks.isEmpty {
+                await withTaskGroup(of: (String, String?).self) { group in
+                    for track in videoTracks {
+                        group.addTask {
+                            (track.videoId, await InnertubeClient.shared.albumArtworkURL(for: track))
+                        }
+                    }
+                    for await (videoId, url) in group {
+                        if let url {
+                            artworks[videoId] = url
+                        }
+                    }
+                }
+            }
         }
     }
 
