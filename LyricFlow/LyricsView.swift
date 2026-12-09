@@ -206,7 +206,13 @@ private func lyricWeightName(for text: String, base: String) -> String {
     var other = 0
     for scalar in text.unicodeScalars {
         let v = scalar.value
-        if (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F) {
+        // Korean (Hangul) counts with Latin here: the
+        // system font renders it light at the same
+        // nominal weight too, so Korean-dominant lines
+        // take the same one-step bump (the user's
+        // request, 2026-12-09).
+        if (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F)
+            || (v >= 0xAC00 && v <= 0xD7A3) || (v >= 0x1100 && v <= 0x11FF) || (v >= 0x3130 && v <= 0x318F) {
             latin += 1
         } else if v > 0x7F {
             other += 1
@@ -242,7 +248,10 @@ private func oneStepUpWeight(_ name: String) -> String {
 private func latinSegments(of text: String) -> [(text: String, isLatin: Bool)] {
     func isLatinLetter(_ ch: Character) -> Bool {
         guard ch.unicodeScalars.count == 1, let v = ch.unicodeScalars.first?.value else { return false }
+        // Hangul included with Latin: Korean runs take
+        // the same one-step weight bump (2026-12-09).
         return (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F)
+            || (v >= 0xAC00 && v <= 0xD7A3) || (v >= 0x1100 && v <= 0x11FF) || (v >= 0x3130 && v <= 0x318F)
     }
     var runs: [(text: String, isLatin: Bool)] = []
     for ch in text {
@@ -1329,8 +1338,12 @@ struct SyncedLyricsScroller: View, Equatable {
         // in place when the last line ends — they are
         // never scrolled to (the focus-change handler
         // skips them as a target).
-        let lastLinePos = (pos > 0 && items[pos - 1].lineIndex != nil) ? pos - 1 : pos
-        let isCurrent = followPos >= lastLinePos
+        // Sharp only once the credits themselves hold
+        // the focus — that is, after the last lyric line
+        // has ended (the user's correction, 2026-12-09;
+        // until v2.24 they lit up as soon as the last
+        // line started).
+        let isCurrent = followPos >= pos
         let distance = isCurrent ? 0 : (pos - followPos)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
@@ -1372,8 +1385,15 @@ struct SyncedLyricsScroller: View, Equatable {
         // focus leaves it.
         let adjustedNow = player.currentTime + timingOffset
         let isCurrent = line.index == focusLineIndex
+        // While the CREDITS hold the focus, the last
+        // line keeps its active appearance — only its
+        // highlight goes away; it does not blur or
+        // shrink back like a passed line (the user's
+        // correction, 2026-12-09).
+        let focusIsCredits = items.indices.contains(followPos) && items[followPos].isCredits
+        let keepActiveLook = focusIsCredits && line.index == referenceLineIndex
         var rawDistance = abs(line.index - referenceLineIndex)
-        if focusLineIndex == nil, line.index == referenceLineIndex {
+        if focusLineIndex == nil, line.index == referenceLineIndex, !keepActiveLook {
             // The line just before the dots/credits: it has
             // finished, so it takes the passed-line distance
             // instead of staying at active distance 0.
@@ -1386,16 +1406,17 @@ struct SyncedLyricsScroller: View, Equatable {
         // presence of a line about to be sung, which
         // read as the finished line still being lit
         // (the user's report, 2026-12-08).
-        let alreadySung = !isCurrent && (line.index < referenceLineIndex
+        let alreadySung = !isCurrent && !keepActiveLook && (line.index < referenceLineIndex
             || (focusLineIndex == nil && line.index == referenceLineIndex))
         let appearanceDistance = distance + (alreadySung ? 1 : 0)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
-        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
-        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
+        let lit = isCurrent || keepActiveLook
+        let blurRadius: CGFloat = (lit || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
+        let baseOpacity: Double = lit ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
+        let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
         // off (the user's request, 2026-12-08): the
         // sweep view and the plain view are stacked and
