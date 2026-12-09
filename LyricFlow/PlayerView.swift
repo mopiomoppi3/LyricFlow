@@ -1420,21 +1420,29 @@ struct MarqueeText: View {
     }
 
     /// The edge fade the user asked for: whichever edge
-    /// currently cuts the text off fades out over 18pt;
+    /// currently cuts the text off fades out over 30pt;
     /// an edge the text does not reach stays solid. At
     /// rest the right edge fades; scrolled to the end,
     /// the left one does. When the text fits, both
     /// fades are zero and the mask is solid throughout.
+    /// The zone was 18pt with a straight ramp until
+    /// v2.52 — on device neither edge read as faded at
+    /// all (the user's report, 2026-12-10), so the
+    /// zone is wider now and the ramp drops faster in
+    /// its outer half, which makes the fade unmissable
+    /// on bold glyphs.
     private var edgeFadeMask: some View {
-        let fade: CGFloat = 18
+        let fade: CGFloat = 30
         let leftFade = min(max(-offsetX / fade, 0), 1)
         let rightFade = min(max((overflow + offsetX) / fade, 0), 1)
         let zone = width > 0 ? min(fade / width, 0.5) : 0
         return LinearGradient(
             stops: [
                 .init(color: .black.opacity(1 - Double(leftFade)), location: 0),
+                .init(color: .black.opacity(1 - Double(leftFade) * 0.45), location: zone * 0.5),
                 .init(color: .black, location: zone),
                 .init(color: .black, location: 1 - zone),
+                .init(color: .black.opacity(1 - Double(rightFade) * 0.45), location: 1 - zone * 0.5),
                 .init(color: .black.opacity(1 - Double(rightFade)), location: 1)
             ],
             startPoint: .leading,
@@ -1451,15 +1459,19 @@ struct MarqueeText: View {
             fadeOpacity = 1
         }
         guard overflow > 4, width > 0 else { return }
-        // 24pt/s, with long holds at both ends: the
+        // 30pt/s (24pt/s x 1.25, the user's request,
+        // 2026-12-10), with long holds at both ends: the
         // 36pt/s scroll and the quick restart both
         // felt rushed (the user's report, 2026-12-08).
-        let scrollDuration = Double(overflow) / 24.0
+        let scrollDuration = Double(overflow) / 30.0
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
                 if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: scrollDuration)) {
+                // Constant speed, no easing into or out
+                // of the scroll (the user's request,
+                // 2026-12-10).
+                withAnimation(.linear(duration: scrollDuration)) {
                     offsetX = -overflow
                 }
                 try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 2.0) * 1_000_000_000))
