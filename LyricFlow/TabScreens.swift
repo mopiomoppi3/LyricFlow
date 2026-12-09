@@ -1806,23 +1806,32 @@ struct ArtistPageView: View {
             // (the user's request, 2026-12-08: ぼかし＋
             // グラデーション).
             heroImage(width: width, height: 286)
-                .blur(radius: 22)
+                .blur(radius: 30)
                 .mask(
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: 0.62),
-                            .init(color: .black, location: 0.95)
+                            .init(color: .clear, location: 0.45),
+                            .init(color: .black, location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
+            // The tint settles over 170pt with a soft
+            // mid-stop: at 84pt with a straight ramp the
+            // photo dissolved into the flat tint too
+            // abruptly next to the reference (the
+            // user's report, 2026-12-10).
             LinearGradient(
-                colors: [Color.clear, tintColor],
+                stops: [
+                    .init(color: tintColor.opacity(0), location: 0),
+                    .init(color: tintColor.opacity(0.55), location: 0.55),
+                    .init(color: tintColor, location: 1)
+                ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(width: width, height: 84)
+            .frame(width: width, height: 170)
             // Top scrim: with some photos the subjects
             // reach the very top and collide with the
             // Dynamic Island, the status bar and the
