@@ -50,11 +50,21 @@ final class LyricsClient {
     /// line — which never carries the artist's name — is safe.
     static func strippingTitleHeader(_ result: LyricsResult, track: Track) -> LyricsResult {
         let title = normalizedForMatch(track.title)
-        let artist = normalizedForMatch(track.artist)
-        guard title.count >= 2, artist.count >= 2 else { return result }
+        // Match against the raw artist AND the cleaned
+        // display artist: for singles whose stored
+        // artist is a byline fragment ("シングル •
+        // 2026年"), the header line carries the real
+        // artist name, which only the display artist
+        // recovers — with the raw value alone the
+        // header survived (the user's report with
+        // Brand New, 2026-12-09).
+        let artistCandidates = [track.artist, track.displayArtist]
+            .map { normalizedForMatch($0) }
+            .filter { $0.count >= 2 }
+        guard title.count >= 2, !artistCandidates.isEmpty else { return result }
         func isHeader(_ text: String) -> Bool {
             let n = normalizedForMatch(text)
-            return n.contains(title) && n.contains(artist)
+            return n.contains(title) && artistCandidates.contains { n.contains($0) }
         }
         // Split headers: some providers print the title
         // and the artist across two lines ("Yes! 東京 -"
@@ -66,18 +76,20 @@ final class LyricsClient {
         // title+artist string, the pair contains the
         // title, and it contains a 4+ character fragment
         // of the artist.
-        let combined = title + artist
         func isSplitHeader(_ a: String, _ b: String) -> Bool {
             let na = normalizedForMatch(a)
             let nb = normalizedForMatch(b)
             guard na.count >= 2, nb.count >= 2 else { return false }
-            guard combined.contains(na), combined.contains(nb) else { return false }
             let joined = na + nb
             guard joined.contains(title) else { return false }
-            let artistChars = Array(artist)
-            guard artistChars.count >= 4 else { return false }
-            for i in 0...(artistChars.count - 4) {
-                if joined.contains(String(artistChars[i..<(i + 4)])) { return true }
+            for artist in artistCandidates {
+                let combined = title + artist
+                guard combined.contains(na), combined.contains(nb) else { continue }
+                let artistChars = Array(artist)
+                guard artistChars.count >= 4 else { continue }
+                for i in 0...(artistChars.count - 4) {
+                    if joined.contains(String(artistChars[i..<(i + 4)])) { return true }
+                }
             }
             return false
         }
