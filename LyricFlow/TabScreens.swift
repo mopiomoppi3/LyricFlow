@@ -1175,17 +1175,9 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 ZStack {
                     Color.secondary.opacity(0.15)
-                    if let url = artist.thumbnailURL {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 52, height: 52)
-                                    .clipShape(Circle())
-                            }
-                        }
-                    }
+                    ArtistThumbView(url: artist.thumbnailURL)
+                        .frame(width: 52, height: 52)
+                        .clipShape(Circle())
                 }
                 .frame(width: 52, height: 52)
                 .clipShape(Circle())
@@ -2162,6 +2154,106 @@ struct PlaylistPageView: View {
     }
 }
 
+private struct AlbumActionRowTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+/// Artist thumbnails with their baked-in white
+/// margins trimmed away. Some channel images (Mrs.
+/// GREEN APPLE is the known case) are a wide photo
+/// sitting off-centre in a white square canvas, so
+/// the circular clip showed a cut, off-centre
+/// rectangle instead of a round icon (the user's
+/// reports, 2026-12-09). Cropping to the non-white
+/// content centres the photo inside the circle.
+private struct ArtistThumbView: View {
+    let url: URL?
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.secondary.opacity(0.15)
+            }
+        }
+        .task(id: url?.absoluteString ?? "") {
+            guard let url else { return }
+            if let cached = ArtistThumbCache.shared.image(for: url) {
+                image = cached
+                return
+            }
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let loaded = UIImage(data: data) else { return }
+            let trimmed = Self.whiteMarginTrimmed(loaded) ?? loaded
+            ArtistThumbCache.shared.store(trimmed, for: url)
+            image = trimmed
+        }
+    }
+
+    /// Crops the image to its non-white content when
+    /// white margins take a real share of the frame.
+    static func whiteMarginTrimmed(_ image: UIImage) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        let w = cg.width, h = cg.height
+        guard w > 8, h > 8 else { return nil }
+        let sw = 90
+        let sh = max(1, Int(Double(h) * 90.0 / Double(w)))
+        var pixels = [UInt8](repeating: 0, count: sw * sh * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: sw, height: sh,
+                                      bitsPerComponent: 8, bytesPerRow: sw * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: sw, height: sh))
+            return true
+        }
+        guard drawn else { return nil }
+        var minX = sw, minY = sh, maxX = -1, maxY = -1
+        for y in 0..<sh {
+            for x in 0..<sw {
+                let i = (y * sw + x) * 4
+                if pixels[i] < 242 || pixels[i + 1] < 242 || pixels[i + 2] < 242 {
+                    if x < minX { minX = x }
+                    if x > maxX { maxX = x }
+                    if y < minY { minY = y }
+                    if y > maxY { maxY = y }
+                }
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        // Bitmap-context rows run bottom-up, so the
+        // buffer's y axis is flipped against the
+        // image's; convert before cropping.
+        let fx = Double(w) / Double(sw)
+        let fy = Double(h) / Double(sh)
+        let top = Double(sh - 1 - maxY) * fy
+        let bottom = Double(sh - 1 - minY) * fy
+        var rect = CGRect(x: Double(minX) * fx, y: top,
+                          width: Double(maxX - minX + 1) * fx,
+                          height: bottom - top + fy)
+        if rect.width > Double(w) * 0.92 && rect.height > Double(h) * 0.92 { return nil }
+        if rect.width < 10 || rect.height < 10 { return nil }
+        rect = rect.insetBy(dx: -rect.width * 0.02, dy: -rect.height * 0.02)
+            .intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        guard rect.width >= 10, rect.height >= 10,
+              let cropped = cg.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
+    }
+}
+
+private final class ArtistThumbCache {
+    static let shared = ArtistThumbCache()
+    private let cache = NSCache<NSURL, UIImage>()
+    func image(for url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
+    func store(_ image: UIImage, for url: URL) { cache.setObject(image, forKey: url as NSURL) }
+}
+
 struct AlbumPageView: View {
     var item: ReleaseItem
     var showsDoneButton: Bool = true
@@ -2183,6 +2275,12 @@ struct AlbumPageView: View {
     /// a bullet when no track on the album is
     /// favourited (the user's request, 2026-12-09).
     @State private var popularTrackId: String? = nil
+    /// The action row's top edge in the scroll
+    /// coordinate space; when it scrolls up out of
+    /// view, a compact copy of the row pins to the
+    /// top like the reference app (the user's
+    /// request, 2026-12-09).
+    @State private var actionRowTop: CGFloat = .greatestFiniteMagnitude
 
     private var tintColor: Color { Color(tint) }
 
@@ -2207,11 +2305,19 @@ struct AlbumPageView: View {
     }
 
     var body: some View {
+        ZStack(alignment: .top) {
         ScrollView {
             VStack(spacing: 22) {
                 header
                 if let page {
                     actionRow(page)
+                        .background {
+                            GeometryReader { geo in
+                                Color.clear.preference(
+                                    key: AlbumActionRowTopKey.self,
+                                    value: geo.frame(in: .named("albumScroll")).minY)
+                            }
+                        }
                     if !page.description.isEmpty {
                         descriptionBlock(page)
                     }
@@ -2234,6 +2340,15 @@ struct AlbumPageView: View {
             .padding(.top, 22)
             .frame(maxWidth: .infinity)
         }
+        .coordinateSpace(name: "albumScroll")
+        .onPreferenceChange(AlbumActionRowTopKey.self) { actionRowTop = $0 }
+        if let page, actionRowTop < 56 {
+            pinnedActionBar(page)
+                .transition(.opacity)
+                .zIndex(1)
+        }
+        }
+        .animation(.easeInOut(duration: 0.25), value: actionRowTop < 56)
         .background {
             LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -2355,7 +2470,7 @@ struct AlbumPageView: View {
             .shadow(color: .black.opacity(isLight ? 0.18 : 0.3), radius: 18, x: 0, y: 9)
             Text(page?.title ?? item.title)
                 .padding(.top, 20)
-                .font(.system(size: 26, weight: .bold))
+                .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -2365,7 +2480,7 @@ struct AlbumPageView: View {
                 } label: {
                     Text(page.artist)
                         .padding(.top, 7)
-                        .font(.system(size: 20))
+                        .font(.system(size: 19))
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
                 }
@@ -2376,7 +2491,7 @@ struct AlbumPageView: View {
                 if !meta.isEmpty {
                     Text(meta)
                         .padding(.top, 9)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(secondaryText)
                 }
             }
@@ -2435,6 +2550,69 @@ struct AlbumPageView: View {
         }
     }
 
+    /// The compact action row that pins to the top
+    /// once the real one has scrolled away, mirroring
+    /// the reference app's scrolled state (the user's
+    /// request, 2026-12-09): shuffle, play, and the
+    /// library toggle over a blurred tint.
+    private func pinnedActionBar(_ page: AlbumPageData) -> some View {
+        HStack(spacing: 16) {
+            Button {
+                let shuffled = page.tracks.shuffled()
+                if let first = shuffled.first {
+                    player.select(first, library: library, queue: shuffled)
+                }
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(circleFill, in: Circle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                if let first = page.tracks.first {
+                    player.select(first, library: library, queue: page.tracks)
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("再生")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .foregroundStyle(isLight ? .white : .black.opacity(0.85))
+                .frame(maxWidth: 200)
+                .frame(height: 44)
+                .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Button {
+                favoriteTock()
+                library.toggleFavoriteAlbum(item)
+            } label: {
+                Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(circleFill, in: Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(tintColor.opacity(isLight ? 0.5 : 0.4))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(separatorColor).frame(height: 0.5)
+        }
+    }
+
     /// The album's editorial description when YouTube
     /// Music carries one, three lines with an expand
     /// button like the reference.
@@ -2459,6 +2637,12 @@ struct AlbumPageView: View {
     private func trackList(_ page: AlbumPageData) -> some View {
         let anyFavorite = page.tracks.contains { library.isFavorite($0) }
         return VStack(spacing: 0) {
+            if !page.tracks.isEmpty {
+                Rectangle()
+                    .fill(separatorColor)
+                    .frame(height: 0.5)
+                    .padding(.leading, 4)
+            }
             if page.tracks.isEmpty {
                 Text("曲が見つかりませんでした")
                     .foregroundStyle(secondaryText)
@@ -2491,11 +2675,11 @@ struct AlbumPageView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Text("\(index + 1)")
-                                .font(.subheadline)
+                                .font(.system(size: 14))
                                 .foregroundStyle(secondaryText)
                                 .frame(width: 16, alignment: .trailing)
                             Text(track.title)
-                                .font(.body)
+                                .font(.system(size: 16))
                                 .foregroundStyle(primaryText)
                                 .lineLimit(1)
                             Spacer()
@@ -2532,6 +2716,12 @@ struct AlbumPageView: View {
                         .frame(height: 0.5)
                         .padding(.leading, 38)
                 }
+            }
+            if !page.tracks.isEmpty {
+                Rectangle()
+                    .fill(separatorColor)
+                    .frame(height: 0.5)
+                    .padding(.leading, 4)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
