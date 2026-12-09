@@ -1906,7 +1906,8 @@ struct AlbumPageView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 22)
             .frame(maxWidth: .infinity)
         }
         .background {
@@ -2002,7 +2003,7 @@ struct AlbumPageView: View {
     /// artist (a button — it opens the artist page),
     /// and a small meta line.
     private var header: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             Group {
                 if let url = page?.thumbnailURL ?? item.thumbnailURL {
                     AsyncImage(url: url) { phase in
@@ -2017,7 +2018,7 @@ struct AlbumPageView: View {
                     Color.secondary.opacity(0.15)
                 }
             }
-            .frame(width: 270, height: 270)
+            .frame(width: 258, height: 258)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
@@ -2025,7 +2026,8 @@ struct AlbumPageView: View {
             }
             .shadow(color: .black.opacity(isLight ? 0.18 : 0.3), radius: 18, x: 0, y: 9)
             Text(page?.title ?? item.title)
-                .font(.system(size: 24, weight: .bold))
+                .padding(.top, 20)
+                .font(.system(size: 26, weight: .bold))
                 .foregroundStyle(primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -2034,7 +2036,8 @@ struct AlbumPageView: View {
                     ArtistNamePageView(name: page.artist)
                 } label: {
                     Text(page.artist)
-                        .font(.system(size: 19))
+                        .padding(.top, 7)
+                        .font(.system(size: 20))
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
                 }
@@ -2044,7 +2047,8 @@ struct AlbumPageView: View {
                     .joined(separator: " ・ ")
                 if !meta.isEmpty {
                     Text(meta)
-                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.top, 9)
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(secondaryText)
                 }
             }
@@ -2058,8 +2062,7 @@ struct AlbumPageView: View {
     /// Playing no longer closes the page (the user's
     /// report, 2026-12-08).
     private func actionRow(_ page: AlbumPageData) -> some View {
-        HStack(spacing: 20) {
-            Spacer()
+        HStack(spacing: 16) {
             Button {
                 let shuffled = page.tracks.shuffled()
                 if let first = shuffled.first {
@@ -2085,7 +2088,7 @@ struct AlbumPageView: View {
                         .font(.system(size: 16, weight: .semibold))
                 }
                 .foregroundStyle(isLight ? .white : .black.opacity(0.85))
-                .frame(width: 176, height: 48)
+                .frame(width: 156, height: 44)
                 .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
                 .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
             }
@@ -2101,7 +2104,6 @@ struct AlbumPageView: View {
                     .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
-            Spacer()
         }
     }
 
