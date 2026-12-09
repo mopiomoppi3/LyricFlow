@@ -12,7 +12,6 @@ struct PlayerView: View {
     @State private var showHistory: Bool = false
     @State private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
-    @State private var showArtistAlbumMenu = false
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
     /// The drag-to-dismiss offset, owned by the overlay
     /// shell (see FullPlayerOverlay in ContentView): this
@@ -163,11 +162,6 @@ struct PlayerView: View {
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
-        }
-        .confirmationDialog("表示先", isPresented: $showArtistAlbumMenu, titleVisibility: .hidden) {
-            Button("アーティストページ") { openArtist() }
-            Button("アルバムページ") { openAlbum() }
-            Button("キャンセル", role: .cancel) {}
         }
         .sheet(isPresented: $showLyricsSettings) {
             if let track = player.currentTrack {
@@ -441,11 +435,20 @@ struct PlayerView: View {
                     LoadingDotsView()
                 }
             }
-            Button {
-                // Not straight to the artist page: a
-                // chooser asks artist page or album page
-                // (the user's request, 2026-12-09).
-                showArtistAlbumMenu = true
+            // Not straight to the artist page: the
+            // name itself is a Menu of the same type
+            // as the ellipsis menu (the user's
+            // request, 2026-12-09), offering the
+            // artist page or the album page with the
+            // same labels and icons as the player
+            // menu's items.
+            Menu {
+                Button(action: openArtist) {
+                    Label("アーティストを表示", systemImage: "music.mic")
+                }
+                Button(action: openAlbum) {
+                    Label("アルバムを表示", systemImage: "square.stack")
+                }
             } label: {
                 MarqueeText(
                     text: track.displayArtist,
@@ -455,7 +458,6 @@ struct PlayerView: View {
                     width: min(artistTextWidth, titleWidth)
                 )
             }
-            .buttonStyle(.plain)
         }
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
