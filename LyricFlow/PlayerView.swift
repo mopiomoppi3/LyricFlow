@@ -313,7 +313,9 @@ struct PlayerView: View {
         controlsHideTask?.cancel()
         guard showLyrics, !showHistory else { return }
         controlsHideTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // 8s: the 4s auto-hide in lyrics mode was
+            // too fast (the user's report, 2026-12-10).
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
             guard !Task.isCancelled, showLyrics, !showHistory else { return }
             withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
         }
