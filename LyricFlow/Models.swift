@@ -26,7 +26,7 @@ struct Track: Identifiable, Codable, Hashable {
         var parts = artist
             .components(separatedBy: " \u{2022} ")
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") && !$0.contains("再生回数") && !$0.contains("視聴回数") }
         if parts.count == 1, let only = parts.first, only.contains("・") {
             // A byline joined with ・ instead of the
             // bullet ("アルバム・Artist・"): split it
@@ -53,6 +53,18 @@ struct Track: Identifiable, Codable, Hashable {
         // artist): show nothing rather than the
         // fragment (the user's report, 2026-12-09).
         return name ?? ""
+    }
+
+    /// The album name for display and album search:
+    /// empty when the stored album is really a view
+    /// count that slipped in from a byline (older
+    /// saves can still hold one).
+    var displayAlbum: String {
+        if album.contains("再生回数") || album.contains("視聴回数")
+            || album.contains("回視聴") || album.contains("views") {
+            return ""
+        }
+        return album
     }
 
     static func parseDuration(_ text: String) -> Int {

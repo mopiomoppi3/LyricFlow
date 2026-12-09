@@ -178,6 +178,18 @@ final class InnertubeClient {
                 if num.hasSuffix("B"), let v = Double(num.dropLast()) { return v * 1_000_000_000 }
                 if let v = Double(num) { return v }
             }
+            if s.contains("再生回数") || s.contains("視聴回数") {
+                var num = s
+                    .replacingOccurrences(of: "再生回数", with: "")
+                    .replacingOccurrences(of: "視聴回数", with: "")
+                    .replacingOccurrences(of: ",", with: "")
+                    .replacingOccurrences(of: " ", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                if num.hasSuffix("回") { num = String(num.dropLast()) }
+                if num.hasSuffix("億"), let v = Double(num.dropLast()) { return v * 100_000_000 }
+                if num.hasSuffix("万"), let v = Double(num.dropLast()) { return v * 10_000 }
+                if let v = Double(num) { return v }
+            }
             if s.hasSuffix("回視聴") {
                 let num = String(s.dropLast(3)).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
                 if num.hasSuffix("億"), let v = Double(num.dropLast()) { return v * 100_000_000 }
@@ -870,12 +882,12 @@ final class InnertubeClient {
         var parts = text
             .components(separatedBy: " \u{2022} ")
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+            .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") && !$0.contains("再生回数") && !$0.contains("視聴回数") }
         if parts.count == 1, let only = parts.first, only.contains("・") {
             let sub = only
                 .components(separatedBy: "・")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") }
+                .filter { !$0.isEmpty && !$0.contains("views") && !$0.contains("回視聴") && !$0.contains("再生回数") && !$0.contains("視聴回数") }
             if sub.contains(where: { ["シングル", "アルバム", "EP", "プレイリスト"].contains($0) }) {
                 parts = sub
             }

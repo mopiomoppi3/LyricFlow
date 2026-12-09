@@ -474,7 +474,7 @@ struct PlayerView: View {
                     width: min(artistTextWidth, titleWidth)
                 )
                 ArtistNameMenuButton(
-                    albumTitle: track.album.isEmpty ? track.title : track.album,
+                    albumTitle: track.displayAlbum.isEmpty ? track.title : track.displayAlbum,
                     artistName: track.displayArtist,
                     onAlbum: openAlbum,
                     onArtist: openArtist
@@ -532,7 +532,7 @@ struct PlayerView: View {
 
     private func openAlbum() {
         guard let track = player.currentTrack else { return }
-        let albumName = track.album.isEmpty ? track.title : track.album
+        let albumName = track.displayAlbum.isEmpty ? track.title : track.displayAlbum
         Task {
             if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.artist) {
                 router.openAlbum(item)
