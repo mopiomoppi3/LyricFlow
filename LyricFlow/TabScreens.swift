@@ -9,6 +9,22 @@ import CoreImage
 /// logged in, otherwise the grey default. One
 /// shared view so the tabs can never drift apart
 /// again.
+extension View {
+    /// The library header pill's background: real
+    /// Liquid Glass on iOS 26 (the user's report:
+    /// the pill was a flat fill, not glass), the
+    /// flat capsule fill on older systems.
+    @ViewBuilder
+    func libraryPillBackground() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            self.background(Color(.secondarySystemBackground), in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        }
+    }
+}
+
 struct AccountIconView: View {
     @ObservedObject private var youTubeAuth = YouTubeAuth.shared
 
@@ -456,119 +472,132 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        // The header row is pinned: it sits outside
-        // the list, so scrolling the list never moves
-        // it (the user's request, 2026-12-09).
+        // The header row is pinned above the scroll
+        // view, so scrolling never moves it (the
+        // user's request, 2026-12-09). The content
+        // is a scroll view rather than a list so no
+        // stray disclosure chevron appears beside
+        // the grid cards (the user's report,
+        // 2026-12-09).
         VStack(spacing: 0) {
-            // Title row with the header controls
-            // modelled on the real app (the user's
-            // reference, 2026-12-09): a pill holding
-            // create-playlist and sort buttons, and
-            // the account button beside it.
             HStack(alignment: .center, spacing: 10) {
-                    Text("ライブラリ")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Button {
-                            newPlaylistName = ""
-                            showCreatePlaylist = true
-                        } label: {
-                            Image(systemName: "text.badge.plus")
-                                .font(.system(size: 17))
-                                .frame(width: 42, height: 40)
-                        }
-                        .buttonStyle(.plain)
-                        Menu {
-                            Button {
-                                playlistSort = 0
-                            } label: {
-                                if playlistSort == 0 {
-                                    Label("最近追加した順", systemImage: "checkmark")
-                                } else {
-                                    Text("最近追加した順")
-                                }
-                            }
-                            Button {
-                                playlistSort = 1
-                            } label: {
-                                if playlistSort == 1 {
-                                    Label("名前順", systemImage: "checkmark")
-                                } else {
-                                    Text("名前順")
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "checklist")
-                                .font(.system(size: 17))
-                                .frame(width: 42, height: 40)
-                        }
-                    }
+                Text("ライブラリ")
+                    .font(.largeTitle.weight(.bold))
                     .foregroundStyle(.primary)
-                    .background(Color(.secondarySystemBackground), in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                Spacer()
+                HStack(spacing: 0) {
                     Button {
-                        showSettings = true
+                        newPlaylistName = ""
+                        showCreatePlaylist = true
                     } label: {
-                        AccountIconView()
+                        Image(systemName: "text.badge.plus")
+                            .font(.system(size: 17))
+                            .frame(width: 42, height: 40)
                     }
                     .buttonStyle(.plain)
+                    Menu {
+                        Button {
+                            playlistSort = 0
+                        } label: {
+                            if playlistSort == 0 {
+                                Label("最近追加した順", systemImage: "checkmark")
+                            } else {
+                                Text("最近追加した順")
+                            }
+                        }
+                        Button {
+                            playlistSort = 1
+                        } label: {
+                            if playlistSort == 1 {
+                                Label("名前順", systemImage: "checkmark")
+                            } else {
+                                Text("名前順")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "checklist")
+                            .font(.system(size: 17))
+                            .frame(width: 42, height: 40)
+                    }
                 }
+                .foregroundStyle(.primary)
+                .libraryPillBackground()
+                Button {
+                    showSettings = true
+                } label: {
+                    AccountIconView()
+                }
+                .buttonStyle(.plain)
+            }
             .padding(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
             .frame(maxWidth: .infinity)
             .background(Color(.systemBackground))
-            List {
-            Section {
-                NavigationLink {
-                    LibrarySongListView(kind: .favorites)
-                } label: {
-                    menuRow(icon: "star.fill", title: "お気に入り")
-                }
-                NavigationLink {
-                    LibrarySongListView(kind: .history)
-                } label: {
-                    menuRow(icon: "clock.fill", title: "最近再生した曲")
-                }
-                NavigationLink {
-                    LibraryAlbumListView()
-                } label: {
-                    menuRow(icon: "rectangle.stack.fill", title: "アルバム")
-                }
-            }
-            Section {
-                // Playlists in a two-column grid under
-                // the menu rows, like the real app: the
-                // favourites playlist first (white
-                // artwork, red filled star), then the
-                // user's own playlists.
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
-                    NavigationLink {
-                        LocalPlaylistPageView(source: .favorites)
-                    } label: {
-                        playlistCard(name: "お気に入り", count: library.favorites.count) {
-                            FavouritesArtworkView()
-                        }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    libraryMenuRow(icon: "star.fill", title: "お気に入り") {
+                        LibrarySongListView(kind: .favorites)
                     }
-                    .buttonStyle(.plain)
-                    ForEach(sortedPlaylists) { playlist in
+                    Divider()
+                        .padding(.leading, 56)
+                    libraryMenuRow(icon: "clock.fill", title: "最近再生した曲") {
+                        LibrarySongListView(kind: .history)
+                    }
+                    Divider()
+                        .padding(.leading, 56)
+                    libraryMenuRow(icon: "rectangle.stack.fill", title: "アルバム") {
+                        LibraryAlbumListView()
+                    }
+
+                    // One grid for everything kept in
+                    // the library: the favourites
+                    // playlist, the user's own
+                    // playlists, and the albums and
+                    // singles added to the library
+                    // (the user's request, 2026-12-09).
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
                         NavigationLink {
-                            LocalPlaylistPageView(source: .user(playlist.id))
+                            LocalPlaylistPageView(source: .favorites)
                         } label: {
-                            playlistCard(name: playlist.name, count: playlist.tracks.count) {
-                                UserPlaylistArtworkView(track: playlist.tracks.first)
+                            playlistCard(name: "お気に入り", count: library.favorites.count) {
+                                FavouritesArtworkView()
                             }
                         }
                         .buttonStyle(.plain)
+                        ForEach(sortedPlaylists) { playlist in
+                            NavigationLink {
+                                LocalPlaylistPageView(source: .user(playlist.id))
+                            } label: {
+                                playlistCard(name: playlist.name, count: playlist.tracks.count) {
+                                    UserPlaylistArtworkView(track: playlist.tracks.first)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ForEach(libraryAlbums) { item in
+                            NavigationLink {
+                                AlbumPageView(item: item, showsDoneButton: false)
+                            } label: {
+                                albumCard(item)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ForEach(librarySingles) { item in
+                            NavigationLink {
+                                AlbumPageView(item: item, showsDoneButton: false)
+                            } label: {
+                                albumCard(item)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+                    .padding(EdgeInsets(top: 14, leading: 16, bottom: 24, trailing: 16))
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16))
-                .listRowSeparator(.hidden)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .floatingChromeInset(player: player)
         }
-        .listStyle(.plain)
         .toolbar(.hidden, for: .navigationBar)
-        .floatingChromeInset(player: player)
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -580,7 +609,66 @@ struct LibraryView: View {
             }
             Button("キャンセル", role: .cancel) {}
         }
+    }
+
+    private var libraryAlbums: [ReleaseItem] {
+        library.favoriteAlbums.filter { !isSingleRelease($0) }
+    }
+
+    private var librarySingles: [ReleaseItem] {
+        library.favoriteAlbums.filter { isSingleRelease($0) }
+    }
+
+    private func isSingleRelease(_ item: ReleaseItem) -> Bool {
+        let subtitle = item.subtitle
+        return subtitle.contains("シングル")
+            || subtitle.contains("EP \u{30FB}")
+            || subtitle.hasPrefix("EP")
+    }
+
+    private func libraryMenuRow<Destination: View>(icon: String, title: String, @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 12) {
+                menuRow(icon: icon, title: title)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+
+    private func albumCard(_ item: ReleaseItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                Color(.secondarySystemBackground)
+                if let url = item.thumbnailURL {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        }
+                    }
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(item.subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func playlistCard<Artwork: View>(name: String, count: Int, @ViewBuilder artwork: () -> Artwork) -> some View {
