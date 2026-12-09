@@ -2141,7 +2141,11 @@ enum AppleMusicArtistInfo {
         // user's repeated report). Bumping the key
         // forces one refetch; the guard still keeps
         // any entry with a page-scraped field.
-        "amArtistInfo4:" + name.lowercased()
+        // v5 (2026-12-09): the extractor itself was
+        // broken (see bioText), so every v4 entry has
+        // an empty biography; bump to force a refetch
+        // with the fixed extractor.
+        "amArtistInfo5:" + name.lowercased()
     }
 
     /// Artists whose cached entry has an empty
@@ -2345,12 +2349,52 @@ enum AppleMusicArtistInfo {
                 i = html.index(after: i)
             }
             if let data = ("\"" + raw + "\"").data(using: .utf8),
-               let decoded = try? JSONSerialization.jsonObject(with: data) as? String,
+               let decoded = try? JSONSerialization.jsonObject(with: data, options: [.allowFragments]) as? String,
                decoded.count > 50 {
-                return decoded
+                // .allowFragments is load-bearing: a
+                // bare JSON string is a fragment, and
+                // without the option jsonObject throws,
+                // so EVERY biography was silently
+                // dropped and the artist page's
+                // information button never appeared —
+                // while the page fetch itself succeeded
+                // (the device log, 2026-12-09: bytes,
+                // logo and the "bio": key all present,
+                // extraction still empty). Off-device
+                // checks passed because the Python
+                // re-implementation used json.loads,
+                // which accepts fragments.
+                return cleanedBio(decoded)
             }
             searchFrom = marker.upperBound
         }
         return nil
+    }
+
+    /// The biography text carries light HTML
+    /// (<br><br> between paragraphs): turn breaks
+    /// into newlines, drop any other tags, and
+    /// unescape the common entities, so the about
+    /// sheet shows plain text.
+    private static func cleanedBio(_ bio: String) -> String {
+        var text = bio
+        if let brRegex = try? NSRegularExpression(pattern: "(?i)<br\\s*/?>") {
+            text = brRegex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\n")
+        }
+        if let tagRegex = try? NSRegularExpression(pattern: "<[^>]+>") {
+            text = tagRegex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
+        }
+        text = text
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+        while text.contains("\n\n\n") {
+            text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n")
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
