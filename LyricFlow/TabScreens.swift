@@ -27,21 +27,26 @@ struct HomeView: View {
                 // bar): the empty bar above the large
                 // title read as wasted space on every
                 // tab (the user's report, 2026-12-09).
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Spacer()
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 30))
-                                .foregroundStyle(.gray)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                // Title and account icon on ONE row:
+                // the separate icon row that used to sit
+                // above the title was the extra top space
+                // still visible on Home and Search only
+                // (the user's report, 2026-12-09) —
+                // Library already puts them on one row
+                // and New has no icon row at all.
+                HStack(alignment: .center) {
                     Text("ホーム")
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(.primary)
+                    Spacer()
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 30))
+                            .foregroundStyle(.gray)
+                    }
+                    .buttonStyle(.plain)
                 }
                 if isLoading {
                     HStack {
@@ -885,21 +890,25 @@ struct SearchView: View {
                     // at all (the user asked for the
                     // empty bar to go away and the title
                     // to move up, 2026-12-09). The account
-                    // icon keeps its top-right spot, the
-                    // large title sits right under it.
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Spacer()
-                            Button {
-                                showSettings = true
-                            } label: {
-                                accountIcon
-                            }
-                            .buttonStyle(.plain)
-                        }
+                    // icon keeps its top-right spot, on the
+                    // same row as the large title.
+                    // Title and account icon on ONE row,
+                    // like Library: the separate icon row
+                    // above the title was the extra top
+                    // space still visible on Search (and
+                    // Home) only (the user's report,
+                    // 2026-12-09).
+                    HStack(alignment: .center) {
                         Text("検索")
                             .font(.largeTitle.weight(.bold))
                             .foregroundStyle(.primary)
+                        Spacer()
+                        Button {
+                            showSettings = true
+                        } label: {
+                            accountIcon
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 searchFieldRow
