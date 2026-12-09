@@ -68,23 +68,28 @@ enum TabGlyphs {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
         }
+        // v2.01 proportions (the user's tweaks,
+        // 2026-12-09): the legs about 2pt longer
+        // (eaves raised, bottom lowered), and the
+        // two bottom corners — only those — rounded
+        // a little more strongly.
         let path = UIBezierPath()
-        path.move(to: p(13, 94))
-        path.addQuadCurve(to: p(5, 86), controlPoint: p(5, 94))
-        path.addLine(to: p(5, 45))
-        path.addQuadCurve(to: p(9.8, 35.5), controlPoint: p(5, 39))
-        path.addLine(to: p(44.4, 10.1))
-        path.addQuadCurve(to: p(55.6, 10.1), controlPoint: p(50, 6))
-        path.addLine(to: p(90.2, 35.5))
-        path.addQuadCurve(to: p(95, 45), controlPoint: p(95, 39))
-        path.addLine(to: p(95, 86))
-        path.addQuadCurve(to: p(87, 94), controlPoint: p(95, 94))
-        path.addLine(to: p(63, 94))
-        path.addLine(to: p(63, 61))
-        path.addQuadCurve(to: p(59, 57), controlPoint: p(63, 57))
-        path.addLine(to: p(41, 57))
-        path.addQuadCurve(to: p(37, 61), controlPoint: p(37, 57))
-        path.addLine(to: p(37, 94))
+        path.move(to: p(16, 98))
+        path.addQuadCurve(to: p(5, 87), controlPoint: p(5, 98))
+        path.addLine(to: p(5, 41))
+        path.addQuadCurve(to: p(10, 31.7), controlPoint: p(5, 35))
+        path.addLine(to: p(44.1, 9.8))
+        path.addQuadCurve(to: p(55.9, 9.8), controlPoint: p(50, 6))
+        path.addLine(to: p(90, 31.7))
+        path.addQuadCurve(to: p(95, 41), controlPoint: p(95, 35))
+        path.addLine(to: p(95, 87))
+        path.addQuadCurve(to: p(84, 98), controlPoint: p(95, 98))
+        path.addLine(to: p(63, 98))
+        path.addLine(to: p(63, 63))
+        path.addQuadCurve(to: p(59, 59), controlPoint: p(63, 59))
+        path.addLine(to: p(41, 59))
+        path.addQuadCurve(to: p(37, 63), controlPoint: p(37, 59))
+        path.addLine(to: p(37, 98))
         path.close()
         return path
     }
