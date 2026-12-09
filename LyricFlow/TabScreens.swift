@@ -2179,6 +2179,10 @@ struct AlbumPageView: View {
     /// 2026-12-08).
     @State private var isLight = false
     @State private var showFullDescription = false
+    /// The album's most popular track, marked with
+    /// a bullet when no track on the album is
+    /// favourited (the user's request, 2026-12-09).
+    @State private var popularTrackId: String? = nil
 
     private var tintColor: Color { Color(tint) }
 
@@ -2276,6 +2280,10 @@ struct AlbumPageView: View {
             do {
                 let data = try await InnertubeClient.shared.fetchAlbumPage(item)
                 page = data
+                if !data.tracks.contains(where: { library.isFavorite($0) }) {
+                    popularTrackId = await InnertubeClient.shared.popularTrackId(
+                        among: data.tracks, albumTitle: data.title, artist: data.artist)
+                }
                 if let url = data.thumbnailURL {
                     await loadTint(from: url)
                 }
@@ -2449,29 +2457,43 @@ struct AlbumPageView: View {
     }
 
     private func trackList(_ page: AlbumPageData) -> some View {
-        VStack(spacing: 0) {
+        let anyFavorite = page.tracks.contains { library.isFavorite($0) }
+        return VStack(spacing: 0) {
             if page.tracks.isEmpty {
                 Text("曲が見つかりませんでした")
                     .foregroundStyle(secondaryText)
             }
             ForEach(Array(page.tracks.enumerated()), id: \.element.id) { index, track in
-                HStack(spacing: 10) {
-                    // The reference marks favourited
-                    // tracks with a small star at the
-                    // far left.
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
-                        .frame(width: 12)
-                        .opacity(library.isFavorite(track) ? 1 : 0)
+                HStack(spacing: 4) {
+                    // The far-left marker column (the
+                    // reference's layout): a star for a
+                    // favourited track; when nothing on
+                    // the album is favourited, a bullet
+                    // for the album's most popular track
+                    // instead (the user's requests,
+                    // 2026-12-09). The whole left
+                    // build-up is tighter than before —
+                    // the gap read as too wide.
+                    ZStack {
+                        if library.isFavorite(track) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                        } else if !anyFavorite, track.videoId == popularTrackId {
+                            Circle()
+                                .fill(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                                .frame(width: 5, height: 5)
+                        }
+                    }
+                    .frame(width: 10)
                     Button {
                         player.select(track, library: library, queue: page.tracks)
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             Text("\(index + 1)")
                                 .font(.subheadline)
                                 .foregroundStyle(secondaryText)
-                                .frame(width: 22, alignment: .trailing)
+                                .frame(width: 16, alignment: .trailing)
                             Text(track.title)
                                 .font(.body)
                                 .foregroundStyle(primaryText)
@@ -2508,7 +2530,7 @@ struct AlbumPageView: View {
                     Rectangle()
                         .fill(separatorColor)
                         .frame(height: 0.5)
-                        .padding(.leading, 46)
+                        .padding(.leading, 38)
                 }
             }
         }

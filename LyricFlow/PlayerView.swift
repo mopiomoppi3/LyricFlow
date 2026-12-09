@@ -1598,9 +1598,17 @@ private struct PlayerMenuCluster: View, Equatable {
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Color.white.opacity(0.15)))
                 } else {
+                    // A real hit area: the bare glyph
+                    // is only a few points tall, so taps
+                    // beside the dots missed and the
+                    // button read as dead outside lyrics
+                    // mode (the user's report,
+                    // 2026-12-09).
                     Image(systemName: "ellipsis")
                         .font(.system(size: 21))
                         .foregroundStyle(.white)
+                        .frame(width: 30, height: 40)
+                        .contentShape(Rectangle())
                 }
             }
         }

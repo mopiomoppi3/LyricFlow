@@ -114,6 +114,80 @@ final class InnertubeClient {
         return tracks.filter { !Self.looksChinese($0) }
     }
 
+    /// The album's most popular track, for the album
+    /// page's bullet marker (the user's request,
+    /// 2026-12-09): among the album's tracks, the one
+    /// with the highest view count in a song search
+    /// for the artist (the bylines carry the counts).
+    /// Falls back to the title track — the track whose
+    /// title appears in the album's title — when no
+    /// counts come back. Nil when neither resolves.
+    func popularTrackId(among tracks: [Track], albumTitle: String, artist: String) async -> String? {
+        let normalizedAlbum = LyricsClient.normalizedForMatch(albumTitle)
+        let titleTrack = tracks.first { track in
+            let t = LyricsClient.normalizedForMatch(track.title)
+            return t.count >= 2 && normalizedAlbum.contains(t)
+        }
+        if !artist.isEmpty {
+            var body = webRemixContext()
+            body["query"] = artist
+            body["params"] = "EgWKAQIIAWoKEAoQAxAEEAUQCg=="
+            if let json = try? await post(path: "search", body: body) {
+                var renderers: [[String: Any]] = []
+                collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+                let albumIds = Set(tracks.map(\.videoId))
+                var albumTitles: [String: String] = [:]
+                for track in tracks {
+                    albumTitles[LyricsClient.normalizedForMatch(track.title)] = track.videoId
+                }
+                var bestId = ""
+                var bestViews = 0.0
+                for renderer in renderers {
+                    guard let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2,
+                          let bylineColumn = columns[1]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { continue }
+                    let byline = runText(bylineColumn["text"] as? [String: Any])
+                    guard let views = Self.parseViewCount(byline), views > bestViews else { continue }
+                    var matchedId: String?
+                    if let vid = findWatchVideoId(in: renderer), albumIds.contains(vid) {
+                        matchedId = vid
+                    } else if let titleColumn = columns[0]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] {
+                        let t = LyricsClient.normalizedForMatch(Self.cleanedTitle(runText(titleColumn["text"] as? [String: Any])))
+                        matchedId = albumTitles[t]
+                    }
+                    if let matchedId {
+                        bestId = matchedId
+                        bestViews = views
+                    }
+                }
+                if !bestId.isEmpty { return bestId }
+            }
+        }
+        return titleTrack?.videoId
+    }
+
+    /// A view count out of a byline segment:
+    /// "1.2M views", "123K views", "12,345 views",
+    /// "3.4万回視聴", "1.2億回視聴".
+    static func parseViewCount(_ byline: String) -> Double? {
+        for segment in byline.components(separatedBy: " \u{2022} ") {
+            let s = segment.trimmingCharacters(in: .whitespaces)
+            if s.hasSuffix("views") {
+                let num = s.dropLast(5).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+                if num.hasSuffix("M"), let v = Double(num.dropLast()) { return v * 1_000_000 }
+                if num.hasSuffix("K"), let v = Double(num.dropLast()) { return v * 1_000 }
+                if num.hasSuffix("B"), let v = Double(num.dropLast()) { return v * 1_000_000_000 }
+                if let v = Double(num) { return v }
+            }
+            if s.hasSuffix("回視聴") {
+                let num = String(s.dropLast(3)).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+                if num.hasSuffix("億"), let v = Double(num.dropLast()) { return v * 100_000_000 }
+                if num.hasSuffix("万"), let v = Double(num.dropLast()) { return v * 10_000 }
+                if let v = Double(num) { return v }
+            }
+        }
+        return nil
+    }
+
     /// Glyphs that occur in Chinese text but never in
     /// Japanese: the simplified-only forms (plus a handful
     /// of traditional-only ones). If a track's title,
