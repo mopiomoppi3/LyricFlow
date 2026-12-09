@@ -1394,7 +1394,6 @@ struct MarqueeText: View {
     var width: CGFloat
     @State private var offsetX: CGFloat = 0
     @State private var loopTask: Task<Void, Never>?
-    @State private var fadeOpacity: Double = 1
 
     private var textWidth: CGFloat {
         (text as NSString).size(withAttributes: [.font: uiFont]).width
@@ -1409,7 +1408,6 @@ struct MarqueeText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .offset(x: offsetX)
-            .opacity(fadeOpacity)
             .frame(width: width, height: height, alignment: .leading)
             .clipped()
             .mask(edgeFadeMask)
@@ -1456,7 +1454,6 @@ struct MarqueeText: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             offsetX = 0
-            fadeOpacity = 1
         }
         guard overflow > 4, width > 0 else { return }
         // 30pt/s (24pt/s x 1.25, the user's request,
@@ -1476,21 +1473,15 @@ struct MarqueeText: View {
                 }
                 try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 2.0) * 1_000_000_000))
                 if Task.isCancelled { break }
-                // No reverse scroll back to the start
-                // (the user's report, 2026-12-08): fade
-                // out, jump back unseen, fade in.
-                withAnimation(.easeOut(duration: 0.25)) {
-                    fadeOpacity = 0
+                // Scroll back to the start the same way
+                // it came — no fade-out / jump / fade-in
+                // return (the user's request, 2026-12-10;
+                // this replaces the fade return chosen
+                // on 2026-12-08).
+                withAnimation(.linear(duration: scrollDuration)) {
+                    offsetX = 0
                 }
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                if Task.isCancelled { break }
-                var reset = Transaction()
-                reset.disablesAnimations = true
-                withTransaction(reset) { offsetX = 0 }
-                withAnimation(.easeIn(duration: 0.25)) {
-                    fadeOpacity = 1
-                }
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(scrollDuration * 1_000_000_000))
             }
         }
     }
