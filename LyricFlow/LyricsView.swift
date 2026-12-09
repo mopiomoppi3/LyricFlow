@@ -1017,7 +1017,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     .padding(.top, -spacing * 0.5)
                     .padding(.bottom, spacing)
             } else {
-                InterludeDotsView(player: player, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing, collapseProgress: pos == dotsExitPos ? dotsExitProgress : nil, timingOffset: timingOffset)
+                InterludeDotsView(player: player, clock: player.clock, start: item.start, end: item.dotsEnd, fullHeight: focusSlotHeight - spacing, spacing: spacing, collapseProgress: pos == dotsExitPos ? dotsExitProgress : nil, timingOffset: timingOffset)
             }
         }
         .id(item.id)
@@ -1914,7 +1914,9 @@ private struct ActiveSweepLine: View {
         // the user's report that the blur differs between
         // slow few-character stretches and normal ones. The
         // soft mid stop stays.
-        let feather = row.width > 1 ? min(9.0 / Double(row.width), 0.5) : 0.045
+        // 6.5pt since v2.62: the 9pt feather read
+        // too soft (the user's report, 2026-12-10).
+        let feather = row.width > 1 ? min(6.5 / Double(row.width), 0.5) : 0.033
         let sweepMask = LinearGradient(
             stops: [
                 .init(color: .white, location: max(localFraction - feather, 0)),
@@ -1951,6 +1953,15 @@ private struct ActiveSweepLine: View {
 
 struct InterludeDotsView: View {
     @ObservedObject var player: PlayerController
+    /// The playback clock, observed directly: the
+    /// slot's open/close trigger reads the published
+    /// time, and the controller does not republish
+    /// the clock's ticks — watching the controller
+    /// alone, the trigger only re-evaluated when
+    /// something else happened to re-render the view,
+    /// so the dots opened late (mid-interlude) or
+    /// not at all (the user's report, 2026-12-10).
+    @ObservedObject var clock: PlaybackClock
     var start: Double
     var end: Double
     var fullHeight: CGFloat
@@ -1966,7 +1977,7 @@ struct InterludeDotsView: View {
     @State private var expanded: Bool = false
     @Environment(\.scenePhase) private var scenePhase
 
-    private var now: Double { player.currentTime + timingOffset }
+    private var now: Double { clock.currentTime + timingOffset }
     private var expandedTarget: Bool { now >= start && now < end }
 
     /// How open the slot is: the scroller's exit
