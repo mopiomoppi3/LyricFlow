@@ -133,14 +133,17 @@ struct PlayerView: View {
                         // the region above gave up the
                         // height (the artwork stays 330).
                         VStack(spacing: 0) {
-                            // The whole control block sits
-                            // 5 pt higher than the base
-                            // layout (the user's adjustment,
-                            // 2026-12-09).
-                            progressSection.offset(y: -5)
-                            transportRow.offset(y: -5)
-                            volumeRow.offset(y: -5)
-                            bottomRow.offset(y: -5)
+                            // The whole control block's
+                            // vertical offset: raised 5 pt
+                            // in v2.23, then lowered 6 pt
+                            // in v2.50 (the user's
+                            // adjustments, 2026-12-09) —
+                            // net 1 pt below the base
+                            // layout.
+                            progressSection.offset(y: 1)
+                            transportRow.offset(y: 1)
+                            volumeRow.offset(y: 1)
+                            bottomRow.offset(y: 1)
                         }
                         // +16 while a route name shows:
                         // the name is an overlay hanging
