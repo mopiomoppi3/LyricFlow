@@ -749,7 +749,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// clock-observed items re-rendered every row on
     /// every tick and stuttered (the user's report).
     @State private var cascadeProgress: Double = 0
-    @State private var cascadeDuration: Double = 0.5
+    @State private var cascadeDuration: Double = 0.6
     @State private var cascadeFinishTask: Task<Void, Never>? = nil
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
@@ -805,12 +805,13 @@ struct SyncedLyricsScroller: View, Equatable {
         dotsExitProgress = 0
         withAnimation(scrollAnimation) {
             dotsExitProgress = 1
+            introLift = 0
             if scrollTarget == nil {
                 dotsShift = 0
             }
         }
         dotsExitTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(0.7))
+            try? await Task.sleep(for: .seconds(0.82))
             guard !Task.isCancelled, dotsExitPos == pos else { return }
             var tx = Transaction()
             tx.disablesAnimations = true
@@ -840,19 +841,21 @@ struct SyncedLyricsScroller: View, Equatable {
     /// When the song OPENS with the dots there is no
     /// line above them, so the top content margin
     /// (one full slot, meant to frame the previous
-    /// line) leaves a hole above the dots and the
-    /// spacing reads unbalanced — much more air above
-    /// than below (the user's report, 2026-12-09).
-    /// Lift the opening dots until the gap above them
-    /// is about the ordinary line spacing, like the
-    /// gap below. Only the first item, only when it
-    /// is the dots; the scroll and slot math are
-    /// untouched (an offset is purely visual, and by
-    /// the time the first line takes the focus the
-    /// dots have scrolled away).
-    private func introDotsLift(pos: Int, item: FlowItem) -> CGFloat {
-        guard pos == 0, item.lineIndex == nil, !item.isCredits else { return 0 }
-        return -(focusSlotHeight - spacing - 8)
+    /// line) leaves a hole above the dots. The whole
+    /// flow lifts by introLift while the opening dots
+    /// hold the focus, so the gap above them is about
+    /// the ordinary line spacing. The first version
+    /// lifted ONLY the dots item, which stretched the
+    /// gap BELOW them by the same amount — more air
+    /// under the dots than above (the user's report,
+    /// 2026-12-09). The lift now applies to every
+    /// item and releases inside the dots-exit
+    /// animation as the first line takes over.
+    @State private var introLift: CGFloat = 0
+
+    private var introLiftAmount: CGFloat {
+        guard let first = items.first, first.lineIndex == nil, !first.isCredits else { return 0 }
+        return focusSlotHeight - spacing - 8
     }
 
     private func dotsOffset(for pos: Int) -> CGFloat {
@@ -1047,7 +1050,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// of the near-linear spring used before. Used for every
     /// follow scroll and for the settle-back after a manual drag.
     private var scrollAnimation: Animation {
-        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)
+        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.75)
     }
 
     private var focusSlotHeight: CGFloat {
@@ -1074,7 +1077,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             flowRow(item: item, pos: pos, contentWidth: contentWidth)
                                 .modifier(CascadeTravelEffect(progress: cascadeProgress, delta: cascadeActive ? cascadeDelta : 0, distance: pos - cascadeTarget, totalDuration: cascadeDuration))
                                 .offset(y: dotsOffset(for: pos))
-                                .offset(y: introDotsLift(pos: pos, item: item))
+                                .offset(y: -introLift)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -1108,6 +1111,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 )
                 .onAppear {
                     followPos = focusPos(for: player.currentTime + offset, in: flow)
+                    introLift = followPos == 0 ? introLiftAmount : 0
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
                 }
                 .onChange(of: followPos) { oldValue, newValue in
@@ -1140,8 +1144,12 @@ struct SyncedLyricsScroller: View, Equatable {
                             dotsShift = 0
                             withAnimation(scrollAnimation) {
                                 dotsShift = 1
+                                if newValue == 0 { introLift = introLiftAmount }
                             }
                             return
+                        }
+                        if newValue != 0, introLift != 0, !(oldIsDots && !newIsDots) {
+                            withAnimation(scrollAnimation) { introLift = 0 }
                         }
                         if oldIsDots, !newIsDots {
                             startDotsExit(pos: oldValue, scrollTarget: newValue > oldValue ? newValue : nil, proxy: proxy, flow: flow)
@@ -1163,7 +1171,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.6 + Double(belowCount) * 0.05
+                            cascadeDuration = 0.7 + Double(belowCount) * 0.05
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1181,6 +1189,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         dotsExitTask?.cancel()
                         dotsExitPos = nil
                         dotsExitProgress = 0
+                        introLift = newValue == 0 ? introLiftAmount : 0
                         dotsShift = 0
                         dotsShiftIndex = nil
                         proxy.scrollTo(flow[newValue].id, anchor: .top)
@@ -1494,7 +1503,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // above it travel the plain 0.5s at once.
         let steps = Double(min(max(distance, 0), 10))
         let delay = distance > 0 ? steps * 0.06 : 0
-        let localDuration = distance > 0 ? max(0.5 - steps * 0.03, 0.28) : 0.5
+        let localDuration = distance > 0 ? max(0.6 - steps * 0.03, 0.28) : 0.6
         let x = (elapsed - delay) / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
@@ -2089,7 +2098,7 @@ struct InterludeDotsView: View {
                 // The slot opens and closes on the SAME timing
                 // curve as the lyric scroll itself, and the dots
                 // only fade in or out.
-                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)) {
+                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.75)) {
                     expanded = target
                 }
             }
