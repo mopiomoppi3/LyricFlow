@@ -31,6 +31,7 @@ struct PlayerView: View {
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsCustomName: String = ""
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
     @State private var outputIsBluetooth: Bool = false
+    @State private var outputIsExternal = false
     @StateObject private var routePickerStore = RoutePickerStore()
 
     /// The device's real safe-area insets, read from the
@@ -760,6 +761,21 @@ struct PlayerView: View {
                         .frame(width: 44, height: 44)
                 }
             }
+            .overlay(alignment: .bottom) {
+                // The connected device's name under
+                // the route button, only while the
+                // output is external; an overlay so
+                // the frozen row layout never moves.
+                if let externalRouteName {
+                    Text(externalRouteName)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                        .frame(width: 130)
+                        .offset(y: 15)
+                        .allowsHitTesting(false)
+                }
+            }
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -1026,9 +1042,21 @@ struct PlayerView: View {
             outputIsBluetooth = portType == .bluetoothA2DP
                 || portType == .bluetoothHFP
                 || portType == .bluetoothLE
+            outputIsExternal = portType != .builtInSpeaker && portType != .builtInReceiver
         } else {
             outputIsBluetooth = false
+            outputIsExternal = false
         }
+    }
+
+    /// The name shown under the route button: the
+    /// connected device's name while the output is
+    /// external (AirPods, an AirPlay speaker, wired
+    /// headphones...), and nothing at all while the
+    /// iPhone itself is playing (the user's request,
+    /// 2026-12-09).
+    private var externalRouteName: String? {
+        outputIsExternal && !outputName.isEmpty ? outputName : nil
     }
 
     private var isAirPodsOutput: Bool {
