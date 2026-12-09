@@ -13,6 +13,8 @@ struct PlayerView: View {
     @State private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
     @State private var showShareSheet = false
+    @State private var showCreatePlaylistAlert = false
+    @State private var newPlaylistName = ""
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
     /// The drag-to-dismiss offset, owned by the overlay
     /// shell (see FullPlayerOverlay in ContentView): this
@@ -163,6 +165,18 @@ struct PlayerView: View {
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
+        }
+        .alert("新規プレイリスト", isPresented: $showCreatePlaylistAlert) {
+            TextField("プレイリスト名", text: $newPlaylistName)
+            Button("作成") {
+                if let track = player.currentTrack {
+                    let name = newPlaylistName.trimmingCharacters(in: .whitespaces)
+                    let playlist = library.createPlaylist(name: name.isEmpty ? "プレイリスト" : name)
+                    library.addToPlaylist(track, playlistId: playlist.id)
+                }
+                newPlaylistName = ""
+            }
+            Button("キャンセル", role: .cancel) { newPlaylistName = "" }
         }
         .sheet(isPresented: $showShareSheet) {
             if let track = player.currentTrack,
@@ -558,7 +572,8 @@ struct PlayerView: View {
             onAddToPlaylist: { playlist in
                 library.addToPlaylist(track, playlistId: playlist.id)
             },
-            onShare: { showShareSheet = true }
+            onShare: { showShareSheet = true },
+            onCreatePlaylist: { showCreatePlaylistAlert = true }
         )
         .equatable()
     }
@@ -1534,6 +1549,7 @@ private struct PlayerMenuCluster: View, Equatable {
     var playlists: [UserPlaylist]
     var onAddToPlaylist: (UserPlaylist) -> Void
     var onShare: () -> Void
+    var onCreatePlaylist: () -> Void
 
     static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
         lhs.track.videoId == rhs.track.videoId
@@ -1574,11 +1590,14 @@ private struct PlayerMenuCluster: View, Equatable {
                     Label("アルバムを表示", systemImage: "rectangle.stack")
                 }
                 Menu {
+                    Button(action: onCreatePlaylist) {
+                        Label("新規プレイリストを作成", systemImage: "plus")
+                    }
+                    if !playlists.isEmpty {
+                        Divider()
+                    }
                     ForEach(playlists) { playlist in
                         Button(playlist.name) { onAddToPlaylist(playlist) }
-                    }
-                    if playlists.isEmpty {
-                        Text("プレイリストがありません")
                     }
                 } label: {
                     Label("プレイリストに追加", systemImage: "text.badge.plus")
