@@ -749,7 +749,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// clock-observed items re-rendered every row on
     /// every tick and stuttered (the user's report).
     @State private var cascadeProgress: Double = 0
-    @State private var cascadeDuration: Double = 0.65
+    @State private var cascadeDuration: Double = 0.5
     @State private var cascadeFinishTask: Task<Void, Never>? = nil
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
@@ -999,7 +999,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// of the near-linear spring used before. Used for every
     /// follow scroll and for the settle-back after a manual drag.
     private var scrollAnimation: Animation {
-        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85)
+        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)
     }
 
     private var focusSlotHeight: CGFloat {
@@ -1097,7 +1097,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.65 + Double(belowCount) * 0.1
+                            cascadeDuration = 0.5 + Double(belowCount) * 0.1
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1414,7 +1414,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // down; the focus and everything above it
         // start at once.
         let delay = distance > 0 ? Double(min(distance, 10)) * 0.1 : 0
-        let x = (elapsed - delay) / 0.65
+        let x = (elapsed - delay) / 0.5
         let travelled: Double
         if x <= 0 { travelled = 0 }
         else if x >= 1 { travelled = 1 }
