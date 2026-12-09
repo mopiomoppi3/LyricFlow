@@ -8,7 +8,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
-    @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = false
+    @AppStorage(AppSettings.soundCheckKey) private var soundCheck: Bool = true
     @AppStorage(AppSettings.providerKey) private var lyricsProvider: String = "auto"
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsName: String = ""
     @Environment(\.dismiss) private var dismiss

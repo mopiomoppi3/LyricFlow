@@ -83,7 +83,12 @@ final class PlayerController: ObservableObject {
     /// where they are. Off (or no data) means unity gain.
     func applyPlaybackVolume() {
         let base: Double
-        if UserDefaults.standard.bool(forKey: AppSettings.soundCheckKey),
+        // Sound Check defaults ON (an unset key means
+        // on): YouTube Music and Apple Music normalise
+        // loudness out of the box, and without it this
+        // app played noticeably louder than them.
+        let soundCheckOn = (UserDefaults.standard.object(forKey: AppSettings.soundCheckKey) as? Bool) ?? true
+        if soundCheckOn,
            let db = currentLoudnessDb {
             base = min(max(pow(10.0, db / 20.0), 0.0), 1.0)
         } else {

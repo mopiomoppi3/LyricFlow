@@ -31,7 +31,7 @@ struct PlayerView: View {
     @State private var volumeDragFraction: Double? = nil
     @State private var outputName: String = "iPhone"
     @AppStorage(AppSettings.airPodsNameKey) private var airPodsCustomName: String = ""
-    @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = false
+    @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = true
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
     @StateObject private var routePickerStore = RoutePickerStore()
