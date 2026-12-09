@@ -1988,7 +1988,7 @@ struct InterludeDotsView: View {
             // The slot opens and closes on the SAME timing
             // curve as the lyric scroll itself, and the dots
             // only fade in or out.
-            withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.85)) {
+            withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.65)) {
                 expanded = target
             }
         }
