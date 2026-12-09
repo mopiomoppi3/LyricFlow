@@ -749,7 +749,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// clock-observed items re-rendered every row on
     /// every tick and stuttered (the user's report).
     @State private var cascadeProgress: Double = 0
-    @State private var cascadeDuration: Double = 0.6
+    @State private var cascadeDuration: Double = 0.55
     @State private var cascadeFinishTask: Task<Void, Never>? = nil
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
@@ -811,7 +811,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         dotsExitTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(0.82))
+            try? await Task.sleep(for: .seconds(0.77))
             guard !Task.isCancelled, dotsExitPos == pos else { return }
             var tx = Transaction()
             tx.disablesAnimations = true
@@ -1050,7 +1050,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// of the near-linear spring used before. Used for every
     /// follow scroll and for the settle-back after a manual drag.
     private var scrollAnimation: Animation {
-        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.75)
+        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.7)
     }
 
     private var focusSlotHeight: CGFloat {
@@ -1171,7 +1171,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.7 + Double(belowCount) * 0.05
+                            cascadeDuration = 0.6 + Double(belowCount) * 0.04
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -1517,7 +1517,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // above it travel the plain 0.5s at once.
         let steps = Double(min(max(distance, 0), 10))
         let delay = distance > 0 ? steps * 0.06 : 0
-        let localDuration = distance > 0 ? max(0.6 - steps * 0.03, 0.28) : 0.6
+        let localDuration = distance > 0 ? max(0.55 - steps * 0.02, 0.3) : 0.55
         let x = (elapsed - delay) / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
@@ -2112,7 +2112,7 @@ struct InterludeDotsView: View {
                 // The slot opens and closes on the SAME timing
                 // curve as the lyric scroll itself, and the dots
                 // only fade in or out.
-                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.75)) {
+                withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.7)) {
                     expanded = target
                 }
             }
