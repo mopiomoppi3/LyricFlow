@@ -180,6 +180,17 @@ struct ContentView: View {
             // and reveals them again on the way down.
             if player.isFullPlayerPresented {
                 FullPlayerOverlay()
+                    // The whole screen is the player's hit
+                    // area: the overlay's transparent gaps
+                    // (around the artwork, below the
+                    // controls) used to let taps fall
+                    // through to the tab chrome underneath,
+                    // so tapping near the minimized search
+                    // button in the search tab activated
+                    // search and raised the keyboard over
+                    // the player (the user's report,
+                    // 2026-12-09).
+                    .contentShape(Rectangle())
                     .preferredColorScheme(.dark)
                     .ignoresSafeArea()
                     .transition(.move(edge: .bottom))
