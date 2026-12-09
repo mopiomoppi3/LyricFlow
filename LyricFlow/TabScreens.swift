@@ -456,14 +456,16 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                // Title row with the header controls
-                // modelled on the real app (the user's
-                // reference, 2026-12-09): a pill holding
-                // create-playlist and sort buttons, and
-                // the account button beside it.
-                HStack(alignment: .center, spacing: 10) {
+        // The header row is pinned: it sits outside
+        // the list, so scrolling the list never moves
+        // it (the user's request, 2026-12-09).
+        VStack(spacing: 0) {
+            // Title row with the header controls
+            // modelled on the real app (the user's
+            // reference, 2026-12-09): a pill holding
+            // create-playlist and sort buttons, and
+            // the account button beside it.
+            HStack(alignment: .center, spacing: 10) {
                     Text("ライブラリ")
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(.primary)
@@ -513,9 +515,10 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
-                .listRowSeparator(.hidden)
-            }
+            .padding(EdgeInsets(top: 2, leading: 16, bottom: 10, trailing: 16))
+            .frame(maxWidth: .infinity)
+            .background(Color(.systemBackground))
+            List {
             Section {
                 NavigationLink {
                     LibrarySongListView(kind: .favorites)
@@ -576,6 +579,7 @@ struct LibraryView: View {
                 library.createPlaylist(name: name.isEmpty ? "プレイリスト" : name)
             }
             Button("キャンセル", role: .cancel) {}
+        }
         }
     }
 
