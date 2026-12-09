@@ -800,7 +800,7 @@ struct LibrarySongListView: View {
 
     private var emptyMessage: String {
         kind == .favorites
-            ? "No favorites yet. Tap the heart on a song or in the player."
+            ? "No favorites yet. Tap the star on a song or in the player."
             : "Nothing played yet. Played songs are recorded here automatically."
     }
 

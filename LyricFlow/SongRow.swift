@@ -28,7 +28,7 @@ struct SongRow: View {
             Button {
                 library.toggleFavorite(track)
             } label: {
-                Image(systemName: library.isFavorite(track) ? "heart.fill" : "heart")
+                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
                     .foregroundStyle(library.isFavorite(track) ? Color.accentColor : Color.secondary)
             }
             .buttonStyle(.plain)
