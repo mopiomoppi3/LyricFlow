@@ -419,10 +419,24 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> (segme
 /// the previous row, provided that row still fits;
 /// two-character particles （から・まで・でも・のに
 /// etc.) move as a unit.
+/// Particles a wrapped row must not start with:
+/// they belong to the word above them. Shared by
+/// the post-wrap repair (particleFixed), the
+/// balancer's scoring (wordBalancedRows) and the
+/// re-balance trigger (widowFixed).
+private let rowStartParticleSingles: Set<Character> = ["は", "が", "を", "に", "へ", "と", "も", "の", "か", "ね", "よ", "な", "わ", "や", "だ", "で", "て", "し"]
+private let rowStartParticleDoubles: Set<String> = ["から", "まで", "より", "だけ", "しか", "でも", "けど", "のに", "ので", "ても", "とも", "には", "では", "とは"]
+
+private func startsWithParticle(_ row: String) -> Bool {
+    if row.count >= 2, rowStartParticleDoubles.contains(String(row.prefix(2))) { return true }
+    if let first = row.first, rowStartParticleSingles.contains(first) { return true }
+    return false
+}
+
 private func particleFixed(_ rows: [String], font: UIFont, effectiveWidth: CGFloat) -> [String] {
     guard rows.count > 1 else { return rows }
-    let singles: Set<Character> = ["は", "が", "を", "に", "へ", "と", "も", "の", "か", "ね", "よ", "な", "わ", "や", "だ", "で", "て", "し"]
-    let doubles: Set<String> = ["から", "まで", "より", "だけ", "しか", "でも", "けど", "のに", "ので", "ても", "とも", "には", "では", "とは"]
+    let singles = rowStartParticleSingles
+    let doubles = rowStartParticleDoubles
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
     }
@@ -455,11 +469,23 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
     // replaces the rows with the word-balanced split,
     // provided that split is itself clean.
     let orphanTail = rows.count > 1 && (rows.last.map { sweepCharCount($0) <= 2 } ?? false)
-    guard orphanTail || breaksMidWord(rows: rows, text: text),
+    // A row starting with a particle is the same
+    // class of defect: だから split as だ / から
+    // (the user's report, 2026-12-09). The old
+    // repair only moved the particle up when the
+    // row above had room, so a full row above left
+    // the break stranded; re-balancing the whole
+    // line finds the break that keeps the word
+    // together instead.
+    let particleStart = rows.dropFirst().contains { startsWithParticle($0) }
+    guard orphanTail || particleStart || breaksMidWord(rows: rows, text: text),
           let balanced = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth),
           balanced.count > 1, let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2,
           !breaksMidWord(rows: balanced, text: text)
     else { return rows }
+    if particleStart, balanced.dropFirst().contains(where: { startsWithParticle($0) }) {
+        return rows
+    }
     return balanced
 }
 
@@ -549,6 +575,14 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
             var score = abs(cumulative - target)
             if let last = units[end - 1].last, strongParticles.contains(last) {
                 score -= 4
+            }
+            // A break that strands a particle at the
+            // start of the next row （から・は・が …)
+            // costs far more than any balance gain, so
+            // it is only ever chosen when no other
+            // break fits (2026-12-09).
+            if end < units.count, startsWithParticle(units[end]) {
+                score += 40
             }
             if score < bestScore {
                 bestScore = score
