@@ -2427,8 +2427,32 @@ private struct ArtistRowView: View {
         }
         .buttonStyle(.plain)
         .task {
-            amImageURL = await AppleMusicArtistInfo.fetch(artistName: artist.name)?.imageURL
+            if let url = await AppleMusicArtistInfo.fetch(artistName: artist.name)?.imageURL {
+                amImageURL = Self.lowResVariant(of: url)
+            }
         }
+    }
+
+    /// The hero photo at icon size: mzstatic URLs
+    /// carry their pixel size in the last path
+    /// segment, so the same image can be requested
+    /// small instead of downloading the 1200px hero
+    /// for a 52pt circle (the user's request,
+    /// 2026-12-10). 240px wide keeps the circle
+    /// sharp at 3x, with headroom for the margin
+    /// trim's crop. Non-mzstatic URLs pass through.
+    private static func lowResVariant(of url: URL) -> URL {
+        let string = url.absoluteString
+        guard let regex = try? NSRegularExpression(pattern: #"/(\d+)x(\d+)bb\.(jpg|png)"#),
+              let match = regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)),
+              let wRange = Range(match.range(at: 1), in: string),
+              let hRange = Range(match.range(at: 2), in: string),
+              let w = Int(string[wRange]), let h = Int(string[hRange]), w > 240
+        else { return url }
+        let newH = max(1, Int((240.0 * Double(h) / Double(w)).rounded()))
+        let ext = string.hasSuffix(".png") ? "png" : "jpg"
+        let replaced = (string as NSString).replacingCharacters(in: match.range, with: "/240x\(newH)bb.\(ext)")
+        return URL(string: replaced) ?? url
     }
 }
 
