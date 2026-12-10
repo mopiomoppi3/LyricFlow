@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2
+
+- Added monthly and yearly Replay to the Library tab: total listening time, play counts, and your top songs, artists and albums. Listening is recorded on-device from this version onward; a song counts as one play after 30 seconds heard.
+- ライブラリタブに月間・年間リプレイを追加しました。合計時間、再生回数、トップソング／アーティスト／アルバムを表示します。再生の記録はこのバージョンから始まり、30秒以上聴いた曲を1回として数えます。
+
 ## v1.1
 
 - Settings now shows the current cache size next to "Clear Cache".

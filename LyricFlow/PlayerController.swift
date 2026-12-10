@@ -207,6 +207,12 @@ final class PlayerController: ObservableObject {
     }
     private var endObserver: NSObjectProtocol?
     private weak var library: LibraryStore?
+    // Listening-log accumulation for Replay: heard
+    // seconds are batched and flushed to the library
+    // every few seconds (and on pause / track end).
+    private var logVideoId: String?
+    private var logAccumulator: Double = 0
+    private var lastTickSeconds: Double?
 
     init() {
         setupAudioSession()
@@ -235,6 +241,7 @@ final class PlayerController: ObservableObject {
                 }
                 self.updateNowPlayingElapsed()
                 self.updateCrossfade()
+                self.accumulateListenedTime(currentSeconds: time.seconds)
             }
         }
     }
@@ -389,6 +396,8 @@ final class PlayerController: ObservableObject {
     /// simply stops.
     private func handleTrackEnd() {
         if repeatMode == .one {
+            flushListenedTime()
+            if let currentTrack { library?.recordPlay(currentTrack) }
             seek(to: 0)
             player.play()
             isPlaying = true
@@ -402,8 +411,39 @@ final class PlayerController: ObservableObject {
         } else if autoplayEnabled {
             startRadio()
         } else {
+            flushListenedTime()
             isPlaying = false
         }
+    }
+
+    /// Counts actually-heard seconds for the Replay
+    /// listening log from the clock observer's ticks.
+    /// Seeks and track changes jump the clock; only
+    /// smooth forward playback counts.
+    private func accumulateListenedTime(currentSeconds: Double) {
+        defer { lastTickSeconds = currentSeconds }
+        guard player.timeControlStatus == .playing,
+              let track = currentTrack,
+              let last = lastTickSeconds else { return }
+        let delta = currentSeconds - last
+        guard delta > 0, delta < 1 else { return }
+        if logVideoId != track.videoId {
+            flushListenedTime()
+            logVideoId = track.videoId
+        }
+        logAccumulator += delta
+        if logAccumulator >= 15 {
+            flushListenedTime()
+        }
+    }
+
+    private func flushListenedTime() {
+        guard let logVideoId, logAccumulator > 0 else {
+            logAccumulator = 0
+            return
+        }
+        library?.addListenedSeconds(logAccumulator, forVideoId: logVideoId)
+        logAccumulator = 0
     }
 
     // MARK: - Autoplay (similar songs when the queue runs out)
@@ -720,6 +760,7 @@ final class PlayerController: ObservableObject {
     }
 
     func pause() {
+        flushListenedTime()
         player.pause()
         isPlaying = false
         updateNowPlayingElapsed()

@@ -216,12 +216,61 @@ struct UserPlaylist: Codable, Identifiable, Equatable {
     var tracks: [Track]
 }
 
+/// One entry in the listening log behind the
+/// monthly/yearly Replay (the user's request,
+/// 2026-12-10). Appended when a track starts;
+/// `seconds` grows while it actually plays, so a
+/// skipped or failed track stays near zero and
+/// does not count as a play.
+struct PlayRecord: Codable {
+    var videoId: String
+    var title: String
+    var artist: String
+    var album: String
+    var thumbnailURLString: String
+    var date: Date
+    var seconds: Double
+}
+
+/// One ranked row of a Replay period (a song, an
+/// artist, or an album).
+struct ReplayEntry: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let thumbnailURLString: String
+    let plays: Int
+    let seconds: Double
+    let record: PlayRecord
+
+    var track: Track {
+        Track(videoId: record.videoId, title: record.title, artist: record.artist,
+              album: record.album, durationText: "", durationSeconds: 0,
+              thumbnailURLString: record.thumbnailURLString)
+    }
+}
+
+/// Aggregated listening stats for one Replay period.
+struct ReplayStats {
+    var totalSeconds: Double = 0
+    var totalPlays: Int = 0
+    var songCount: Int = 0
+    var artistCount: Int = 0
+    var topSongs: [ReplayEntry] = []
+    var topArtists: [ReplayEntry] = []
+    var topAlbums: [ReplayEntry] = []
+}
+
 final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
     @Published var favoriteArtists: [FavoriteArtist] = []
     @Published var favoriteAlbums: [ReleaseItem] = []
     @Published var userPlaylists: [UserPlaylist] = []
+    /// The listening log for Replay. Not @Published:
+    /// it grows while music plays and no view needs
+    /// to tick along with it.
+    var playLog: [PlayRecord] = []
 
     private let fileURL: URL
 
@@ -237,6 +286,9 @@ final class LibraryStore: ObservableObject {
         // Optional so library files written before
         // user playlists existed still decode.
         var userPlaylists: [UserPlaylist]?
+        // Optional so library files written before
+        // the Replay listening log existed decode.
+        var playLog: [PlayRecord]?
     }
 
     init() {
@@ -257,10 +309,11 @@ final class LibraryStore: ObservableObject {
         favoriteArtists = decoded.favoriteArtists ?? []
         favoriteAlbums = decoded.favoriteAlbums ?? []
         userPlaylists = decoded.userPlaylists ?? []
+        playLog = decoded.playLog ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists, playLog: playLog)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -275,7 +328,76 @@ final class LibraryStore: ObservableObject {
         history.removeAll { $0.videoId == track.videoId }
         history.insert(track, at: 0)
         if history.count > 200 { history = Array(history.prefix(200)) }
+        playLog.append(PlayRecord(
+            videoId: track.videoId,
+            title: track.title,
+            artist: track.displayArtist.isEmpty ? track.artist : track.displayArtist,
+            album: track.displayAlbum,
+            thumbnailURLString: track.thumbnailURLString,
+            date: Date(),
+            seconds: 0
+        ))
+        // A year of heavy listening stays well under
+        // this; the cap only guards the file size.
+        if playLog.count > 20000 { playLog = Array(playLog.suffix(20000)) }
         save()
+    }
+
+    /// Adds actually-heard seconds to the most
+    /// recent log entry for a track (the player
+    /// flushes these in small batches).
+    func addListenedSeconds(_ seconds: Double, forVideoId videoId: String) {
+        guard seconds > 0,
+              let index = playLog.lastIndex(where: { $0.videoId == videoId }) else { return }
+        playLog[index].seconds += seconds
+        save()
+    }
+
+    /// Aggregates the listening log for one period
+    /// (a month or a year) for the Replay page. A
+    /// record counts as one play once 30 seconds of
+    /// it were actually heard; listening time sums
+    /// every second regardless.
+    func replayStats(from start: Date, to end: Date) -> ReplayStats {
+        let records = playLog.filter { $0.date >= start && $0.date < end }
+        var stats = ReplayStats()
+        stats.totalSeconds = records.reduce(0) { $0 + $1.seconds }
+        let plays = records.filter { $0.seconds >= 30 }
+        stats.totalPlays = plays.count
+        stats.songCount = Set(plays.map(\.videoId)).count
+        stats.artistCount = Set(plays.map(\.artist).filter { !$0.isEmpty }).count
+
+        func entries(key: (PlayRecord) -> String,
+                     title: (PlayRecord) -> String,
+                     subtitle: (PlayRecord) -> String) -> [ReplayEntry] {
+            var groups: [String: (record: PlayRecord, plays: Int, seconds: Double)] = [:]
+            for record in plays {
+                let k = key(record)
+                guard !k.isEmpty else { continue }
+                if var group = groups[k] {
+                    group.plays += 1
+                    group.seconds += record.seconds
+                    group.record = record
+                    groups[k] = group
+                } else {
+                    groups[k] = (record, 1, record.seconds)
+                }
+            }
+            return groups.map { k, group in
+                ReplayEntry(id: k, title: title(group.record), subtitle: subtitle(group.record),
+                            thumbnailURLString: group.record.thumbnailURLString,
+                            plays: group.plays, seconds: group.seconds, record: group.record)
+            }
+            .sorted { ($0.plays, $0.seconds) > ($1.plays, $1.seconds) }
+        }
+
+        stats.topSongs = Array(entries(key: { $0.videoId }, title: { $0.title },
+                                       subtitle: { $0.artist }).prefix(10))
+        stats.topArtists = Array(entries(key: { $0.artist }, title: { $0.artist },
+                                         subtitle: { _ in "" }).prefix(10))
+        stats.topAlbums = Array(entries(key: { $0.album }, title: { $0.album },
+                                        subtitle: { $0.artist }).prefix(10))
+        return stats
     }
 
     func isFavorite(_ track: Track) -> Bool {

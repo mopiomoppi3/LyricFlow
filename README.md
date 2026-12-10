@@ -56,6 +56,7 @@
 - **Favourites, recently played, and saved albums**, stored on-device.
 - **Your own playlists** — create, sort, add and remove tracks, plus a built-in favourites playlist.
 - Grid of saved albums and singles.
+- **Monthly and yearly Replay** — total listening time and your top songs, artists and albums, from an on-device listening log.
 
 #### Search
 - **Songs, albums and artists** in one search, with the best match first.
