@@ -1,150 +1,120 @@
-<div align="center">
-
 # LyricFlow
 
-### 単語単位の同期歌詞を備えた、iOS向けYouTube Musicクライアント
+LyricFlowは、YouTube Musicからストリーム再生しながら、歌唱に合わせて
+音節単位でハイライトされる同期歌詞を表示するiOS向け音楽プレイヤーです。
+画面構成はAppleのミュージックアプリに寄せていて、4つのタブ、浮遊する
+ミニプレイヤー、そして歌詞が画面いっぱいに広がる再生画面を持ちます。
 
 [English](README.md) · **日本語**
 
-[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
-[![Platform](https://img.shields.io/badge/iOS-17%2B-lightgrey?style=for-the-badge&labelColor=0d1117)](#download)
-[![Swift](https://img.shields.io/badge/Swift-SwiftUI-orange?style=for-the-badge&labelColor=0d1117)](#build-from-source)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-lightgrey)
+![SwiftUI](https://img.shields.io/badge/SwiftUI-orange)
 
-[**ダウンロード**](#download) · [**機能**](#features) · [**スクリーンショット**](#screenshots) · [**ビルド**](#build-from-source) · [**免責事項**](#disclaimer) · [**ライセンス**](#license)
+> LyricFlowは非公式の個人プロジェクトです。YouTube、Google、Appleの
+> いずれとも関係ありません。
 
-</div>
+## スクリーンショット
 
-> [!IMPORTANT]
-> LyricFlowはYouTube、Google、Appleのいずれとも提携・承認・関係を持ちません。利用は自己責任でお願いします。
-
----
-
-<div align="center">
-
-<h1><a id="screenshots"></a>スクリーンショット</h1>
-
-| ホーム | 新着 | ライブラリ | 検索 |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/home.png" width="200"> | <img src="docs/screenshots/new-releases.png" width="200"> | <img src="docs/screenshots/library.png" width="200"> | <img src="docs/screenshots/search.png" width="200"> |
-
-| 検索結果 | アーティスト | 歌詞 |
+| ホーム | 新着 | ライブラリ |
 | --- | --- | --- |
-| <img src="docs/screenshots/search-results.png" width="200"> | <img src="docs/screenshots/artist.png" width="200"> | <img src="docs/screenshots/lyrics.png" width="200"> |
+| <img src="docs/screenshots/home.png" width="220"> | <img src="docs/screenshots/new-releases.png" width="220"> | <img src="docs/screenshots/library.png" width="220"> |
 
-</div>
+| 検索 | 検索結果 | アーティスト | 歌詞 |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/search.png" width="220"> | <img src="docs/screenshots/search-results.png" width="220"> | <img src="docs/screenshots/artist.png" width="220"> | <img src="docs/screenshots/lyrics.png" width="220"> |
 
----
+## 機能
 
-<div align="center">
+### ホーム
 
-<h1><a id="features"></a>機能</h1>
+YouTube Musicのおすすめフィードです。おすすめの曲、アルバム、
+プレイリストが並び、曲をタップすると再生、アルバムやプレイリストは
+詳細ページが開きます。右上のアカウントボタンから設定を開けます。
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
+### 新着
 
-#### ホーム
-- YouTube Musicの**おすすめフィード** — おすすめの曲、アルバム、プレイリストを表示します。
-- 曲をタップで再生、アルバムやプレイリストをタップで詳細ページを開きます。
-- アカウントボタンから設定を開けます。
+YouTube Musicから取得した、最近リリースされたアルバムとシングルの
+一覧です。タップするとアルバムページが開きます。
 
-#### 新着
-- YouTube Musicから取得した**最新のアルバムとシングル**の一覧。
-- タップでアルバムページを開いて再生できます。
+### ライブラリ
 
-#### ライブラリ
-- 端末内に保存される**お気に入り、最近再生した曲、保存したアルバム**。
-- **自分のプレイリスト** — 作成、並び替え、曲の追加と削除。お気に入りプレイリストも用意しています。
-- 保存したアルバムとシングルのグリッド表示。
-- **月間・年間リプレイ** — 端末内の再生記録から、合計時間とトップソング／アーティスト／アルバムを表示します。
+端末内に保存されるものが集まっています。お気に入りの曲、最近再生した
+曲、保存したアルバムとシングル、自分で作るプレイリスト。月間・年間
+リプレイもあり、合計の再生時間と、よく聴いた曲・アーティスト・
+アルバムの順位を表示します。
 
-#### 検索
-- **曲、アルバム、アーティスト**をまとめて検索し、最も合う結果を先頭に表示します。
-- **ジャンルカテゴリ**（J-Pop、アニメ、K-Pop、ランキングなど）から、人気曲と公式プレイリストのジャンルページへ進めます。
-- 最近検索された項目と、お気に入り・履歴を検索するライブラリ検索。
+### 検索
 
-    </td>
-    <td width="50%" valign="top">
+曲、アルバム、アーティストをまとめて検索し、最も合う結果を先頭に
+表示します。下にはJ-Pop、アニメ、K-Pop、ランキングなどのジャンル
+カテゴリがあり、それぞれ人気曲と公式プレイリストのページへ進めます。
+最近検索された項目も残り、切り替えるとお気に入りと履歴の中だけを
+検索できます。
 
-#### 再生画面
-- **キュー、シャッフル、リピート**（全曲／1曲）、次に再生と履歴のパネル。
-- 似た曲を自動で追加する**自動再生**と、長さを調整できる**クロスフェード**。
-- 楽曲のラウドネスに基づく**音量の自動調整**（Sound Check）。
-- MVの音源が使われる曲では、同期歌詞がずれないよう**アルバム音源に差し替え**ます。
-- アーティスト／アルバムページへの移動、プレイリストへの追加、曲の共有。
-- ロック画面とコントロールセンターからの操作に対応したバックグラウンド再生。
+### 再生画面
 
-#### 歌詞
-- 歌唱に合わせて行内を進む**単語／音節単位のカラオケハイライト**。
-- **複数の提供元** — QQ Music、LyricsPlus、LRCLIB、YouTube Musicの順に取得し、失敗時は次へフォールバックします。
-- 曲ごとに提供元とタイミング調整を保存できる**曲ごとの歌詞設定**。
-- 長い間奏での**間奏ドット**、カスケードスクロール、周囲の行のぼかしと透明度による遠近表現。
-- 取得できる場合は歌詞の最後に**作曲者クレジット**を表示します。
-- 行をタップするとその時刻へシークし、手動スクロール中は自動追従を止めます。
+キュー、シャッフル、リピート、次に再生する曲の一覧、そして上から
+引き下げて開く履歴パネルがあります。キューが尽きると似た曲を自動で
+追加して再生を続け、曲の切り替わりにはクロスフェードがかかります。
+曲ごとの音量差はYouTube側のラウドネスデータで揃えます。MVの音源が
+使われる曲では、同期歌詞がずれないようアルバム音源に差し替えて
+再生します。再生画面からはアーティスト／アルバムページへの移動、
+プレイリストへの追加、曲の共有ができます。バックグラウンド再生と
+ロック画面からの操作にも対応しています。
 
-#### 設定
-- **アクセントカラー**と外観（システム／ライト／ダーク）。
-- **歌詞の文字サイズと太さ**、提供元の選択と表示切替、タイミング調整、間奏ドットの表示切替。
-- 再生オプション：音量の自動調整、クロスフェードの長さ、AirPodsアイコンとデバイス名。
-- **YouTubeアカウントへのログイン**（任意）、キャッシュと履歴の削除、エラーログ閲覧。
+### 歌詞
 
-    </td>
-  </tr>
-</table>
+ハイライトが歌唱に合わせて行の中を進みます。提供元が単語単位の
+タイミングを持っていれば、それに追随します。歌詞はQQ Music、
+LyricsPlus、LRCLIB、YouTube Musicの順に取得を試み、提供元と
+タイミング調整は曲ごとに設定できます。長い間奏では3つのドットが
+表示され、現在の行の前後はぼかしで遠ざかります。取得できる場合は
+最後の行のあとに作曲者名が出ます。行をタップするとその時刻へ
+シークします。
 
-</div>
+### 設定
 
----
+アクセントカラー、ライト／ダークの外観、歌詞の文字サイズと太さ、
+提供元の選択、音量の自動調整とクロスフェード、AirPodsのアイコン
+などを変更できます。YouTubeへのログイン（任意）もここにあり、
+キャッシュと履歴の削除、診断用のエラーログ閲覧もできます。
 
-<div align="center">
+## インストール
 
-<h1><a id="download"></a>ダウンロード</h1>
+App Store版はありません。ビルドはGitHub Actionsで未署名IPAとして
+生成されます。
 
-</div>
+1. [Actions](https://github.com/mopiomoppi3/LyricFlow/actions)タブから、
+   最新の成功した**Build unsigned IPA**の実行を開きます。
+2. **LyricFlow-unsigned**の成果物をダウンロードして展開します。
+3. iloader、SideStore、AltStoreなどのサイドロードツールで、自分の
+   Apple IDを使って署名・インストールします。
 
-LyricFlowはGitHub Actionsでビルドされた**未署名IPA**として配布しています。App Store版はありません。
+対応環境はiOS 17.0以降のiPhoneです。
 
-1. [Actions](https://github.com/mopiomoppi3/LyricFlow/actions)タブから、最新の成功した**Build unsigned IPA**の実行を開きます。
-2. **LyricFlow-unsigned**の成果物をダウンロードし、展開してIPAを取り出します。
-3. iloader、SideStore、AltStoreなどのサイドロードツールで、自分のApple IDを使って署名・インストールします。
+## ビルド
 
-対応環境：**iOS 17.0以降のiPhone**。
+`LyricFlow.xcodeproj`をXcodeで開いてビルドするか、`main`へpushして
+GitHub Actionsに未署名IPAを作らせることができます。バージョン番号は
+`project.pbxproj`の`MARKETING_VERSION`で管理しています。リリース
+ノートは[CHANGELOG.md](CHANGELOG.md)にあります。
 
----
+## 既知の制限
 
-<div align="center">
+- 署名付きURLでしか取得できないストリームは再生できません。
+- デュエットや背景ボーカルの歌詞行は特別な表示をしません。
+- ホームと新着はYouTube Musicの応答形式に依存するため、形式が
+  変わると表示できなくなることがあります。
+- オフライン再生（ダウンロード）には対応していません。
 
-<h1><a id="build-from-source"></a>ソースからビルド</h1>
+## 免責事項
 
-</div>
+LyricFlowは音楽ファイルをホスト・保存しません。公開APIまたは
+ユーザー認証済みAPIから直接ストリーム再生します。個人的・教育的な
+利用を目的としており、利用者は各自の国の著作権法とYouTube利用規約
+の範囲で使う責任を負います。
 
-リポジトリをクローンして`LyricFlow.xcodeproj`をXcodeで開くか、`main`ブランチへpushするとGitHub Actionsが未署名IPAをビルドします（手動実行も可能です）。バージョンは`project.pbxproj`の`MARKETING_VERSION`で管理しています。
+## ライセンス
 
-リリース履歴は[CHANGELOG.md](CHANGELOG.md)を参照してください。
-
-### 既知の制限
-
-- 直接URLを持つストリームのみ対応しています。署名付きURLのみの楽曲は再生できません。
-- 歌詞のデュエット／背景ボーカル行には未対応です。
-- ホームと新着はYouTube Musicの応答形式に依存するため、形式が変更されると表示できなくなることがあります。
-- オフライン再生（ダウンロード）には未対応です。
-
----
-
-<div align="center">
-
-<h1><a id="disclaimer"></a>免責事項</h1>
-
-</div>
-
-LyricFlowは独立した非公式のサードパーティ製音楽プレイヤーです。Google LLC、YouTube Music、Apple Inc.のいずれとも関係ありません。音楽ファイルをホスト・保存することはなく、公開APIまたはユーザー認証済みAPIから直接ストリーム再生します。本ソフトウェアは個人的・教育的な利用を目的としており、利用者は各自の国の著作権法とYouTube利用規約への準拠について責任を負います。
-
----
-
-<div align="center">
-
-<h1><a id="license"></a>ライセンス</h1>
-
-このプロジェクトは**MIT License**のもとで公開しています。詳細は[LICENSE](LICENSE)を参照してください。
-
-</div>
+MIT Licenseです。詳細は[LICENSE](LICENSE)を参照してください。

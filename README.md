@@ -1,150 +1,120 @@
-<div align="center">
-
 # LyricFlow
 
-### A native YouTube Music client for iOS, with word-synced lyrics
+LyricFlow is an iOS music player that streams from YouTube Music and shows
+lyrics in time with the singing, highlighted syllable by syllable. The
+interface follows the layout of Apple's Music app: four tabs, a floating
+mini player, and a full-screen player where the lyrics take over the screen.
 
 **English** · [日本語](README.ja.md)
 
-[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
-[![Platform](https://img.shields.io/badge/iOS-17%2B-lightgrey?style=for-the-badge&labelColor=0d1117)](#download)
-[![Swift](https://img.shields.io/badge/Swift-SwiftUI-orange?style=for-the-badge&labelColor=0d1117)](#build-from-source)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-lightgrey)
+![SwiftUI](https://img.shields.io/badge/SwiftUI-orange)
 
-[**Download**](#download) · [**Features**](#features) · [**Screenshots**](#screenshots) · [**Build**](#build-from-source) · [**Disclaimer**](#disclaimer) · [**License**](#license)
+> LyricFlow is an unofficial, independent project. It is not affiliated
+> with YouTube, Google, or Apple.
 
-</div>
+## Screenshots
 
-> [!IMPORTANT]
-> LyricFlow is not affiliated with, endorsed by, or connected to YouTube, Google, or Apple in any way. Use it at your own discretion.
-
----
-
-<div align="center">
-
-<h1><a id="screenshots"></a>Screenshots</h1>
-
-| Home | New Releases | Library | Search |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/home.png" width="200"> | <img src="docs/screenshots/new-releases.png" width="200"> | <img src="docs/screenshots/library.png" width="200"> | <img src="docs/screenshots/search.png" width="200"> |
-
-| Search Results | Artist | Lyrics |
+| Home | New Releases | Library |
 | --- | --- | --- |
-| <img src="docs/screenshots/search-results.png" width="200"> | <img src="docs/screenshots/artist.png" width="200"> | <img src="docs/screenshots/lyrics.png" width="200"> |
+| <img src="docs/screenshots/home.png" width="220"> | <img src="docs/screenshots/new-releases.png" width="220"> | <img src="docs/screenshots/library.png" width="220"> |
 
-</div>
+| Search | Search Results | Artist | Lyrics |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/search.png" width="220"> | <img src="docs/screenshots/search-results.png" width="220"> | <img src="docs/screenshots/artist.png" width="220"> | <img src="docs/screenshots/lyrics.png" width="220"> |
 
----
+## Features
 
-<div align="center">
+### Home
 
-<h1><a id="features"></a>Features</h1>
+The explore feed from YouTube Music: recommended songs, albums and
+playlists. Tapping a song starts playback; albums and playlists open their
+own pages. The account button in the corner opens Settings.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
+### New Releases
 
-#### Home
-- **Explore feed** from YouTube Music — recommended songs, albums and playlists.
-- Tap any song to start playback; tap an album or playlist to open its page.
-- Account button opens Settings.
+Recently released albums and singles, fetched from YouTube Music. Each
+entry opens the corresponding album page.
 
-#### New Releases
-- **Latest albums and singles**, updated from YouTube Music.
-- Tap a release to open its album page and play it.
+### Library
 
-#### Library
-- **Favourites, recently played, and saved albums**, stored on-device.
-- **Your own playlists** — create, sort, add and remove tracks, plus a built-in favourites playlist.
-- Grid of saved albums and singles.
-- **Monthly and yearly Replay** — total listening time and your top songs, artists and albums, from an on-device listening log.
+Everything kept on the device: favourite songs, recently played tracks,
+saved albums and singles, and playlists you create yourself. There is also
+a monthly and yearly Replay that totals your listening time and ranks your
+most-played songs, artists and albums.
 
-#### Search
-- **Songs, albums and artists** in one search, with the best match first.
-- **Genre categories** (J-Pop, Anime, K-Pop, Charts and more) leading to genre pages with top songs and official playlists.
-- Recent searches, and a Library segment that searches your favourites and history.
+### Search
 
-    </td>
-    <td width="50%" valign="top">
+One search box covering songs, albums and artists, with the closest match
+shown first. Below it are genre categories — J-Pop, Anime, K-Pop, Charts
+and others — each opening a page of top songs and official playlists.
+Recent searches are kept, and a second segment searches your own library
+instead.
 
-#### Player
-- **Queue, shuffle, repeat** (all / one), up-next and history panels.
-- **Automix** appends similar tracks automatically; **crossfade** with adjustable length.
-- **Sound Check** loudness normalization based on each track's loudness data.
-- **Album-audio substitution** — when a track would play music-video audio, a verified album version is used instead so synced lyrics stay in time.
-- Jump to the artist or album page, add to a playlist, share the track.
-- Background playback with lock screen and Control Center controls.
+### Player
 
-#### Lyrics
-- **Word/syllable-synced karaoke highlighting** that sweeps through each line as it is sung.
-- **Multiple providers** — QQ Music, LyricsPlus, LRCLIB and YouTube Music, tried in order with fallbacks.
-- **Per-track settings** — choose the lyrics provider and timing offset for each song.
-- **Interlude dots** during long instrumental gaps, cascade scrolling, and blur/opacity depth for surrounding lines.
-- **Composer credits** shown at the end of the lyrics when available.
-- Tap a line to seek to it; manual scrolling pauses auto-follow.
+A queue with shuffle and repeat, an up-next list, and a history panel you
+pull down from the top. Automix keeps the music going with similar tracks
+when the queue runs out, and crossfade blends track changes. Loudness is
+evened out between songs using YouTube's loudness data. When a track would
+play the audio of its music video, LyricFlow substitutes the album version
+instead, so the synced lyrics stay in time. From the player you can jump
+to the artist or album page, add the song to a playlist, or share it.
+Playback continues in the background with lock screen controls.
 
-#### Settings
-- **Accent color** and appearance (system / light / dark).
-- **Lyrics font size and weight**, provider selection and label toggle, timing offset, interlude dots toggle.
-- Playback options: Sound Check, crossfade length, AirPods icon and device name.
-- **Optional YouTube sign-in**, cache/history clearing, and an error log viewer.
+### Lyrics
 
-    </td>
-  </tr>
-</table>
+The highlight sweeps through each line as it is sung, following
+word-level timing where the source provides it. Lyrics come from QQ
+Music, LyricsPlus, LRCLIB or YouTube Music, tried in that order; the
+provider and a timing offset can be set per song. Long instrumental gaps
+show three pulsing dots, lines above and below the current one recede
+with blur, and the composer's name appears after the last line when it
+can be found. Tapping a line seeks to it.
 
-</div>
+### Settings
 
----
+Accent colour, light/dark appearance, lyrics text size and weight,
+provider choice, Sound Check and crossfade options, and the icon shown
+for AirPods. YouTube sign-in is optional and lives here, along with cache
+and history clearing and an error log for diagnostics.
 
-<div align="center">
+## Install
 
-<h1><a id="download"></a>Download</h1>
+There is no App Store release. Builds are produced by GitHub Actions as
+an unsigned IPA:
 
-</div>
+1. Open the [Actions](https://github.com/mopiomoppi3/LyricFlow/actions)
+   tab and choose the latest successful **Build unsigned IPA** run.
+2. Download the **LyricFlow-unsigned** artifact and unzip it.
+3. Sign and install the IPA with a sideloading tool (iloader, SideStore,
+   AltStore, …) using your own Apple ID.
 
-LyricFlow is distributed as an **unsigned IPA** built by GitHub Actions. There is no App Store release.
+Requires an iPhone on iOS 17.0 or later.
 
-1. Open the [Actions](https://github.com/mopiomoppi3/LyricFlow/actions) tab and pick the latest successful **Build unsigned IPA** run.
-2. Download the **LyricFlow-unsigned** artifact and unzip it to get the IPA.
-3. Sign and install it with a sideloading tool such as iloader, SideStore, or AltStore using your own Apple ID.
+## Building
 
-Requirements: **iPhone running iOS 17.0 or later**.
+Open `LyricFlow.xcodeproj` in Xcode and build, or push to `main` and let
+the GitHub Actions workflow produce the unsigned IPA. The version number
+is `MARKETING_VERSION` in `project.pbxproj`. Release notes are in
+[CHANGELOG.md](CHANGELOG.md).
 
----
+## Known limitations
 
-<div align="center">
+- Streams that only exist as signature-ciphered URLs cannot be played.
+- Duet and backing-vocal lyric lines are not rendered specially.
+- Home and New Releases depend on YouTube Music's response formats and
+  may break when those change.
+- No offline downloads.
 
-<h1><a id="build-from-source"></a>Build from Source</h1>
+## Disclaimer
 
-</div>
+LyricFlow does not host or store any music; it streams from public or
+user-authenticated APIs. It is made for personal and educational use, and
+you are responsible for using it within your local copyright law and the
+YouTube Terms of Service.
 
-Clone the repository and open `LyricFlow.xcodeproj` in Xcode, or push to the `main` branch to let GitHub Actions build an unsigned IPA (the workflow can also be run manually). The app version is managed by `MARKETING_VERSION` in `project.pbxproj`.
+## License
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history.
-
-### Known limitations
-
-- Only streams with direct URLs are supported; tracks available only as signature-ciphered URLs cannot be played.
-- Duet / backing-vocal lyric lines are not supported.
-- Home and New Releases depend on YouTube Music response formats and may break if those change.
-- Offline downloads are not supported.
-
----
-
-<div align="center">
-
-<h1><a id="disclaimer"></a>Disclaimer</h1>
-
-</div>
-
-LyricFlow is an independent, unofficial third-party music player. It is **not** associated with Google LLC, YouTube Music, or Apple Inc. It does not host or store any music files; it streams media directly from public or user-authenticated APIs. This software is created for personal and educational use, and users are responsible for ensuring their usage complies with local copyright laws and the YouTube Terms of Service.
-
----
-
-<div align="center">
-
-<h1><a id="license"></a>License</h1>
-
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
-
-</div>
+MIT — see [LICENSE](LICENSE).
