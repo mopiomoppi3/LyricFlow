@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.1
+
+- Rebuild of v1.5 (the first build never started due to a GitHub runner shortage). No changes.
+- v1.5の再ビルドです（初回はGitHub側のランナー不足でビルドが始まりませんでした）。変更はありません。
+
 ## v1.5
 
 - Added data export and import in Settings (Data & Info): library, search history, settings, per-track lyrics settings and the YouTube session move as one JSON file. The file contains login credentials, so keep it private.
