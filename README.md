@@ -5,6 +5,16 @@ YouTube Music の楽曲を再生する iOS 向け音楽プレイヤーです。�
 - 対応環境: iOS 17.0 以降 / iPhone
 - 開発言語: Swift（SwiftUI）
 
+## スクリーンショット
+
+| ホーム | 新着 | ライブラリ | 検索 |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/home.png" width="200"> | <img src="docs/screenshots/new-releases.png" width="200"> | <img src="docs/screenshots/library.png" width="200"> | <img src="docs/screenshots/search.png" width="200"> |
+
+| 検索結果 | アーティスト | 歌詞 |
+| --- | --- | --- |
+| <img src="docs/screenshots/search-results.png" width="200"> | <img src="docs/screenshots/artist.png" width="200"> | <img src="docs/screenshots/lyrics.png" width="200"> |
+
 ## 変更履歴
 
 ## v2.68
@@ -1171,3 +1181,7 @@ YouTube Music の楽曲を再生する iOS 向け音楽プレイヤーです。�
 4. サイドロードツールでインストールします
 
 バージョンは project.pbxproj の MARKETING_VERSION で管理しています。
+
+## ライセンス
+
+MIT License のもとで公開しています。詳細は [LICENSE](LICENSE) を参照してください。
