@@ -1120,6 +1120,20 @@ struct SyncedLyricsScroller: View, Equatable {
                                 dotsShiftIndex = nil
                             }
                             interacting = true
+                            // Watchdog: if the gesture is
+                            // cancelled before it ends (view
+                            // churn, a system interruption),
+                            // onEnded never fires, no settle
+                            // is scheduled and follow stays
+                            // suspended forever — the
+                            // highlight then never advances
+                            // again (the user's report,
+                            // 2026-12-10). Rescheduling a
+                            // longer settle on every change
+                            // guarantees recovery; onEnded
+                            // replaces it with the normal
+                            // 2.5s settle.
+                            scheduleSettle(proxy: proxy, flow: flow, delayNanoseconds: 6_000_000_000)
                         }
                         .onEnded { _ in
                             scheduleSettle(proxy: proxy, flow: flow)
@@ -1306,10 +1320,10 @@ struct SyncedLyricsScroller: View, Equatable {
 
     // MARK: - Manual scrolling
 
-    private func scheduleSettle(proxy: ScrollViewProxy, flow: [FlowItem]) {
+    private func scheduleSettle(proxy: ScrollViewProxy, flow: [FlowItem], delayNanoseconds: UInt64 = 2_500_000_000) {
         settleTask?.cancel()
         settleTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: delayNanoseconds)
             if Task.isCancelled { return }
             interacting = false
             followPos = focusPos(for: player.currentTime + timingOffset, in: items)

@@ -1467,6 +1467,13 @@ struct ArtistPageView: View {
     /// The artist logo with its transparent margins
     /// trimmed off (see loadTrimmedLogo).
     @State private var logoImage: UIImage?
+    /// The custom logo's average colour and the glyph
+    /// colour that reads on it: when the artist has a
+    /// custom logo, the play / info / favourite buttons
+    /// take the logo's colour (the user's request,
+    /// 2026-12-10). Nil while there is no logo.
+    @State private var logoAccent: Color?
+    @State private var logoAccentGlyph: Color = .black
     /// The page's background tint, taken from the banner
     /// artwork once it loads (the reference tints the whole
     /// page to match the artist photo).
@@ -1613,6 +1620,10 @@ struct ArtistPageView: View {
             amInfo = await AppleMusicArtistInfo.fetch(artistName: ref.name)
             if let logoURL = amInfo?.logoURL {
                 logoImage = await Self.loadTrimmedLogo(logoURL)
+                if let logoImage, let accent = Self.averageColor(of: logoImage) {
+                    logoAccent = accent.color
+                    logoAccentGlyph = accent.isLight ? Color.black.opacity(0.85) : Color.white
+                }
             }
             do {
                 let data = try await InnertubeClient.shared.fetchArtistPage(ref)
@@ -1709,6 +1720,39 @@ struct ArtistPageView: View {
     /// carry wide empty padding, which shrank the
     /// visible logo inside its fixed frame (the
     /// user's report, 2026-12-08).
+    /// The average colour of an image's opaque pixels,
+    /// downscaled to 16x16 first, plus whether that
+    /// colour reads as light (so a glyph on it should
+    /// be dark). Used for the logo-tinted buttons.
+    private static func averageColor(of image: UIImage) -> (color: Color, isLight: Bool)? {
+        guard let cgImage = image.cgImage else { return nil }
+        let w = 16
+        let h = 16
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var sumR = 0.0
+        var sumG = 0.0
+        var sumB = 0.0
+        var count = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let a = Double(pixels[i + 3]) / 255
+            guard a > 0.5 else { continue }
+            // The buffer is premultiplied; divide the
+            // alpha back out for a true colour average.
+            sumR += Double(pixels[i]) / 255 / a
+            sumG += Double(pixels[i + 1]) / 255 / a
+            sumB += Double(pixels[i + 2]) / 255 / a
+            count += 1
+        }
+        guard count > 0 else { return nil }
+        let r = min(sumR / count, 1)
+        let g = min(sumG / count, 1)
+        let b = min(sumB / count, 1)
+        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return (Color(red: r, green: g, blue: b), luminance > 0.55)
+    }
+
     private static func loadTrimmedLogo(_ url: URL) async -> UIImage? {
         guard let (data, _) = try? await URLSession.shared.data(from: url),
               let image = UIImage(data: data) else { return nil }
@@ -1811,28 +1855,31 @@ struct ArtistPageView: View {
                 .mask(
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: 0.45),
+                            .init(color: .clear, location: 0.68),
                             .init(color: .black, location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-            // The tint settles over 170pt with a soft
-            // mid-stop: at 84pt with a straight ramp the
-            // photo dissolved into the flat tint too
-            // abruptly next to the reference (the
-            // user's report, 2026-12-10).
+            // The tint settles over the bottom 100pt
+            // only, with a soft mid-stop: even the
+            // softened 170pt ramp still started washing
+            // the photo out around its middle, while
+            // the reference keeps the photo readable
+            // almost to its bottom edge and blends in a
+            // short band just above the artist name
+            // (the user's reports, 2026-12-10).
             LinearGradient(
                 stops: [
                     .init(color: tintColor.opacity(0), location: 0),
-                    .init(color: tintColor.opacity(0.55), location: 0.55),
+                    .init(color: tintColor.opacity(0.30), location: 0.55),
                     .init(color: tintColor, location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(width: width, height: 170)
+            .frame(width: width, height: 100)
             // The same treatment at the top edge (the
             // user's request, 2026-12-10): a blurred
             // copy masked to the top stretch plus a
@@ -1929,7 +1976,7 @@ struct ArtistPageView: View {
                 } label: {
                     Image(systemName: "info")
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.white.opacity(amInfo?.hasBio == true ? 1 : 0.35))
+                        .foregroundStyle((logoAccent ?? .white).opacity(amInfo?.hasBio == true ? 1 : 0.35))
                         .frame(width: 46, height: 46)
                         .background(Color.white.opacity(amInfo?.hasBio == true ? 0.14 : 0.07), in: Circle())
                 }
@@ -1941,9 +1988,9 @@ struct ArtistPageView: View {
                     } label: {
                         Image(systemName: "play.fill")
                             .font(.system(size: 25, weight: .semibold))
-                            .foregroundStyle(Color.black.opacity(0.85))
+                            .foregroundStyle(logoAccent != nil ? logoAccentGlyph : Color.black.opacity(0.85))
                             .frame(width: 64, height: 64)
-                            .background(Color.white, in: Circle())
+                            .background(logoAccent ?? Color.white, in: Circle())
                             .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
                     }
                     .buttonStyle(.plain)
@@ -1956,7 +2003,7 @@ struct ArtistPageView: View {
                 } label: {
                     Image(systemName: library.isFavoriteArtist(id: ref.id) ? "star.fill" : "star")
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(logoAccent ?? .white)
                         .frame(width: 46, height: 46)
                         .background(Color.white.opacity(0.14), in: Circle())
                 }

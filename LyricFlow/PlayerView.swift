@@ -142,10 +142,10 @@ struct PlayerView: View {
                             // adjustments, 2026-12-09) —
                             // net 1 pt below the base
                             // layout.
-                            progressSection.offset(y: 1)
-                            transportRow.offset(y: 1)
-                            volumeRow.offset(y: 1)
-                            bottomRow.offset(y: 1)
+                            progressSection.offset(y: 7)
+                            transportRow.offset(y: 7)
+                            volumeRow.offset(y: 7)
+                            bottomRow.offset(y: 7)
                         }
                         // +16 while a route name shows:
                         // the name is an overlay hanging
