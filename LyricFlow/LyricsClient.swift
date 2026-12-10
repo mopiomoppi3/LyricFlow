@@ -346,13 +346,13 @@ final class LyricsClient {
         var components = URLComponents(string: host + "/v2/lyrics/get")
         var items = [
             URLQueryItem(name: "title", value: track.title),
-            URLQueryItem(name: "artist", value: track.artist)
+            URLQueryItem(name: "artist", value: track.displayArtist.isEmpty ? track.artist : track.displayArtist)
         ]
         if track.durationSeconds > 0 {
             items.append(URLQueryItem(name: "duration", value: String(track.durationSeconds)))
         }
         if !track.album.isEmpty {
-            items.append(URLQueryItem(name: "album", value: track.album))
+            items.append(URLQueryItem(name: "album", value: track.displayAlbum))
         }
         components?.queryItems = items
         guard let url = components?.url else { return nil }
@@ -404,6 +404,16 @@ final class LyricsClient {
         }
         guard !lines.isEmpty else { return nil }
         lines.sort { $0.time < $1.time }
+        // The response carries no title/artist to
+        // verify against, so use the timing as the
+        // same-title different-song guard: lyrics
+        // running well past the track's end belong
+        // to a different (longer) song.
+        if track.durationSeconds > 0, let last = lines.last,
+           last.time > Double(track.durationSeconds) + 15 {
+            AppLog.log("歌詞: LyricsPlus の歌詞が曲長を大きく超えるため棄却 (last \(Int(last.time))s / \(track.durationSeconds)s)")
+            return nil
+        }
         for i in lines.indices { lines[i].index = i }
         return LyricsResult(provider: "LyricsPlus", syncedLines: lines, plainLines: nil, composer: composer)
     }
@@ -475,6 +485,20 @@ final class LyricsClient {
         let delta = duration.map { abs($0 - Double(track.durationSeconds)) }
         let titleOK = nameMatch(json["trackName"] as? String ?? "", track.title)
         let artistOK = nameMatch(json["artistName"] as? String ?? "", track.artist)
+            || (!track.displayArtist.isEmpty
+                && nameMatch(json["artistName"] as? String ?? "", track.displayArtist))
+        // Same-title different-song guard (the user's
+        // report, 2026-12-10): LRCLIB search — the
+        // title-only lookup especially — returns other
+        // artists' songs with the same name, and with
+        // no adoption floor they won by default.
+        // Require the artist to match, or an exact
+        // title with a near-identical duration
+        // (romanised artist names fail the name check
+        // even for the right song).
+        let exactTitle = normalized(json["trackName"] as? String ?? "") == normalized(track.title)
+        let durationOK = delta.map { $0 <= 2 } ?? false
+        guard titleOK, artistOK || (exactTitle && durationOK) else { return nil }
         if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
             let lines = LRCParser.parse(synced)
             if !lines.isEmpty {
@@ -552,13 +576,22 @@ enum QQMusic {
         guard let qrc = await fetchQrc(songId: songId) else { return nil }
         let parsed = parseQrc(qrc, track: track)
         guard parsed.lines.count >= 5 else { return nil }
+        // Lyrics running well past the track's end
+        // belong to a different (longer) song.
+        if track.durationSeconds > 0,
+           let last = parsed.lines.map(\.time).max(),
+           last > Double(track.durationSeconds) + 15 {
+            AppLog.log("歌詞: QQ Music の歌詞が曲長を大きく超えるため棄却 (last \(Int(last))s / \(track.durationSeconds)s)")
+            return nil
+        }
         return LyricsResult(provider: "QQ Music", syncedLines: parsed.lines, plainLines: nil, composer: parsed.composer)
     }
 
     // MARK: - Search
 
     private static func searchSongId(track: Track) async -> Int? {
-        let query = track.artist.isEmpty ? track.title : "\(track.title) \(track.artist)"
+        let queryArtist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let query = queryArtist.isEmpty ? track.title : "\(track.title) \(queryArtist)"
         let body: [String: Any] = [
             "req_1": [
                 "method": "DoSearchForQQMusicDesktop",
@@ -593,31 +626,59 @@ enum QQMusic {
 
         var bestId: Int? = nil
         var bestScore = Int.min
+        var bestArtistMatched = false
+        var bestExactTitle = false
+        var bestDurationDelta: Int? = nil
         for song in list {
             guard let id = (song["id"] as? NSNumber)?.intValue,
                   let name = song["name"] as? String
             else { continue }
             var score = 0
-            if name == track.title {
+            let exactTitle = name == track.title
+            if exactTitle {
                 score += 60
             } else if name.contains(track.title) || track.title.contains(name) {
                 score += 30
             }
             let singers = (song["singer"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
-            if !track.artist.isEmpty,
-               singers.contains(where: { $0.caseInsensitiveCompare(track.artist) == .orderedSame || $0.contains(track.artist) || track.artist.contains($0) }) {
+            let artistNames = [track.artist, track.displayArtist].filter { !$0.isEmpty }
+            let artistMatched = singers.contains { singer in
+                artistNames.contains {
+                    singer.caseInsensitiveCompare($0) == .orderedSame
+                        || singer.contains($0) || $0.contains(singer)
+                }
+            }
+            if artistMatched {
                 score += 40
             }
+            var durationDelta: Int? = nil
             if track.durationSeconds > 0, let interval = (song["interval"] as? NSNumber)?.intValue {
-                score -= min(abs(interval - track.durationSeconds) * 2, 40)
+                durationDelta = abs(interval - track.durationSeconds)
+                score -= min(durationDelta! * 2, 40)
             }
             if score > bestScore {
                 bestScore = score
                 bestId = id
+                bestArtistMatched = artistMatched
+                bestExactTitle = exactTitle
+                bestDurationDelta = durationDelta
             }
         }
-        guard bestScore >= 50 else { return nil }
-        return bestId
+        guard let bestId, bestScore >= 50 else { return nil }
+        // Same-title different-song guard (the user's
+        // report, 2026-12-10): an exact title alone
+        // scored 60, over the old threshold, so
+        // another artist's same-name song was adopted
+        // whenever the right song was missing. Now
+        // the artist must match, or the title must be
+        // exact with a near-identical duration
+        // (romanised singer names fail the name check
+        // even for the right song).
+        if bestArtistMatched { return bestId }
+        if bestExactTitle, let delta = bestDurationDelta, delta <= 2 { return bestId }
+        if track.artist.isEmpty, track.displayArtist.isEmpty { return bestId }
+        AppLog.log("歌詞: QQ Music の候補を同名別曲の疑いで棄却 (score \(bestScore))")
+        return nil
     }
 
     // MARK: - QRC download, decrypt, inflate

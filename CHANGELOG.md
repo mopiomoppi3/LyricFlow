@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4
+
+- Fixed lyrics from a different song with the same title being used: QQ Music and LRCLIB results now require the artist to match (or an exact title with a near-identical duration), and synced lyrics running well past the track's end are rejected.
+- 同じ曲名の別の曲の歌詞が使われる不具合を修正しました。QQ MusicとLRCLIBの結果はアーティストが一致すること（または曲名が完全一致で長さもほぼ同じこと）を必須にし、曲の終わりを大きく超える同期歌詞は棄却します。
+
 ## v1.3
 
 - When loading or playback fails while signed out, the error now notes that signing in to YouTube may fix it, with a shortcut to Settings.
