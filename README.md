@@ -43,23 +43,35 @@
   <tr>
     <td width="50%" valign="top">
 
-#### Playback
-- **Search, browse and play** anything available on YouTube Music.
-- **Background playback** with lock screen and Control Center controls.
-- **Queue, shuffle, repeat** (all / one) and **automix** that appends similar tracks automatically.
-- **Crossfade** between tracks, with adjustable length.
-- **Sound Check** loudness normalization based on each track's loudness data.
-- **Album-audio substitution** — when a track would play music-video audio, a verified album version is used instead so synced lyrics stay in time.
+#### Home
+- **Explore feed** from YouTube Music — recommended songs, albums and playlists.
+- Tap any song to start playback; tap an album or playlist to open its page.
+- Account button opens Settings.
 
-#### Library & Browsing
-- **Apple Music-style UI** — Home, New Releases, Library and Search tabs, floating mini player, Liquid Glass tab bar on iOS 26.
-- **Artist pages** with official Apple Music photos, custom logos and biographies.
-- **Album pages** themed by artwork color.
-- **Playlists, favourites and history** stored on-device.
-- **Genre pages** with top songs and official playlists.
+#### New Releases
+- **Latest albums and singles**, updated from YouTube Music.
+- Tap a release to open its album page and play it.
+
+#### Library
+- **Favourites, recently played, and saved albums**, stored on-device.
+- **Your own playlists** — create, sort, add and remove tracks, plus a built-in favourites playlist.
+- Grid of saved albums and singles.
+
+#### Search
+- **Songs, albums and artists** in one search, with the best match first.
+- **Genre categories** (J-Pop, Anime, K-Pop, Charts and more) leading to genre pages with top songs and official playlists.
+- Recent searches, and a Library segment that searches your favourites and history.
 
     </td>
     <td width="50%" valign="top">
+
+#### Player
+- **Queue, shuffle, repeat** (all / one), up-next and history panels.
+- **Automix** appends similar tracks automatically; **crossfade** with adjustable length.
+- **Sound Check** loudness normalization based on each track's loudness data.
+- **Album-audio substitution** — when a track would play music-video audio, a verified album version is used instead so synced lyrics stay in time.
+- Jump to the artist or album page, add to a playlist, share the track.
+- Background playback with lock screen and Control Center controls.
 
 #### Lyrics
 - **Word/syllable-synced karaoke highlighting** that sweeps through each line as it is sung.
@@ -69,12 +81,11 @@
 - **Composer credits** shown at the end of the lyrics when available.
 - Tap a line to seek to it; manual scrolling pauses auto-follow.
 
-#### Customization
+#### Settings
 - **Accent color** and appearance (system / light / dark).
-- **Lyrics font size and weight**, provider label toggle, global timing offset.
-- **AirPods icon and device name** settings for the output route button.
-- **Optional YouTube sign-in** from Settings.
-- Error log viewer for diagnostics.
+- **Lyrics font size and weight**, provider selection and label toggle, timing offset, interlude dots toggle.
+- Playback options: Sound Check, crossfade length, AirPods icon and device name.
+- **Optional YouTube sign-in**, cache/history clearing, and an error log viewer.
 
     </td>
   </tr>
