@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
     @State private var cacheCleared = false
+    @State private var cacheSizeText = AppSettings.formattedCacheSize()
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -134,12 +135,20 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除") {
+                    Button {
                         AppSettings.clearCaches()
                         cacheCleared = true
+                        cacheSizeText = AppSettings.formattedCacheSize()
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 2_000_000_000)
                             cacheCleared = false
+                        }
+                    } label: {
+                        HStack {
+                            Text(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除")
+                            Spacer()
+                            Text(cacheSizeText)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     Button("再生履歴を消去", role: .destructive) {

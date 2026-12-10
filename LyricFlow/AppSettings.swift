@@ -31,6 +31,16 @@ enum AppSettings {
         }
         defaults.removeObject(forKey: "lyricsPlusLastGoodMirror")
     }
+
+    /// Current size of the disposable caches, for
+    /// the Settings row (the user's request,
+    /// 2026-12-10). The URL cache is the bulk of
+    /// it; the scraped-info entries in UserDefaults
+    /// are a few KB and not counted.
+    static func formattedCacheSize() -> String {
+        let bytes = URLCache.shared.currentDiskUsage + URLCache.shared.currentMemoryUsage
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
     static let airpodsIconKey = "airpodsIconChoice"
 
     /// The AirPods icon choices for the player's

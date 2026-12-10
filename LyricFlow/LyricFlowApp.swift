@@ -10,6 +10,15 @@ struct LyricFlowApp: App {
             ContentView()
                 .environmentObject(player)
                 .environmentObject(library)
+                .task {
+                    // Refresh the account name/avatar
+                    // on every launch: the one fetch
+                    // right after login can fail, and
+                    // without a retry the tab icons
+                    // stay on the grey default forever
+                    // (the user's report, 2026-12-10).
+                    await InnertubeClient.shared.fetchYouTubeAccount()
+                }
         }
     }
 }

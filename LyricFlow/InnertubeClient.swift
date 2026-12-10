@@ -1880,7 +1880,10 @@ extension InnertubeClient {
     /// the response tree, so they are found by key.
     func fetchYouTubeAccount() async {
         guard YouTubeAuth.shared.isLoggedIn else { return }
-        guard let json = try? await post(path: "account/account_menu", body: webRemixContext()) else { return }
+        guard let json = try? await post(path: "account/account_menu", body: webRemixContext()) else {
+            AppLog.log("アカウント情報の取得に失敗しました（account_menu）")
+            return
+        }
         var name: String?
         var avatar: String?
         func walk(_ value: Any) {
@@ -1900,6 +1903,9 @@ extension InnertubeClient {
             }
         }
         walk(json)
+        if avatar == nil {
+            AppLog.log("アカウント情報: 写真が見つかりませんでした（名前: \(name != nil ? "あり" : "なし")）")
+        }
         await MainActor.run {
             YouTubeAuth.shared.setAccount(name: name, avatar: avatar.flatMap(URL.init(string:)))
         }
@@ -1992,10 +1998,16 @@ final class YouTubeAuth: ObservableObject {
     }
 
     func setAccount(name: String?, avatar: URL?) {
-        accountName = name
-        avatarURL = avatar
-        UserDefaults.standard.set(name, forKey: "youtubeAccountName")
-        UserDefaults.standard.set(avatar?.absoluteString, forKey: "youtubeAvatarURL")
+        // A fetch that came back empty must not wipe
+        // what an earlier fetch stored.
+        if let name {
+            accountName = name
+            UserDefaults.standard.set(name, forKey: "youtubeAccountName")
+        }
+        if let avatar {
+            avatarURL = avatar
+            UserDefaults.standard.set(avatar.absoluteString, forKey: "youtubeAvatarURL")
+        }
     }
 
     private var cookieHeader: String? {
