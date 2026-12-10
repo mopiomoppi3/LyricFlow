@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.2
+
+- Rebuild of v1.5 (the v1.5.1 build also never started due to a GitHub runner shortage). No changes.
+- v1.5の再ビルドです（v1.5.1もGitHub側のランナー不足でビルドが始まりませんでした）。変更はありません。
+
 ## v1.5.1
 
 - Rebuild of v1.5 (the first build never started due to a GitHub runner shortage). No changes.
