@@ -14,16 +14,6 @@ mini player, and a full-screen player where the lyrics take over the screen.
 > LyricFlow is an unofficial, independent project. It is not affiliated
 > with YouTube, Google, or Apple.
 
-## Screenshots
-
-| Home | New Releases | Library |
-| --- | --- | --- |
-| <img src="docs/screenshots/home.png" width="220"> | <img src="docs/screenshots/new-releases.png" width="220"> | <img src="docs/screenshots/library.png" width="220"> |
-
-| Search | Search Results | Artist | Lyrics |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/search.png" width="220"> | <img src="docs/screenshots/search-results.png" width="220"> | <img src="docs/screenshots/artist.png" width="220"> | <img src="docs/screenshots/lyrics.png" width="220"> |
-
 ## Features
 
 ### Home
@@ -32,10 +22,14 @@ The explore feed from YouTube Music: recommended songs, albums and
 playlists. Tapping a song starts playback; albums and playlists open their
 own pages. The account button in the corner opens Settings.
 
+<img src="docs/screenshots/home.png" width="320">
+
 ### New Releases
 
 Recently released albums and singles, fetched from YouTube Music. Each
 entry opens the corresponding album page.
+
+<img src="docs/screenshots/new-releases.png" width="320">
 
 ### Library
 
@@ -44,6 +38,8 @@ saved albums and singles, and playlists you create yourself. There is also
 a monthly and yearly Replay that totals your listening time and ranks your
 most-played songs, artists and albums.
 
+<img src="docs/screenshots/library.png" width="320">
+
 ### Search
 
 One search box covering songs, albums and artists, with the closest match
@@ -51,6 +47,19 @@ shown first. Below it are genre categories — J-Pop, Anime, K-Pop, Charts
 and others — each opening a page of top songs and official playlists.
 Recent searches are kept, and a second segment searches your own library
 instead.
+
+| Categories | Results |
+| --- | --- |
+| <img src="docs/screenshots/search.png" width="300"> | <img src="docs/screenshots/search-results.png" width="300"> |
+
+### Artist pages
+
+Opening an artist shows their photo and logo, top songs, albums and
+singles, and a biography when Apple Music has one. The page background
+takes its colour from the artwork, and the play and favourite buttons
+follow the logo colour.
+
+<img src="docs/screenshots/artist.png" width="320">
 
 ### Player
 
@@ -72,6 +81,8 @@ provider and a timing offset can be set per song. Long instrumental gaps
 show three pulsing dots, lines above and below the current one recede
 with blur, and the composer's name appears after the last line when it
 can be found. Tapping a line seeks to it.
+
+<img src="docs/screenshots/lyrics.png" width="320">
 
 ### Settings
 

@@ -14,16 +14,6 @@ LyricFlowは、YouTube Musicからストリーム再生しながら、歌唱に�
 > LyricFlowは非公式の個人プロジェクトです。YouTube、Google、Appleの
 > いずれとも関係ありません。
 
-## スクリーンショット
-
-| ホーム | 新着 | ライブラリ |
-| --- | --- | --- |
-| <img src="docs/screenshots/home.png" width="220"> | <img src="docs/screenshots/new-releases.png" width="220"> | <img src="docs/screenshots/library.png" width="220"> |
-
-| 検索 | 検索結果 | アーティスト | 歌詞 |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/search.png" width="220"> | <img src="docs/screenshots/search-results.png" width="220"> | <img src="docs/screenshots/artist.png" width="220"> | <img src="docs/screenshots/lyrics.png" width="220"> |
-
 ## 機能
 
 ### ホーム
@@ -32,10 +22,14 @@ YouTube Musicのおすすめフィードです。おすすめの曲、アルバ�
 プレイリストが並び、曲をタップすると再生、アルバムやプレイリストは
 詳細ページが開きます。右上のアカウントボタンから設定を開けます。
 
+<img src="docs/screenshots/home.png" width="320">
+
 ### 新着
 
 YouTube Musicから取得した、最近リリースされたアルバムとシングルの
 一覧です。タップするとアルバムページが開きます。
+
+<img src="docs/screenshots/new-releases.png" width="320">
 
 ### ライブラリ
 
@@ -44,6 +38,8 @@ YouTube Musicから取得した、最近リリースされたアルバムとシ�
 リプレイもあり、合計の再生時間と、よく聴いた曲・アーティスト・
 アルバムの順位を表示します。
 
+<img src="docs/screenshots/library.png" width="320">
+
 ### 検索
 
 曲、アルバム、アーティストをまとめて検索し、最も合う結果を先頭に
@@ -51,6 +47,18 @@ YouTube Musicから取得した、最近リリースされたアルバムとシ�
 カテゴリがあり、それぞれ人気曲と公式プレイリストのページへ進めます。
 最近検索された項目も残り、切り替えるとお気に入りと履歴の中だけを
 検索できます。
+
+| カテゴリ | 検索結果 |
+| --- | --- |
+| <img src="docs/screenshots/search.png" width="300"> | <img src="docs/screenshots/search-results.png" width="300"> |
+
+### アーティストページ
+
+アーティストを開くと、写真とロゴ、トップソング、アルバムとシングル、
+そしてApple Musicにあれば紹介文が表示されます。背景色はアートワーク
+から取り、再生ボタンとお気に入りボタンはロゴの色に合わせます。
+
+<img src="docs/screenshots/artist.png" width="320">
 
 ### 再生画面
 
@@ -72,6 +80,8 @@ LyricsPlus、LRCLIB、YouTube Musicの順に取得を試み、提供元と
 表示され、現在の行の前後はぼかしで遠ざかります。取得できる場合は
 最後の行のあとに作曲者名が出ます。行をタップするとその時刻へ
 シークします。
+
+<img src="docs/screenshots/lyrics.png" width="320">
 
 ### 設定
 
