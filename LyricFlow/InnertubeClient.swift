@@ -1976,6 +1976,12 @@ final class YouTubeAuth: ObservableObject {
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
+    /// The stored session cookies, for the data
+    /// backup file (data migration, 2026-12-10).
+    /// The backup file therefore contains login
+    /// credentials; Settings warns about that.
+    var cookiesForBackup: [String: String] { cookies }
+
     func save(cookies newCookies: [String: String]) {
         cookies = newCookies
         persist()

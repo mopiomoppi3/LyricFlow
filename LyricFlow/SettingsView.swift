@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -24,6 +25,10 @@ struct SettingsView: View {
     @State private var showLog = false
     @State private var logText = ""
     @State private var showYouTubeLogin = false
+    @State private var exportFile: ExportFile?
+    @State private var showImporter = false
+    @State private var pendingBackup: LyricFlowBackup?
+    @State private var importMessage: String?
     @ObservedObject private var youTubeAuth = YouTubeAuth.shared
 
     var body: some View {
@@ -157,6 +162,16 @@ struct SettingsView: View {
                     Button("曲ごとの歌詞設定をすべてリセット", role: .destructive) {
                         confirmResetTrackPrefs = true
                     }
+                    Button("データを書き出す") {
+                        if let url = BackupManager.makeBackupFile(library: library) {
+                            exportFile = ExportFile(url: url)
+                        } else {
+                            importMessage = "書き出しに失敗しました。"
+                        }
+                    }
+                    Button("データを読み込む") {
+                        showImporter = true
+                    }
                     HStack {
                         Text("バージョン")
                         Spacer()
@@ -166,7 +181,7 @@ struct SettingsView: View {
                 } header: {
                     Text("データと情報")
                 } footer: {
-                    Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。")
+                    Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。")
                 }
 
                 Section {
@@ -194,6 +209,46 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showYouTubeLogin) {
                 YouTubeLoginView()
+            }
+            .sheet(item: $exportFile) { file in
+                ShareSheet(items: [file.url])
+            }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let url):
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    if let data = try? Data(contentsOf: url),
+                       let backup = BackupManager.decodeBackup(data) {
+                        pendingBackup = backup
+                    } else {
+                        importMessage = "このファイルは読み込めませんでした。LyricFlowの書き出しファイルを選んでください。"
+                    }
+                case .failure:
+                    importMessage = "ファイルを開けませんでした。"
+                }
+            }
+            .confirmationDialog("現在のデータを置き換えますか？",
+                                isPresented: Binding(get: { pendingBackup != nil },
+                                                     set: { if !$0 { pendingBackup = nil } }),
+                                titleVisibility: .visible) {
+                Button("置き換える", role: .destructive) {
+                    if let backup = pendingBackup {
+                        BackupManager.apply(backup, library: library)
+                        cacheSizeText = AppSettings.formattedCacheSize()
+                        importMessage = "読み込みが完了しました。反映されない設定がある場合は、アプリを再起動してください。"
+                    }
+                    pendingBackup = nil
+                }
+                Button("キャンセル", role: .cancel) { pendingBackup = nil }
+            } message: {
+                Text("ライブラリ、設定、YouTubeログインがファイルの内容に置き換わります。")
+            }
+            .alert("データ", isPresented: Binding(get: { importMessage != nil },
+                                                 set: { if !$0 { importMessage = nil } })) {
+                Button("OK", role: .cancel) { importMessage = nil }
+            } message: {
+                Text(importMessage ?? "")
             }
             .confirmationDialog("再生履歴を消去しますか？", isPresented: $confirmClearHistory, titleVisibility: .visible) {
                         Button("消去", role: .destructive) { library.clearHistory() }
@@ -332,4 +387,22 @@ private struct YouTubeLoginWebView: UIViewRepresentable {
             }
         }
     }
+}
+
+/// A generated backup file waiting for the share sheet.
+private struct ExportFile: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+/// UIKit share sheet, for sending the backup file
+/// to Files / AirDrop / etc.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

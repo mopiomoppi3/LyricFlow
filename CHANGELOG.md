@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5
+
+- Added data export and import in Settings (Data & Info): library, search history, settings, per-track lyrics settings and the YouTube session move as one JSON file. The file contains login credentials, so keep it private.
+- 設定の「データと情報」にデータの書き出し／読み込みを追加しました。ライブラリ、検索履歴、設定、曲ごとの歌詞設定、YouTubeログインを1つのJSONファイルで移行できます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。
+
 ## v1.4
 
 - Fixed lyrics from a different song with the same title being used: QQ Music and LRCLIB results now require the artist to match (or an exact title with a near-identical duration), and synced lyrics running well past the track's end are rejected.

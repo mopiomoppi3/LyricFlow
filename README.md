@@ -89,7 +89,8 @@ can be found. Tapping a line seeks to it.
 Accent colour, light/dark appearance, lyrics text size and weight,
 provider choice, Sound Check and crossfade options, and the icon shown
 for AirPods. YouTube sign-in is optional and lives here, along with cache
-and history clearing and an error log for diagnostics.
+and history clearing, data export/import for moving to a fresh install,
+and an error log for diagnostics.
 
 ## Install
 

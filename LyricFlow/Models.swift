@@ -482,6 +482,24 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Everything the backup file carries from the
+    /// library (data migration, 2026-12-10).
+    var backupSnapshot: LibraryBackup {
+        LibraryBackup(history: history, favorites: favorites,
+                      favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums,
+                      userPlaylists: userPlaylists, playLog: playLog)
+    }
+
+    func applyBackup(_ backup: LibraryBackup) {
+        history = backup.history
+        favorites = backup.favorites
+        favoriteArtists = backup.favoriteArtists
+        favoriteAlbums = backup.favoriteAlbums
+        userPlaylists = backup.userPlaylists
+        playLog = backup.playLog
+        save()
+    }
+
 }
 
 /// Tracks the user picked from search results, newest first —
@@ -511,6 +529,11 @@ final class SearchHistoryStore: ObservableObject {
 
     func clear() {
         tracks = []
+        save()
+    }
+
+    func applyBackup(_ newTracks: [Track]) {
+        tracks = newTracks
         save()
     }
 

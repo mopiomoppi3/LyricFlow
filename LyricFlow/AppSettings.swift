@@ -184,6 +184,11 @@ final class LyricsPrefsStore: ObservableObject {
         persist()
     }
 
+    func applyBackup(_ newEntries: [String: Entry]) {
+        entries = newEntries
+        persist()
+    }
+
     private func store(_ entry: Entry, for videoId: String) {
         if entry.provider == nil && entry.offset == nil {
             entries.removeValue(forKey: videoId)
@@ -196,6 +201,149 @@ final class LyricsPrefsStore: ObservableObject {
     private func persist() {
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        }
+    }
+}
+
+// MARK: - Data backup (migration)
+
+/// The library portion of a backup file.
+struct LibraryBackup: Codable {
+    var history: [Track]
+    var favorites: [Track]
+    var favoriteArtists: [FavoriteArtist]
+    var favoriteAlbums: [ReleaseItem]
+    var userPlaylists: [UserPlaylist]
+    var playLog: [PlayRecord]
+}
+
+/// The Settings values of a backup file. Every
+/// field is optional so a backup written by a
+/// version with fewer settings still imports.
+struct SettingsBackup: Codable {
+    var lyricsFontSize: Double?
+    var lyricsFontWeight: String?
+    var showLyricsProvider: Bool?
+    var lyricsOffset: Double?
+    var accentColorName: String?
+    var appearanceMode: String?
+    var soundCheckEnabled: Bool?
+    var lyricsProvider: String?
+    var airPodsName: String?
+    var routeNameVisible: Bool?
+    var crossfadeSeconds: Double?
+    var showInterludeDots: Bool?
+    var airpodsIconChoice: String?
+}
+
+/// One JSON file carrying everything needed to
+/// move to a fresh install (the user's request,
+/// 2026-12-10, ahead of the bundle-id change):
+/// library, search history, settings, per-track
+/// lyrics settings and the YouTube session. The
+/// session cookies make the file a credential —
+/// Settings warns not to share it.
+struct LyricFlowBackup: Codable {
+    var version: Int = 1
+    var exportedAt: Date
+    var library: LibraryBackup
+    var searchHistory: [Track]
+    var settings: SettingsBackup
+    var lyricsPrefs: [String: LyricsPrefsStore.Entry]?
+    var youTubeCookies: [String: String]?
+    var youTubeAccountName: String?
+    var youTubeAvatarURL: String?
+}
+
+enum BackupManager {
+    static func makeBackupData(library: LibraryStore) -> Data? {
+        let defaults = UserDefaults.standard
+        func double(_ key: String) -> Double? {
+            defaults.object(forKey: key) as? Double
+        }
+        func bool(_ key: String) -> Bool? {
+            defaults.object(forKey: key) as? Bool
+        }
+        let backup = LyricFlowBackup(
+            exportedAt: Date(),
+            library: library.backupSnapshot,
+            searchHistory: SearchHistoryStore.shared.tracks,
+            settings: SettingsBackup(
+                lyricsFontSize: double(AppSettings.fontSizeKey),
+                lyricsFontWeight: defaults.string(forKey: AppSettings.fontWeightKey),
+                showLyricsProvider: bool(AppSettings.showProviderKey),
+                lyricsOffset: double(AppSettings.offsetKey),
+                accentColorName: defaults.string(forKey: AppSettings.accentKey),
+                appearanceMode: defaults.string(forKey: AppSettings.appearanceKey),
+                soundCheckEnabled: bool(AppSettings.soundCheckKey),
+                lyricsProvider: defaults.string(forKey: AppSettings.providerKey),
+                airPodsName: defaults.string(forKey: AppSettings.airPodsNameKey),
+                routeNameVisible: bool(AppSettings.routeNameVisibleKey),
+                crossfadeSeconds: double(AppSettings.crossfadeSecondsKey),
+                showInterludeDots: bool(AppSettings.showDotsKey),
+                airpodsIconChoice: defaults.string(forKey: AppSettings.airpodsIconKey)
+            ),
+            lyricsPrefs: LyricsPrefsStore.shared.entries,
+            youTubeCookies: YouTubeAuth.shared.cookiesForBackup.isEmpty
+                ? nil : YouTubeAuth.shared.cookiesForBackup,
+            youTubeAccountName: YouTubeAuth.shared.accountName,
+            youTubeAvatarURL: YouTubeAuth.shared.avatarURL?.absoluteString
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(backup)
+    }
+
+    /// Writes the backup to a temporary file for
+    /// the share sheet; returns its URL.
+    static func makeBackupFile(library: LibraryStore) -> URL? {
+        guard let data = makeBackupData(library: library) else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        let name = "LyricFlow-backup-\(formatter.string(from: Date())).json"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    static func decodeBackup(_ data: Data) -> LyricFlowBackup? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(LyricFlowBackup.self, from: data)
+    }
+
+    /// Replaces the current data with the backup's.
+    static func apply(_ backup: LyricFlowBackup, library: LibraryStore) {
+        library.applyBackup(backup.library)
+        SearchHistoryStore.shared.applyBackup(backup.searchHistory)
+        let defaults = UserDefaults.standard
+        let s = backup.settings
+        if let v = s.lyricsFontSize { defaults.set(v, forKey: AppSettings.fontSizeKey) }
+        if let v = s.lyricsFontWeight { defaults.set(v, forKey: AppSettings.fontWeightKey) }
+        if let v = s.showLyricsProvider { defaults.set(v, forKey: AppSettings.showProviderKey) }
+        if let v = s.lyricsOffset { defaults.set(v, forKey: AppSettings.offsetKey) }
+        if let v = s.accentColorName { defaults.set(v, forKey: AppSettings.accentKey) }
+        if let v = s.appearanceMode { defaults.set(v, forKey: AppSettings.appearanceKey) }
+        if let v = s.soundCheckEnabled { defaults.set(v, forKey: AppSettings.soundCheckKey) }
+        if let v = s.lyricsProvider { defaults.set(v, forKey: AppSettings.providerKey) }
+        if let v = s.airPodsName { defaults.set(v, forKey: AppSettings.airPodsNameKey) }
+        if let v = s.routeNameVisible { defaults.set(v, forKey: AppSettings.routeNameVisibleKey) }
+        if let v = s.crossfadeSeconds { defaults.set(v, forKey: AppSettings.crossfadeSecondsKey) }
+        if let v = s.showInterludeDots { defaults.set(v, forKey: AppSettings.showDotsKey) }
+        if let v = s.airpodsIconChoice { defaults.set(v, forKey: AppSettings.airpodsIconKey) }
+        if let prefs = backup.lyricsPrefs {
+            LyricsPrefsStore.shared.applyBackup(prefs)
+        }
+        if let cookies = backup.youTubeCookies, !cookies.isEmpty {
+            YouTubeAuth.shared.save(cookies: cookies)
+            YouTubeAuth.shared.setAccount(
+                name: backup.youTubeAccountName,
+                avatar: backup.youTubeAvatarURL.flatMap(URL.init(string:)))
         }
     }
 }
