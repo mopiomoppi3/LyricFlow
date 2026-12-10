@@ -922,18 +922,17 @@ struct SyncedLyricsScroller: View, Equatable {
         return result
     }
 
-    /// When the credits line's turn comes: exactly when
-    /// the last line's sung part ends — the same lineEnd
-    /// the last line itself uses. The user's current
-    /// rule (2026-12-09, replacing the 2026-12-08
-    /// treat-like-a-line rule): the credits never
-    /// scroll and never take the focus; the last line's
-    /// highlight simply hands over to them in place,
-    /// and they are already sharp while the last line
-    /// is being sung.
+    /// When the credits line's turn comes: one beat
+    /// after the last line's sung part ends. The user's
+    /// sequence (2026-12-10): while the last line is
+    /// being sung the credits stay blurred; when it
+    /// ends, a beat passes with nothing changing; then
+    /// the highlight hands over to the credits in place
+    /// (they never scroll and never take the focus
+    /// slot) and the last line recedes.
     private var creditsStart: Double {
         guard !lines.isEmpty else { return 0 }
-        return lineEnd(at: lines.count - 1)
+        return lineEnd(at: lines.count - 1) + 0.5
     }
 
     /// The item focused at the given playback time: the last item
@@ -1400,15 +1399,15 @@ struct SyncedLyricsScroller: View, Equatable {
         // focus leaves it.
         let adjustedNow = player.currentTime + timingOffset
         let isCurrent = line.index == focusLineIndex
-        // While the CREDITS hold the focus, the last
-        // line keeps its active appearance — only its
-        // highlight goes away; it does not blur or
-        // shrink back like a passed line (the user's
-        // correction, 2026-12-09).
-        let focusIsCredits = items.indices.contains(followPos) && items[followPos].isCredits
-        let keepActiveLook = focusIsCredits && line.index == referenceLineIndex
+        // When the credits take over after the last
+        // line, the last line recedes like any finished
+        // line — its highlight goes away and it blurs
+        // and dims back (the user's request, 2026-12-10;
+        // until v2.66 it kept its active appearance
+        // under the credits, so the hand-over never read
+        // as the highlight moving).
         var rawDistance = abs(line.index - referenceLineIndex)
-        if focusLineIndex == nil, line.index == referenceLineIndex, !keepActiveLook {
+        if focusLineIndex == nil, line.index == referenceLineIndex {
             // The line just before the dots/credits: it has
             // finished, so it takes the passed-line distance
             // instead of staying at active distance 0.
@@ -1421,14 +1420,14 @@ struct SyncedLyricsScroller: View, Equatable {
         // presence of a line about to be sung, which
         // read as the finished line still being lit
         // (the user's report, 2026-12-08).
-        let alreadySung = !isCurrent && !keepActiveLook && (line.index < referenceLineIndex
+        let alreadySung = !isCurrent && (line.index < referenceLineIndex
             || (focusLineIndex == nil && line.index == referenceLineIndex))
         let appearanceDistance = distance + (alreadySung ? 1 : 0)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let lit = isCurrent || keepActiveLook
+        let lit = isCurrent
         let blurRadius: CGFloat = (lit || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
         let baseOpacity: Double = lit ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
         let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
