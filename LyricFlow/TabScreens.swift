@@ -1298,36 +1298,7 @@ struct SearchView: View {
     /// アーティスト caption, and a chevron — tapping it
     /// opens the artist page.
     private func artistRow(_ artist: ArtistRef) -> some View {
-        NavigationLink {
-            ArtistPageView(ref: artist)
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Color.secondary.opacity(0.15)
-                    ArtistThumbView(url: artist.thumbnailURL)
-                        .frame(width: 52, height: 52)
-                        .clipShape(Circle())
-                }
-                .frame(width: 52, height: 52)
-                .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(artist.name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text("アーティスト")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        ArtistRowView(artist: artist)
     }
 
     private var libraryResults: [Track] {
@@ -1501,6 +1472,9 @@ struct ArtistPageView: View {
     /// page to match the artist photo).
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
     @State private var latestTrackCount: Int?
+    /// How far the page has scrolled up, driving the
+    /// pinned hero's progressive blur (below).
+    @State private var heroScrollDistance: CGFloat = 0
 
     /// The hero photo: Apple Music's official artist
     /// photo when it could be fetched (the user's
@@ -1520,9 +1494,31 @@ struct ArtistPageView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView {
+            ZStack(alignment: .top) {
+                // The hero stays pinned at the top and
+                // blurs progressively as the page scrolls
+                // under it, the tint wash deepening over
+                // it — the Apple Music behaviour in the
+                // user's recording (2026-12-10). At rest
+                // (distance 0) it renders exactly as the
+                // old in-flow hero did.
+                hero(width: geo.size.width)
+                    .blur(radius: min(heroScrollDistance / 300, 1) * 22)
+                    .overlay(tintColor.opacity(min(heroScrollDistance / 300, 1) * 0.5))
+                    .allowsHitTesting(false)
+                ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    hero(width: geo.size.width)
+                    // Clear spacer where the hero used to
+                    // sit in the flow; it also reports the
+                    // scroll position for the blur.
+                    Color.clear
+                        .frame(width: geo.size.width, height: 340)
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear
+                                    .preference(key: ArtistScrollTopKey.self, value: proxy.frame(in: .named("artistScroll")).minY)
+                            }
+                        )
                     VStack(alignment: .leading, spacing: 26) {
                         if let page {
                             nameAndPlay(page)
@@ -1559,8 +1555,13 @@ struct ArtistPageView: View {
                     .frame(width: geo.size.width, alignment: .leading)
                 }
                 .frame(width: geo.size.width, alignment: .leading)
+                }
+                .coordinateSpace(name: "artistScroll")
+                .ignoresSafeArea(edges: .top)
             }
-            .ignoresSafeArea(edges: .top)
+        }
+        .onPreferenceChange(ArtistScrollTopKey.self) { value in
+            heroScrollDistance = max(0, -value)
         }
         .background(tintColor.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -1918,20 +1919,22 @@ struct ArtistPageView: View {
                 nameText(page)
             }
             HStack(spacing: 26) {
-                // Biography button, only when Apple Music
-                // actually has a biography for the artist.
-                if amInfo?.hasBio == true {
-                    Button {
-                        showAbout = true
-                    } label: {
-                        Image(systemName: "info")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 46, height: 46)
-                            .background(Color.white.opacity(0.14), in: Circle())
-                    }
-                    .buttonStyle(.plain)
+                // Biography button: always present so
+                // the row never jumps; greyed out and
+                // disabled when Apple Music has no
+                // biography for the artist (the user's
+                // request, 2026-12-10).
+                Button {
+                    showAbout = true
+                } label: {
+                    Image(systemName: "info")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white.opacity(amInfo?.hasBio == true ? 1 : 0.35))
+                        .frame(width: 46, height: 46)
+                        .background(Color.white.opacity(amInfo?.hasBio == true ? 0.14 : 0.07), in: Circle())
                 }
+                .buttonStyle(.plain)
+                .disabled(amInfo?.hasBio != true)
                 if let first = page.songs.first {
                     Button {
                         player.select(first, library: library, queue: page.songs)
@@ -2376,6 +2379,65 @@ struct PlaylistPageView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius))
+    }
+}
+
+/// One search-result artist row. The circular icon
+/// uses the artist's Apple Music photo when one
+/// exists — the same image the artist page's hero
+/// shows — instead of the YouTube channel thumbnail,
+/// which for some artists is a single's cover and
+/// did not match the page (the user's report,
+/// 2026-12-10). The channel thumbnail remains the
+/// fallback while the info loads, and for artists
+/// Apple Music does not carry.
+private struct ArtistRowView: View {
+    var artist: ArtistRef
+    @State private var amImageURL: URL?
+
+    var body: some View {
+        NavigationLink {
+            ArtistPageView(ref: artist)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Color.secondary.opacity(0.15)
+                    ArtistThumbView(url: amImageURL ?? artist.thumbnailURL)
+                        .frame(width: 52, height: 52)
+                        .clipShape(Circle())
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(artist.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("アーティスト")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .task {
+            amImageURL = await AppleMusicArtistInfo.fetch(artistName: artist.name)?.imageURL
+        }
+    }
+}
+
+/// The artist page's scroll position, reported by
+/// the clear spacer at the top of its content.
+private struct ArtistScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
