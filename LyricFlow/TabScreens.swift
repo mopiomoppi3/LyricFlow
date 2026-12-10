@@ -1479,10 +1479,6 @@ struct ArtistPageView: View {
     /// page to match the artist photo).
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
     @State private var latestTrackCount: Int?
-    /// How far the page has scrolled up, driving the
-    /// pinned hero's progressive blur (below).
-    @State private var heroScrollDistance: CGFloat = 0
-
     /// The hero photo: Apple Music's official artist
     /// photo when it could be fetched (the user's
     /// request), the YouTube Music banner otherwise.
@@ -1501,31 +1497,21 @@ struct ArtistPageView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .top) {
-                // The hero stays pinned at the top and
-                // blurs progressively as the page scrolls
-                // under it, the tint wash deepening over
-                // it — the Apple Music behaviour in the
-                // user's recording (2026-12-10). At rest
-                // (distance 0) it renders exactly as the
-                // old in-flow hero did.
-                hero(width: geo.size.width)
-                    .blur(radius: min(heroScrollDistance / 300, 1) * 22)
-                    .overlay(tintColor.opacity(min(heroScrollDistance / 300, 1) * 0.5))
-                    .allowsHitTesting(false)
-                ScrollView {
+            ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Clear spacer where the hero used to
-                    // sit in the flow; it also reports the
-                    // scroll position for the blur.
-                    Color.clear
-                        .frame(width: geo.size.width, height: 340)
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear
-                                    .preference(key: ArtistScrollTopKey.self, value: proxy.frame(in: .named("artistScroll")).minY)
-                            }
-                        )
+                    // The hero sits in the scroll flow and
+                    // scrolls away with the page, exactly
+                    // as in the user's Apple Music
+                    // recording: the photo leaves the
+                    // screen and is gone. (v2.64 pinned it
+                    // behind the content with a progressive
+                    // blur — a misread of the recording;
+                    // the pinned layer also sat below the
+                    // safe area, pushing the photo far
+                    // down the screen with a large empty
+                    // band above it. The user's reports,
+                    // 2026-12-10.)
+                    hero(width: geo.size.width)
                     VStack(alignment: .leading, spacing: 26) {
                         if let page {
                             nameAndPlay(page)
@@ -1562,13 +1548,8 @@ struct ArtistPageView: View {
                     .frame(width: geo.size.width, alignment: .leading)
                 }
                 .frame(width: geo.size.width, alignment: .leading)
-                }
-                .coordinateSpace(name: "artistScroll")
-                .ignoresSafeArea(edges: .top)
             }
-        }
-        .onPreferenceChange(ArtistScrollTopKey.self) { value in
-            heroScrollDistance = max(0, -value)
+            .ignoresSafeArea(edges: .top)
         }
         .background(tintColor.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -2500,15 +2481,6 @@ private struct ArtistRowView: View {
         let ext = string.hasSuffix(".png") ? "png" : "jpg"
         let replaced = (string as NSString).replacingCharacters(in: match.range, with: "/240x\(newH)bb.\(ext)")
         return URL(string: replaced) ?? url
-    }
-}
-
-/// The artist page's scroll position, reported by
-/// the clear spacer at the top of its content.
-private struct ArtistScrollTopKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }
 
