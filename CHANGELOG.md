@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3
+
+- When loading or playback fails while signed out, the error now notes that signing in to YouTube may fix it, with a shortcut to Settings.
+- 未ログイン状態で読み込みや再生に失敗したとき、エラー表示に「YouTubeにログインすると解消する場合があります」と設定への導線を添えるようにしました。
+
 ## v1.2
 
 - Added monthly and yearly Replay to the Library tab: total listening time, play counts, and your top songs, artists and albums. Listening is recorded on-device from this version onward; a song counts as one play after 30 seconds heard.

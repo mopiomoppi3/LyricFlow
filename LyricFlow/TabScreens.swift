@@ -57,6 +57,40 @@ struct AccountIconView: View {
     }
 }
 
+/// Shown under an error while signed out: the
+/// first-launch failures are often YouTube's bot
+/// wall, which signing in can clear (the user's
+/// request, 2026-12-10). Renders nothing once
+/// signed in. `english` matches the older
+/// English error surfaces; `onDark` matches the
+/// player's error banner.
+struct LoginHintView: View {
+    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+    @State private var showSettings = false
+    var english = false
+    var onDark = false
+
+    var body: some View {
+        if !youTubeAuth.isLoggedIn {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(english
+                     ? "Signing in to YouTube may fix this."
+                     : "YouTubeにログインすると解消する場合があります。")
+                    .font(.subheadline)
+                    .foregroundStyle(onDark ? Color.white.opacity(0.85) : Color.secondary)
+                Button(english ? "Open Settings" : "設定を開く") {
+                    showSettings = true
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(onDark ? Color.white : Color.accentColor)
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+            }
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
@@ -108,7 +142,8 @@ struct HomeView: View {
                 } else if let errorMessage = errorMessage {
                     statusBox(
                         title: "Home feed could not be loaded",
-                        message: errorMessage
+                        message: errorMessage,
+                        showLoginHint: true
                     )
                 } else if songs.isEmpty {
                     statusBox(
@@ -140,7 +175,7 @@ struct HomeView: View {
         .refreshable { load() }
     }
 
-    private func statusBox(title: String, message: String) -> some View {
+    private func statusBox(title: String, message: String, showLoginHint: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
@@ -148,6 +183,9 @@ struct HomeView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button("Retry") { load() }
+            if showLoginHint {
+                LoginHintView(english: true)
+            }
         }
     }
 
@@ -302,6 +340,7 @@ struct NewReleasesView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button("Retry") { load() }
+                        LoginHintView(english: true)
                     }
                 } else if releases.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -419,6 +458,7 @@ struct ReleaseTracksView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Button("Retry") { load() }
+                    LoginHintView(english: true)
                 }
             } else if tracks.isEmpty && !isLoading {
                 Text("No playable tracks were found for this release.")
@@ -1353,6 +1393,7 @@ struct SearchView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("リトライ") { runSearchNow() }
+                LoginHintView()
             }
         } else if !results.isEmpty || !artistResults.isEmpty || !albumResults.isEmpty {
             topResultsSection
