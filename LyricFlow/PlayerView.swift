@@ -258,10 +258,13 @@ struct PlayerView: View {
     }
 
     /// Artwork size plus the gaps around the title block. The
-    /// title block (48pt tall at the current font sizes) is centred
-    /// between the artwork's bottom edge and the seek bar's centre:
-    /// gapTop + 24 (half the block) == gapBottom + 12 (progress top
-    /// padding) + 10 (bar centre in its hit area).
+    /// visual gap from the artwork's bottom edge to the title
+    /// block equals the gap from the block to the seek bar:
+    /// gapTop == gapBottom + 18 (the control block's offset,
+    /// v1.8) + 12 (progress top padding) + 6.5 (bar top in
+    /// its hit area). Lowering the control block in v1.8
+    /// without touching this left the lower gap wider (the
+    /// user's report, 2026-12-11).
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
         // The player is an overlay again (v0.86), so this
         // GeometryReader is full-bleed: it reports the whole
@@ -276,7 +279,7 @@ struct PlayerView: View {
         let regionHeight = max(contentHeight - 331, 0)
         let size = max(min(geo.size.width * 0.84, contentHeight - 331 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
-        let gapBottom = max((total - 22) / 2, 0)
+        let gapBottom = max((total - 36.5) / 2, 0)
         return (size, total - gapBottom, gapBottom)
     }
 

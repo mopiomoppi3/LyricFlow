@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.12
+
+- Equalised the player's title block spacing: the gap to the artwork and the gap to the seek bar are now the same.
+- プレイヤーの曲名群とジャケットの間隔、シークバーとの間隔を同じ幅にしました。
+
 ## v1.11
 
 - The artist photo is now shown at its own aspect ratio with nothing cropped off the top or bottom, like Apple Music.
