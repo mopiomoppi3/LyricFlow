@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8
+
+- Lowered the player's control block (seek bar and below) by 11 pt so the device name under the output button ends 3 pt above the bottom edge.
+- プレイヤーの操作ブロック（シークバー以下）を11pt下げ、出力ボタン下のデバイス名の下端が画面下から3ptになるようにしました。
+
 ## v1.7
 
 - Tightened the spacing above and below the release year on the album page, so the buttons and track list sit higher.

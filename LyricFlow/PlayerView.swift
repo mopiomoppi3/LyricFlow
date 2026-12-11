@@ -137,15 +137,18 @@ struct PlayerView: View {
                         VStack(spacing: 0) {
                             // The whole control block's
                             // vertical offset: raised 5 pt
-                            // in v2.23, then lowered 6 pt
-                            // in v2.50 (the user's
-                            // adjustments, 2026-12-09) —
-                            // net 1 pt below the base
-                            // layout.
-                            progressSection.offset(y: 7)
-                            transportRow.offset(y: 7)
-                            volumeRow.offset(y: 7)
-                            bottomRow.offset(y: 7)
+                            // in v2.23, lowered 6 pt in
+                            // v2.50, lowered 6 more in
+                            // v2.66, and lowered 11 more
+                            // in v1.8 so the device name
+                            // under the route button ends
+                            // 3 pt above the container's
+                            // bottom edge (the user's
+                            // adjustments).
+                            progressSection.offset(y: 18)
+                            transportRow.offset(y: 18)
+                            volumeRow.offset(y: 18)
+                            bottomRow.offset(y: 18)
                         }
                         // +16 while a route name shows:
                         // the name is an overlay hanging
