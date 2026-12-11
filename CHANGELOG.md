@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.7
+
+- Tightened the spacing above and below the release year on the album page, so the buttons and track list sit higher.
+- アルバムページのリリース年の上下の余白を狭め、ボタンと曲一覧が上に来るようにしました。
+
 ## v1.6
 
 - The bundle identifier changed from com.moppi.lyricflow to com.lyricflow.app, so this installs as a separate app with fresh data. Use the data export in v1.5.2 or later to move your library, settings and YouTube sign-in over.

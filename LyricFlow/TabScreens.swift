@@ -3047,7 +3047,12 @@ struct AlbumPageView: View {
                     .joined(separator: " ・ ")
                 if !meta.isEmpty {
                     Text(meta)
-                        .padding(.top, 9)
+                        .padding(.top, 4)
+                        // Pull the action row up: the
+                        // outer stack's 22pt gap below
+                        // the year read too wide (the
+                        // user's request, 2026-12-11).
+                        .padding(.bottom, -10)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(secondaryText)
                 }
