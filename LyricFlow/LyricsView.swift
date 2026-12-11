@@ -1029,6 +1029,12 @@ struct SyncedLyricsScroller: View, Equatable {
         return flow[followPos].lineIndex
     }
 
+    /// Whether the focus sits on the composer credits.
+    private var focusIsCredits: Bool {
+        let flow = items
+        return flow.indices.contains(followPos) && flow[followPos].isCredits
+    }
+
     /// The reference line for appearance distances: the
     /// last line at or before the focused item. When the
     /// focus is on a line this is that line; when it is on
@@ -1400,12 +1406,11 @@ struct SyncedLyricsScroller: View, Equatable {
         let adjustedNow = player.currentTime + timingOffset
         let isCurrent = line.index == focusLineIndex
         // When the credits take over after the last
-        // line, the last line recedes like any finished
-        // line — its highlight goes away and it blurs
-        // and dims back (the user's request, 2026-12-10;
-        // until v2.66 it kept its active appearance
-        // under the credits, so the hand-over never read
-        // as the highlight moving).
+        // line, only the last line's highlight goes
+        // away: it does not shrink, blur or dim (the
+        // user's instruction, 2026-12-11, reversing
+        // the recede added in v2.67). The line before
+        // interlude dots still recedes as before.
         var rawDistance = abs(line.index - referenceLineIndex)
         if focusLineIndex == nil, line.index == referenceLineIndex {
             // The line just before the dots/credits: it has
@@ -1428,6 +1433,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
         let lit = isCurrent
+            || (focusIsCredits && line.index == referenceLineIndex)
         let blurRadius: CGFloat = (lit || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
         let baseOpacity: Double = lit ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
         let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)

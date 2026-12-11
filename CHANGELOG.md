@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13
+
+- When the highlight moves to the composer credits, the last lyric line now only loses its highlight instead of shrinking and blurring.
+- 作成者にハイライトが移るとき、最後の歌詞は小さくなってぼかされるのではなく、ハイライトだけが消えるようになりました。
+
 ## v1.12
 
 - Equalised the player's title block spacing: the gap to the artwork and the gap to the seek bar are now the same.
