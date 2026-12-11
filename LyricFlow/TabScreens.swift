@@ -1690,6 +1690,13 @@ struct ArtistPageView: View {
     /// The artist's Apple Music extras (custom name
     /// logo, biography, genre), fetched by name.
     @State private var amInfo: AppleMusicArtistInfo.Info?
+    /// Whether the Apple Music lookup has finished.
+    /// Until it has, the hero shows no photo at all:
+    /// showing the YouTube thumbnail first and then
+    /// swapping in the Apple Music photo flashed a
+    /// different artist photo on first open (the
+    /// user's report, 2026-12-11).
+    @State private var amInfoResolved = false
     @State private var showAbout = false
     /// The artist logo with its transparent margins
     /// trimmed off (see loadTrimmedLogo).
@@ -1710,7 +1717,8 @@ struct ArtistPageView: View {
     /// photo when it could be fetched (the user's
     /// request), the YouTube Music banner otherwise.
     private var heroURL: URL? {
-        amInfo?.imageURL ?? page?.bannerURL ?? ref.thumbnailURL
+        guard amInfoResolved else { return nil }
+        return amInfo?.imageURL ?? page?.bannerURL ?? ref.thumbnailURL
     }
 
     /// The same rigid tock the player's favourite
@@ -1826,6 +1834,7 @@ struct ArtistPageView: View {
         }
         .task {
             amInfo = await AppleMusicArtistInfo.fetch(artistName: ref.name)
+            amInfoResolved = true
             if let logoURL = amInfo?.logoURL {
                 logoImage = await Self.loadTrimmedLogo(logoURL)
                 if let logoImage, let accent = Self.averageColor(of: logoImage) {

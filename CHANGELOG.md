@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.10
+
+- Fixed a different artist photo flashing briefly when opening an artist page for the first time.
+- 初めて開くアーティストページで、一瞬だけ違うアーティスト写真が表示される問題を直しました。
+
 ## v1.9
 
 - Long titles now loop around instead of scrolling back: the text repeats with a gap and wraps seamlessly. The edge fade is a fixed 30 pt at both edges throughout the scroll.
