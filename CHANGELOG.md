@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6
+
+- The bundle identifier changed from com.moppi.lyricflow to com.lyricflow.app, so this installs as a separate app with fresh data. Use the data export in v1.5.2 or later to move your library, settings and YouTube sign-in over.
+- A backup file shared to LyricFlow from Files or another app can now be imported directly, without opening Settings.
+- Bundle IDをcom.moppi.lyricflowからcom.lyricflow.appに変更しました。別アプリとしてインストールされ、データは初期状態になります。v1.5.2以降のデータ書き出しで、ライブラリ・設定・YouTubeログインを引き継いでください。
+- バックアップファイルをファイルアプリなどからLyricFlowに共有すると、設定を開かなくてもそのまま読み込めるようになりました。
+
 ## v1.5.2
 
 - Rebuild of v1.5 (the v1.5.1 build also never started due to a GitHub runner shortage). No changes.

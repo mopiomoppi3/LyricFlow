@@ -1929,7 +1929,7 @@ final class YouTubeAuth: ObservableObject {
     @Published private(set) var accountName: String?
     @Published private(set) var avatarURL: URL?
 
-    private let service = "com.moppi.lyricflow.youtube"
+    private let service = "com.lyricflow.app.youtube"
     private var cookies: [String: String] = [:]
 
     var sapisid: String? {
