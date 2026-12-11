@@ -1677,6 +1677,23 @@ struct SearchView: View {
     }
 }
 
+/// The height at which an mzstatic image URL (whose
+/// path carries its pixel size, e.g. /1200x1200bb.jpg)
+/// displays at the given width with its aspect ratio
+/// intact — nothing cropped off the top or bottom,
+/// the way Apple Music shows the artist photo (the
+/// user's instruction, 2026-12-11). Nil when the URL
+/// carries no size.
+private func mzstaticAspectHeight(of url: URL?, width: CGFloat) -> CGFloat? {
+    guard let last = url?.lastPathComponent else { return nil }
+    let parts = last.split(separator: "x")
+    guard parts.count == 2,
+          let w = Double(parts[0]), w > 0,
+          let h = Double(parts[1].prefix(while: { $0.isNumber })), h > 0
+    else { return nil }
+    return width * CGFloat(h / w)
+}
+
 // MARK: - Artist and album pages (opened from the player)
 
 struct ArtistPageView: View {
@@ -2043,23 +2060,39 @@ struct ArtistPageView: View {
         .clipped()
     }
 
+    /// The hero photo's display height: its own
+    /// aspect ratio at full width, so the top and
+    /// bottom are never cropped (Apple Music's
+    /// artist photos are square masters shown whole;
+    /// the fixed 286pt frame used to cut the top and
+    /// bottom off — the user's instruction,
+    /// 2026-12-11). While the photo is still unknown
+    /// the square default keeps the layout from
+    /// jumping when it arrives; a fallback banner
+    /// without a size in its URL keeps the old 286.
+    private func heroPhotoHeight(width: CGFloat) -> CGFloat {
+        if let height = mzstaticAspectHeight(of: heroURL, width: width) {
+            return height
+        }
+        return amInfoResolved ? 286 : width
+    }
+
     private func hero(width: CGFloat) -> some View {
         // The photo starts 54 pt down so it clears the
         // Dynamic Island (the user's report, 2026-12-09);
-        // the band above it is plain page tint, the hero
-        // block stays 340 tall overall, and nothing
-        // below it moves.
+        // the band above it is plain page tint.
         VStack(spacing: 0) {
             Color.clear
                 .frame(width: width, height: 54)
             heroPhoto(width: width)
         }
-        .frame(width: width, height: 340)
+        .frame(width: width, height: 54 + heroPhotoHeight(width: width))
     }
 
     private func heroPhoto(width: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            heroImage(width: width, height: 286)
+        let photoHeight = heroPhotoHeight(width: width)
+        return ZStack(alignment: .bottom) {
+            heroImage(width: width, height: photoHeight)
             // The photo's own lower part blurs out
             // into the page: a second copy of the same
             // photo, blurred and masked to the lower
@@ -2067,7 +2100,7 @@ struct ArtistPageView: View {
             // tint gradient — the reference's treatment
             // (the user's request, 2026-12-08: ぼかし＋
             // グラデーション).
-            heroImage(width: width, height: 286)
+            heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
                 .mask(
                     LinearGradient(
@@ -2103,7 +2136,7 @@ struct ArtistPageView: View {
             // tint gradient, so the photo dissolves
             // into the tint band above it instead of
             // starting with a hard edge.
-            heroImage(width: width, height: 286)
+            heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
                 .mask(
                     LinearGradient(
@@ -2124,7 +2157,7 @@ struct ArtistPageView: View {
                 .frame(width: width, height: 70)
                 Spacer(minLength: 0)
             }
-            .frame(width: width, height: 286)
+            .frame(width: width, height: photoHeight)
             // Top scrim: with some photos the subjects
             // reach the very top and collide with the
             // Dynamic Island, the status bar and the
@@ -2140,9 +2173,9 @@ struct ArtistPageView: View {
                 .frame(width: width, height: 130)
                 Spacer(minLength: 0)
             }
-            .frame(width: width, height: 286)
+            .frame(width: width, height: photoHeight)
         }
-        .frame(width: width, height: 286)
+        .frame(width: width, height: photoHeight)
     }
 
     /// The artist's name and the big play button, both
@@ -3352,7 +3385,8 @@ struct ArtistAboutView: View {
                                     Color.white.opacity(0.08)
                                 }
                             }
-                            .frame(width: geo.size.width, height: 250)
+                            .frame(width: geo.size.width,
+                                   height: mzstaticAspectHeight(of: bannerURL, width: geo.size.width) ?? 250)
                             .clipped()
                         }
                         VStack(alignment: .leading, spacing: 20) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.11
+
+- The artist photo is now shown at its own aspect ratio with nothing cropped off the top or bottom, like Apple Music.
+- アーティスト写真を、Apple Musicと同じく上下を切り取らず本来の比率で表示するようにしました。
+
 ## v1.10
 
 - Fixed a different artist photo flashing briefly when opening an artist page for the first time.
