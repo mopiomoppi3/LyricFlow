@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.14
+
+- The composer credits now lose their blur as soon as the last lyric line arrives, and their size no longer changes when the highlight reaches them.
+- 作成の文字は最後の歌詞が来た時点でぼかしが外れるようになり、ハイライトが来ても大きさが変わらなくなりました。
+
 ## v1.13
 
 - When the highlight moves to the composer credits, the last lyric line now only loses its highlight instead of shrinking and blurring.

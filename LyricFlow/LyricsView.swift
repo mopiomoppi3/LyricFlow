@@ -1352,32 +1352,27 @@ struct SyncedLyricsScroller: View, Equatable {
     /// plain emphasis only (no karaoke sweep front) — it just
     /// takes the focus appearance while the outro plays out.
     private func creditsView(pos: Int) -> some View {
-        // Sharp from the moment the LAST line takes the
-        // focus (the user's request, 2026-12-09), and
-        // the "current" treatment passes to the credits
-        // in place when the last line ends — they are
-        // never scrolled to (the focus-change handler
-        // skips them as a target).
-        // Sharp only once the credits themselves hold
-        // the focus — that is, after the last lyric line
-        // has ended (the user's correction, 2026-12-09;
-        // until v2.24 they lit up as soon as the last
-        // line started).
+        // The credits lose their blur as soon as the
+        // LAST lyric line takes the focus, and their
+        // size never changes when the highlight reaches
+        // them — only the brightness does (the user's
+        // instruction, 2026-12-11). They are never
+        // scrolled to (the focus-change handler skips
+        // them as a target).
         let isCurrent = followPos >= pos
+        let sharp = followPos >= pos - 1
         let distance = isCurrent ? 0 : (pos - followPos)
         // While the user is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the user's request.
-        let blurRadius: CGFloat = (isCurrent || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
+        let blurRadius: CGFloat = (sharp || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
-        let scale: CGFloat = isCurrent ? 1.05 : max(1.0 - CGFloat(distance) * 0.015, 0.95)
         return Text("作成：\(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
             .foregroundStyle(Color.white)
             .opacity(baseOpacity)
             .blur(radius: blurRadius)
-            .scaleEffect(scale, anchor: .leading)
             .animation(.easeInOut(duration: 0.3), value: followPos)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
