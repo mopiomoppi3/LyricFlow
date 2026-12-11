@@ -723,6 +723,17 @@ struct PlayerView: View {
                 .frame(height: barHeight)
                 .clipShape(Capsule())
                 .animation(.easeInOut(duration: 0.25), value: volumeBarThick)
+                // Hardware-button volume changes arrive
+                // in 1/16 steps; glide the fill to the
+                // new value instead of snapping to it
+                // (the user's report, 2026-12-11). While
+                // dragging, the fill follows the finger
+                // directly with no animation lag. This
+                // also smooths the hand-back to the
+                // stepped system value after a drag.
+                .animation(volumeDragFraction == nil
+                           ? .easeInOut(duration: 0.3) : nil,
+                           value: shownVolume)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
                 .gesture(

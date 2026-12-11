@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.15
+
+- The volume bar now glides smoothly when the volume is changed with the hardware buttons instead of jumping in steps.
+- 音量ボタンで音量を変えたとき、音量バーが段々に飛ばず滑らかに動くようになりました。
+
 ## v1.14
 
 - The composer credits now lose their blur as soon as the last lyric line arrives, and their size no longer changes when the highlight reaches them.
