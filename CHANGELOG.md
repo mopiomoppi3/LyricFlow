@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.9
+
+- Long titles now loop around instead of scrolling back: the text repeats with a gap and wraps seamlessly. The edge fade is a fixed 30 pt at both edges throughout the scroll.
+- 長い曲名などのスクロールが、逆走せずに一周して戻るループになりました。端のぼかしはスクロール中ずっと両端30ptで固定です。
+
 ## v1.8
 
 - Lowered the player's control block (seek bar and below) by 11 pt so the device name under the output button ends 3 pt above the bottom edge.

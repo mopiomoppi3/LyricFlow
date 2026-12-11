@@ -1411,10 +1411,12 @@ struct MiniPlayerView: View {
 
 /// A single-line label that scrolls left when the text is
 /// wider than the space it gets — the real app's behaviour
-/// for long song titles. It rests, scrolls to the end at a
-/// steady pace, rests, then eases back and repeats. The
-/// text width is measured with UIKit so no layout feedback
-/// loop is involved.
+/// for long song titles. It rests, then scrolls one full
+/// loop (the text is duplicated with a gap, so the second
+/// copy takes the first copy's place and the wrap is
+/// invisible) instead of scrolling back (the user's
+/// request, 2026-12-11). The text width is measured with
+/// UIKit so no layout feedback loop is involved.
 struct MarqueeText: View {
     var text: String
     var uiFont: UIFont
@@ -1433,47 +1435,59 @@ struct MarqueeText: View {
 
     private var overflow: CGFloat { textWidth - width }
 
-    var body: some View {
+    /// The gap between the two copies in the loop.
+    private var loopGap: CGFloat { 40 }
+
+    private var label: some View {
         Text(text)
             .font(Font(uiFont))
             .foregroundStyle(color)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .offset(x: offsetX)
-            .frame(width: width, height: height, alignment: .leading)
-            .clipped()
-            .mask(edgeFadeMask)
-            .onAppear { runLoop() }
-            .onDisappear { loopTask?.cancel() }
-            .onChange(of: text) { _, _ in runLoop() }
-            .onChange(of: width) { _, _ in runLoop() }
     }
 
-    /// The edge fade the user asked for: whichever edge
-    /// currently cuts the text off fades out over 30pt;
-    /// an edge the text does not reach stays solid. At
-    /// rest the right edge fades; scrolled to the end,
-    /// the left one does. When the text fits, both
-    /// fades are zero and the mask is solid throughout.
-    /// The zone was 18pt with a straight ramp until
-    /// v2.52 — on device neither edge read as faded at
-    /// all (the user's report, 2026-12-10), so the
-    /// zone is wider now and the ramp drops faster in
-    /// its outer half, which makes the fade unmissable
-    /// on bold glyphs.
+    var body: some View {
+        Group {
+            if overflow > 4 {
+                HStack(spacing: loopGap) {
+                    label
+                    label
+                }
+            } else {
+                label
+            }
+        }
+        .offset(x: offsetX)
+        .frame(width: width, height: height, alignment: .leading)
+        .clipped()
+        .mask(edgeFadeMask)
+        .onAppear { runLoop() }
+        .onDisappear { loopTask?.cancel() }
+        .onChange(of: text) { _, _ in runLoop() }
+        .onChange(of: width) { _, _ in runLoop() }
+    }
+
+    /// The edge fade: a fixed 30pt zone at both edges
+    /// whenever the text overflows, constant through
+    /// the whole loop. It used to scale with the
+    /// scroll position (each edge fading in/out over
+    /// the first/last 30pt of travel), which read as
+    /// the fade limit not being fixed (the user's
+    /// report, 2026-12-11). When the text fits, the
+    /// mask is solid throughout. The ramp drops
+    /// faster in its outer half, which makes the fade
+    /// unmissable on bold glyphs (v2.52).
     private var edgeFadeMask: some View {
         let fade: CGFloat = 30
-        let leftFade = min(max(-offsetX / fade, 0), 1)
-        let rightFade = min(max((overflow + offsetX) / fade, 0), 1)
-        let zone = width > 0 ? min(fade / width, 0.5) : 0
+        let zone = (overflow > 4 && width > 0) ? min(fade / width, 0.5) : 0
         return LinearGradient(
             stops: [
-                .init(color: .black.opacity(1 - Double(leftFade)), location: 0),
-                .init(color: .black.opacity(1 - Double(leftFade) * 0.45), location: zone * 0.5),
+                .init(color: .clear, location: 0),
+                .init(color: .black.opacity(0.55), location: zone * 0.5),
                 .init(color: .black, location: zone),
                 .init(color: .black, location: 1 - zone),
-                .init(color: .black.opacity(1 - Double(rightFade) * 0.45), location: 1 - zone * 0.5),
-                .init(color: .black.opacity(1 - Double(rightFade)), location: 1)
+                .init(color: .black.opacity(0.55), location: 1 - zone * 0.5),
+                .init(color: .clear, location: 1)
             ],
             startPoint: .leading,
             endPoint: .trailing
@@ -1489,10 +1503,15 @@ struct MarqueeText: View {
         }
         guard overflow > 4, width > 0 else { return }
         // 30pt/s (24pt/s x 1.25, the user's request,
-        // 2026-12-10), with long holds at both ends: the
-        // 36pt/s scroll and the quick restart both
-        // felt rushed (the user's report, 2026-12-08).
-        let scrollDuration = Double(overflow) / 30.0
+        // 2026-12-10). One loop travels the full text
+        // width plus the gap between copies, then
+        // wraps: at that offset the second copy sits
+        // exactly where the first started, so snapping
+        // back to zero is invisible and the scroll
+        // never reverses (the user's request,
+        // 2026-12-11).
+        let distance = textWidth + loopGap
+        let scrollDuration = Double(distance) / 30.0
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -1501,19 +1520,15 @@ struct MarqueeText: View {
                 // of the scroll (the user's request,
                 // 2026-12-10).
                 withAnimation(.linear(duration: scrollDuration)) {
-                    offsetX = -overflow
-                }
-                try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 2.0) * 1_000_000_000))
-                if Task.isCancelled { break }
-                // Scroll back to the start the same way
-                // it came — no fade-out / jump / fade-in
-                // return (the user's request, 2026-12-10;
-                // this replaces the fade return chosen
-                // on 2026-12-08).
-                withAnimation(.linear(duration: scrollDuration)) {
-                    offsetX = 0
+                    offsetX = -distance
                 }
                 try? await Task.sleep(nanoseconds: UInt64(scrollDuration * 1_000_000_000))
+                if Task.isCancelled { break }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    offsetX = 0
+                }
             }
         }
     }
