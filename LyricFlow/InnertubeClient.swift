@@ -40,6 +40,9 @@ enum InnertubeError: LocalizedError {
 
 final class InnertubeClient {
     static let shared = InnertubeClient()
+    /// Set for one retry when HLS segments 404: pick a
+    /// direct audio format instead of the manifest.
+    var avoidHLS = false
 
     private let apiKey = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     private let base = "https://music.youtube.com/youtubei/v1"
@@ -752,7 +755,7 @@ final class InnertubeClient {
     /// direct audio/mp4 format.
     private func pickStream(from json: [String: Any]) -> (url: URL, itag: Int?, mimeType: String?, isHLS: Bool)? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
-        if let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+        if !avoidHLS, let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
             return (url, nil, "application/vnd.apple.mpegurl", true)
         }
         var candidates: [[String: Any]] = []

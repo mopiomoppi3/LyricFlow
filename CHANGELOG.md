@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.53
+
+- If HLS playback keeps failing, playback falls back to a direct audio stream.
+- HLS再生が失敗し続ける場合、直接の音声ストリームに切り替えるようになりました。
+
 ## v1.52
 
 - When playback fails because a stream URL went stale, a fresh stream is fetched and playback retries automatically.

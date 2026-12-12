@@ -582,6 +582,7 @@ final class PlayerController: ObservableObject {
             // An MV-sourced track plays its album audio
             // version instead when one exists, so the
             // synced lyrics line up (see InnertubeClient).
+            InnertubeClient.shared.avoidHLS = streamRetryCount >= 1
             var playId = await InnertubeClient.shared.playbackVideoId(for: track)
             let resolved: ResolvedStream
             do {
