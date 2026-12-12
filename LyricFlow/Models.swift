@@ -8,8 +8,15 @@ struct Track: Identifiable, Codable, Hashable {
     var durationText: String
     var durationSeconds: Int
     var thumbnailURLString: String
+    /// True when YouTube Music greys the track out
+    /// (Premium-only or otherwise unavailable without
+    /// the right account). Optional so libraries saved
+    /// by older versions still decode.
+    var isUnavailable: Bool? = nil
 
     var id: String { videoId }
+
+    var unavailable: Bool { isUnavailable ?? false }
 
     var thumbnailURL: URL? {
         if thumbnailURLString.isEmpty { return nil }

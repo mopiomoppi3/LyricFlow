@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.16
+
+- Search now digs into album tracklists for songs YouTube Music search never surfaces, and album pages show the full tracklist including greyed-out (Premium-only) tracks, dimmed.
+- 検索で出てこない曲をアルバムの中身から掘り出して表示するようになりました。アルバムページではPremium限定などで再生できない曲も、薄く表示した上で全曲表示します。
+
 ## v1.15
 
 - The volume bar now glides smoothly when the volume is changed with the hardware buttons instead of jumping in steps.

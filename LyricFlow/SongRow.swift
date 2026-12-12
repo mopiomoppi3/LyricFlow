@@ -34,6 +34,11 @@ struct SongRow: View {
             .buttonStyle(.plain)
         }
         .contentShape(Rectangle())
+        // Greyed-out (Premium-only) tracks dug out of
+        // album tracklists read as unavailable, like
+        // the official app; tapping still tries, and
+        // the player explains the failure.
+        .opacity(track.unavailable ? 0.4 : 1)
         .onTapGesture {
             player.select(track, library: library, queue: queue)
         }

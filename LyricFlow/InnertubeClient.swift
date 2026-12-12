@@ -898,8 +898,21 @@ final class InnertubeClient {
         return parts
     }
 
-    func parseSongRenderer(_ renderer: [String: Any]) -> Track? {
-        guard let videoId = findWatchVideoId(in: renderer) else { return nil }
+    func parseSongRenderer(_ renderer: [String: Any],
+                           includeUnavailable: Bool = false) -> Track? {
+        // Greyed-out tracks (Premium-only and the like)
+        // carry no watch endpoint, only their video id
+        // in playlistItemData. They used to vanish
+        // entirely — an album whose tracks are mostly
+        // Premium-only showed a single song (the user's
+        // report, 2026-12-12: クリープハイプ「踊り場から
+        // 愛を込めて」). Callers that list a fixed
+        // tracklist opt in to keeping them, flagged.
+        let greyed = (renderer["musicItemRendererDisplayPolicy"] as? String)
+            == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+        if greyed, !includeUnavailable { return nil }
+        let playlistVideoId = (renderer["playlistItemData"] as? [String: Any])?["videoId"] as? String
+        guard let videoId = findWatchVideoId(in: renderer) ?? playlistVideoId else { return nil }
         guard let columns = renderer["flexColumns"] as? [[String: Any]], !columns.isEmpty else { return nil }
         func columnText(_ index: Int) -> String {
             guard index < columns.count,
@@ -935,7 +948,8 @@ final class InnertubeClient {
             album: album,
             durationText: durationText,
             durationSeconds: Track.parseDuration(durationText),
-            thumbnailURLString: thumbnailString(from: renderer)
+            thumbnailURLString: thumbnailString(from: renderer),
+            isUnavailable: greyed ? true : nil
         )
     }
 
@@ -1223,6 +1237,108 @@ final class InnertubeClient {
         return candidates
     }
 
+    /// Tracks YouTube Music search never surfaces,
+    /// found by digging album tracklists. Some catalog
+    /// tracks are missing from search entirely (the
+    /// user's example, 2026-12-12: クリープハイプ
+    /// 「風にふかれて」 sits in its album but no search
+    /// returns it). The iTunes Search API indexes them,
+    /// so: take its exact-title candidates that the
+    /// song search missed, find each candidate's album
+    /// on YouTube Music, and pull the matching track
+    /// out of the album page. Greyed (Premium-only)
+    /// tracks are kept, flagged unavailable.
+    private var digCache: [String: [Track]] = [:]
+    private let digCacheLock = NSLock()
+
+    func digAlbumTracks(query: String, existing: [Track]) async -> [Track] {
+        digCacheLock.lock()
+        let cached = digCache[query]
+        digCacheLock.unlock()
+        if let cached { return cached }
+
+        let queryNorm = LyricsClient.normalizedForMatch(query)
+        guard queryNorm.count >= 2,
+              var components = URLComponents(string: "https://itunes.apple.com/search")
+        else { return [] }
+        components.queryItems = [
+            URLQueryItem(name: "term", value: query),
+            URLQueryItem(name: "country", value: "JP"),
+            URLQueryItem(name: "media", value: "music"),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "15")
+        ]
+        guard let url = components.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]]
+        else { return [] }
+
+        struct Candidate { var title: String; var artist: String; var album: String }
+        var candidates: [Candidate] = []
+        var seenKeys = Set<String>()
+        for result in results {
+            guard let title = result["trackName"] as? String,
+                  let artist = result["artistName"] as? String,
+                  let album = result["collectionName"] as? String
+            else { continue }
+            let titleNorm = LyricsClient.normalizedForMatch(title)
+            let artistNorm = LyricsClient.normalizedForMatch(artist)
+            guard titleNorm.count >= 2, queryNorm.contains(titleNorm) else { continue }
+            // Already in the song results: nothing to dig.
+            let alreadyThere = existing.contains { track in
+                LyricsClient.normalizedForMatch(track.title) == titleNorm
+                    && (LyricsClient.normalizedForMatch(track.displayArtist).contains(artistNorm)
+                        || artistNorm.contains(LyricsClient.normalizedForMatch(track.displayArtist)))
+            }
+            if alreadyThere { continue }
+            guard seenKeys.insert(titleNorm + "|" + artistNorm).inserted else { continue }
+            candidates.append(Candidate(title: title, artist: artist, album: album))
+            if candidates.count >= 6 { break }
+        }
+        guard !candidates.isEmpty else {
+            digCacheLock.lock(); digCache[query] = []; digCacheLock.unlock()
+            return []
+        }
+
+        let existingIds = Set(existing.map(\.videoId))
+        let found: [(Int, Track)] = await withTaskGroup(of: (Int, Track)?.self) { group in
+            for (index, candidate) in candidates.enumerated() {
+                group.addTask {
+                    guard let albums = try? await self.searchAlbums(
+                        query: "\(candidate.album) \(candidate.artist)"),
+                          !albums.isEmpty
+                    else { return nil }
+                    let albumNorm = LyricsClient.normalizedForMatch(candidate.album)
+                    let item = albums.first {
+                        LyricsClient.normalizedForMatch($0.title) == albumNorm
+                    } ?? albums.first
+                    guard let item,
+                          let page = try? await self.fetchAlbumPage(item)
+                    else { return nil }
+                    let titleNorm = LyricsClient.normalizedForMatch(candidate.title)
+                    guard let track = page.tracks.first(where: {
+                        LyricsClient.normalizedForMatch($0.title) == titleNorm
+                    }), !existingIds.contains(track.videoId)
+                    else { return nil }
+                    return (index, track)
+                }
+            }
+            var collected: [(Int, Track)] = []
+            for await result in group {
+                if let result { collected.append(result) }
+            }
+            return collected.sorted { $0.0 < $1.0 }
+        }
+        var dug: [Track] = []
+        var dugIds = Set<String>()
+        for (_, track) in found where dugIds.insert(track.videoId).inserted {
+            dug.append(track)
+        }
+        digCacheLock.lock(); digCache[query] = dug; digCacheLock.unlock()
+        return dug
+    }
+
     /// Album-filtered search; returns the best title match.
     func searchAlbum(title: String, artist: String) async throws -> ReleaseItem? {
         let candidates = try await searchAlbums(query: artist.isEmpty ? title : "\(title) \(artist)")
@@ -1354,7 +1470,7 @@ final class InnertubeClient {
         if let shelf = shelves.first, let contents = shelf["contents"] as? [[String: Any]] {
             for entry in contents {
                 guard let renderer = entry["musicResponsiveListItemRenderer"] as? [String: Any],
-                      var track = parseSongRenderer(renderer) else { continue }
+                      var track = parseSongRenderer(renderer, includeUnavailable: true) else { continue }
                 if track.durationText.isEmpty,
                    let fixed = renderer["fixedColumns"] as? [[String: Any]],
                    let firstFixed = fixed.first?["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any] {
@@ -1364,7 +1480,8 @@ final class InnertubeClient {
                                       artist: track.artist, album: track.album,
                                       durationText: duration,
                                       durationSeconds: Track.parseDuration(duration),
-                                      thumbnailURLString: track.thumbnailURLString)
+                                      thumbnailURLString: track.thumbnailURLString,
+                                      isUnavailable: track.isUnavailable)
                     }
                 }
                 // Album-page rows often carry no byline of
@@ -1378,7 +1495,8 @@ final class InnertubeClient {
                               album: track.album.isEmpty ? title : track.album,
                               durationText: track.durationText,
                               durationSeconds: track.durationSeconds,
-                              thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString)
+                              thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString,
+                              isUnavailable: track.isUnavailable)
                 tracks.append(track)
             }
         }

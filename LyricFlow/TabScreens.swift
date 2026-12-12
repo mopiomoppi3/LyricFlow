@@ -1658,6 +1658,16 @@ struct SearchView: View {
             artistResults = artists
             albumResults = albums
             errorMessage = nil
+            // Some catalog tracks never surface in song
+            // search at all; dig them out of album
+            // tracklists and put them up front once
+            // found (the user's request, 2026-12-12).
+            let dug = await InnertubeClient.shared.digAlbumTracks(
+                query: trimmed, existing: found)
+            if Task.isCancelled { return }
+            if !dug.isEmpty {
+                results = dug + found
+            }
         } catch {
             if Task.isCancelled { return }
             errorMessage = error.localizedDescription
@@ -2969,7 +2979,7 @@ struct AlbumPageView: View {
                 Menu {
                     if let page, !page.tracks.isEmpty {
                         Button {
-                            let shuffled = page.tracks.shuffled()
+                            let shuffled = playableTracks(page).shuffled()
                             if let first = shuffled.first {
                                 player.select(first, library: library, queue: shuffled)
                             }
@@ -3005,6 +3015,18 @@ struct AlbumPageView: View {
                 failed = true
             }
         }
+    }
+
+    /// The tracks play/shuffle should queue: greyed
+    /// (Premium-only) tracks are skipped while signed
+    /// out so playback does not die on the first one;
+    /// signed in they stay, since a Premium account
+    /// can play them. Tapping a greyed row still
+    /// tries, and the player explains the failure.
+    private func playableTracks(_ page: AlbumPageData) -> [Track] {
+        if YouTubeAuth.shared.isLoggedIn { return page.tracks }
+        let playable = page.tracks.filter { !$0.unavailable }
+        return playable.isEmpty ? page.tracks : playable
     }
 
     private var shareText: String {
@@ -3111,7 +3133,7 @@ struct AlbumPageView: View {
     private func actionRow(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
-                let shuffled = page.tracks.shuffled()
+                let shuffled = playableTracks(page).shuffled()
                 if let first = shuffled.first {
                     player.select(first, library: library, queue: shuffled)
                 }
@@ -3124,8 +3146,9 @@ struct AlbumPageView: View {
             }
             .buttonStyle(.plain)
             Button {
-                if let first = page.tracks.first {
-                    player.select(first, library: library, queue: page.tracks)
+                let queue = playableTracks(page)
+                if let first = queue.first {
+                    player.select(first, library: library, queue: queue)
                 }
             } label: {
                 HStack(spacing: 7) {
@@ -3162,7 +3185,7 @@ struct AlbumPageView: View {
     private func pinnedActionBar(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
-                let shuffled = page.tracks.shuffled()
+                let shuffled = playableTracks(page).shuffled()
                 if let first = shuffled.first {
                     player.select(first, library: library, queue: shuffled)
                 }
@@ -3175,8 +3198,9 @@ struct AlbumPageView: View {
             }
             .buttonStyle(.plain)
             Button {
-                if let first = page.tracks.first {
-                    player.select(first, library: library, queue: page.tracks)
+                let queue = playableTracks(page)
+                if let first = queue.first {
+                    player.select(first, library: library, queue: queue)
                 }
             } label: {
                 HStack(spacing: 7) {
@@ -3275,7 +3299,8 @@ struct AlbumPageView: View {
                     }
                     .frame(width: 10)
                     Button {
-                        player.select(track, library: library, queue: page.tracks)
+                        player.select(track, library: library,
+                                      queue: track.unavailable ? [track] : playableTracks(page))
                     } label: {
                         HStack(spacing: 8) {
                             Text("\(index + 1)")
@@ -3314,6 +3339,7 @@ struct AlbumPageView: View {
                     }
                 }
                 .padding(.vertical, 9)
+                .opacity(track.unavailable ? 0.4 : 1)
                 if index < page.tracks.count - 1 {
                     Rectangle()
                         .fill(separatorColor)
