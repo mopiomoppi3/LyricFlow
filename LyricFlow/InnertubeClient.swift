@@ -385,6 +385,21 @@ final class InnertubeClient {
     /// is not, so a song whose audio version appears
     /// later still gets picked up.
     func playbackVideoId(for track: Track) async -> String {
+        // Greyed-out (Premium-only) tracks cannot play
+        // from their own video without a Premium
+        // account. The same recording often exists as
+        // an ordinary YouTube upload, which plays
+        // fine; substitute that audio, keeping the
+        // track on screen unchanged (the user's
+        // request, 2026-12-12). Signed in, the official
+        // video is tried as-is: it may be Premium-
+        // playable for that account.
+        if track.unavailable, !YouTubeAuth.shared.isLoggedIn {
+            if let substitute = await unavailableSubstitute(for: track) {
+                return substitute
+            }
+            return track.videoId
+        }
         let key = "atvVersion:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             return saved
@@ -415,6 +430,69 @@ final class InnertubeClient {
             }
         }
         return track.videoId
+    }
+
+    /// A playable stand-in for a greyed-out track:
+    /// a YouTube video search for title + artist,
+    /// keeping uploads whose title carries both, whose
+    /// length matches the album track, and which do
+    /// not announce themselves as covers. The closest
+    /// duration wins; the official channel beats
+    /// everything. Cached; a miss is not.
+    private func unavailableSubstitute(for track: Track) async -> String? {
+        let key = "altVersion:" + track.videoId
+        if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
+            return saved
+        }
+        let artistName = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let titleNorm = LyricsClient.normalizedForMatch(track.title)
+        let artistNorm = LyricsClient.normalizedForMatch(artistName)
+        guard titleNorm.count >= 2, artistNorm.count >= 2 else { return nil }
+        var body = webRemixContext()
+        body["query"] = "\(track.title) \(artistName)"
+        body["params"] = "EgWKAQIQAWoKEAoQAxAEEAUQCg==" // videos
+        guard let json = try? await post(path: "search", body: body) else { return nil }
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+        let coverWords = ["カバー", "cover", "弾いてみた", "弾き語り",
+                          "歌ってみた", "コピバン", "練習", "オルゴール"]
+        var best: (videoId: String, score: Int)?
+        for renderer in renderers {
+            guard let videoId = (renderer["playlistItemData"] as? [String: Any])?["videoId"] as? String,
+                  videoId != track.videoId,
+                  let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2
+            else { continue }
+            func columnText(_ index: Int) -> String {
+                guard let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any]
+                else { return "" }
+                return runText(column["text"] as? [String: Any])
+            }
+            let videoTitle = columnText(0)
+            let byline = columnText(1)
+            let lowered = videoTitle.lowercased()
+            if coverWords.contains(where: { lowered.contains($0) }) { continue }
+            let videoTitleNorm = LyricsClient.normalizedForMatch(videoTitle)
+            guard videoTitleNorm.contains(titleNorm) else { continue }
+            let channel = byline.components(separatedBy: " \u{2022} ").first ?? ""
+            let channelNorm = LyricsClient.normalizedForMatch(channel)
+            let artistInTitle = videoTitleNorm.contains(artistNorm)
+            let officialChannel = channelNorm == artistNorm
+            guard artistInTitle || officialChannel else { continue }
+            let durationText = byline.components(separatedBy: " \u{2022} ").last ?? ""
+            let duration = Track.parseDuration(durationText)
+            var score = officialChannel ? 1000 : 0
+            if track.durationSeconds > 0 {
+                guard duration > 0, abs(duration - track.durationSeconds) <= 15 else { continue }
+                score += 100 - abs(duration - track.durationSeconds)
+            }
+            if best == nil || score > best!.score {
+                best = (videoId, score)
+            }
+        }
+        guard let best else { return nil }
+        UserDefaults.standard.set(best.videoId, forKey: key)
+        AppLog.log("Premium限定のため別音源に差し替え: \(track.videoId) -> \(best.videoId)")
+        return best.videoId
     }
 
     func streamURL(videoId: String) async throws -> ResolvedStream {

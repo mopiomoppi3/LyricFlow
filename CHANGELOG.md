@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.17
+
+- Premium-only (greyed-out) tracks now play from a matching ordinary YouTube upload of the same recording when signed out, instead of failing.
+- Premium限定で再生できない曲は、未ログイン時は同じ音源の通常のYouTube動画から再生するようになりました。
+
 ## v1.16
 
 - Search now digs into album tracklists for songs YouTube Music search never surfaces, and album pages show the full tracklist including greyed-out (Premium-only) tracks, dimmed.
