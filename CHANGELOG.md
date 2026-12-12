@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.37
+
+- Fixed the player layout breaking sideways after the background change.
+- 背景変更でプレイヤーのレイアウトが横に崩れる問題を直しました。
+
 ## v1.36
 
 - Artwork with few colours no longer has extra colours forced out of it; shades of one hue stay one colour.

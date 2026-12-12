@@ -62,6 +62,8 @@ struct PlayerView: View {
         GeometryReader { geo in
             ZStack {
                 backgroundGradient
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                 VStack(spacing: 0) {
                     // The grab handle stays visible even
                     // while the lyrics controls are hidden
