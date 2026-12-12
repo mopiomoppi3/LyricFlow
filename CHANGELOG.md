@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.23
+
+- Fixed hard diagonal edges appearing in the generated background while its colour layers rotate.
+- 生成背景の回転で斜めの境目が見えてしまう問題を直しました。
+
 ## v1.22
 
 - The generated background's colours now wander slowly like marble and pulse slightly with the music.

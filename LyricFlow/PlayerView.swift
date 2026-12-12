@@ -1950,7 +1950,7 @@ struct PlayerBackgroundView: View {
                         poolLayer(indices: [1, 3])
                             .rotationEffect(.degrees(-t * 360 / 300))
                     }
-                    .scaleEffect(1.3 + clock.audioLevel * 0.07)
+                    .scaleEffect(1.0 + clock.audioLevel * 0.05)
                 }
                 .id(trackId)
                 .transition(.opacity)
@@ -1982,7 +1982,15 @@ struct PlayerBackgroundView: View {
     }
 
     private func poolLayer(indices: [Int]) -> some View {
+        // A square larger than the screen diagonal,
+        // centred: rotating a screen-shaped rectangle
+        // exposes its corners as hard diagonal cuts
+        // (the user's screenshot, 2026-12-12), a
+        // square this size covers the screen at every
+        // angle. Pool positions are mapped from screen
+        // fractions into the square.
         GeometryReader { geo in
+            let side = geo.size.height * 1.18
             ZStack {
                 ForEach(poolLayout.filter { indices.contains($0.index) },
                         id: \.index) { pool in
@@ -1991,11 +1999,14 @@ struct PlayerBackgroundView: View {
                             .fill(Color(palette[pool.index].vibrantized()))
                             .frame(width: geo.size.width * pool.size,
                                    height: geo.size.width * pool.size)
-                            .position(x: geo.size.width * pool.x,
-                                      y: geo.size.height * pool.y)
+                            .position(
+                                x: side / 2 + (pool.x - 0.5) * geo.size.width,
+                                y: side / 2 + (pool.y - 0.5) * geo.size.height)
                     }
                 }
             }
+            .frame(width: side, height: side)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .blur(radius: 70)
         .saturation(1.15)
