@@ -1995,18 +1995,10 @@ struct PlayerBackgroundView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            if softened, let fallbackImage {
-                // Outside lyrics mode: the older plain
-                // blurred-artwork background.
-                Image(uiImage: fallbackImage)
-                    .resizable()
-                    .scaledToFill()
-                    .scaleEffect(1.5)
-                    .blur(radius: 60)
-                    .saturation(1.25)
-                    .brightness(-0.08)
-                    .id(trackId)
-                    .transition(.opacity)
+            if softened {
+                // Outside lyrics mode: only the
+                // dominant-colour gradient above.
+                Color.clear
             } else if !palette.isEmpty {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate

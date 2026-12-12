@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.44
+
+- Outside lyrics mode, the background is back to the plain dominant-colour gradient from before the blurred artwork.
+- 歌詞モードでないときの背景を、ぼかしジャケットになる前の色グラデーションに戻しました。
+
 ## v1.43
 
 - Background colours are now extracted from a blurred copy of the artwork, like the non-lyrics background.
