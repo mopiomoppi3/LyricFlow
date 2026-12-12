@@ -932,9 +932,11 @@ final class PlayerController: ObservableObject {
             // never becomes a pool.
             let vivid = max(color.0, color.1, color.2) - min(color.0, color.1, color.2)
             if max(color.0, color.1, color.2) > 235 && vivid < 30 { continue }
+            if picked.count >= 3
+                && Double(bucket.count) / Double(side * side) < 0.008 { continue }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
-                return dr * dr + dg * dg + db * db > 1800
+                return dr * dr + dg * dg + db * db > 3600
             }
             if separated {
                 picked.append((color.0, color.1, color.2,

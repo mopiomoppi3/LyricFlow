@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.36
+
+- Artwork with few colours no longer has extra colours forced out of it; shades of one hue stay one colour.
+- 色の少ないジャケットから無理に色を増やさないようになりました。同じ色合いの濃淡は1色として扱います。
+
 ## v1.35
 
 - The background now moves with the player when it is dragged closed, instead of separating from the content.
