@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.29
+
+- Outside lyrics mode, the player background is blurred further.
+- 歌詞モードでないときは、プレイヤー背景をさらにぼかすようになりました。
+
 ## v1.28
 
 - Same morphing background as v1.27, with the code split up so it compiles (v1.27 failed to build).

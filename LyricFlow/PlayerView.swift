@@ -247,7 +247,8 @@ struct PlayerView: View {
             palette: player.backgroundPalette,
             dominantColor: player.dominantColor,
             fallbackImage: player.backgroundImage,
-            trackId: player.currentTrack?.videoId ?? ""
+            trackId: player.currentTrack?.videoId ?? "",
+            softened: !showLyrics
         )
     }
 
@@ -1928,6 +1929,9 @@ struct PlayerBackgroundView: View {
     var dominantColor: UIColor
     var fallbackImage: UIImage?
     var trackId: String
+    /// Outside lyrics mode the background is blurred
+    /// further (the user's request, 2026-12-12).
+    var softened: Bool
 
     /// One wandering pool: which palette colour, home
     /// position as screen fractions, size relative to
@@ -1990,6 +1994,8 @@ struct PlayerBackgroundView: View {
                     }
                     .scaleEffect(1.0 + clock.audioLevel * 0.05)
                 }
+                .blur(radius: softened ? 40 : 0)
+                .animation(.easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
             } else if let fallbackImage {
