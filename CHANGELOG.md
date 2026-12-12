@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.35
+
+- The background now moves with the player when it is dragged closed, instead of separating from the content.
+- プレイヤーを閉じるとき、背景が中身と分離せず一緒に動くようになりました。
+
 ## v1.34
 
 - Near-white no longer becomes a background colour.

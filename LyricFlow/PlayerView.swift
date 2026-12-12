@@ -2042,7 +2042,6 @@ struct PlayerBackgroundView: View {
                 endPoint: .bottom
             )
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.6), value: dominantColor)
         .animation(.easeInOut(duration: 0.6), value: trackId)
