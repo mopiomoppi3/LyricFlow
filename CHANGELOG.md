@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.31
+
+- The background colours drift a little more slowly.
+- 背景の色の動きを少しだけゆっくりにしました。
+
 ## v1.30
 
 - The background pulse now reacts mainly to low frequencies, like the kick drum and bass.

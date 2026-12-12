@@ -1952,19 +1952,19 @@ struct PlayerBackgroundView: View {
     private var pools: [Pool] {
         [
             Pool(index: 0, x: 0.30, y: 0.85, size: 1.15, angle: 25,
-                 orbitX: 0.16, orbitY: 0.07, period: 53, phase: 0.0),
+                 orbitX: 0.16, orbitY: 0.07, period: 72, phase: 0.0),
             Pool(index: 1, x: 0.35, y: 0.20, size: 0.95, angle: -30,
-                 orbitX: 0.20, orbitY: 0.09, period: 67, phase: 1.7),
+                 orbitX: 0.20, orbitY: 0.09, period: 90, phase: 1.7),
             Pool(index: 2, x: 0.90, y: 0.45, size: 1.0, angle: 40,
-                 orbitX: 0.14, orbitY: 0.11, period: 47, phase: 3.1),
+                 orbitX: 0.14, orbitY: 0.11, period: 63, phase: 3.1),
             Pool(index: 3, x: 0.80, y: 0.08, size: 1.3, angle: -15,
-                 orbitX: 0.18, orbitY: 0.06, period: 79, phase: 4.4),
+                 orbitX: 0.18, orbitY: 0.06, period: 107, phase: 4.4),
             Pool(index: 4, x: 0.08, y: 0.55, size: 1.2, angle: 55,
-                 orbitX: 0.15, orbitY: 0.10, period: 61, phase: 2.3),
+                 orbitX: 0.15, orbitY: 0.10, period: 82, phase: 2.3),
             Pool(index: 0, x: 0.75, y: 0.70, size: 0.8, angle: -45,
-                 orbitX: 0.22, orbitY: 0.08, period: 43, phase: 5.2),
+                 orbitX: 0.22, orbitY: 0.08, period: 58, phase: 5.2),
             Pool(index: 1, x: 0.15, y: 0.95, size: 0.85, angle: 10,
-                 orbitX: 0.19, orbitY: 0.05, period: 71, phase: 0.9)
+                 orbitX: 0.19, orbitY: 0.05, period: 96, phase: 0.9)
         ]
     }
 
