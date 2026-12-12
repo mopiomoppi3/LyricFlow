@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.46
+
+- A leading lyric line that is just the composer's name is removed.
+- 歌詞の先頭にある作曲者名だけの行を取り除くようになりました。
+
 ## v1.45
 
 - Lyrics mode now uses the blurred artwork as its background, swelling gently with the bass.

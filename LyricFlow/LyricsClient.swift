@@ -65,8 +65,15 @@ final class LyricsClient {
             .map { normalizedForMatch($0) }
             .filter { $0.count >= 2 }
         guard title.count >= 2, !artistCandidates.isEmpty else { return result }
+        let composer = normalizedForMatch(result.composer ?? "")
         func isHeader(_ text: String) -> Bool {
             let n = normalizedForMatch(text)
+            // A leading line that is just the composer's
+            // name, or a credit line, is not a lyric.
+            if composer.count >= 2, n == composer { return true }
+            if n.hasPrefix("作詞") || n.hasPrefix("作曲") || n.hasPrefix("編曲") {
+                return true
+            }
             guard n.contains(title) else { return false }
             if artistCandidates.contains(where: { n.contains($0) }) { return true }
             // The full artist string can miss when the
