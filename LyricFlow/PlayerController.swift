@@ -5,7 +5,7 @@ import MediaPlayer
 import UIKit
 
 /// The playback clock, split off the controller (the
-/// prescribed fix): the periodic
+/// user's prescribed fix, 2026-12-08): the periodic
 /// observer ticks it twenty times a second, and only
 /// the views that truly need the live time — the seek
 /// bar, the lyrics follow — observe it. While the time
@@ -184,7 +184,7 @@ final class PlayerController: ObservableObject {
         case off, all, one
     }
 
-    /// The history panel's four pills (the
+    /// The history panel's four pills (the user's
     /// request, modelled on the stock app's panel):
     /// shuffle, repeat, autoplay (the infinity pill) and
     /// crossfade. All four are real modes — no decorative
@@ -227,15 +227,10 @@ final class PlayerController: ObservableObject {
     /// The artwork's colour palette for the generated
     /// player background: the real app does not just
     /// blur the cover, it rearranges its colours into
-    /// soft pools (the observation:
+    /// soft pools (the user's observation, 2026-12-12:
     /// the blue sits at the bottom, not where the
     /// artwork has it). Vivid colours first.
-    struct PaletteEntry {
-        var color: UIColor
-        /// Fraction of the artwork's pixels.
-        var share: Double
-    }
-    @Published private(set) var backgroundPalette: [PaletteEntry] = []
+    @Published private(set) var backgroundPalette: [UIColor] = []
     /// The artwork URL views should show for the current track:
     /// the album cover when the track's own image is an MV still.
     @Published private(set) var displayArtworkURL: URL?
@@ -370,7 +365,7 @@ final class PlayerController: ObservableObject {
     /// automix the autoplay setting gates. The
     /// button used to grey out on `hasNext` alone
     /// even when playNext would have worked through
-    /// the automix.
+    /// the automix (the user's report, 2026-12-08).
     var canPlayNext: Bool {
         if hasNext { return true }
         if repeatMode == .all, !queue.isEmpty { return true }
@@ -497,7 +492,7 @@ final class PlayerController: ObservableObject {
     /// Continues playback with similar songs: YouTube Music's
     /// automix for the current track is appended to the queue
     /// and playback advances into it.
-    /// Autoplay ordering: the same artist
+    /// Autoplay ordering (the user's request): the same artist
     /// first, then other Japanese tracks. Unrelated overseas
     /// tracks are only used when there is almost nothing else,
     /// so the automix does not wander off into random foreign
@@ -637,8 +632,8 @@ final class PlayerController: ObservableObject {
 
     private func updateAudioLevel() {
         let target = player.timeControlStatus == .playing
-            ? min(1, audioLevelBox.read() * 10.0) : 0
-        smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.8 : 0.18)
+            ? min(1, audioLevelBox.read() * 6.0) : 0
+        smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.55 : 0.14)
         if abs(smoothedLevel - clock.audioLevel) > 0.008 {
             clock.audioLevel = smoothedLevel
         }
@@ -673,8 +668,8 @@ final class PlayerController: ObservableObject {
                     .takeUnretainedValue()
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
                 // React mainly to low frequencies — kick
-                // drum and bass (the request,
-                //): a one-pole lowpass around
+                // drum and bass (the user's request,
+                // 2026-12-12): a one-pole lowpass around
                 // 150 Hz per channel before measuring.
                 let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
                 var sum = 0.0
@@ -708,7 +703,7 @@ final class PlayerController: ObservableObject {
 
     private func install(_ item: AVPlayerItem) {
         // Observe the audio level for the background
-        // pulse.
+        // pulse (the user's request, 2026-12-12).
         Task { @MainActor in
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
                   let tap = makeAudioTap() else { return }
@@ -830,7 +825,7 @@ final class PlayerController: ObservableObject {
     private func loadArtwork(for track: Track) async {
         // The player's artwork is shown at up to ~330pt
         // wide (nearly 1000 device pixels), so the shared
-        // 540px thumbnail renders soft (the
+        // 540px thumbnail renders soft (the user's
         // report: ジャケ写の画質が悪い). The display copy
         // is fetched at 1080 instead; list rows keep 540.
         displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
@@ -870,17 +865,14 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    /// Up to eight colours from the artwork, each
-    /// with its share of the pixels: pixels of a
-    /// small copy are bucketed, the fullest buckets
+    /// Up to five colours from the artwork: pixels of
+    /// a small copy are bucketed, the fullest buckets
     /// win with a minimum separation so near-duplicates
     /// do not crowd out the accent colours, and the
     /// result is ordered vivid-first for the
-    /// background pools. Pool sizes follow the
-    /// shares, so a colour's presence in the
-    /// background matches its amount in the artwork.
-    private static func palette(of image: UIImage) -> [PaletteEntry] {
-        let side = 24
+    /// background pools.
+    private static func palette(of image: UIImage) -> [UIColor] {
+        let side = 48
         let small = downscaled(image, to: CGFloat(side))
         guard let cg = small.cgImage else { return [] }
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
@@ -918,28 +910,18 @@ final class PlayerController: ObservableObject {
                 let g = bucket.g / bucket.weight
                 let b = bucket.b / bucket.weight
                 let vivid = max(r, g, b) - min(r, g, b)
-                return Double(bucket.count) * (1.0 + vivid / 32.0)
+                return Double(bucket.count) * (1.0 + vivid / 48.0)
             }
             return score(lhs) > score(rhs)
         }
-        var picked: [(r: Double, g: Double, b: Double, share: Double)] = []
+        var picked: [(r: Double, g: Double, b: Double)] = []
         for bucket in sorted {
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)
-            // Near-white washes the background out
-            // when the artwork has real colours, so it
-            // never becomes a pool.
-            let vivid = max(color.0, color.1, color.2) - min(color.0, color.1, color.2)
-            if max(color.0, color.1, color.2) > 235 && vivid < 30 { continue }
-            if picked.count >= 3 && vivid < 90
-                && Double(bucket.count) / Double(side * side) < 0.008 { continue }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
                 guard dr * dr + dg * dg + db * db > 3600 else { return false }
-                // Shades of one hue (light green against
-                // dark green) are one colour, however far
-                // apart their brightness is.
                 func hueSat(_ r: Double, _ g: Double, _ b: Double) -> (Double, Double) {
                     let maxC = max(r, g, b), minC = min(r, g, b)
                     let d = maxC - minC
@@ -962,36 +944,17 @@ final class PlayerController: ObservableObject {
                 return true
             }
             if separated {
-                picked.append((color.0, color.1, color.2,
-                               Double(bucket.count) / Double(side * side)))
-                if picked.count >= 8 { break }
+                picked.append(color)
+                if picked.count >= 5 { break }
             }
         }
-        // Pale, low-saturation colours (beige lettering
-        // on a coloured cover) wash the background out
-        // the same way near-white does; drop them when
-        // the artwork has real colours.
-        func saturation(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {
-            let maxC = max(c.r, c.g, c.b)
-            return maxC == 0 ? 0 : (maxC - min(c.r, c.g, c.b)) / maxC
-        }
-        if picked.contains(where: { saturation($0) > 0.35 }) {
-            picked = picked.filter {
-                !(saturation($0) < 0.35 && max($0.r, $0.g, $0.b) > 100)
-            }
-        }
-        func vividness(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {
+        func vividness(_ c: (r: Double, g: Double, b: Double)) -> Double {
             let maxC = max(c.r, c.g, c.b), minC = min(c.r, c.g, c.b)
             return maxC - minC
         }
         return picked
             .sorted { vividness($0) > vividness($1) }
-            .map {
-                PaletteEntry(
-                    color: UIColor(red: $0.r / 255, green: $0.g / 255,
-                                   blue: $0.b / 255, alpha: 1),
-                    share: $0.share)
-            }
+            .map { UIColor(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: 1) }
     }
 
     // Average color of the whole image via CIAreaAverage, rendered to a 1x1 bitmap.
@@ -1081,8 +1044,8 @@ final class PlayerController: ObservableObject {
         // Playing dictionary to the media server twenty
         // times a second, forever, was a standing
         // background cost while music played (the
-        // report: the phone gets heavy during
-        // background playback). The lock
+        // user's report: the phone gets heavy during
+        // background playback, 2026-12-08). The lock
         // screen interpolates from elapsed + rate, so
         // 1Hz pushes keep it accurate.
         let elapsed = currentTime

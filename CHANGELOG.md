@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.51
+
+- Restored the v1.31 background and lyrics behaviour, keeping only the fix for near-monochrome artwork forcing extra colours.
+- v1.31の背景と歌詞の挙動に戻し、ほぼ単色のジャケットで色を無理に増やさない修正だけを残しました。
+
 ## v1.50
 
 - Background colours are muted and calmer, closer to Apple Music.
