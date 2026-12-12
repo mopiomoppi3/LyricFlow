@@ -37,6 +37,12 @@ final class PlaybackClock: ObservableObject {
 final class AudioLevelBox {
     private let lock = NSLock()
     private var value: Double = 0
+    /// Set by the tap's prepare callback; read on the
+    /// audio thread only.
+    var sampleRate: Double = 44100
+    /// One-pole lowpass state per channel, audio
+    /// thread only.
+    var lowpassState: [Double] = [0, 0]
     func store(_ rms: Double) {
         lock.lock(); value = rms; lock.unlock()
     }
@@ -626,7 +632,7 @@ final class PlayerController: ObservableObject {
 
     private func updateAudioLevel() {
         let target = player.timeControlStatus == .playing
-            ? min(1, audioLevelBox.read() * 3.5) : 0
+            ? min(1, audioLevelBox.read() * 6.0) : 0
         smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.55 : 0.14)
         if abs(smoothedLevel - clock.audioLevel) > 0.008 {
             clock.audioLevel = smoothedLevel
@@ -644,7 +650,12 @@ final class PlayerController: ObservableObject {
                 tapStorageOut.pointee = clientInfo
             },
             finalize: nil,
-            prepare: nil,
+            prepare: { tap, _, processingFormat in
+                let box = Unmanaged<AudioLevelBox>
+                    .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .takeUnretainedValue()
+                box.sampleRate = processingFormat.pointee.mSampleRate
+            },
             unprepare: nil,
             process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
                 var timeRange = CMTimeRange()
@@ -656,15 +667,25 @@ final class PlayerController: ObservableObject {
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
                     .takeUnretainedValue()
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                // React mainly to low frequencies — kick
+                // drum and bass (the user's request,
+                // 2026-12-12): a one-pole lowpass around
+                // 150 Hz per channel before measuring.
+                let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
                 var sum = 0.0
                 var count = 0
-                for buffer in buffers {
+                for (channel, buffer) in buffers.enumerated() {
                     guard let data = buffer.mData else { continue }
                     let samples = data.assumingMemoryBound(to: Float.self)
                     let n = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
+                    var state = channel < box.lowpassState.count
+                        ? box.lowpassState[channel] : 0
                     for i in 0..<n {
-                        let v = Double(samples[i])
-                        sum += v * v
+                        state += alpha * (Double(samples[i]) - state)
+                        sum += state * state
+                    }
+                    if channel < box.lowpassState.count {
+                        box.lowpassState[channel] = state
                     }
                     count += n
                 }

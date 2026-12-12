@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.30
+
+- The background pulse now reacts mainly to low frequencies, like the kick drum and bass.
+- 背景の脈打ちが、バスドラや低音に主に反応するようになりました。
+
 ## v1.29
 
 - Outside lyrics mode, the player background is blurred further.
