@@ -40,6 +40,8 @@ struct PlayerView: View {
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
     @StateObject private var routePickerStore = RoutePickerStore()
+    /// Drives the background pools' slow marble drift.
+    @State private var backgroundDrift = false
 
     /// The device's real safe-area insets, read from the
     /// window. The GeometryProxy's insets proved unstable
@@ -300,8 +302,24 @@ struct PlayerView: View {
                 }
                 .blur(radius: 70)
                 .saturation(1.15)
+                // The real app's background drifts like
+                // slow marble (the user's observation,
+                // 2026-12-12). The blurred layer is
+                // rasterised once and only transformed,
+                // so the drift costs no per-frame blur.
+                .drawingGroup()
+                .scaleEffect(1.25)
+                .offset(x: backgroundDrift ? 26 : -26,
+                        y: backgroundDrift ? -20 : 20)
+                .rotationEffect(.degrees(backgroundDrift ? 3 : -3))
                 .id(player.currentTrack?.videoId ?? "")
                 .transition(.opacity)
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 16)
+                        .repeatForever(autoreverses: true)) {
+                        backgroundDrift = true
+                    }
+                }
             } else if let background = player.backgroundImage {
                 Image(uiImage: background)
                     .resizable()

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.21
+
+- The generated player background now drifts slowly like marble, the way the real app's does.
+- 生成背景が、本家のようにゆっくりマーブル状に動くようになりました。
+
 ## v1.20
 
 - The player background now generates soft pools from the artwork's colour palette, rearranged Apple Music-style, instead of simply blurring the cover.
