@@ -862,21 +862,42 @@ final class PlayerController: ObservableObject {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return [] }
         context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
-        struct Bucket { var r = 0.0; var g = 0.0; var b = 0.0; var count = 0 }
+        struct Bucket {
+            var r = 0.0; var g = 0.0; var b = 0.0
+            var weight = 0.0; var count = 0
+        }
         var buckets: [Int: Bucket] = [:]
         for i in stride(from: 0, to: pixels.count, by: 4) {
             let r = Double(pixels[i]), g = Double(pixels[i + 1]), b = Double(pixels[i + 2])
             let key = (Int(r) >> 5) << 6 | (Int(g) >> 5) << 3 | (Int(b) >> 5)
+            // Vivid pixels weigh more in their bucket's
+            // average, so thin neon lines are not
+            // averaged away into the dark room around
+            // them.
+            let vivid = max(r, g, b) - min(r, g, b)
+            let w = 1.0 + vivid / 32.0
             var bucket = buckets[key] ?? Bucket()
-            bucket.r += r; bucket.g += g; bucket.b += b; bucket.count += 1
+            bucket.r += r * w; bucket.g += g * w; bucket.b += b * w
+            bucket.weight += w; bucket.count += 1
             buckets[key] = bucket
         }
-        let sorted = buckets.values.sorted { $0.count > $1.count }
+        // Rank by area, but a vivid colour counts for
+        // more than its area.
+        let sorted = buckets.values.sorted { lhs, rhs in
+            func score(_ bucket: Bucket) -> Double {
+                let r = bucket.r / bucket.weight
+                let g = bucket.g / bucket.weight
+                let b = bucket.b / bucket.weight
+                let vivid = max(r, g, b) - min(r, g, b)
+                return Double(bucket.count) * (1.0 + vivid / 48.0)
+            }
+            return score(lhs) > score(rhs)
+        }
         var picked: [(r: Double, g: Double, b: Double)] = []
         for bucket in sorted {
-            let color = (bucket.r / Double(bucket.count),
-                         bucket.g / Double(bucket.count),
-                         bucket.b / Double(bucket.count))
+            let color = (bucket.r / bucket.weight,
+                         bucket.g / bucket.weight,
+                         bucket.b / bucket.weight)
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
                 return dr * dr + dg * dg + db * db > 3600

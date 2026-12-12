@@ -1238,8 +1238,9 @@ extension UIColor {
         var b: CGFloat = 0
         var a: CGFloat = 0
         guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
-        return UIColor(hue: h, saturation: min(s * 1.12, 1.0),
-                       brightness: b * 0.92, alpha: a)
+        let lifted = b < 0.5 ? min(b * 1.3, 0.62) : min(b * 0.95, 0.88)
+        return UIColor(hue: h, saturation: min(s * 1.3, 1.0),
+                       brightness: lifted, alpha: a)
     }
 
     func vibrantized() -> UIColor {
@@ -2025,7 +2026,8 @@ struct PlayerBackgroundView: View {
         let breath = 1.0 + 0.10 * sin(2 * Double.pi * t / (pool.period * 0.6) + pool.phase)
         let turn = pool.angle + 24 * sin(2 * Double.pi * t / (pool.period * 1.4) + pool.phase)
         let color = Color(palette[pool.index].backgroundPoolColor())
-        return Ellipse()
+        let diameter = size.width * pool.size * breath
+        return Circle()
             .fill(
                 RadialGradient(
                     stops: [
@@ -2035,11 +2037,11 @@ struct PlayerBackgroundView: View {
                     ],
                     center: .center,
                     startRadius: 0,
-                    endRadius: size.width * pool.size * 0.85
+                    endRadius: diameter / 2
                 )
             )
-            .frame(width: size.width * pool.size * 1.7 * breath,
-                   height: size.width * pool.size * 0.72 * breath)
+            .frame(width: diameter, height: diameter)
+            .scaleEffect(x: 1.7, y: 0.72)
             .rotationEffect(.degrees(turn))
             .position(x: centerX, y: centerY)
     }

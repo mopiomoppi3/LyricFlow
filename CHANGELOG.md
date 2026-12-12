@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.26
+
+- Background pools no longer show ellipse-shaped edges, and vivid artwork colours (like neon) come through stronger instead of washing out.
+- 背景の色の塊に楕円の輪郭が出なくなり、ネオンのような鮮やかな色が薄まらずに出るようになりました。
+
 ## v1.25
 
 - Rebuilt the generated background: each colour now wanders freely on its own slow path with soft gradient boundaries, instead of fixed shapes rotating as layers (which also showed hard diagonal edges).
