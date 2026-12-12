@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.52
+
+- When playback fails because a stream URL went stale, a fresh stream is fetched and playback retries automatically.
+- ストリームURLが古くなって再生に失敗したとき、新しいストリームを取得して自動で再試行するようになりました。
+
 ## v1.51
 
 - Restored the v1.31 background and lyrics behaviour, keeping only the fix for near-monochrome artwork forcing extra colours.

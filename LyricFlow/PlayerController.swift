@@ -215,6 +215,7 @@ final class PlayerController: ObservableObject {
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var usedDownloadFallback = false
+    private var streamRetryCount = 0
     private var pendingRemoteURL: URL?
     private var pendingMediaUA: String?
     private var artworkImage: UIImage?
@@ -560,6 +561,9 @@ final class PlayerController: ObservableObject {
         if currentTrack?.videoId == track.videoId, player.currentItem != nil {
             return
         }
+        if currentTrack?.videoId != track.videoId {
+            streamRetryCount = 0
+        }
         currentTrack = track
         errorMessage = nil
         isLoading = true
@@ -722,7 +726,16 @@ final class PlayerController: ObservableObject {
                     guard let self else { return }
                     // One retry through the URLSession download path; with a
                     // PO token on the URL the full file is served.
-                    if !self.usedDownloadFallback, let track = self.currentTrack, let remote = self.pendingRemoteURL {
+                    if self.streamRetryCount < 2, let track = self.currentTrack {
+                        // The manifest answered but a segment
+                        // 404s: the minted URL went stale.
+                        // Fetch a fresh stream and try again.
+                        self.streamRetryCount += 1
+                        AppLog.log("プレイヤー失敗のため新しいストリームで再試行 (\(self.streamRetryCount))")
+                        self.player.replaceCurrentItem(with: nil)
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        await self.start(track: track)
+                    } else if !self.usedDownloadFallback, let track = self.currentTrack, let remote = self.pendingRemoteURL {
                         self.usedDownloadFallback = true
                         await self.startDownloadFallback(track: track, remoteURL: remote)
                     } else {
