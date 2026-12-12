@@ -2020,28 +2020,29 @@ struct PlayerBackgroundView: View {
     }
 
     private func poolView(_ pool: Pool, in size: CGSize, at t: Double) -> some View {
-        let drift = 2 * Double.pi * t / pool.period + pool.phase
-        let centerX = (pool.x + pool.orbitX * CGFloat(sin(drift))) * size.width
-        let centerY = (pool.y + pool.orbitY * CGFloat(cos(drift * 0.83))) * size.height
-        let breath = 1.0 + 0.10 * sin(2 * Double.pi * t / (pool.period * 0.6) + pool.phase)
-        let turn = pool.angle + 24 * sin(2 * Double.pi * t / (pool.period * 1.4) + pool.phase)
+        let twoPi = 2.0 * Double.pi
+        let drift: Double = twoPi * t / pool.period + pool.phase
+        let centerX: CGFloat = (pool.x + pool.orbitX * CGFloat(sin(drift))) * size.width
+        let centerY: CGFloat = (pool.y + pool.orbitY * CGFloat(cos(drift * 0.83))) * size.height
+        let breath: Double = 1.0 + 0.10 * sin(twoPi * t / (pool.period * 0.6) + pool.phase)
+        let turn: Double = pool.angle + 24.0 * sin(twoPi * t / (pool.period * 1.4) + pool.phase)
         let color = Color(palette[pool.index].backgroundPoolColor())
-        let diameter = size.width * pool.size * breath
+        let diameter: CGFloat = size.width * pool.size * CGFloat(breath)
         // Three overlapping soft circles whose offsets
         // orbit at different rates: their union is a
         // blob whose outline keeps morphing, never a
         // fixed ellipse (the user's report,
         // 2026-12-12).
+        let offset2X: CGFloat = diameter * 0.30 * CGFloat(sin(twoPi * t / (pool.period * 0.47) + pool.phase * 2.1))
+        let offset2Y: CGFloat = diameter * 0.22 * CGFloat(cos(twoPi * t / (pool.period * 0.53) + pool.phase))
+        let offset3X: CGFloat = diameter * 0.36 * CGFloat(cos(twoPi * t / (pool.period * 0.71) + pool.phase * 3.7))
+        let offset3Y: CGFloat = diameter * 0.26 * CGFloat(sin(twoPi * t / (pool.period * 0.41) + pool.phase * 1.3))
         return ZStack {
             blob(color: color, diameter: diameter, alpha: 0.9)
             blob(color: color, diameter: diameter * 0.78, alpha: 0.75)
-                .offset(
-                    x: diameter * 0.30 * CGFloat(sin(2 * Double.pi * t / (pool.period * 0.47) + pool.phase * 2.1)),
-                    y: diameter * 0.22 * CGFloat(cos(2 * Double.pi * t / (pool.period * 0.53) + pool.phase)))
+                .offset(x: offset2X, y: offset2Y)
             blob(color: color, diameter: diameter * 0.62, alpha: 0.7)
-                .offset(
-                    x: diameter * 0.36 * CGFloat(cos(2 * Double.pi * t / (pool.period * 0.71) + pool.phase * 3.7)),
-                    y: diameter * 0.26 * CGFloat(sin(2 * Double.pi * t / (pool.period * 0.41) + pool.phase * 1.3)))
+                .offset(x: offset3X, y: offset3Y)
         }
         .scaleEffect(x: 1.45, y: 0.85)
         .rotationEffect(.degrees(turn))

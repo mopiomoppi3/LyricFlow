@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.28
+
+- Same morphing background as v1.27, with the code split up so it compiles (v1.27 failed to build).
+- v1.27と同じ変形背景で、ビルドが通るようにコードを分割しました（v1.27はビルド失敗）。
+
 ## v1.27
 
 - Background colour pools now morph continuously instead of keeping a fixed ellipse shape.
