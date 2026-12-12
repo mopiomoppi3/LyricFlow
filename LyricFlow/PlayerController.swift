@@ -918,7 +918,7 @@ final class PlayerController: ObservableObject {
                 let g = bucket.g / bucket.weight
                 let b = bucket.b / bucket.weight
                 let vivid = max(r, g, b) - min(r, g, b)
-                return Double(bucket.count) * (1.0 + vivid / 48.0)
+                return Double(bucket.count) * (1.0 + vivid / 16.0)
             }
             return score(lhs) > score(rhs)
         }
@@ -932,7 +932,7 @@ final class PlayerController: ObservableObject {
             // never becomes a pool.
             let vivid = max(color.0, color.1, color.2) - min(color.0, color.1, color.2)
             if max(color.0, color.1, color.2) > 235 && vivid < 30 { continue }
-            if picked.count >= 3
+            if picked.count >= 3 && vivid < 90
                 && Double(bucket.count) / Double(side * side) < 0.008 { continue }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b

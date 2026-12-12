@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.42
+
+- Vivid accent colours in the artwork are picked for the background even when they cover a small area.
+- ジャケットの鮮やかな差し色は、面積が小さくても背景の色に選ばれるようになりました。
+
 ## v1.41
 
 - Washed-out colours are excluded from the background more strongly.
