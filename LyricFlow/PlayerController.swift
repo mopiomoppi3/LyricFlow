@@ -975,9 +975,9 @@ final class PlayerController: ObservableObject {
             let maxC = max(c.r, c.g, c.b)
             return maxC == 0 ? 0 : (maxC - min(c.r, c.g, c.b)) / maxC
         }
-        if picked.filter({ saturation($0) > 0.3 }).count >= 2 {
+        if picked.contains(where: { saturation($0) > 0.35 }) {
             picked = picked.filter {
-                !(saturation($0) < 0.25 && max($0.r, $0.g, $0.b) > 128)
+                !(saturation($0) < 0.35 && max($0.r, $0.g, $0.b) > 100)
             }
         }
         func vividness(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {

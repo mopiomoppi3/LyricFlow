@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.41
+
+- Washed-out colours are excluded from the background more strongly.
+- くすんだ色の背景からの除外をさらに強くしました。
+
 ## v1.40
 
 - The player background is brighter overall.
