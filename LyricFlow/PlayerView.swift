@@ -1999,6 +1999,16 @@ struct PlayerBackgroundView: View {
                 // Outside lyrics mode: only the
                 // dominant-colour gradient above.
                 Color.clear
+            } else if let fallbackImage {
+                Image(uiImage: fallbackImage)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.5 + clock.audioLevel * 0.18)
+                    .blur(radius: 60)
+                    .saturation(1.25)
+                    .brightness(-0.08)
+                    .id(trackId)
+                    .transition(.opacity)
             } else if !palette.isEmpty {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.45
+
+- Lyrics mode now uses the blurred artwork as its background, swelling gently with the bass.
+- 歌詞モードの背景をぼかしジャケットにし、低音に合わせて小さく膨らむようになりました。
+
 ## v1.44
 
 - Outside lyrics mode, the background is back to the plain dominant-colour gradient from before the blurred artwork.
