@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.25
+
+- Rebuilt the generated background: each colour now wanders freely on its own slow path with soft gradient boundaries, instead of fixed shapes rotating as layers (which also showed hard diagonal edges).
+- 生成背景を作り直しました。各色が決まった形を持たず、柔らかいグラデーションの境界で自由に動き回ります。斜めの境目も出なくなります。
+
 ## v1.24
 
 - The generated background is closer to the real app: mostly muted dark tones, with smaller elongated vivid streaks instead of big bright round pools.

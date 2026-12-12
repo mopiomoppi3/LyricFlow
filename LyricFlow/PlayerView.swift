@@ -1906,21 +1906,21 @@ struct TrackLyricsSettingsView: View {
         prefs.setOffset(min(2, max(-2, current + delta)), for: track.videoId)
     }
 }
-
 /// The player's generated background: soft pools of
-/// the artwork's own colours, rearranged the way the
-/// real app does it (the user's reference and
-/// observations, 2026-12-12) — the most vivid colour
-/// pools large at the bottom, accents up top, muted
-/// tones filling the rest, all heavily blurred so
-/// the pools melt into each other. Two pool layers
-/// slowly counter-rotate so the colours wander like
-/// marble, and the whole field pulses slightly with
-/// the music's level. The layers are rasterised
-/// once; only transforms animate. The dominant-
-/// colour gradient stays underneath as the fallback
-/// while artwork loads, and a dark wash deepening
-/// toward the bottom keeps white text readable.
+/// the artwork's own colours wandering freely, the
+/// way the real app does it (the user's reference
+/// screenshots and description, 2026-12-12) — no
+/// fixed shapes, every boundary a blurred gradient,
+/// mostly muted dark tones with vivid streaks, and
+/// a small pulse with the music. Each pool is a
+/// radial-gradient ellipse (soft edge built in, no
+/// blur pass) drifting on its own slow orbit with
+/// its own period, slowly turning and breathing, so
+/// the colours never sit still or repeat a pattern.
+/// The dominant-colour gradient stays underneath as
+/// the fallback while artwork loads, and a dark
+/// wash deepening toward the bottom keeps white
+/// text readable.
 struct PlayerBackgroundView: View {
     @ObservedObject var clock: PlaybackClock
     var palette: [UIColor]
@@ -1928,26 +1928,42 @@ struct PlayerBackgroundView: View {
     var fallbackImage: UIImage?
     var trackId: String
 
-    /// Where each palette colour pools, as fractions
-    /// of the screen: index into the vivid-first
-    /// palette, centre, and diameter relative to the
-    /// screen width.
-    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat,
-                              size: CGFloat, angle: Double)] {
+    /// One wandering pool: which palette colour, home
+    /// position as screen fractions, size relative to
+    /// screen width, base angle, orbit radii, and the
+    /// periods/phases of its drift, turn, and breath.
+    private struct Pool {
+        var index: Int
+        var x: CGFloat
+        var y: CGFloat
+        var size: CGFloat
+        var angle: Double
+        var orbitX: CGFloat
+        var orbitY: CGFloat
+        var period: Double
+        var phase: Double
+    }
+
+    private var pools: [Pool] {
         [
-            (0, 0.30, 0.88, 1.05, 25),
-            (1, 0.35, 0.22, 0.85, -30),
-            (2, 0.92, 0.45, 0.9, 40),
-            (3, 0.85, 0.08, 1.25, -15),
-            (4, 0.10, 0.55, 1.15, 55)
+            Pool(index: 0, x: 0.30, y: 0.85, size: 1.15, angle: 25,
+                 orbitX: 0.16, orbitY: 0.07, period: 53, phase: 0.0),
+            Pool(index: 1, x: 0.35, y: 0.20, size: 0.95, angle: -30,
+                 orbitX: 0.20, orbitY: 0.09, period: 67, phase: 1.7),
+            Pool(index: 2, x: 0.90, y: 0.45, size: 1.0, angle: 40,
+                 orbitX: 0.14, orbitY: 0.11, period: 47, phase: 3.1),
+            Pool(index: 3, x: 0.80, y: 0.08, size: 1.3, angle: -15,
+                 orbitX: 0.18, orbitY: 0.06, period: 79, phase: 4.4),
+            Pool(index: 4, x: 0.08, y: 0.55, size: 1.2, angle: 55,
+                 orbitX: 0.15, orbitY: 0.10, period: 61, phase: 2.3),
+            Pool(index: 0, x: 0.75, y: 0.70, size: 0.8, angle: -45,
+                 orbitX: 0.22, orbitY: 0.08, period: 43, phase: 5.2),
+            Pool(index: 1, x: 0.15, y: 0.95, size: 0.85, angle: 10,
+                 orbitX: 0.19, orbitY: 0.05, period: 71, phase: 0.9)
         ]
     }
 
     var body: some View {
-        // The reference backgrounds are mostly muted,
-        // dark tones with smaller vivid pools (the
-        // user's ten screenshots of one album,
-        // 2026-12-12) — no brightness boost anywhere.
         let base = dominantColor
         return ZStack {
             LinearGradient(
@@ -1962,11 +1978,14 @@ struct PlayerBackgroundView: View {
             if !palette.isEmpty {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
-                    ZStack {
-                        poolLayer(indices: [0, 2, 4])
-                            .rotationEffect(.degrees(t * 360 / 240))
-                        poolLayer(indices: [1, 3])
-                            .rotationEffect(.degrees(-t * 360 / 300))
+                    GeometryReader { geo in
+                        ZStack {
+                            ForEach(Array(pools.enumerated()), id: \.offset) { _, pool in
+                                if pool.index < palette.count {
+                                    poolView(pool, in: geo.size, at: t)
+                                }
+                            }
+                        }
                     }
                     .scaleEffect(1.0 + clock.audioLevel * 0.05)
                 }
@@ -1999,37 +2018,29 @@ struct PlayerBackgroundView: View {
         .animation(.easeInOut(duration: 0.6), value: trackId)
     }
 
-    private func poolLayer(indices: [Int]) -> some View {
-        // A square larger than the screen diagonal,
-        // centred: rotating a screen-shaped rectangle
-        // exposes its corners as hard diagonal cuts
-        // (the user's screenshot, 2026-12-12), a
-        // square this size covers the screen at every
-        // angle. Pool positions are mapped from screen
-        // fractions into the square.
-        GeometryReader { geo in
-            let side = geo.size.height * 1.18
-            ZStack {
-                ForEach(poolLayout.filter { indices.contains($0.index) },
-                        id: \.index) { pool in
-                    if pool.index < palette.count {
-                        // Elongated diagonal streaks, not
-                        // round pools, like the reference.
-                        Ellipse()
-                            .fill(Color(palette[pool.index].backgroundPoolColor()))
-                            .frame(width: geo.size.width * pool.size * 0.72,
-                                   height: geo.size.width * pool.size * 1.7)
-                            .rotationEffect(.degrees(pool.angle))
-                            .position(
-                                x: side / 2 + (pool.x - 0.5) * geo.size.width,
-                                y: side / 2 + (pool.y - 0.5) * geo.size.height)
-                    }
-                }
-            }
-            .frame(width: side, height: side)
-            .position(x: geo.size.width / 2, y: geo.size.height / 2)
-        }
-        .blur(radius: 90)
-        .drawingGroup()
+    private func poolView(_ pool: Pool, in size: CGSize, at t: Double) -> some View {
+        let drift = 2 * Double.pi * t / pool.period + pool.phase
+        let centerX = (pool.x + pool.orbitX * CGFloat(sin(drift))) * size.width
+        let centerY = (pool.y + pool.orbitY * CGFloat(cos(drift * 0.83))) * size.height
+        let breath = 1.0 + 0.10 * sin(2 * Double.pi * t / (pool.period * 0.6) + pool.phase)
+        let turn = pool.angle + 24 * sin(2 * Double.pi * t / (pool.period * 1.4) + pool.phase)
+        let color = Color(palette[pool.index].backgroundPoolColor())
+        return Ellipse()
+            .fill(
+                RadialGradient(
+                    stops: [
+                        .init(color: color, location: 0),
+                        .init(color: color.opacity(0.55), location: 0.55),
+                        .init(color: color.opacity(0), location: 1)
+                    ],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: size.width * pool.size * 0.85
+                )
+            )
+            .frame(width: size.width * pool.size * 1.7 * breath,
+                   height: size.width * pool.size * 0.72 * breath)
+            .rotationEffect(.degrees(turn))
+            .position(x: centerX, y: centerY)
     }
 }
