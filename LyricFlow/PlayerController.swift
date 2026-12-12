@@ -539,8 +539,22 @@ final class PlayerController: ObservableObject {
             // An MV-sourced track plays its album audio
             // version instead when one exists, so the
             // synced lyrics line up (see InnertubeClient).
-            let playId = await InnertubeClient.shared.playbackVideoId(for: track)
-            let resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
+            var playId = await InnertubeClient.shared.playbackVideoId(for: track)
+            let resolved: ResolvedStream
+            do {
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
+            } catch {
+                // A Premium-only track that was not
+                // flagged as such (saved before the flag
+                // existed): retry once from a matching
+                // ordinary upload.
+                guard error.localizedDescription.contains("Music Premium"),
+                      let substitute = await InnertubeClient.shared.premiumSubstitute(for: track),
+                      substitute != playId
+                else { throw error }
+                playId = substitute
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
+            }
             currentLoudnessDb = resolved.loudnessDb
             pendingRemoteURL = resolved.url
             pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel)

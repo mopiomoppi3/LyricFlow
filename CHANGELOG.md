@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.18
+
+- Premium-only tracks now fall back to a matching upload even when signed in with a non-Premium account, and when the track was saved before it was flagged unavailable.
+- Premium限定の曲は、Premiumでないアカウントでログイン中でも、また以前に保存された曲でも、別音源への差し替えで再生できるようになりました。
+
 ## v1.17
 
 - Premium-only (greyed-out) tracks now play from a matching ordinary YouTube upload of the same recording when signed out, instead of failing.

@@ -391,11 +391,11 @@ final class InnertubeClient {
         // an ordinary YouTube upload, which plays
         // fine; substitute that audio, keeping the
         // track on screen unchanged (the user's
-        // request, 2026-12-12). Signed in, the official
-        // video is tried as-is: it may be Premium-
-        // playable for that account.
-        if track.unavailable, !YouTubeAuth.shared.isLoggedIn {
-            if let substitute = await unavailableSubstitute(for: track) {
+        // request, 2026-12-12). Login state does not
+        // matter: a signed-in non-Premium account hits
+        // the same wall.
+        if track.unavailable {
+            if let substitute = await premiumSubstitute(for: track) {
                 return substitute
             }
             return track.videoId
@@ -439,7 +439,7 @@ final class InnertubeClient {
     /// not announce themselves as covers. The closest
     /// duration wins; the official channel beats
     /// everything. Cached; a miss is not.
-    private func unavailableSubstitute(for track: Track) async -> String? {
+    func premiumSubstitute(for track: Track) async -> String? {
         let key = "altVersion:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             return saved
