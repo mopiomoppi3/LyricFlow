@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.32
+
+- Outside lyrics mode the background is the plain blurred artwork again; the wandering colours are for lyrics mode. The bass pulse is stronger. Code comments were tidied up.
+- 歌詞モードでないときの背景はジャケットのぼかしに戻し、動き回る色は歌詞モード用にしました。低音の脈打ちを強くし、コード内のコメントも整理しました。
+
 ## v1.31
 
 - The background colours drift a little more slowly.

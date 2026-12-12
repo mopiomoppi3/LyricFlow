@@ -151,7 +151,7 @@ struct LyricsView: View {
                     }
                     // The composer credit closes plain
                     // lyrics too, in the same small style
-                    // as the synced credits row (the user
+                    // as the synced credits row (one
                     // wants the credit at the end of the
                     // lyrics on every song).
                     if let composer, !composer.isEmpty {
@@ -177,7 +177,6 @@ struct LyricsView: View {
 }
 
 // MARK: - Synced lyrics scroller (plain ScrollView, like the real app)
-//
 // A regular ScrollView whose content is scrolled with scrollTo
 // when the active line changes: the previous line is anchored to
 // the top and the active line sits directly below it. Real layout
@@ -187,7 +186,7 @@ struct LyricsView: View {
 // the follow position only when the active line actually changes,
 // the karaoke sweep lives in a small leaf view that observes the
 // player on its own, and the interlude dots do the same. While
-// the user drags, the follow is suspended; a few seconds after
+// one drags, the follow is suspended; a few seconds after
 // the drag ends it scrolls back to the active line.
 
 /// Characters that advance the sweep: everything except
@@ -197,7 +196,7 @@ private func sweepCharCount(_ text: String) -> Double {
 }
 
 /// Latin glyphs read visibly thinner than Japanese glyphs at
-/// the same nominal weight (the user's note), so a mostly-English
+/// the same nominal weight, so a mostly-English
 /// line renders one weight step heavier than the setting. Used
 /// for both the SwiftUI font and the TextKit row measurement so
 /// the two never disagree.
@@ -209,8 +208,8 @@ private func lyricWeightName(for text: String, base: String) -> String {
         // Korean (Hangul) counts with Latin here: the
         // system font renders it light at the same
         // nominal weight too, so Korean-dominant lines
-        // take the same one-step bump (the user's
-        // request, 2026-12-09).
+        // take the same one-step bump (the
+        // request).
         if (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F)
             || (v >= 0xAC00 && v <= 0xD7A3) || (v >= 0x1100 && v <= 0x11FF) || (v >= 0x3130 && v <= 0x318F) {
             latin += 1
@@ -221,8 +220,8 @@ private func lyricWeightName(for text: String, base: String) -> String {
     guard latin > 0, latin >= other else { return base }
     // English-dominant lines sit ONE step above the
     // base (standard semibold -> bold). Two steps
-    // (v1.67, up to heavy) was too much — the user
-    // called the bold parts too bold (2026-12-08) —
+    // (v1.67, up to heavy) was too much — one
+    // called the bold parts too bold  —
     // so the bump is back to one step, capped at bold.
     switch base {
     case "regular": return "bold" // "regular" is the legacy tag for the standard, which IS semibold
@@ -249,7 +248,7 @@ private func latinSegments(of text: String) -> [(text: String, isLatin: Bool)] {
     func isLatinLetter(_ ch: Character) -> Bool {
         guard ch.unicodeScalars.count == 1, let v = ch.unicodeScalars.first?.value else { return false }
         // Hangul included with Latin: Korean runs take
-        // the same one-step weight bump (2026-12-09).
+        // the same one-step weight bump .
         return (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A) || (v >= 0xC0 && v <= 0x24F)
             || (v >= 0xAC00 && v <= 0xD7A3) || (v >= 0x1100 && v <= 0x11FF) || (v >= 0x3130 && v <= 0x318F)
     }
@@ -282,9 +281,9 @@ private func latinSegments(of text: String) -> [(text: String, isLatin: Bool)] {
 /// The string as an attributed string with per-run
 /// fonts: Latin runs one step above the base weight,
 /// everything else at the base. Latin characters are
-/// the ONLY ones that get bolder — the user pointed
+/// the ONLY ones that get bolder — one pointed
 /// out that in lines where the English got bolder the
-/// Japanese got bolder too (2026-12-08), because the
+/// Japanese got bolder too , because the
 /// bump used to apply to the whole line.
 private func mixedLyricAttributed(_ text: String, fontSize: Double, baseWeightName: String) -> NSAttributedString {
     let base = lyricUIFont(fontSize: fontSize, weightName: baseWeightName)
@@ -350,7 +349,7 @@ private func textKitRows(text: String, font: UIFont, effectiveWidth: CGFloat) ->
 /// break at these boundaries, so a line folds at a sung
 /// phrase edge — the "good place" the real app picks —
 /// instead of mid-phrase wherever the width ran out.
-/// Silences come in two tiers (the user's rule: a sung
+/// Silences come in two tiers (the rule: a sung
 /// pause is a line break too — 痛みと享楽 / 学びと /
 /// 狂乱, not wherever the width happens to run out): a
 /// pause of 0.15s or more is a break CANDIDATE, and a
@@ -418,13 +417,13 @@ private func phraseSegments(text: String, syllables: [LyricSyllable]?) -> (segme
 
 /// Widow control: a wrapped line whose last row holds
 /// only one or two characters (矢を抜かず人は笑ってん /
-/// の？ — the user's report) reads terribly. Whatever
+/// の？ — the report) reads terribly. Whatever
 /// path produced the rows, an orphan tail like that is
 /// replaced by the word-balanced split of the whole
 /// line, provided the balanced split does not itself
 /// end in an orphan.
 /// Never break immediately BEFORE a particle (the
-/// user's screenshot: あの人 / はあんなに出来るのに —
+/// screenshot: あの人 / はあんなに出来るのに —
 /// the は belongs with the row above). If a row starts
 /// with a particle, the particle moves up to the end of
 /// the previous row, provided that row still fits;
@@ -476,13 +475,13 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
     // Repair triggers: an orphan tail of one or two
     // characters, or any break that falls INSIDE a word
     // (精一杯 split as 精 / 一杯, あなた split as
-    // あ / なた — the user's screenshots). Either one
+    // あ / なた — the screenshots). Either one
     // replaces the rows with the word-balanced split,
     // provided that split is itself clean.
     let orphanTail = rows.count > 1 && (rows.last.map { sweepCharCount($0) <= 2 } ?? false)
     // A row starting with a particle is the same
     // class of defect: だから split as だ / から
-    // (the user's report, 2026-12-09). The old
+    //. The old
     // repair only moved the particle up when the
     // row above had room, so a full row above left
     // the break stranded; re-balancing the whole
@@ -533,7 +532,7 @@ private func breaksMidWord(rows: [String], text: String) -> Bool {
 /// the rows come out balanced instead of filling the
 /// first row to the brim: 不自由の海を自由に泳いでる
 /// breaks as 不自由の海を / 自由に泳いでる, not
-/// 不自由の海を自由に泳い / でる (the user's example).
+/// 不自由の海を自由に泳い / でる.
 /// A break right after a strong particle (を・は・が・
 /// と・へ・も) wins ties. Returns nil when the tokenizer
 /// cannot segment the text, so the caller can fall back
@@ -591,7 +590,7 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
             // start of the next row （から・は・が …)
             // costs far more than any balance gain, so
             // it is only ever chosen when no other
-            // break fits (2026-12-09).
+            // break fits .
             if end < units.count, startsWithParticle(units[end]) {
                 score += 40
             }
@@ -748,13 +747,13 @@ struct SyncedLyricsScroller: View, Equatable {
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
-    /// at the user's request, 2026-12-08): the scroll
+    /// at the request): the scroll
     /// itself still travels smoothly — every item moves
     /// the jump distance on the scroll's own curve. What
     /// the focus line and everything above it do NOT get
     /// is the stagger: they travel with zero delay, as
     /// one rigid block, exactly like a plain animated
-    /// scroll (the user's distinction: スクロールは無効
+    /// scroll (the distinction: スクロールは無効
     /// ではなくアニメーションだけ適用しない). Only the
     /// items below the focus are delayed, 0.05s per line
     /// of distance, each on its own schedule.
@@ -763,15 +762,15 @@ struct SyncedLyricsScroller: View, Equatable {
     /// the transforms per frame and the rows' content is
     /// never re-rendered mid-flight — the earlier
     /// clock-observed items re-rendered every row on
-    /// every tick and stuttered (the user's report).
+    /// every tick and stuttered.
     @State private var cascadeProgress: Double = 0
     @State private var cascadeDuration: Double = 0.66
     @State private var cascadeFinishTask: Task<Void, Never>? = nil
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
-    /// Dots choreography — the user's standing rule,
-    /// repeated many times (2026-12-08): when the
+    /// Dots choreography — the standing rule,
+    /// repeated many times : when the
     /// dots come out, the waiting lyrics must NOT
     /// move. So entering the dots never scrolls and
     /// never cascades. Instead a shift runs on the
@@ -795,13 +794,13 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var dotsShiftIndex: Int? = nil
     @State private var dotsShiftAdvance: CGFloat = 0
 
-    /// Leaving the dots, reworked (2026-12-09): the
+    /// Leaving the dots, reworked : the
     /// exit used to run three animations at once — the
     /// shift release, an animated scrollTo, and the
     /// dots slot's own time-triggered collapse — and
     /// their slight desync made the sung line above
     /// the dots hop up for an instant as the dots
-    /// vanished (the user's report). Now the scroller
+    /// vanished. Now the scroller
     /// drives the collapse itself through
     /// dotsExitProgress: forward, the shift stays put
     /// while the slot collapses (the next line rises
@@ -851,7 +850,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// extra rows — with a two-row previous line the
     /// waiting lines rise by the extra row instead of
     /// leaving a dead one-row gap under the dots (the
-    /// user's report, 2026-12-08). For a one-row
+    /// report). For a one-row
     /// previous line the advance equals the slot
     /// height, so the waiting lines stay frozen.
     /// When the song OPENS with the dots there is no
@@ -863,8 +862,8 @@ struct SyncedLyricsScroller: View, Equatable {
     /// the ordinary line spacing. The first version
     /// lifted ONLY the dots item, which stretched the
     /// gap BELOW them by the same amount — more air
-    /// under the dots than above (the user's report,
-    /// 2026-12-09). The lift now applies to every
+    /// under the dots than above (the report,
+    ///). The lift now applies to every
     /// item and releases inside the dots-exit
     /// animation as the first line takes over.
     @State private var introLift: CGFloat = 0
@@ -924,7 +923,7 @@ struct SyncedLyricsScroller: View, Equatable {
 
     /// When the credits line's turn comes: one beat
     /// after the last line's sung part ends. The user's
-    /// sequence (2026-12-10): while the last line is
+    /// sequence : while the last line is
     /// being sung the credits stay blurred; when it
     /// ends, a beat passes with nothing changing; then
     /// the highlight hands over to the credits in place
@@ -983,7 +982,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// lands exactly where they already are and their
     /// offsets reset to zero in the same frame. Called
     /// when the travel completes, when a new focus
-    /// change supersedes it, and when the user grabs
+    /// change supersedes it, and when one grabs
     /// the list mid-flight.
     private func finishCascade(proxy: ScrollViewProxy, flow: [FlowItem]) {
         cascadeFinishTask?.cancel()
@@ -1044,7 +1043,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// scale) they had while that line was active. This
     /// used to return -1 for non-line focus, which slammed
     /// every line below the dots to maximum blur for the
-    /// whole interlude (the user's report: the dots must
+    /// whole interlude (the report: the dots must
     /// never change the position or blur of the lines
     /// below them).
     private var referenceLineIndex: Int {
@@ -1066,7 +1065,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// previous line wraps to. (Scrolling the previous line to the
     /// top instead let a two-row previous line push the active
     /// line down.)
-    /// Scroll easing with a clear speed profile (the user's
+    /// Scroll easing with a clear speed profile (the
     /// request): a fast launch and a long, soft landing, instead
     /// of the near-linear spring used before. Used for every
     /// follow scroll and for the settle-back after a manual drag.
@@ -1132,8 +1131,8 @@ struct SyncedLyricsScroller: View, Equatable {
                             // is scheduled and follow stays
                             // suspended forever — the
                             // highlight then never advances
-                            // again (the user's report,
-                            // 2026-12-10). Rescheduling a
+                            // again (the report,
+                            //). Rescheduling a
                             // longer settle on every change
                             // guarantees recovery; onEnded
                             // replaces it with the normal
@@ -1197,8 +1196,8 @@ struct SyncedLyricsScroller: View, Equatable {
                             // their appearance (the last
                             // line recedes, the credits
                             // stay sharp) — no cascade, no
-                            // scroll (the user's rule,
-                            // 2026-12-09).
+                            // scroll (the rule,
+                            //).
                             return
                         }
                         cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
@@ -1236,7 +1235,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // the scroll starts moving just before each
                 // line begins, so it never crashes into the
                 // line's start (the slight anticipatory
-                // feint the user described, 2026-12-08 —
+                // feint one described —
                 // kept really small). The sweep itself
                 // still runs on the true clock inside
                 // ActiveSweepLine, so nothing highlights
@@ -1355,17 +1354,17 @@ struct SyncedLyricsScroller: View, Equatable {
         // The credits lose their blur as soon as the
         // LAST lyric line takes the focus, and their
         // size never changes when the highlight reaches
-        // them — only the brightness does (the user's
-        // instruction, 2026-12-11). They are never
+        // them — only the brightness does (the
+        // instruction). They are never
         // scrolled to (the focus-change handler skips
         // them as a target).
         let isCurrent = followPos >= pos
         let sharp = followPos >= pos - 1
         let distance = isCurrent ? 0 : (pos - followPos)
-        // While the user is scrolling by hand (and
+        // While one is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
-        // readable — the user's request.
+        // readable — the request.
         let blurRadius: CGFloat = (sharp || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
         return Text("作成：\(composer ?? "")")
@@ -1391,8 +1390,8 @@ struct SyncedLyricsScroller: View, Equatable {
         // flag latched true and nothing re-evaluated it
         // when the window ended — the finished line kept
         // its full highlight, unblurred and undimmed,
-        // for the whole next line (the user's report,
-        // 2026-12-08). The focus already flips with the
+        // for the whole next line (the report,
+        //). The focus already flips with the
         // same anticipation the singing window uses, so
         // the incoming line is still current — and
         // highlighting — while it rises into the slot,
@@ -1403,7 +1402,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // When the credits take over after the last
         // line, only the last line's highlight goes
         // away: it does not shrink, blur or dim (the
-        // user's instruction, 2026-12-11, reversing
+        // instruction, reversing
         // the recede added in v2.67). The line before
         // interlude dots still recedes as before.
         var rawDistance = abs(line.index - referenceLineIndex)
@@ -1419,21 +1418,20 @@ struct SyncedLyricsScroller: View, Equatable {
         // same distance: they used to keep nearly the
         // presence of a line about to be sung, which
         // read as the finished line still being lit
-        // (the user's report, 2026-12-08).
         let alreadySung = !isCurrent && (line.index < referenceLineIndex
             || (focusLineIndex == nil && line.index == referenceLineIndex))
         let appearanceDistance = distance + (alreadySung ? 1 : 0)
-        // While the user is scrolling by hand (and
+        // While one is scrolling by hand (and
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
-        // readable — the user's request.
+        // readable — the request.
         let lit = isCurrent
             || (focusIsCredits && line.index == referenceLineIndex)
         let blurRadius: CGFloat = (lit || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
         let baseOpacity: Double = lit ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
         let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
-        // off (the user's request, 2026-12-08): the
+        // off: the
         // sweep view and the plain view are stacked and
         // crossfaded. The sweep stays mounted for the
         // current line AND the line just sung (the one
@@ -1447,9 +1445,8 @@ struct SyncedLyricsScroller: View, Equatable {
         // The sweep also pre-mounts shortly before the
         // line starts, so it is already running when the
         // singing begins wherever the line still is in
-        // its travel — the user would rather have the
+        // its travel — one would rather have the
         // highlight start during the scroll than late
-        // (2026-12-08).
         let preMount = adjustedNow >= line.time - 0.5 && adjustedNow < lineEnd(at: line.index) + 1.0
         let showSweep = isCurrent || line.index == previousIndex || preMount
         let base = ZStack(alignment: .leading) {
@@ -1481,7 +1478,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     // rendered solid white, reading as a
                     // full-line highlight flash when the
                     // line reached the focus slot (the
-                    // user's report, 2026-12-08). The
+                    // report). The
                     // plain layer now cuts instantly; the
                     // sweep still fades, which keeps the
                     // outgoing line's highlight fade-out
@@ -1496,7 +1493,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     // ahead while its layer was still
                     // fading in, so the highlight
                     // itself read as a fade-in (the
-                    // user's report, 2026-12-09 — only
+                    // report — only
                     // some lines: the short, fast
                     // ones where the front outruns
                     // the 0.45s fade).
@@ -1544,7 +1541,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // later the further down it sits — but then
         // travels FASTER than the focus row, so every
         // row still completes its full travel quickly.
-        // Two earlier models failed the user's eye:
+        // Two earlier models failed the eye:
         // stretching each row's duration (start
         // together, move slower the lower the row)
         // made the lower rows' travel read as smaller
@@ -1552,7 +1549,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // speed left the lower rows still travelling
         // when the next line change cut them off, so
         // they read as not moving a full line at all
-        // (the user's reports, 2026-12-09). Delay
+        //. Delay
         // 0.06s per row, travel 0.5s shrinking by
         // 0.03s per row (floor 0.28s), both capped at
         // ten rows down; the focus and everything
@@ -1560,7 +1557,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         let steps = Double(min(max(distance, 0), 10))
         // Per-row stagger: 0.06 read as too much lag
         // between rows and 0.03 as rows moving in
-        // lockstep (the user's reports, 2026-12-09) —
+        // lockstep —
         // the middle value.
         let delay = distance > 0 ? steps * 0.045 : 0
         let localDuration = distance > 0 ? max(0.66 - steps * 0.024, 0.36) : 0.66
@@ -1641,14 +1638,14 @@ private struct ActiveSweepLine: View {
         // That per-frame view churn dropped frames
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
-        // visible stutter (the user's report).
+        // visible stutter.
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
         let anchors = sweepAnchors()
         // The 60fps timeline only runs while the scene
         // is active: backgrounded or inactive, the
         // sweep freezes on a single static frame
         // instead of churning (background optimisation,
-        // the user's report 2026-12-08).
+        // the report).
         return Group {
             if scenePhase == .active {
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
@@ -1738,8 +1735,8 @@ private struct ActiveSweepLine: View {
                 // segment, so the front crosses the first
                 // character(s) in exactly their own sung
                 // time instead of the first phrase's
-                // average speed (the user's request,
-                // 2026-12-08: the highlight must be right
+                // average speed (the request,
+                //: the highlight must be right
                 // from the first character's timing).
                 // Phrase averaging resumes from the
                 // second syllable on.
@@ -1768,7 +1765,7 @@ private struct ActiveSweepLine: View {
                 // a held note's own slow segment), ease
                 // into the stop over the approach's last
                 // stretch instead of halting at constant
-                // speed (the user's request, 2026-12-08:
+                // speed (the request:
                 // 止まる時に緩急をつけて). The easing
                 // curve enters at full speed (derivative
                 // 1) and leaves at zero speed exactly at
@@ -1781,8 +1778,8 @@ private struct ActiveSweepLine: View {
                         let vBefore = (b.sung - a.sung) / dt
                         let vAfter = (c.sung - b.sung) / nextDt
                         if vBefore > 0.5, vAfter <= 0.3 * vBefore {
-                            // Reshaped per the user's feel
-                            // (2026-12-08, the repeated-word
+                            // Reshaped per the feel
+                            // (, the repeated-word
                             // case: each word stopping on
                             // its own): the front starts
                             // FASTER than linear — peak
@@ -1821,7 +1818,7 @@ private struct ActiveSweepLine: View {
     private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (sung: Double, fraction: Double) {
         let adjusted = player.livePlaybackTime() + timingOffset
         // The highlight must never be SEEN to start
-        // mid-line (the user's rule, 2026-12-08). If
+        // mid-line. If
         // this view only mounted after the line had
         // already started — a held follow flip, a
         // bunched clock — the front ramps in from zero
@@ -1836,8 +1833,8 @@ private struct ActiveSweepLine: View {
             }
         }
         // Tail speed-up, ONLY when the front would
-        // otherwise not finish in time (the user's
-        // refinement, 2026-12-09): the front completes
+        // otherwise not finish in time (the
+        // refinement): the front completes
         // at the last syllable's end, and the focus
         // flip + fade-out starts at the line's end, so
         // when the sung end sits too close to the line
@@ -1875,7 +1872,7 @@ private struct ActiveSweepLine: View {
     private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
         // The v0.75 Canvas rewrite (per-glyph immediate-mode
         // drawing) is REVERTED: on device the highlight no
-        // longer advanced across the line (the user's
+        // longer advanced across the line (the
         // report), while this row-mask sweep is the renderer
         // that advanced correctly for the ~30 versions before
         // it. The Canvas existed only to smooth the rising
@@ -1899,8 +1896,8 @@ private struct ActiveSweepLine: View {
     /// on a line whose early row holds few characters
     /// the front reached the next row long after the
     /// singing did, and that row's highlight stayed
-    /// pale while it was being sung (the user's
-    /// report, 2026-12-09). The front now follows the
+    /// pale while it was being sung (the
+    /// report). The front now follows the
     /// sung character count through the row's actual
     /// glyph positions.
     private func rowFrontFraction(_ row: RowLayout, sung: Double) -> Double {
@@ -1925,11 +1922,11 @@ private struct ActiveSweepLine: View {
         // own width, so a short row (a few characters,
         // usually a slow passage) got a physically narrower
         // blur than a full row and its edge read harder —
-        // the user's report that the blur differs between
+        // the report that the blur differs between
         // slow few-character stretches and normal ones. The
         // soft mid stop stays.
         // 6.5pt since v2.62: the 9pt feather read
-        // too soft (the user's report, 2026-12-10).
+        // too soft.
         let feather = row.width > 1 ? min(6.5 / Double(row.width), 0.5) : 0.033
         let sweepMask = LinearGradient(
             stops: [
@@ -1957,7 +1954,6 @@ private struct ActiveSweepLine: View {
 }
 
 // MARK: - Interlude dots
-//
 // Three dots shown during a 5s+ gap (intro or interlude). They
 // spring open when the gap begins, light up one by one so all
 // three are white by the time the gap ends, then collapse with a
@@ -1974,7 +1970,7 @@ struct InterludeDotsView: View {
     /// alone, the trigger only re-evaluated when
     /// something else happened to re-render the view,
     /// so the dots opened late (mid-interlude) or
-    /// not at all (the user's report, 2026-12-10).
+    /// not at all.
     @ObservedObject var clock: PlaybackClock
     var start: Double
     var end: Double
@@ -2008,7 +2004,7 @@ struct InterludeDotsView: View {
     }
 
     /// The finale: the last stretch of the window. The
-    /// user's image is a conductor's preparatory beats
+    /// image is a conductor's preparatory beats
     /// (前振り): the "1・2" is the CONTRACTIONS, and they
     /// land fast, in a "ターンタン" rhythm — two quick
     /// pulse cycles, the first beat a little longer than
@@ -2025,7 +2021,7 @@ struct InterludeDotsView: View {
 
     /// The pulse cycle that divides the pre-finale span
     /// into whole cycles, nearest to the roughly
-    /// four-second cycle the user settled on, so the last
+    /// four-second cycle one settled on, so the last
     /// pulse settles back to rest exactly as the finale
     /// begins.
     private var pulseCycle: Double {
@@ -2036,18 +2032,18 @@ struct InterludeDotsView: View {
 
     /// Inside the finale: ONE big swell, then — without
     /// settling back — the dots shrink away to nothing
-    /// and vanish exactly at `end`. The user's words
-    /// (2026-12-08): 「大きく膨らんでそのまま縮んで消える」.
+    /// and vanish exactly at `end`. The words
+    /// : 「大きく膨らんでそのまま縮んで消える」.
     /// Two readings were tried and rejected before this:
     /// two swell cycles (v1.28 on device: "swell, swell,
     /// shrink") and two contractions below resting size
     /// (v1.33). The finale peak (1.6) is bigger than the
-    /// regular pulse peak (1.35) — the user's request,
-    /// 2026-12-08: 最後の収縮はもっと大きく膨らんで.
+    /// regular pulse peak (1.35) — the request,
+    ///: 最後の収縮はもっと大きく膨らんで.
     /// The split: half the window swelling, then a
     /// fifth held at the peak, then the shrink — the
     /// user asked for the swell a little longer and a
-    /// real beat of hold once it has swelled (2026-12-08:
+    /// real beat of hold once it has swelled (:
     /// 膨らみだけちょっと長く / 膨らんだら少しだけ
     /// タメて), so the window itself also grew from
     /// 0.7s to 0.9s to keep the shrink from being
@@ -2057,7 +2053,6 @@ struct InterludeDotsView: View {
         // the cosine shrink curve is periodic, so an
         // unclamped p > 1 past `end` swelled the dots
         // back up for an instant after they vanished
-        // (the user's report on v1.37, 2026-12-08).
         if now >= end { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
@@ -2075,15 +2070,15 @@ struct InterludeDotsView: View {
             // zero (cosine falloff). The first attempt
             // used 1 - p*p, which barely moves for half
             // the phase and then darts away in the last
-            // instant — the user called the vanishing
-            // wrong (2026-12-08), so the shrink now
+            // instant — one called the vanishing
+            // wrong , so the shrink now
             // starts immediately and stays steady.
             return CGFloat(1.6 * (0.5 + 0.5 * cos(p * Double.pi)))
         }
         return pulseScale(at: now)
     }
 
-    /// All three dots pulse together (the user's spec): from
+    /// All three dots pulse together: from
     /// their resting size they swell larger and settle back,
     /// repeating. They never get smaller than the resting
     /// size, and they move as one, not one after another.
@@ -2109,8 +2104,8 @@ struct InterludeDotsView: View {
     }
 
     /// The very end darts smaller — the shrink to nothing
-    /// is fast (the user asked for quicker): the last 0.15
-    /// seconds. The vanishing STYLE is unchanged (the user
+    /// is fast: the last 0.15
+    /// seconds. The vanishing STYLE is unchanged (one
     /// said it was fine); only its speed was ever adjusted.
     private func shrinkFactor(at now: Double) -> CGFloat {
         guard now < finaleStart else { return 1 }
@@ -2135,10 +2130,9 @@ struct InterludeDotsView: View {
     /// shrink — all the way to zero as they vanish.
     /// An earlier version froze the gaps at the peak
     /// width during the finale shrink (a request from
-    /// earlier the same day); the user reversed it —
+    /// earlier the same day); one reversed it —
     /// frozen gaps read wrong next to the regular
     /// pulse, whose gaps close as the dots shrink
-    /// (2026-12-08).
     private func dotSpacing(at now: Double) -> CGFloat {
         let s = dotScale(at: now)
         return s >= 1 ? 8 + (s - 1) * 12 : 8 * s
@@ -2162,12 +2156,12 @@ struct InterludeDotsView: View {
         // player's LIVE clock, like the sweep. They used to
         // read the published currentTime, which arrives in
         // coarse, bunched updates, so the smooth pulse
-        // advanced in visible steps (the user's report:
+        // advanced in visible steps (the report:
         // the dots' animation is jerky).
         // Like the sweep, the 60fps timeline only runs
         // while the scene is active; otherwise the dots
         // render one static frame (background
-        // optimisation, 2026-12-08).
+        // optimisation).
         Group {
             if scenePhase == .active {
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
@@ -2180,9 +2174,9 @@ struct InterludeDotsView: View {
         .opacity(collapseProgress != nil ? Double(slotFraction) : (expanded ? 1 : 0))
         .frame(height: fullHeight * slotFraction)
         .padding(.bottom, spacing * slotFraction)
-        // No .clipped(): at full swell the first dot extends
+        // No.clipped: at full swell the first dot extends
         // a couple of points past the slot's leading edge,
-        // and the user explicitly wants that overflow left
+        // and one explicitly wants that overflow left
         // visible rather than cut off.
         .onAppear {
             expanded = expandedTarget

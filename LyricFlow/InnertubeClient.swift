@@ -109,14 +109,13 @@ final class InnertubeClient {
         }
         // Kanji-only Japanese queries also match mainland
         // Chinese songs whose titles share the characters
-        // (the user's example: 缠绵共犯 surfacing for 共犯).
         // Drop the Chinese tracks from search results.
         return tracks.filter { !Self.looksChinese($0) }
     }
 
     /// The album's most popular track, for the album
-    /// page's bullet marker (the user's request,
-    /// 2026-12-09): among the album's tracks, the one
+    /// page's bullet marker (the request,
+    ///): among the album's tracks, the one
     /// with the highest view count in a song search
     /// for the artist (the bylines carry the counts).
     /// Falls back to the title track — the track whose
@@ -311,7 +310,7 @@ final class InnertubeClient {
     /// (server-assigned, the same value the player session runs under).
     /// PO tokens are bound to it, so it must be the canonical one, not a
     /// homepage scrape the server then rotates. Cached per launch;
-    /// refreshVisitorData() forces a fresh one when the cached value
+    /// refreshVisitorData forces a fresh one when the cached value
     /// has gone stale (the LOGIN_REQUIRED wall).
     func visitorData() async -> String? {
         if let cachedVisitorData { return cachedVisitorData }
@@ -324,8 +323,8 @@ final class InnertubeClient {
 
     /// Asks the visitor_id endpoint for a brand-new visitor id,
     /// ignoring the cache. Used by the LOGIN_REQUIRED retry: a stale
-    /// visitor id is exactly what the bot wall rejects (the user's
-    /// request, 2026-12-07).
+    /// visitor id is exactly what the bot wall rejects (the
+    /// request).
     @discardableResult
     func refreshVisitorData() async -> String? {
         cachedVisitorData = nil
@@ -378,7 +377,7 @@ final class InnertubeClient {
     /// its audio is the MV edit — a different intro
     /// length than the album audio the synced lyrics
     /// are timed against, so the lyrics drift (the
-    /// user's report, 2026-12-09). When an album audio
+    /// report). When an album audio
     /// (ATV) version of the same song exists, play
     /// that instead; the track on screen stays the
     /// same. A found substitution is cached; a miss
@@ -390,8 +389,8 @@ final class InnertubeClient {
         // account. The same recording often exists as
         // an ordinary YouTube upload, which plays
         // fine; substitute that audio, keeping the
-        // track on screen unchanged (the user's
-        // request, 2026-12-12). Login state does not
+        // track on screen unchanged (the
+        // request). Login state does not
         // matter: a signed-in non-Premium account hits
         // the same wall.
         if track.unavailable {
@@ -509,8 +508,8 @@ final class InnertubeClient {
         AppLog.log(lastVisionOSNote)
         // A stale visitor id is what the LOGIN_REQUIRED wall usually
         // rejects: fetch a fresh one and retry visionOS once before
-        // falling through to the other clients (the user's request,
-        // 2026-12-07).
+        // falling through to the other clients (the request,
+        //).
         if lastVisionOSNote.contains("LOGIN_REQUIRED") {
             await refreshVisitorData()
             if let retryStream = try? await visionOSStreamURL(videoId: videoId) {
@@ -883,7 +882,7 @@ final class InnertubeClient {
         // returns a rectangle (540x304 for the Mrs.
         // GREEN APPLE channel image), and the artist
         // row's circular clip then showed a D-shape
-        // (the user's report, 2026-12-09). With -c
+        //. With -c
         // the server returns a true centre-cropped
         // square. Every caller displays the image
         // square, so the crop is safe everywhere.
@@ -894,7 +893,7 @@ final class InnertubeClient {
     /// it — for wide images (the artist banner), where
     /// the square rewrite in thumbnailString would crush
     /// a 1440-wide banner down to 540 and the hero would
-    /// render blurry (the user's report, 2026-12-08).
+    /// render blurry.
     private func wideThumbnailString(from renderer: [String: Any]) -> String {
         guard let thumbRenderer = renderer["thumbnail"] as? [String: Any],
               let musicThumb = thumbRenderer["musicThumbnailRenderer"] as? [String: Any],
@@ -982,8 +981,8 @@ final class InnertubeClient {
         // carry no watch endpoint, only their video id
         // in playlistItemData. They used to vanish
         // entirely — an album whose tracks are mostly
-        // Premium-only showed a single song (the user's
-        // report, 2026-12-12: クリープハイプ「踊り場から
+        // Premium-only showed a single song (the
+        // report: クリープハイプ「踊り場から
         // 愛を込めて」). Callers that list a fixed
         // tracklist opt in to keeping them, flagged.
         let greyed = (renderer["musicItemRendererDisplayPolicy"] as? String)
@@ -1104,7 +1103,7 @@ final class InnertubeClient {
     /// Artist-filtered search returning every candidate, for
     /// the search screen's artist results (previously search
     /// only ever looked up songs, so searching an artist's
-    /// name surfaced no artist at all — the user's report).
+    /// name surfaced no artist at all — the report).
     func searchArtists(query: String) async throws -> [ArtistRef] {
         var body = webRemixContext()
         body["query"] = query
@@ -1246,7 +1245,7 @@ final class InnertubeClient {
             }
         }
         // Releases come in titled carousels (アルバム /
-        // シングルと EP / 動画 / ...). Split albums and
+        // シングルと EP / 動画 /...). Split albums and
         // singles into their own sections like the
         // reference; the old code lumped every two-row item
         // on the page into "albums".
@@ -1318,7 +1317,7 @@ final class InnertubeClient {
     /// Tracks YouTube Music search never surfaces,
     /// found by digging album tracklists. Some catalog
     /// tracks are missing from search entirely (the
-    /// user's example, 2026-12-12: クリープハイプ
+    /// example: クリープハイプ
     /// 「風にふかれて」 sits in its album but no search
     /// returns it). The iTunes Search API indexes them,
     /// so: take its exact-title candidates that the
@@ -1429,7 +1428,7 @@ final class InnertubeClient {
     /// The album cover art for a track, resolved through the
     /// album page. Used when a track's own image is a video (MV)
     /// still rather than the album artwork.
-    /// Artwork for a search-tab genre card (the user's spec):
+    /// Artwork for a search-tab genre card:
     /// an official YouTube Music playlist's cover when one
     /// exists for the genre, otherwise the album cover of the
     /// genre's current top hit song.
@@ -1507,7 +1506,7 @@ final class InnertubeClient {
         // lives in the strapline. Without this, the
         // name never reached the page and the byline
         // fragment ended up shown as the artist (the
-        // user's report, 2026-12-09; verified against
+        // report; verified against
         // the live response for the Brand New single).
         var responsiveHeaders: [[String: Any]] = []
         collectRenderers(json, key: "musicResponsiveHeaderRenderer", into: &responsiveHeaders)
@@ -1533,7 +1532,7 @@ final class InnertubeClient {
         if artist.isEmpty {
             // The list byline carries the type word and
             // the year as well; only the name is the
-            // artist (the user's screenshot showed the
+            // artist (the screenshot showed the
             // whole byline in the artist slot). Never
             // the raw subtitle: when it holds no name
             // ("シングル • 2026年"), the fragment is
@@ -1566,7 +1565,7 @@ final class InnertubeClient {
                 // their own: without this backfill the track
                 // reaches the player with an empty artist and
                 // the artist name simply never shows (the
-                // user's Carrying Happiness report — it only
+                // Carrying Happiness report — it only
                 // got filled on the duration-fix path above).
                 track = Track(videoId: track.videoId, title: track.title,
                               artist: track.artist.isEmpty ? artist : track.artist,
@@ -1596,7 +1595,6 @@ final class InnertubeClient {
     }
 }
 // MARK: - PO token (BotGuard) support
-//
 // YouTube serves only about the first megabyte of a media file to requests
 // carrying no proof-of-origin token; past that, googlevideo answers 403.
 // The token is minted by running Google's BotGuard program inside a hidden
@@ -2110,7 +2108,7 @@ extension InnertubeClient {
 
 // MARK: - YouTube sign-in state
 
-/// The user's YouTube sign-in, captured by the in-app
+/// The YouTube sign-in, captured by the in-app
 /// browser login (SettingsView) as youtube.com
 /// cookies and kept in the Keychain. Requests carry
 /// the cookies plus a SAPISIDHASH authorization
@@ -2118,7 +2116,7 @@ extension InnertubeClient {
 /// uses. This is also what gets playback past the
 /// "Sign in to confirm you're not a bot" wall that
 /// stopped every anonymous client profile on
-/// 2026-12-07 (LOGIN_REQUIRED on all of them).
+/// (LOGIN_REQUIRED on all of them).
 final class YouTubeAuth: ObservableObject {
     static let shared = YouTubeAuth()
 
@@ -2173,7 +2171,7 @@ final class YouTubeAuth: ObservableObject {
     }
 
     /// The stored session cookies, for the data
-    /// backup file (data migration, 2026-12-10).
+    /// backup file (data migration).
     /// The backup file therefore contains login
     /// credentials; Settings warns about that.
     var cookiesForBackup: [String: String] { cookies }
@@ -2323,7 +2321,7 @@ enum SHA1 {
 
 /// The artist-page extras that YouTube Music does not
 /// provide, fetched from Apple Music's public pages (the
-/// user's request, 2026-12-08): the artist's custom name
+/// request): the artist's custom name
 /// logo (the stylised wordmark Apple Music shows instead
 /// of plain text), the editorial biography, and the
 /// genre. Resolution is by name through the keyless
@@ -2347,15 +2345,15 @@ enum AppleMusicArtistInfo {
     }
 
     private static func cacheKey(_ name: String) -> String {
-        // v3 (2026-12-09): the v2 cache could hold a
+        // v3 : the v2 cache could hold a
         // logo + photo entry with an empty biography
         // from the crash-era build, and the cache
         // guard kept serving it, so the artist page's
         // information button never appeared (the
-        // user's repeated report). Bumping the key
+        // repeated report). Bumping the key
         // forces one refetch; the guard still keeps
         // any entry with a page-scraped field.
-        // v5 (2026-12-09): the extractor itself was
+        // v5 : the extractor itself was
         // broken (see bioText), so every v4 entry has
         // an empty biography; bump to force a refetch
         // with the fixed extractor.
@@ -2376,7 +2374,7 @@ enum AppleMusicArtistInfo {
             // page variant the extractor missed — and
             // it sticks forever, so the artist page's
             // information button never appears (back
-            // number, 2026-12-09; the page does carry a
+            // number; the page does carry a
             // biography, verified off-device). Retry
             // the fetch once per launch for such
             // entries and keep whichever is fuller.
@@ -2438,7 +2436,7 @@ enum AppleMusicArtistInfo {
         if let bio = bioText(in: html) { info.bio = bio }
         if let image = artistImageURLString(in: html) { info.imageURLString = image }
         if info.bio.isEmpty {
-            // Diagnostic (the user's report, 2026-12-08:
+            // Diagnostic (the report:
             // the biography button never appears even for
             // artists whose page carries one). The same
             // code extracts the biography from the same
@@ -2462,7 +2460,7 @@ enum AppleMusicArtistInfo {
         // parent). That mix trapped in
         // Substring.subscript and killed the artist
         // page for every artist WITH a logo — Mrs.
-        // GREEN APPLE included (crash log 2026-12-08
+        // GREEN APPLE included (crash log
         // 22:28, symbolicated against v1.91).
         let window = String(html[marker.lowerBound...].prefix(600))
         func field(_ pattern: String) -> String? {
@@ -2565,14 +2563,14 @@ enum AppleMusicArtistInfo {
             if let data = ("\"" + raw + "\"").data(using: .utf8),
                let decoded = try? JSONSerialization.jsonObject(with: data, options: [.allowFragments]) as? String,
                decoded.count > 50 {
-                // .allowFragments is load-bearing: a
+                //.allowFragments is load-bearing: a
                 // bare JSON string is a fragment, and
                 // without the option jsonObject throws,
                 // so EVERY biography was silently
                 // dropped and the artist page's
                 // information button never appeared —
                 // while the page fetch itself succeeded
-                // (the device log, 2026-12-09: bytes,
+                // (the device log: bytes,
                 // logo and the "bio": key all present,
                 // extraction still empty). Off-device
                 // checks passed because the Python

@@ -36,7 +36,7 @@ enum AppTab: Int, CaseIterable {
 }
 
 
-/// The home glyph the user specced (2026-12-09):
+/// The home glyph one specced :
 /// house.fill's silhouette with the door punched
 /// through the bottom, no separate roof elements,
 /// and every corner rounded — their reading of the
@@ -68,8 +68,8 @@ enum TabGlyphs {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
         }
-        // v2.01 proportions (the user's tweaks,
-        // 2026-12-09): the legs about 2pt longer
+        // v2.01 proportions (the tweaks,
+        //): the legs about 2pt longer
         // (eaves raised, bottom lowered), and the
         // two bottom corners — only those — rounded
         // a little more strongly.
@@ -106,9 +106,9 @@ struct AlbumRoute: Identifiable, Hashable {
 /// Routes the player's artist / album taps to a
 /// real page push in the tab that is selected at
 /// the time, instead of a cover inside the player:
-/// the user asked for the same independent page
+/// one asked for the same independent page
 /// the search results open, tab bar and all
-/// (2026-12-08). Each tab has its own slot, so a
+/// . Each tab has its own slot, so a
 /// page pushed in one tab never appears in another.
 final class AppRouter: ObservableObject {
     @Published private(set) var artistByTab: [AppTab: ArtistRef] = [:]
@@ -174,7 +174,7 @@ struct ContentView: View {
             // interface, not a full-screen cover: a cover
             // removes the presenting view, so while the
             // player was dragged down (or closing) the
-            // background was a black void — the user wants
+            // background was a black void — one wants
             // the tab screen visible behind the closing
             // player. The overlay slides up over the tabs
             // and reveals them again on the way down.
@@ -188,8 +188,8 @@ struct ContentView: View {
                     // so tapping near the minimized search
                     // button in the search tab activated
                     // search and raised the keyboard over
-                    // the player (the user's report,
-                    // 2026-12-09).
+                    // the player (the report,
+                    //).
                     .contentShape(Rectangle())
                     .preferredColorScheme(.dark)
                     .ignoresSafeArea()
@@ -375,10 +375,10 @@ struct MiniPlayerAccessory: View {
                 VStack(alignment: .leading, spacing: 1) {
                     // The title scrolls when it is long
                     // instead of truncating with an
-                    // ellipsis (the user's report,
-                    // 2026-12-08); the artist stays
+                    // ellipsis (the report,
+                    //); the artist stays
                     // visible in the compact placement
-                    // too (the user's instruction).
+                    // too.
                     GeometryReader { geo in
                         MarqueeText(
                             text: track.title,
@@ -400,7 +400,7 @@ struct MiniPlayerAccessory: View {
                 // The transport cluster is its own tight
                 // HStack: inside the row's spacing-10 stack
                 // the three buttons spread too wide (the
-                // user's screenshot: ここちょっと広い).
+                // screenshot: ここちょっと広い).
                 HStack(spacing: 2) {
                     if !isInline {
                         Button {
@@ -605,7 +605,7 @@ extension View {
 /// inside PlayerView every write re-rendered the whole
 /// player — its heavy body landed in bursts, so a slow
 /// drag stuttered in steps instead of tracking the
-/// finger (the user's report). With the offset here, a
+/// finger. With the offset here, a
 /// write re-renders only this shell; the player is
 /// passed identical inputs, its body is skipped, and
 /// the offset itself is applied by the render server.

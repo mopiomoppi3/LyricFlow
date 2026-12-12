@@ -27,8 +27,8 @@ struct Track: Identifiable, Codable, Hashable {
     /// store a whole byline in `artist` (the album name
     /// or a view count riding along in the same
     /// string), and the artist slots in the UI should
-    /// show only the name (the user's report,
-    /// 2026-12-08).
+    /// show only the name (the report,
+    ///).
     var displayArtist: String {
         var parts = artist
             .components(separatedBy: " \u{2022} ")
@@ -58,7 +58,7 @@ struct Track: Identifiable, Codable, Hashable {
         // No name segment at all (a byline fragment
         // like "シングル • 2026年" stored as the
         // artist): show nothing rather than the
-        // fragment (the user's report, 2026-12-09).
+        // fragment.
         return name ?? ""
     }
 
@@ -215,7 +215,7 @@ struct FavoriteArtist: Codable, Equatable {
 }
 
 /// A user-created playlist (the library header's create
-/// button, 2026-12-09): a name and its tracks, stored
+/// button): a name and its tracks, stored
 /// with the rest of the library.
 struct UserPlaylist: Codable, Identifiable, Equatable {
     let id: String
@@ -224,8 +224,8 @@ struct UserPlaylist: Codable, Identifiable, Equatable {
 }
 
 /// One entry in the listening log behind the
-/// monthly/yearly Replay (the user's request,
-/// 2026-12-10). Appended when a track starts;
+/// monthly/yearly Replay (the request,
+///). Appended when a track starts;
 /// `seconds` grows while it actually plays, so a
 /// skipped or failed track stays near zero and
 /// does not count as a play.
@@ -490,7 +490,7 @@ final class LibraryStore: ObservableObject {
     }
 
     /// Everything the backup file carries from the
-    /// library (data migration, 2026-12-10).
+    /// library (data migration).
     var backupSnapshot: LibraryBackup {
         LibraryBackup(history: history, favorites: favorites,
                       favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums,
@@ -509,7 +509,7 @@ final class LibraryStore: ObservableObject {
 
 }
 
-/// Tracks the user picked from search results, newest first —
+/// Tracks one picked from search results, newest first —
 /// the search tab's "recently searched items".
 final class SearchHistoryStore: ObservableObject {
     static let shared = SearchHistoryStore()

@@ -33,8 +33,8 @@ enum AppSettings {
     }
 
     /// Current size of the disposable caches, for
-    /// the Settings row (the user's request,
-    /// 2026-12-10). The URL cache is the bulk of
+    /// the Settings row (the request,
+    ///). The URL cache is the bulk of
     /// it; the scraped-info entries in UserDefaults
     /// are a few KB and not counted.
     static func formattedCacheSize() -> String {
@@ -44,7 +44,7 @@ enum AppSettings {
     static let airpodsIconKey = "airpodsIconChoice"
 
     /// The AirPods icon choices for the player's
-    /// route button (the user's request, 2026-12-10):
+    /// route button:
     /// stored id, settings label, SF Symbol name.
     static let airpodsIconOptions: [(id: String, label: String, symbol: String)] = [
         ("pro1", "AirPods Pro（第1世代）", "airpods.pro.gen1"),
@@ -129,8 +129,8 @@ enum AppLog {
     }
 }
 
-/// Per-track lyrics preferences (the user's request,
-/// 2026-12-09): the best provider differs by song, and
+/// Per-track lyrics preferences (the request,
+///): the best provider differs by song, and
 /// some songs need their own timing nudge, so a track
 /// can carry its own provider choice and timing offset,
 /// saved across launches. Anything unset falls back to
@@ -237,8 +237,8 @@ struct SettingsBackup: Codable {
 }
 
 /// One JSON file carrying everything needed to
-/// move to a fresh install (the user's request,
-/// 2026-12-10, ahead of the bundle-id change):
+/// move to a fresh install (the request,
+///, ahead of the bundle-id change):
 /// library, search history, settings, per-track
 /// lyrics settings and the YouTube session. The
 /// session cookies make the file a credential —

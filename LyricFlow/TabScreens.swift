@@ -11,7 +11,7 @@ import CoreImage
 /// again.
 extension View {
     /// The library header pill's background: real
-    /// Liquid Glass on iOS 26 (the user's report:
+    /// Liquid Glass on iOS 26 (the report:
     /// the pill was a flat fill, not glass), the
     /// flat capsule fill on older systems.
     @ViewBuilder
@@ -59,8 +59,8 @@ struct AccountIconView: View {
 
 /// Shown under an error while signed out: the
 /// first-launch failures are often YouTube's bot
-/// wall, which signing in can clear (the user's
-/// request, 2026-12-10). Renders nothing once
+/// wall, which signing in can clear (the
+/// request). Renders nothing once
 /// signed in. `english` matches the older
 /// English error surfaces; `onDark` matches the
 /// player's error banner.
@@ -113,12 +113,12 @@ struct HomeView: View {
                 // In-content header (no navigation
                 // bar): the empty bar above the large
                 // title read as wasted space on every
-                // tab (the user's report, 2026-12-09).
+                // tab.
                 // Title and account icon on ONE row:
                 // the separate icon row that used to sit
                 // above the title was the extra top space
                 // still visible on Home and Search only
-                // (the user's report, 2026-12-09) —
+                // —
                 // Library already puts them on one row
                 // and New has no icon row at all.
                 HStack(alignment: .center) {
@@ -508,7 +508,7 @@ struct LibraryView: View {
     // one card opened a different (newly created)
     // playlist, and the back button then stepped
     // back through the stacked playlist pages one
-    // by one (the user's report, 2026-12-09).
+    // by one.
     @State private var openPlaylistSource: LocalPlaylistPageView.Source?
     @State private var openAlbumItem: ReleaseItem?
 
@@ -523,11 +523,11 @@ struct LibraryView: View {
     var body: some View {
         // The header row is pinned above the scroll
         // view, so scrolling never moves it (the
-        // user's request, 2026-12-09). The content
+        // request). The content
         // is a scroll view rather than a list so no
         // stray disclosure chevron appears beside
-        // the grid cards (the user's report,
-        // 2026-12-09).
+        // the grid cards (the report,
+        //).
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 Text("ライブラリ")
@@ -605,10 +605,9 @@ struct LibraryView: View {
 
                     // One grid for everything kept in
                     // the library: the favourites
-                    // playlist, the user's own
+                    // playlist, the own
                     // playlists, and the albums and
                     // singles added to the library
-                    // (the user's request, 2026-12-09).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
                         Button {
                             openPlaylistSource = .favorites
@@ -762,7 +761,7 @@ struct LibraryView: View {
 }
 
 /// Monthly / yearly listening Replay, like Apple
-/// Music's (the user's request, 2026-12-10):
+/// Music's:
 /// total listening time and the top songs,
 /// artists and albums of the period, aggregated
 /// from the on-device listening log. Recording
@@ -943,7 +942,7 @@ struct ReplayView: View {
 }
 
 /// The favourites playlist's artwork: a white square
-/// with a filled red star (the user's spec, 2026-12-09).
+/// with a filled red star.
 struct FavouritesArtworkView: View {
     var body: some View {
         ZStack {
@@ -1266,17 +1265,17 @@ struct SearchView: View {
                 if !searching {
                     // The header lives in the content
                     // now: no navigation bar on this tab
-                    // at all (the user asked for the
+                    // at all (one asked for the
                     // empty bar to go away and the title
-                    // to move up, 2026-12-09). The account
+                    // to move up). The account
                     // icon keeps its top-right spot, on the
                     // same row as the large title.
                     // Title and account icon on ONE row,
                     // like Library: the separate icon row
                     // above the title was the extra top
                     // space still visible on Search (and
-                    // Home) only (the user's report,
-                    // 2026-12-09).
+                    // Home) only (the report,
+                    //).
                     HStack(alignment: .center) {
                         Text("検索")
                             .font(.largeTitle.weight(.bold))
@@ -1434,11 +1433,11 @@ struct SearchView: View {
     }
 
     /// The results as a mixed top-results list, the way
-    /// the real app lays them out (the user's reference):
+    /// the real app lays them out:
     /// the best song first, then up to two albums, then
     /// ONE artist — not a block of artists filling the
     /// top of the screen so no song can be reached (the
-    /// user's report). The remaining songs follow under
+    /// report). The remaining songs follow under
     /// a 曲 header.
     private var topSong: Track? {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -1661,7 +1660,7 @@ struct SearchView: View {
             // Some catalog tracks never surface in song
             // search at all; dig them out of album
             // tracklists and put them up front once
-            // found (the user's request, 2026-12-12).
+            // found.
             let dug = await InnertubeClient.shared.digAlbumTracks(
                 query: trimmed, existing: found)
             if Task.isCancelled { return }
@@ -1692,7 +1691,7 @@ struct SearchView: View {
 /// displays at the given width with its aspect ratio
 /// intact — nothing cropped off the top or bottom,
 /// the way Apple Music shows the artist photo (the
-/// user's instruction, 2026-12-11). Nil when the URL
+/// instruction). Nil when the URL
 /// carries no size.
 private func mzstaticAspectHeight(of url: URL?, width: CGFloat) -> CGFloat? {
     guard let last = url?.lastPathComponent else { return nil }
@@ -1722,7 +1721,7 @@ struct ArtistPageView: View {
     /// showing the YouTube thumbnail first and then
     /// swapping in the Apple Music photo flashed a
     /// different artist photo on first open (the
-    /// user's report, 2026-12-11).
+    /// report).
     @State private var amInfoResolved = false
     @State private var showAbout = false
     /// The artist logo with its transparent margins
@@ -1731,8 +1730,8 @@ struct ArtistPageView: View {
     /// The custom logo's average colour and the glyph
     /// colour that reads on it: when the artist has a
     /// custom logo, the play / info / favourite buttons
-    /// take the logo's colour (the user's request,
-    /// 2026-12-10). Nil while there is no logo.
+    /// take the logo's colour (the request,
+    ///). Nil while there is no logo.
     @State private var logoAccent: Color?
     @State private var logoAccentGlyph: Color = .black
     /// The page's background tint, taken from the banner
@@ -1741,7 +1740,7 @@ struct ArtistPageView: View {
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
     @State private var latestTrackCount: Int?
     /// The hero photo: Apple Music's official artist
-    /// photo when it could be fetched (the user's
+    /// photo when it could be fetched (the
     /// request), the YouTube Music banner otherwise.
     private var heroURL: URL? {
         guard amInfoResolved else { return nil }
@@ -1749,7 +1748,7 @@ struct ArtistPageView: View {
     }
 
     /// The same rigid tock the player's favourite
-    /// button gives (the user's request).
+    /// button gives.
     private func favoriteTock() {
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
     }
@@ -1763,7 +1762,7 @@ struct ArtistPageView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // The hero sits in the scroll flow and
                     // scrolls away with the page, exactly
-                    // as in the user's Apple Music
+                    // as in the Apple Music
                     // recording: the photo leaves the
                     // screen and is gone. (v2.64 pinned it
                     // behind the content with a progressive
@@ -1771,8 +1770,8 @@ struct ArtistPageView: View {
                     // the pinned layer also sat below the
                     // safe area, pushing the photo far
                     // down the screen with a large empty
-                    // band above it. The user's reports,
-                    // 2026-12-10.)
+                    // band above it. The reports,
+                    //.)
                     hero(width: geo.size.width)
                     VStack(alignment: .leading, spacing: 26) {
                         if let page {
@@ -1825,7 +1824,7 @@ struct ArtistPageView: View {
                 }
             }
             // The reference's top-right cluster: share
-            // and a menu (the user's request, 2026-12-08).
+            // and a menu.
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
                     ShareLink(item: channelURL) {
@@ -1880,7 +1879,6 @@ struct ArtistPageView: View {
                 // search thumbnail's average came out
                 // grey and muddy next to the reference,
                 // whose background matches the photo
-                // (the user's report, 2026-12-08).
                 if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
                     await loadTint(from: Self.smallVariant(of: url))
                 }
@@ -1963,7 +1961,7 @@ struct ArtistPageView: View {
     /// transparent margins: served logo files often
     /// carry wide empty padding, which shrank the
     /// visible logo inside its fixed frame (the
-    /// user's report, 2026-12-08).
+    /// report).
     /// The average colour of an image's opaque pixels,
     /// downscaled to 16x16 first, plus whether that
     /// colour reads as light (so a glyph on it should
@@ -2075,8 +2073,8 @@ struct ArtistPageView: View {
     /// bottom are never cropped (Apple Music's
     /// artist photos are square masters shown whole;
     /// the fixed 286pt frame used to cut the top and
-    /// bottom off — the user's instruction,
-    /// 2026-12-11). While the photo is still unknown
+    /// bottom off — the instruction,
+    ///). While the photo is still unknown
     /// the square default keeps the layout from
     /// jumping when it arrives; a fallback banner
     /// without a size in its URL keeps the old 286.
@@ -2089,7 +2087,7 @@ struct ArtistPageView: View {
 
     private func hero(width: CGFloat) -> some View {
         // The photo starts 54 pt down so it clears the
-        // Dynamic Island (the user's report, 2026-12-09);
+        // Dynamic Island;
         // the band above it is plain page tint.
         VStack(spacing: 0) {
             Color.clear
@@ -2108,7 +2106,7 @@ struct ArtistPageView: View {
             // photo, blurred and masked to the lower
             // stretch, over the sharp one and under the
             // tint gradient — the reference's treatment
-            // (the user's request, 2026-12-08: ぼかし＋
+            // (the request: ぼかし＋
             // グラデーション).
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
@@ -2129,7 +2127,6 @@ struct ArtistPageView: View {
             // the reference keeps the photo readable
             // almost to its bottom edge and blends in a
             // short band just above the artist name
-            // (the user's reports, 2026-12-10).
             LinearGradient(
                 stops: [
                     .init(color: tintColor.opacity(0), location: 0),
@@ -2141,7 +2138,7 @@ struct ArtistPageView: View {
             )
             .frame(width: width, height: 100)
             // The same treatment at the top edge (the
-            // user's request, 2026-12-10): a blurred
+            // request): a blurred
             // copy masked to the top stretch plus a
             // tint gradient, so the photo dissolves
             // into the tint band above it instead of
@@ -2171,8 +2168,8 @@ struct ArtistPageView: View {
             // Top scrim: with some photos the subjects
             // reach the very top and collide with the
             // Dynamic Island, the status bar and the
-            // toolbar buttons (the user's report,
-            // 2026-12-08) — darken the top stretch so
+            // toolbar buttons (the report,
+            //) — darken the top stretch so
             // they stay readable whatever the photo.
             VStack(spacing: 0) {
                 LinearGradient(
@@ -2194,8 +2191,8 @@ struct ArtistPageView: View {
     /// take the artwork's vivid colour, which on a
     /// same-hue page (a red artist photo on the red
     /// tint) was nearly invisible, and the tinted play
-    /// button had the same problem (the user's report,
-    /// 2026-12-08: 文字とかボタンが見づらい).
+    /// button had the same problem (the report,
+    ///: 文字とかボタンが見づらい).
     private func nameText(_ page: ArtistPageData) -> some View {
         Text(page.name)
             .font(.system(size: 30, weight: .bold))
@@ -2207,7 +2204,7 @@ struct ArtistPageView: View {
     private func nameAndPlay(_ page: ArtistPageData) -> some View {
         VStack(spacing: 18) {
             // The artist's custom name logo from Apple
-            // Music when the artist has one (the user's
+            // Music when the artist has one (the
             // request); the plain white name otherwise.
             if amInfo?.logoURL != nil {
                 if let logoImage {
@@ -2217,7 +2214,7 @@ struct ArtistPageView: View {
                         // Slightly larger caps: wide
                         // wordmarks like LE SSERAFIM's
                         // read small at 340x56 (the
-                        // user's report, 2026-12-09).
+                        // report).
                         .frame(maxWidth: 358, maxHeight: 66)
                 } else {
                     nameText(page)
@@ -2229,8 +2226,8 @@ struct ArtistPageView: View {
                 // Biography button: always present so
                 // the row never jumps; greyed out and
                 // disabled when Apple Music has no
-                // biography for the artist (the user's
-                // request, 2026-12-10).
+                // biography for the artist (the
+                // request).
                 Button {
                     showAbout = true
                 } label: {
@@ -2415,7 +2412,7 @@ struct ArtistNamePageView: View {
 /// The page behind a search genre card: the genre's
 /// songs as a carousel of big square cards, then the
 /// official playlists for the genre — the layout of the
-/// reference the user sent.
+/// reference one sent.
 struct GenrePageView: View {
     fileprivate var category: SearchCategory
     @EnvironmentObject private var library: LibraryStore
@@ -2431,7 +2428,7 @@ struct GenrePageView: View {
     /// Playlist tracks carry video thumbnails
     /// (i.ytimg.com stills from the MV), never album
     /// art — verified against the live playlist
-    /// response (2026-12-10). The standing rule is
+    /// response . The standing rule is
     /// that artwork is never an MV still, so those
     /// tracks show a placeholder until their album
     /// artwork resolves.
@@ -2529,7 +2526,7 @@ struct GenrePageView: View {
         .task {
             playlists = await InnertubeClient.shared.genrePlaylists(query: category.query, tokens: category.tokens)
             // The top 曲 section shows the genre's famous /
-            // currently-trending songs (the user's
+            // currently-trending songs (the
             // request): the tracks of the genre's top
             // official playlist, which YouTube Music
             // itself curates as the genre's current hits.
@@ -2694,8 +2691,8 @@ struct PlaylistPageView: View {
 /// exists — the same image the artist page's hero
 /// shows — instead of the YouTube channel thumbnail,
 /// which for some artists is a single's cover and
-/// did not match the page (the user's report,
-/// 2026-12-10). The channel thumbnail remains the
+/// did not match the page (the report,
+///). The channel thumbnail remains the
 /// fallback while the info loads, and for artists
 /// Apple Music does not carry.
 private struct ArtistRowView: View {
@@ -2744,8 +2741,8 @@ private struct ArtistRowView: View {
     /// carry their pixel size in the last path
     /// segment, so the same image can be requested
     /// small instead of downloading the 1200px hero
-    /// for a 52pt circle (the user's request,
-    /// 2026-12-10). 240px wide keeps the circle
+    /// for a 52pt circle (the request,
+    ///). 240px wide keeps the circle
     /// sharp at 3x, with headroom for the margin
     /// trim's crop. Non-mzstatic URLs pass through.
     private static func lowResVariant(of url: URL) -> URL {
@@ -2775,8 +2772,8 @@ private struct AlbumActionRowTopKey: PreferenceKey {
 /// GREEN APPLE is the known case) are a wide photo
 /// sitting off-centre in a white square canvas, so
 /// the circular clip showed a cut, off-centre
-/// rectangle instead of a round icon (the user's
-/// reports, 2026-12-09). Cropping to the non-white
+/// rectangle instead of a round icon (the
+/// reports). Cropping to the non-white
 /// content centres the photo inside the circle.
 private struct ArtistThumbView: View {
     let url: URL?
@@ -2876,19 +2873,19 @@ struct AlbumPageView: View {
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
     /// Light artwork (a mostly white jacket) gets a
     /// light page with dark text: a white jacket on a
-    /// grey page looked wrong (the user's report,
-    /// 2026-12-08).
+    /// grey page looked wrong (the report,
+    ///).
     @State private var isLight = false
     @State private var showFullDescription = false
     /// The album's most popular track, marked with
     /// a bullet when no track on the album is
-    /// favourited (the user's request, 2026-12-09).
+    /// favourited.
     @State private var popularTrackId: String? = nil
     /// The action row's top edge in the scroll
     /// coordinate space; when it scrolls up out of
     /// view, a compact copy of the row pins to the
-    /// top like the reference app (the user's
-    /// request, 2026-12-09).
+    /// top like the reference app (the
+    /// request).
     @State private var actionRowTop: CGFloat = .greatestFiniteMagnitude
 
     private var tintColor: Color { Color(tint) }
@@ -3115,7 +3112,7 @@ struct AlbumPageView: View {
                         // Pull the action row up: the
                         // outer stack's 22pt gap below
                         // the year read too wide (the
-                        // user's request, 2026-12-11).
+                        // request).
                         .padding(.bottom, -10)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(secondaryText)
@@ -3128,8 +3125,8 @@ struct AlbumPageView: View {
     /// The reference's button row at a modest size: a
     /// translucent shuffle circle, the big play pill,
     /// and a translucent add-to-library circle.
-    /// Playing no longer closes the page (the user's
-    /// report, 2026-12-08).
+    /// Playing no longer closes the page (the
+    /// report).
     private func actionRow(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
@@ -3179,8 +3176,8 @@ struct AlbumPageView: View {
 
     /// The compact action row that pins to the top
     /// once the real one has scrolled away, mirroring
-    /// the reference app's scrolled state (the user's
-    /// request, 2026-12-09): shuffle, play, and the
+    /// the reference app's scrolled state (the
+    /// request): shuffle, play, and the
     /// library toggle over a blurred tint.
     private func pinnedActionBar(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
@@ -3282,8 +3279,8 @@ struct AlbumPageView: View {
                     // favourited track; when nothing on
                     // the album is favourited, a bullet
                     // for the album's most popular track
-                    // instead (the user's requests,
-                    // 2026-12-09). The whole left
+                    // instead (the requests,
+                    //). The whole left
                     // build-up is tighter than before —
                     // the gap read as too wide.
                     ZStack {

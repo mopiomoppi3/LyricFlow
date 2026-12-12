@@ -14,7 +14,7 @@ struct LyricFlowApp: App {
                 .environmentObject(library)
                 .onOpenURL { url in
                     // A backup file shared to the app
-                    // (the user's request, 2026-12-11):
+                    //:
                     // decode it and ask before replacing
                     // the current data, same as the
                     // Settings import.
@@ -58,7 +58,6 @@ struct LyricFlowApp: App {
                     // right after login can fail, and
                     // without a retry the tab icons
                     // stay on the grey default forever
-                    // (the user's report, 2026-12-10).
                     await InnertubeClient.shared.fetchYouTubeAccount()
                 }
         }

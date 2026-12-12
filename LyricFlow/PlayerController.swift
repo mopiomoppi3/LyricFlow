@@ -5,7 +5,7 @@ import MediaPlayer
 import UIKit
 
 /// The playback clock, split off the controller (the
-/// user's prescribed fix, 2026-12-08): the periodic
+/// prescribed fix): the periodic
 /// observer ticks it twenty times a second, and only
 /// the views that truly need the live time — the seek
 /// bar, the lyrics follow — observe it. While the time
@@ -184,7 +184,7 @@ final class PlayerController: ObservableObject {
         case off, all, one
     }
 
-    /// The history panel's four pills (the user's
+    /// The history panel's four pills (the
     /// request, modelled on the stock app's panel):
     /// shuffle, repeat, autoplay (the infinity pill) and
     /// crossfade. All four are real modes — no decorative
@@ -227,7 +227,7 @@ final class PlayerController: ObservableObject {
     /// The artwork's colour palette for the generated
     /// player background: the real app does not just
     /// blur the cover, it rearranges its colours into
-    /// soft pools (the user's observation, 2026-12-12:
+    /// soft pools (the observation:
     /// the blue sits at the bottom, not where the
     /// artwork has it). Vivid colours first.
     @Published private(set) var backgroundPalette: [UIColor] = []
@@ -365,7 +365,7 @@ final class PlayerController: ObservableObject {
     /// automix the autoplay setting gates. The
     /// button used to grey out on `hasNext` alone
     /// even when playNext would have worked through
-    /// the automix (the user's report, 2026-12-08).
+    /// the automix.
     var canPlayNext: Bool {
         if hasNext { return true }
         if repeatMode == .all, !queue.isEmpty { return true }
@@ -492,7 +492,7 @@ final class PlayerController: ObservableObject {
     /// Continues playback with similar songs: YouTube Music's
     /// automix for the current track is appended to the queue
     /// and playback advances into it.
-    /// Autoplay ordering (the user's request): the same artist
+    /// Autoplay ordering: the same artist
     /// first, then other Japanese tracks. Unrelated overseas
     /// tracks are only used when there is almost nothing else,
     /// so the automix does not wander off into random foreign
@@ -632,8 +632,8 @@ final class PlayerController: ObservableObject {
 
     private func updateAudioLevel() {
         let target = player.timeControlStatus == .playing
-            ? min(1, audioLevelBox.read() * 6.0) : 0
-        smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.55 : 0.14)
+            ? min(1, audioLevelBox.read() * 10.0) : 0
+        smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.8 : 0.18)
         if abs(smoothedLevel - clock.audioLevel) > 0.008 {
             clock.audioLevel = smoothedLevel
         }
@@ -668,8 +668,8 @@ final class PlayerController: ObservableObject {
                     .takeUnretainedValue()
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
                 // React mainly to low frequencies — kick
-                // drum and bass (the user's request,
-                // 2026-12-12): a one-pole lowpass around
+                // drum and bass (the request,
+                //): a one-pole lowpass around
                 // 150 Hz per channel before measuring.
                 let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
                 var sum = 0.0
@@ -703,7 +703,7 @@ final class PlayerController: ObservableObject {
 
     private func install(_ item: AVPlayerItem) {
         // Observe the audio level for the background
-        // pulse (the user's request, 2026-12-12).
+        // pulse.
         Task { @MainActor in
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
                   let tap = makeAudioTap() else { return }
@@ -825,7 +825,7 @@ final class PlayerController: ObservableObject {
     private func loadArtwork(for track: Track) async {
         // The player's artwork is shown at up to ~330pt
         // wide (nearly 1000 device pixels), so the shared
-        // 540px thumbnail renders soft (the user's
+        // 540px thumbnail renders soft (the
         // report: ジャケ写の画質が悪い). The display copy
         // is fetched at 1080 instead; list rows keep 540.
         displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
@@ -1024,8 +1024,8 @@ final class PlayerController: ObservableObject {
         // Playing dictionary to the media server twenty
         // times a second, forever, was a standing
         // background cost while music played (the
-        // user's report: the phone gets heavy during
-        // background playback, 2026-12-08). The lock
+        // report: the phone gets heavy during
+        // background playback). The lock
         // screen interpolates from elapsed + rate, so
         // 1Hz pushes keep it accurate.
         let elapsed = currentTime
