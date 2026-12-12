@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.39
+
+- Pale, washed-out colours no longer become background pools when the artwork has real colours.
+- ジャケットにしっかりした色があるとき、淡くくすんだ色は背景に使わないようになりました。
+
 ## v1.38
 
 - Shades of one hue are treated as a single background colour even when their brightness differs a lot.

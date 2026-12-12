@@ -967,6 +967,19 @@ final class PlayerController: ObservableObject {
                 if picked.count >= 8 { break }
             }
         }
+        // Pale, low-saturation colours (beige lettering
+        // on a coloured cover) wash the background out
+        // the same way near-white does; drop them when
+        // the artwork has real colours.
+        func saturation(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {
+            let maxC = max(c.r, c.g, c.b)
+            return maxC == 0 ? 0 : (maxC - min(c.r, c.g, c.b)) / maxC
+        }
+        if picked.filter({ saturation($0) > 0.3 }).count >= 2 {
+            picked = picked.filter {
+                !(saturation($0) < 0.25 && max($0.r, $0.g, $0.b) > 128)
+            }
+        }
         func vividness(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {
             let maxC = max(c.r, c.g, c.b), minC = min(c.r, c.g, c.b)
             return maxC - minC
