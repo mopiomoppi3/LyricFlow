@@ -1229,6 +1229,19 @@ extension UIColor {
     // more brightness. The plain average color read a
     // bit dark and grey next to it in the user's
     // side-by-side.
+    /// For background pools: a touch more saturation,
+    /// slightly darker — the reference pools are
+    /// vivid but never bright.
+    func backgroundPoolColor() -> UIColor {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
+        return UIColor(hue: h, saturation: min(s * 1.12, 1.0),
+                       brightness: b * 0.92, alpha: a)
+    }
+
     func vibrantized() -> UIColor {
         var h: CGFloat = 0
         var s: CGFloat = 0
@@ -1919,18 +1932,23 @@ struct PlayerBackgroundView: View {
     /// of the screen: index into the vivid-first
     /// palette, centre, and diameter relative to the
     /// screen width.
-    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat, size: CGFloat)] {
+    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat,
+                              size: CGFloat, angle: Double)] {
         [
-            (0, 0.30, 0.88, 1.5),
-            (1, 0.35, 0.22, 1.1),
-            (2, 0.92, 0.45, 1.2),
-            (3, 0.85, 0.08, 1.3),
-            (4, 0.10, 0.55, 1.2)
+            (0, 0.30, 0.88, 1.05, 25),
+            (1, 0.35, 0.22, 0.85, -30),
+            (2, 0.92, 0.45, 0.9, 40),
+            (3, 0.85, 0.08, 1.25, -15),
+            (4, 0.10, 0.55, 1.15, 55)
         ]
     }
 
     var body: some View {
-        let base = dominantColor.vibrantized()
+        // The reference backgrounds are mostly muted,
+        // dark tones with smaller vivid pools (the
+        // user's ten screenshots of one album,
+        // 2026-12-12) — no brightness boost anywhere.
+        let base = dominantColor
         return ZStack {
             LinearGradient(
                 colors: [
@@ -1995,10 +2013,13 @@ struct PlayerBackgroundView: View {
                 ForEach(poolLayout.filter { indices.contains($0.index) },
                         id: \.index) { pool in
                     if pool.index < palette.count {
-                        Circle()
-                            .fill(Color(palette[pool.index].vibrantized()))
-                            .frame(width: geo.size.width * pool.size,
-                                   height: geo.size.width * pool.size)
+                        // Elongated diagonal streaks, not
+                        // round pools, like the reference.
+                        Ellipse()
+                            .fill(Color(palette[pool.index].backgroundPoolColor()))
+                            .frame(width: geo.size.width * pool.size * 0.72,
+                                   height: geo.size.width * pool.size * 1.7)
+                            .rotationEffect(.degrees(pool.angle))
                             .position(
                                 x: side / 2 + (pool.x - 0.5) * geo.size.width,
                                 y: side / 2 + (pool.y - 0.5) * geo.size.height)
@@ -2008,8 +2029,7 @@ struct PlayerBackgroundView: View {
             .frame(width: side, height: side)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
-        .blur(radius: 70)
-        .saturation(1.15)
+        .blur(radius: 90)
         .drawingGroup()
     }
 }

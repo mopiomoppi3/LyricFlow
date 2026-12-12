@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.24
+
+- The generated background is closer to the real app: mostly muted dark tones, with smaller elongated vivid streaks instead of big bright round pools.
+- 生成背景を本家に寄せました。全体は落ち着いた暗めの色調で、鮮やかな色は小さめの細長い流れになります。
+
 ## v1.23
 
 - Fixed hard diagonal edges appearing in the generated background while its colour layers rotate.
