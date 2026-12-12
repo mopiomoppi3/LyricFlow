@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.48
+
+- Lyrics mode is back to the generated colour background, with the improved colour extraction.
+- 歌詞モードは生成色の背景に戻り、色抽出の改善が反映されています。
+
 ## v1.47
 
 - Balanced the two backgrounds: brighter outside lyrics mode, calmer inside it.
