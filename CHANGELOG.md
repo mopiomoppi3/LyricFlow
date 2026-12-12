@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.38
+
+- Shades of one hue are treated as a single background colour even when their brightness differs a lot.
+- 明るさが大きく違っても、同じ色合いの濃淡は背景の1色として扱うようになりました。
+
 ## v1.37
 
 - Fixed the player layout breaking sideways after the background change.

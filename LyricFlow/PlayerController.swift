@@ -936,7 +936,30 @@ final class PlayerController: ObservableObject {
                 && Double(bucket.count) / Double(side * side) < 0.008 { continue }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
-                return dr * dr + dg * dg + db * db > 3600
+                guard dr * dr + dg * dg + db * db > 3600 else { return false }
+                // Shades of one hue (light green against
+                // dark green) are one colour, however far
+                // apart their brightness is.
+                func hueSat(_ r: Double, _ g: Double, _ b: Double) -> (Double, Double) {
+                    let maxC = max(r, g, b), minC = min(r, g, b)
+                    let d = maxC - minC
+                    guard d > 0 else { return (0, 0) }
+                    var h: Double
+                    if maxC == r { h = ((g - b) / d).truncatingRemainder(dividingBy: 6) }
+                    else if maxC == g { h = (b - r) / d + 2 }
+                    else { h = (r - g) / d + 4 }
+                    h /= 6
+                    if h < 0 { h += 1 }
+                    return (h, maxC == 0 ? 0 : d / maxC)
+                }
+                let (h1, s1) = hueSat(color.0, color.1, color.2)
+                let (h2, s2) = hueSat(other.r, other.g, other.b)
+                if s1 > 0.15 && s2 > 0.15 {
+                    var dh = abs(h1 - h2)
+                    if dh > 0.5 { dh = 1 - dh }
+                    if dh < 0.07 { return false }
+                }
+                return true
             }
             if separated {
                 picked.append((color.0, color.1, color.2,
