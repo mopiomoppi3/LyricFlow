@@ -1988,9 +1988,9 @@ struct PlayerBackgroundView: View {
         return ZStack {
             LinearGradient(
                 colors: [
-                    Color(base.darkened(by: 0.08)),
                     Color(base),
-                    Color(base.darkened(by: 0.45))
+                    Color(base),
+                    Color(base.darkened(by: 0.25))
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -2038,9 +2038,9 @@ struct PlayerBackgroundView: View {
             }
             LinearGradient(
                 colors: [
-                    Color.black.opacity(0.04),
-                    Color.black.opacity(0.10),
-                    Color.black.opacity(0.28)
+                    Color.black.opacity(softened ? 0.0 : 0.12),
+                    Color.black.opacity(softened ? 0.04 : 0.20),
+                    Color.black.opacity(softened ? 0.16 : 0.38)
                 ],
                 startPoint: .top,
                 endPoint: .bottom

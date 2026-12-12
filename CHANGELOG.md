@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.47
+
+- Balanced the two backgrounds: brighter outside lyrics mode, calmer inside it.
+- 2つの背景の明るさを調整しました。歌詞モードでないときは明るく、歌詞モードでは落ち着いた明るさに。
+
 ## v1.46
 
 - A leading lyric line that is just the composer's name is removed.
