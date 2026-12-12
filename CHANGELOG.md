@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.40
+
+- The player background is brighter overall.
+- プレイヤー背景を全体的に明るくしました。
+
 ## v1.39
 
 - Pale, washed-out colours no longer become background pools when the artwork has real colours.

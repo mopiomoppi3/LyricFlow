@@ -1240,8 +1240,8 @@ extension UIColor {
         var b: CGFloat = 0
         var a: CGFloat = 0
         guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
-        let lifted = b < 0.5 ? min(b * 1.3, 0.62) : min(b * 0.95, 0.88)
-        return UIColor(hue: h, saturation: min(s * 1.3, 1.0),
+        let lifted = b < 0.5 ? min(b * 1.5, 0.74) : min(b * 1.08, 0.96)
+        return UIColor(hue: h, saturation: min(s * 1.2, 1.0),
                        brightness: lifted, alpha: a)
     }
 
@@ -2036,9 +2036,9 @@ struct PlayerBackgroundView: View {
             }
             LinearGradient(
                 colors: [
-                    Color.black.opacity(0.18),
-                    Color.black.opacity(0.28),
-                    Color.black.opacity(0.48)
+                    Color.black.opacity(0.04),
+                    Color.black.opacity(0.10),
+                    Color.black.opacity(0.28)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
