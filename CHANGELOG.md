@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.19
+
+- The player background is now the album artwork itself, blown up and heavily blurred Apple Music-style, instead of a flat dominant-colour gradient.
+- プレイヤーの背景が、単色グラデーションから、ジャケットを大きくぼかしたApple Music風の背景になりました。
+
 ## v1.18
 
 - Premium-only tracks now fall back to a matching upload even when signed in with a non-Premium account, and when the track was saved before it was flagged unavailable.

@@ -193,6 +193,12 @@ final class PlayerController: ObservableObject {
     private var pendingRemoteURL: URL?
     private var pendingMediaUA: String?
     private var artworkImage: UIImage?
+    /// A small copy of the artwork for the player's
+    /// blurred background (Apple Music style: the
+    /// cover blown up and blurred until only its
+    /// colour pools remain). Small on purpose: the
+    /// blur is cheaper and smoother upscaled.
+    @Published private(set) var backgroundImage: UIImage?
     /// The artwork URL views should show for the current track:
     /// the album cover when the track's own image is an MV still.
     @Published private(set) var displayArtworkURL: URL?
@@ -721,11 +727,22 @@ final class PlayerController: ObservableObject {
            let image = UIImage(data: data) {
             if currentTrack?.videoId == track.videoId {
                 artworkImage = image
+                backgroundImage = Self.downscaled(image, to: 160)
                 if let average = Self.averageColor(of: image) {
                     dominantColor = average
                 }
                 updateNowPlayingInfo()
             }
+        }
+    }
+
+    private static func downscaled(_ image: UIImage, to side: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(
+            size: CGSize(width: side, height: side), format: format
+        ).image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
     }
 

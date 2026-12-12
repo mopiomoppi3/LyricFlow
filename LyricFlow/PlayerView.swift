@@ -239,22 +239,54 @@ struct PlayerView: View {
         }
     }
 
-    // MARK: - Background (dominant-color gradient, Apple Music style)
+    // MARK: - Background (blurred artwork, Apple Music style)
 
+    /// The cover itself, blown up past the screen
+    /// edges and blurred until only its colour pools
+    /// remain — the way the real app does it (the
+    /// user's reference screenshot, 2026-12-12). The
+    /// dominant-colour gradient stays underneath as
+    /// the fallback while artwork loads. A dark wash
+    /// deepening toward the bottom keeps the white
+    /// controls and lyrics readable over bright
+    /// covers.
     private var backgroundGradient: some View {
         let base = player.dominantColor.vibrantized()
-        return LinearGradient(
-            colors: [
-                Color(base.darkened(by: 0.08)),
-                Color(base),
-                Color(base.darkened(by: 0.45))
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        return ZStack {
+            LinearGradient(
+                colors: [
+                    Color(base.darkened(by: 0.08)),
+                    Color(base),
+                    Color(base.darkened(by: 0.45))
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            if let background = player.backgroundImage {
+                Image(uiImage: background)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.5)
+                    .blur(radius: 60)
+                    .saturation(1.25)
+                    .brightness(-0.08)
+                    .id(player.currentTrack?.videoId ?? "")
+                    .transition(.opacity)
+            }
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.18),
+                    Color.black.opacity(0.28),
+                    Color.black.opacity(0.48)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.6), value: player.dominantColor)
+        .animation(.easeInOut(duration: 0.6), value: player.currentTrack?.videoId)
     }
 
     /// Artwork size plus the gaps around the title block. The
