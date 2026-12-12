@@ -2027,12 +2027,34 @@ struct PlayerBackgroundView: View {
         let turn = pool.angle + 24 * sin(2 * Double.pi * t / (pool.period * 1.4) + pool.phase)
         let color = Color(palette[pool.index].backgroundPoolColor())
         let diameter = size.width * pool.size * breath
-        return Circle()
+        // Three overlapping soft circles whose offsets
+        // orbit at different rates: their union is a
+        // blob whose outline keeps morphing, never a
+        // fixed ellipse (the user's report,
+        // 2026-12-12).
+        return ZStack {
+            blob(color: color, diameter: diameter, alpha: 0.9)
+            blob(color: color, diameter: diameter * 0.78, alpha: 0.75)
+                .offset(
+                    x: diameter * 0.30 * CGFloat(sin(2 * Double.pi * t / (pool.period * 0.47) + pool.phase * 2.1)),
+                    y: diameter * 0.22 * CGFloat(cos(2 * Double.pi * t / (pool.period * 0.53) + pool.phase)))
+            blob(color: color, diameter: diameter * 0.62, alpha: 0.7)
+                .offset(
+                    x: diameter * 0.36 * CGFloat(cos(2 * Double.pi * t / (pool.period * 0.71) + pool.phase * 3.7)),
+                    y: diameter * 0.26 * CGFloat(sin(2 * Double.pi * t / (pool.period * 0.41) + pool.phase * 1.3)))
+        }
+        .scaleEffect(x: 1.45, y: 0.85)
+        .rotationEffect(.degrees(turn))
+        .position(x: centerX, y: centerY)
+    }
+
+    private func blob(color: Color, diameter: CGFloat, alpha: Double) -> some View {
+        Circle()
             .fill(
                 RadialGradient(
                     stops: [
-                        .init(color: color, location: 0),
-                        .init(color: color.opacity(0.55), location: 0.55),
+                        .init(color: color.opacity(alpha), location: 0),
+                        .init(color: color.opacity(alpha * 0.55), location: 0.55),
                         .init(color: color.opacity(0), location: 1)
                     ],
                     center: .center,
@@ -2041,8 +2063,5 @@ struct PlayerBackgroundView: View {
                 )
             )
             .frame(width: diameter, height: diameter)
-            .scaleEffect(x: 1.7, y: 0.72)
-            .rotationEffect(.degrees(turn))
-            .position(x: centerX, y: centerY)
     }
 }

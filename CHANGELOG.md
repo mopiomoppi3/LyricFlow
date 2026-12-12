@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.27
+
+- Background colour pools now morph continuously instead of keeping a fixed ellipse shape.
+- 背景の色の塊が、固定の楕円ではなく形を変え続けるようになりました。
+
 ## v1.26
 
 - Background pools no longer show ellipse-shaped edges, and vivid artwork colours (like neon) come through stronger instead of washing out.
