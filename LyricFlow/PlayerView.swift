@@ -1924,7 +1924,7 @@ struct TrackLyricsSettingsView: View {
 /// text readable.
 struct PlayerBackgroundView: View {
     @ObservedObject var clock: PlaybackClock
-    var palette: [UIColor]
+    var palette: [PlayerController.PaletteEntry]
     var dominantColor: UIColor
     var fallbackImage: UIImage?
     var trackId: String
@@ -1948,7 +1948,9 @@ struct PlayerBackgroundView: View {
         var phase: Double
     }
 
-    private var pools: [Pool] {
+    /// Home positions for up to eight pools, one per
+    /// palette colour.
+    private var poolHomes: [Pool] {
         [
             Pool(index: 0, x: 0.30, y: 0.85, size: 1.15, angle: 25,
                  orbitX: 0.16, orbitY: 0.07, period: 72, phase: 0.0),
@@ -1960,11 +1962,23 @@ struct PlayerBackgroundView: View {
                  orbitX: 0.18, orbitY: 0.06, period: 107, phase: 4.4),
             Pool(index: 4, x: 0.08, y: 0.55, size: 1.2, angle: 55,
                  orbitX: 0.15, orbitY: 0.10, period: 82, phase: 2.3),
-            Pool(index: 0, x: 0.75, y: 0.70, size: 0.8, angle: -45,
+            Pool(index: 5, x: 0.75, y: 0.70, size: 0.9, angle: -45,
                  orbitX: 0.22, orbitY: 0.08, period: 58, phase: 5.2),
-            Pool(index: 1, x: 0.15, y: 0.95, size: 0.85, angle: 10,
-                 orbitX: 0.19, orbitY: 0.05, period: 96, phase: 0.9)
+            Pool(index: 6, x: 0.15, y: 0.95, size: 0.9, angle: 10,
+                 orbitX: 0.19, orbitY: 0.05, period: 96, phase: 0.9),
+            Pool(index: 7, x: 0.60, y: 0.35, size: 0.85, angle: -60,
+                 orbitX: 0.17, orbitY: 0.09, period: 77, phase: 2.9)
         ]
+    }
+
+    /// Pool size follows the colour's share of the
+    /// artwork (softened with a power curve so small
+    /// accents still show).
+    private func poolSize(_ pool: Pool) -> CGFloat {
+        guard pool.index < palette.count else { return pool.size }
+        let maxShare = palette.map(\.share).max() ?? 1
+        let effective = pow(palette[pool.index].share / max(maxShare, 0.001), 0.4)
+        return pool.size * CGFloat(0.5 + 0.7 * effective)
     }
 
     var body: some View {
@@ -1996,7 +2010,7 @@ struct PlayerBackgroundView: View {
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
                         ZStack {
-                            ForEach(Array(pools.enumerated()), id: \.offset) { _, pool in
+                            ForEach(Array(poolHomes.enumerated()), id: \.offset) { _, pool in
                                 if pool.index < palette.count {
                                     poolView(pool, in: geo.size, at: t)
                                 }
@@ -2042,8 +2056,8 @@ struct PlayerBackgroundView: View {
         let centerY: CGFloat = (pool.y + pool.orbitY * CGFloat(cos(drift * 0.83))) * size.height
         let breath: Double = 1.0 + 0.10 * sin(twoPi * t / (pool.period * 0.6) + pool.phase)
         let turn: Double = pool.angle + 24.0 * sin(twoPi * t / (pool.period * 1.4) + pool.phase)
-        let color = Color(palette[pool.index].backgroundPoolColor())
-        let diameter: CGFloat = size.width * pool.size * CGFloat(breath)
+        let color = Color(palette[pool.index].color.backgroundPoolColor())
+        let diameter: CGFloat = size.width * poolSize(pool) * CGFloat(breath)
         // Three overlapping soft circles whose offsets
         // orbit at different rates: their union is a
         // blob whose outline keeps morphing, never a

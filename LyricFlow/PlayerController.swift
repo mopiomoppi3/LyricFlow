@@ -230,7 +230,12 @@ final class PlayerController: ObservableObject {
     /// soft pools (the observation:
     /// the blue sits at the bottom, not where the
     /// artwork has it). Vivid colours first.
-    @Published private(set) var backgroundPalette: [UIColor] = []
+    struct PaletteEntry {
+        var color: UIColor
+        /// Fraction of the artwork's pixels.
+        var share: Double
+    }
+    @Published private(set) var backgroundPalette: [PaletteEntry] = []
     /// The artwork URL views should show for the current track:
     /// the album cover when the track's own image is an MV still.
     @Published private(set) var displayArtworkURL: URL?
@@ -865,13 +870,16 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    /// Up to five colours from the artwork: pixels of
-    /// a small copy are bucketed, the fullest buckets
+    /// Up to eight colours from the artwork, each
+    /// with its share of the pixels: pixels of a
+    /// small copy are bucketed, the fullest buckets
     /// win with a minimum separation so near-duplicates
     /// do not crowd out the accent colours, and the
     /// result is ordered vivid-first for the
-    /// background pools.
-    private static func palette(of image: UIImage) -> [UIColor] {
+    /// background pools. Pool sizes follow the
+    /// shares, so a colour's presence in the
+    /// background matches its amount in the artwork.
+    private static func palette(of image: UIImage) -> [PaletteEntry] {
         let side = 48
         let small = downscaled(image, to: CGFloat(side))
         guard let cg = small.cgImage else { return [] }
@@ -914,27 +922,33 @@ final class PlayerController: ObservableObject {
             }
             return score(lhs) > score(rhs)
         }
-        var picked: [(r: Double, g: Double, b: Double)] = []
+        var picked: [(r: Double, g: Double, b: Double, share: Double)] = []
         for bucket in sorted {
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
-                return dr * dr + dg * dg + db * db > 3600
+                return dr * dr + dg * dg + db * db > 1800
             }
             if separated {
-                picked.append(color)
-                if picked.count >= 5 { break }
+                picked.append((color.0, color.1, color.2,
+                               Double(bucket.count) / Double(side * side)))
+                if picked.count >= 8 { break }
             }
         }
-        func vividness(_ c: (r: Double, g: Double, b: Double)) -> Double {
+        func vividness(_ c: (r: Double, g: Double, b: Double, share: Double)) -> Double {
             let maxC = max(c.r, c.g, c.b), minC = min(c.r, c.g, c.b)
             return maxC - minC
         }
         return picked
             .sorted { vividness($0) > vividness($1) }
-            .map { UIColor(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: 1) }
+            .map {
+                PaletteEntry(
+                    color: UIColor(red: $0.r / 255, green: $0.g / 255,
+                                   blue: $0.b / 255, alpha: 1),
+                    share: $0.share)
+            }
     }
 
     // Average color of the whole image via CIAreaAverage, rendered to a 1x1 bitmap.

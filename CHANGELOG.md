@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.33
+
+- More colours are taken from the artwork (up to eight), and each colour's pool size matches how much of that colour the artwork contains.
+- ジャケットから取る色を最大8色に増やし、各色の大きさがジャケット内のその色の量に合うようになりました。
+
 ## v1.32
 
 - Outside lyrics mode the background is the plain blurred artwork again; the wandering colours are for lyrics mode. The bass pulse is stronger. Code comments were tidied up.
