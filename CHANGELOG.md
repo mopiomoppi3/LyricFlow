@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.20
+
+- The player background now generates soft pools from the artwork's colour palette, rearranged Apple Music-style, instead of simply blurring the cover.
+- プレイヤーの背景が、ジャケットの色を取り出して配置し直すApple Music風の生成背景になりました。
+
 ## v1.19
 
 - The player background is now the album artwork itself, blown up and heavily blurred Apple Music-style, instead of a flat dominant-colour gradient.

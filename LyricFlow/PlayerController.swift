@@ -199,6 +199,13 @@ final class PlayerController: ObservableObject {
     /// colour pools remain). Small on purpose: the
     /// blur is cheaper and smoother upscaled.
     @Published private(set) var backgroundImage: UIImage?
+    /// The artwork's colour palette for the generated
+    /// player background: the real app does not just
+    /// blur the cover, it rearranges its colours into
+    /// soft pools (the user's observation, 2026-12-12:
+    /// the blue sits at the bottom, not where the
+    /// artwork has it). Vivid colours first.
+    @Published private(set) var backgroundPalette: [UIColor] = []
     /// The artwork URL views should show for the current track:
     /// the album cover when the track's own image is an MV still.
     @Published private(set) var displayArtworkURL: URL?
@@ -728,6 +735,7 @@ final class PlayerController: ObservableObject {
             if currentTrack?.videoId == track.videoId {
                 artworkImage = image
                 backgroundImage = Self.downscaled(image, to: 160)
+                backgroundPalette = Self.palette(of: image)
                 if let average = Self.averageColor(of: image) {
                     dominantColor = average
                 }
@@ -744,6 +752,57 @@ final class PlayerController: ObservableObject {
         ).image { _ in
             image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
+    }
+
+    /// Up to five colours from the artwork: pixels of
+    /// a small copy are bucketed, the fullest buckets
+    /// win with a minimum separation so near-duplicates
+    /// do not crowd out the accent colours, and the
+    /// result is ordered vivid-first for the
+    /// background pools.
+    private static func palette(of image: UIImage) -> [UIColor] {
+        let side = 48
+        let small = downscaled(image, to: CGFloat(side))
+        guard let cg = small.cgImage else { return [] }
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(
+            data: &pixels, width: side, height: side,
+            bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return [] }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        struct Bucket { var r = 0.0; var g = 0.0; var b = 0.0; var count = 0 }
+        var buckets: [Int: Bucket] = [:]
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Double(pixels[i]), g = Double(pixels[i + 1]), b = Double(pixels[i + 2])
+            let key = (Int(r) >> 5) << 6 | (Int(g) >> 5) << 3 | (Int(b) >> 5)
+            var bucket = buckets[key] ?? Bucket()
+            bucket.r += r; bucket.g += g; bucket.b += b; bucket.count += 1
+            buckets[key] = bucket
+        }
+        let sorted = buckets.values.sorted { $0.count > $1.count }
+        var picked: [(r: Double, g: Double, b: Double)] = []
+        for bucket in sorted {
+            let color = (bucket.r / Double(bucket.count),
+                         bucket.g / Double(bucket.count),
+                         bucket.b / Double(bucket.count))
+            let separated = picked.allSatisfy { other in
+                let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
+                return dr * dr + dg * dg + db * db > 3600
+            }
+            if separated {
+                picked.append(color)
+                if picked.count >= 5 { break }
+            }
+        }
+        func vividness(_ c: (r: Double, g: Double, b: Double)) -> Double {
+            let maxC = max(c.r, c.g, c.b), minC = min(c.r, c.g, c.b)
+            return maxC - minC
+        }
+        return picked
+            .sorted { vividness($0) > vividness($1) }
+            .map { UIColor(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: 1) }
     }
 
     // Average color of the whole image via CIAreaAverage, rendered to a 1x1 bitmap.

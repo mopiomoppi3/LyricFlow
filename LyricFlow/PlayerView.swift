@@ -250,6 +250,20 @@ struct PlayerView: View {
     /// deepening toward the bottom keeps the white
     /// controls and lyrics readable over bright
     /// covers.
+    /// Where each palette colour pools, as fractions
+    /// of the screen: index into the vivid-first
+    /// palette, centre, and diameter relative to the
+    /// screen width.
+    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat, size: CGFloat)] {
+        [
+            (0, 0.30, 0.88, 1.5),
+            (1, 0.35, 0.22, 1.1),
+            (2, 0.92, 0.45, 1.2),
+            (3, 0.85, 0.08, 1.3),
+            (4, 0.10, 0.55, 1.2)
+        ]
+    }
+
     private var backgroundGradient: some View {
         let base = player.dominantColor.vibrantized()
         return ZStack {
@@ -262,7 +276,33 @@ struct PlayerView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            if let background = player.backgroundImage {
+            if !player.backgroundPalette.isEmpty {
+                // Generated pools of the artwork's own
+                // colours, rearranged the way the real
+                // app does: the most vivid colour pools
+                // large at the bottom, the next accents
+                // up top, muted tones filling the rest.
+                // Heavily blurred so the pools melt into
+                // each other with no visible edges.
+                GeometryReader { geo in
+                    ZStack {
+                        ForEach(Array(poolLayout.enumerated()), id: \.offset) { _, pool in
+                            if pool.index < player.backgroundPalette.count {
+                                Circle()
+                                    .fill(Color(player.backgroundPalette[pool.index].vibrantized()))
+                                    .frame(width: geo.size.width * pool.size,
+                                           height: geo.size.width * pool.size)
+                                    .position(x: geo.size.width * pool.x,
+                                              y: geo.size.height * pool.y)
+                            }
+                        }
+                    }
+                }
+                .blur(radius: 70)
+                .saturation(1.15)
+                .id(player.currentTrack?.videoId ?? "")
+                .transition(.opacity)
+            } else if let background = player.backgroundImage {
                 Image(uiImage: background)
                     .resizable()
                     .scaledToFill()
