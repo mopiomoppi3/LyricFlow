@@ -1240,8 +1240,8 @@ extension UIColor {
         var b: CGFloat = 0
         var a: CGFloat = 0
         guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
-        let lifted = b < 0.5 ? min(b * 1.5, 0.74) : min(b * 1.08, 0.96)
-        return UIColor(hue: h, saturation: min(s * 1.2, 1.0),
+        let lifted = min(b * 0.95, 0.58)
+        return UIColor(hue: h, saturation: min(s * 0.72, 0.62),
                        brightness: lifted, alpha: a)
     }
 

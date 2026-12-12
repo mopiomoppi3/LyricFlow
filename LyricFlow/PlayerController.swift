@@ -918,7 +918,7 @@ final class PlayerController: ObservableObject {
                 let g = bucket.g / bucket.weight
                 let b = bucket.b / bucket.weight
                 let vivid = max(r, g, b) - min(r, g, b)
-                return Double(bucket.count) * (1.0 + vivid / 16.0)
+                return Double(bucket.count) * (1.0 + vivid / 32.0)
             }
             return score(lhs) > score(rhs)
         }

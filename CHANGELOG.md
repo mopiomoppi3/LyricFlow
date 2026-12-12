@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.50
+
+- Background colours are muted and calmer, closer to Apple Music.
+- 背景の色を落ち着いたトーンにし、Apple Musicに近づけました。
+
 ## v1.49
 
 - Smoother lyrics motion: the background animation runs at a lower frame rate so it no longer fights the lyrics.
