@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.49
+
+- Smoother lyrics motion: the background animation runs at a lower frame rate so it no longer fights the lyrics.
+- 歌詞の動きを滑らかにしました。背景アニメーションのフレームレートを下げ、歌詞と競合しないようにしています。
+
 ## v1.48
 
 - Lyrics mode is back to the generated colour background, with the improved colour extraction.

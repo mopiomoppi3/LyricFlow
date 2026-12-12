@@ -2000,7 +2000,7 @@ struct PlayerBackgroundView: View {
                 // dominant-colour gradient above.
                 Color.clear
             } else if !palette.isEmpty {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
                         ZStack {
