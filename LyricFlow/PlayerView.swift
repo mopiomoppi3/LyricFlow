@@ -40,8 +40,6 @@ struct PlayerView: View {
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
     @StateObject private var routePickerStore = RoutePickerStore()
-    /// Drives the background pools' slow marble drift.
-    @State private var backgroundDrift = false
 
     /// The device's real safe-area insets, read from the
     /// window. The GeometryProxy's insets proved unstable
@@ -241,110 +239,16 @@ struct PlayerView: View {
         }
     }
 
-    // MARK: - Background (blurred artwork, Apple Music style)
-
-    /// The cover itself, blown up past the screen
-    /// edges and blurred until only its colour pools
-    /// remain — the way the real app does it (the
-    /// user's reference screenshot, 2026-12-12). The
-    /// dominant-colour gradient stays underneath as
-    /// the fallback while artwork loads. A dark wash
-    /// deepening toward the bottom keeps the white
-    /// controls and lyrics readable over bright
-    /// covers.
-    /// Where each palette colour pools, as fractions
-    /// of the screen: index into the vivid-first
-    /// palette, centre, and diameter relative to the
-    /// screen width.
-    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat, size: CGFloat)] {
-        [
-            (0, 0.30, 0.88, 1.5),
-            (1, 0.35, 0.22, 1.1),
-            (2, 0.92, 0.45, 1.2),
-            (3, 0.85, 0.08, 1.3),
-            (4, 0.10, 0.55, 1.2)
-        ]
-    }
+    // MARK: - Background (generated palette pools, Apple Music style)
 
     private var backgroundGradient: some View {
-        let base = player.dominantColor.vibrantized()
-        return ZStack {
-            LinearGradient(
-                colors: [
-                    Color(base.darkened(by: 0.08)),
-                    Color(base),
-                    Color(base.darkened(by: 0.45))
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            if !player.backgroundPalette.isEmpty {
-                // Generated pools of the artwork's own
-                // colours, rearranged the way the real
-                // app does: the most vivid colour pools
-                // large at the bottom, the next accents
-                // up top, muted tones filling the rest.
-                // Heavily blurred so the pools melt into
-                // each other with no visible edges.
-                GeometryReader { geo in
-                    ZStack {
-                        ForEach(Array(poolLayout.enumerated()), id: \.offset) { _, pool in
-                            if pool.index < player.backgroundPalette.count {
-                                Circle()
-                                    .fill(Color(player.backgroundPalette[pool.index].vibrantized()))
-                                    .frame(width: geo.size.width * pool.size,
-                                           height: geo.size.width * pool.size)
-                                    .position(x: geo.size.width * pool.x,
-                                              y: geo.size.height * pool.y)
-                            }
-                        }
-                    }
-                }
-                .blur(radius: 70)
-                .saturation(1.15)
-                // The real app's background drifts like
-                // slow marble (the user's observation,
-                // 2026-12-12). The blurred layer is
-                // rasterised once and only transformed,
-                // so the drift costs no per-frame blur.
-                .drawingGroup()
-                .scaleEffect(1.25)
-                .offset(x: backgroundDrift ? 26 : -26,
-                        y: backgroundDrift ? -20 : 20)
-                .rotationEffect(.degrees(backgroundDrift ? 3 : -3))
-                .id(player.currentTrack?.videoId ?? "")
-                .transition(.opacity)
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 16)
-                        .repeatForever(autoreverses: true)) {
-                        backgroundDrift = true
-                    }
-                }
-            } else if let background = player.backgroundImage {
-                Image(uiImage: background)
-                    .resizable()
-                    .scaledToFill()
-                    .scaleEffect(1.5)
-                    .blur(radius: 60)
-                    .saturation(1.25)
-                    .brightness(-0.08)
-                    .id(player.currentTrack?.videoId ?? "")
-                    .transition(.opacity)
-            }
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(0.18),
-                    Color.black.opacity(0.28),
-                    Color.black.opacity(0.48)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.6), value: player.dominantColor)
-        .animation(.easeInOut(duration: 0.6), value: player.currentTrack?.videoId)
+        PlayerBackgroundView(
+            clock: player.clock,
+            palette: player.backgroundPalette,
+            dominantColor: player.dominantColor,
+            fallbackImage: player.backgroundImage,
+            trackId: player.currentTrack?.videoId ?? ""
+        )
     }
 
     /// Artwork size plus the gaps around the title block. The
@@ -1987,5 +1891,114 @@ struct TrackLyricsSettingsView: View {
     private func nudge(_ delta: Double) {
         let current = prefs.offset(for: track.videoId) ?? globalOffset
         prefs.setOffset(min(2, max(-2, current + delta)), for: track.videoId)
+    }
+}
+
+/// The player's generated background: soft pools of
+/// the artwork's own colours, rearranged the way the
+/// real app does it (the user's reference and
+/// observations, 2026-12-12) — the most vivid colour
+/// pools large at the bottom, accents up top, muted
+/// tones filling the rest, all heavily blurred so
+/// the pools melt into each other. Two pool layers
+/// slowly counter-rotate so the colours wander like
+/// marble, and the whole field pulses slightly with
+/// the music's level. The layers are rasterised
+/// once; only transforms animate. The dominant-
+/// colour gradient stays underneath as the fallback
+/// while artwork loads, and a dark wash deepening
+/// toward the bottom keeps white text readable.
+struct PlayerBackgroundView: View {
+    @ObservedObject var clock: PlaybackClock
+    var palette: [UIColor]
+    var dominantColor: UIColor
+    var fallbackImage: UIImage?
+    var trackId: String
+
+    /// Where each palette colour pools, as fractions
+    /// of the screen: index into the vivid-first
+    /// palette, centre, and diameter relative to the
+    /// screen width.
+    private var poolLayout: [(index: Int, x: CGFloat, y: CGFloat, size: CGFloat)] {
+        [
+            (0, 0.30, 0.88, 1.5),
+            (1, 0.35, 0.22, 1.1),
+            (2, 0.92, 0.45, 1.2),
+            (3, 0.85, 0.08, 1.3),
+            (4, 0.10, 0.55, 1.2)
+        ]
+    }
+
+    var body: some View {
+        let base = dominantColor.vibrantized()
+        return ZStack {
+            LinearGradient(
+                colors: [
+                    Color(base.darkened(by: 0.08)),
+                    Color(base),
+                    Color(base.darkened(by: 0.45))
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            if !palette.isEmpty {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    ZStack {
+                        poolLayer(indices: [0, 2, 4])
+                            .rotationEffect(.degrees(t * 360 / 240))
+                        poolLayer(indices: [1, 3])
+                            .rotationEffect(.degrees(-t * 360 / 300))
+                    }
+                    .scaleEffect(1.3 + clock.audioLevel * 0.07)
+                }
+                .id(trackId)
+                .transition(.opacity)
+            } else if let fallbackImage {
+                Image(uiImage: fallbackImage)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.5)
+                    .blur(radius: 60)
+                    .saturation(1.25)
+                    .brightness(-0.08)
+                    .id(trackId)
+                    .transition(.opacity)
+            }
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.18),
+                    Color.black.opacity(0.28),
+                    Color.black.opacity(0.48)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .animation(.easeInOut(duration: 0.6), value: dominantColor)
+        .animation(.easeInOut(duration: 0.6), value: trackId)
+    }
+
+    private func poolLayer(indices: [Int]) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                ForEach(poolLayout.filter { indices.contains($0.index) },
+                        id: \.index) { pool in
+                    if pool.index < palette.count {
+                        Circle()
+                            .fill(Color(palette[pool.index].vibrantized()))
+                            .frame(width: geo.size.width * pool.size,
+                                   height: geo.size.width * pool.size)
+                            .position(x: geo.size.width * pool.x,
+                                      y: geo.size.height * pool.y)
+                    }
+                }
+            }
+        }
+        .blur(radius: 70)
+        .saturation(1.15)
+        .drawingGroup()
     }
 }

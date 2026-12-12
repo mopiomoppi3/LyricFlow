@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22
+
+- The generated background's colours now wander slowly like marble and pulse slightly with the music.
+- 生成背景の色がゆっくり動き回り、音に合わせて小さく脈打つようになりました。
+
 ## v1.21
 
 - The generated player background now drifts slowly like marble, the way the real app's does.

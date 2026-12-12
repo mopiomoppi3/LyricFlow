@@ -17,6 +17,11 @@ import UIKit
 @MainActor
 final class PlaybackClock: ObservableObject {
     @Published private(set) var currentTime: Double = 0
+    /// Smoothed playback level (0...1) from an audio
+    /// tap, for the background's small pulse with the
+    /// music. Lives on the clock so only the
+    /// background view re-renders on its ticks.
+    @Published var audioLevel: Double = 0
     /// Wall-clock time of the last update; the lyrics
     /// sweep interpolates between the ticks with it.
     private(set) var updatedAt: Date = Date()
@@ -24,6 +29,20 @@ final class PlaybackClock: ObservableObject {
     func update(_ time: Double) {
         currentTime = time
         updatedAt = Date()
+    }
+}
+
+/// Shared cell the audio tap writes RMS into and the
+/// periodic observer reads.
+final class AudioLevelBox {
+    private let lock = NSLock()
+    private var value: Double = 0
+    func store(_ rms: Double) {
+        lock.lock(); value = rms; lock.unlock()
+    }
+    func read() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return value
     }
 }
 
@@ -253,6 +272,7 @@ final class PlayerController: ObservableObject {
                     self.isPlaying = playingNow
                 }
                 self.updateNowPlayingElapsed()
+                self.updateAudioLevel()
                 self.updateCrossfade()
                 self.accumulateListenedTime(currentSeconds: time.seconds)
             }
@@ -601,7 +621,77 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    private let audioLevelBox = AudioLevelBox()
+    private var smoothedLevel: Double = 0
+
+    private func updateAudioLevel() {
+        let target = player.timeControlStatus == .playing
+            ? min(1, audioLevelBox.read() * 3.5) : 0
+        smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.55 : 0.14)
+        if abs(smoothedLevel - clock.audioLevel) > 0.008 {
+            clock.audioLevel = smoothedLevel
+        }
+    }
+
+    /// An audio tap measuring RMS for the background
+    /// pulse. It only observes; the audio passes
+    /// through untouched.
+    private func makeAudioTap() -> MTAudioProcessingTap? {
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: Unmanaged.passUnretained(audioLevelBox).toOpaque(),
+            init: { _, clientInfo, tapStorageOut in
+                tapStorageOut.pointee = clientInfo
+            },
+            finalize: nil,
+            prepare: nil,
+            unprepare: nil,
+            process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+                var timeRange = CMTimeRange()
+                let status = MTAudioProcessingTapGetSourceAudio(
+                    tap, numberFrames, bufferListInOut,
+                    flagsOut, &timeRange, numberFramesOut)
+                guard status == noErr else { return }
+                let box = Unmanaged<AudioLevelBox>
+                    .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .takeUnretainedValue()
+                let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                var sum = 0.0
+                var count = 0
+                for buffer in buffers {
+                    guard let data = buffer.mData else { continue }
+                    let samples = data.assumingMemoryBound(to: Float.self)
+                    let n = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
+                    for i in 0..<n {
+                        let v = Double(samples[i])
+                        sum += v * v
+                    }
+                    count += n
+                }
+                if count > 0 {
+                    box.store((sum / Double(count)).squareRoot())
+                }
+            }
+        )
+        var tap: MTAudioProcessingTap?
+        let status = MTAudioProcessingTapCreate(
+            kCFAllocatorDefault, &callbacks,
+            kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
+        return status == noErr ? tap : nil
+    }
+
     private func install(_ item: AVPlayerItem) {
+        // Observe the audio level for the background
+        // pulse (the user's request, 2026-12-12).
+        Task { @MainActor in
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
+                  let tap = makeAudioTap() else { return }
+            let params = AVMutableAudioMixInputParameters(track: track)
+            params.audioTapProcessor = tap
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = [params]
+            item.audioMix = mix
+        }
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             if item.status == .failed {
                 let nsError = item.error as NSError?
