@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.34
+
+- Near-white no longer becomes a background colour.
+- 白に近い色は背景の色に使わないようになりました。
+
 ## v1.33
 
 - More colours are taken from the artwork (up to eight), and each colour's pool size matches how much of that colour the artwork contains.

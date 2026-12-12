@@ -927,6 +927,11 @@ final class PlayerController: ObservableObject {
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)
+            // Near-white washes the background out
+            // when the artwork has real colours, so it
+            // never becomes a pool.
+            let vivid = max(color.0, color.1, color.2) - min(color.0, color.1, color.2)
+            if max(color.0, color.1, color.2) > 235 && vivid < 30 { continue }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
                 return dr * dr + dg * dg + db * db > 1800
