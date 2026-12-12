@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.43
+
+- Background colours are now extracted from a blurred copy of the artwork, like the non-lyrics background.
+- 背景の色を、歌詞モードでないときのぼかしと同じように、ぼかしたジャケットから抽出するようになりました。
+
 ## v1.42
 
 - Vivid accent colours in the artwork are picked for the background even when they cover a small area.

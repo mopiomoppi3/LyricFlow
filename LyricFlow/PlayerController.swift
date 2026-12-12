@@ -880,7 +880,7 @@ final class PlayerController: ObservableObject {
     /// shares, so a colour's presence in the
     /// background matches its amount in the artwork.
     private static func palette(of image: UIImage) -> [PaletteEntry] {
-        let side = 48
+        let side = 24
         let small = downscaled(image, to: CGFloat(side))
         guard let cg = small.cgImage else { return [] }
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
