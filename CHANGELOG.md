@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.68
+
+- Pale washed-out colours no longer become background pools.
+- 白っぽい色が背景に出ないようになりました。
+
 ## v1.67
 
 - Mini player artist name no longer truncates early.

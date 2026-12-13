@@ -953,6 +953,14 @@ final class PlayerController: ObservableObject {
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)
+            // Pale washed-out colours never become pools
+            // when a vivid colour exists.
+            if !picked.isEmpty {
+                let maxC = max(color.0, color.1, color.2)
+                let minC = min(color.0, color.1, color.2)
+                let saturation = maxC > 0 ? (maxC - minC) / maxC : 0
+                if maxC > 170 && saturation < 0.35 { continue }
+            }
             let separated = picked.allSatisfy { other in
                 let dr = color.0 - other.r, dg = color.1 - other.g, db = color.2 - other.b
                 guard dr * dr + dg * dg + db * db > 3600 else { return false }
