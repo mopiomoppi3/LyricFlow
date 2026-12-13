@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.56
+
+- iPad landscape: artwork and controls on the left, lyrics on the right, like Apple Music.
+- iPad横向きでは、左にジャケットと操作、右に歌詞を表示するようになりました。
+
 ## v1.55
 
 - Fixed the backup file picker refusing to open the exported file.

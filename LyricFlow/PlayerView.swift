@@ -64,6 +64,9 @@ struct PlayerView: View {
                 backgroundGradient
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                if geo.size.width > geo.size.height, let track = player.currentTrack {
+                    landscapeLayout(track: track, geo: geo)
+                } else {
                 VStack(spacing: 0) {
                     // The grab handle stays visible even
                     // while the lyrics controls are hidden
@@ -177,6 +180,7 @@ struct PlayerView: View {
                 .padding(.bottom, windowInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .animation(.easeInOut(duration: 0.35), value: controlsHidden)
+                }
             }
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
@@ -262,6 +266,77 @@ struct PlayerView: View {
     /// its hit area). Lowering the control block in v1.8
     /// without touching this left the lower gap wider (the
     /// user's report, 2026-12-11).
+    private func landscapeLayout(track: Track, geo: GeometryProxy) -> some View {
+        let leftWidth = geo.size.width * 0.42
+        let artSide = min(leftWidth - 40, geo.size.height * 0.52)
+        return HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                grabHandle
+                Group {
+                    if let url = player.artworkURL(for: track) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
+                                artworkPlaceholder
+                            }
+                        }
+                    } else {
+                        artworkPlaceholder
+                    }
+                }
+                .frame(width: artSide, height: artSide)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(0.35), radius: 20, x: 0, y: 10)
+                .scaleEffect(player.isPlaying ? 1.0 : 0.92)
+                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
+                .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(track.displayArtist)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                Spacer(minLength: 0)
+                VStack(spacing: 0) {
+                    progressSection
+                    transportRow
+                    volumeRow
+                    bottomRow
+                }
+                .padding(.horizontal, 20)
+            }
+            .frame(width: leftWidth)
+            if showHistory {
+                historyPanel(artworkInset: 20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                LyricsView(
+                    track: track,
+                    state: lyricsState,
+                    player: player,
+                    transparentBackground: true
+                ) { time in
+                    player.seek(to: time)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 29)
+            }
+        }
+        .padding(.top, windowInsets.top)
+        .padding(.bottom, windowInsets.bottom)
+        .frame(width: geo.size.width, height: geo.size.height)
+        .onAppear { showLyrics = true }
+    }
+
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
         // The player is an overlay again (v0.86), so this
         // GeometryReader is full-bleed: it reports the whole
