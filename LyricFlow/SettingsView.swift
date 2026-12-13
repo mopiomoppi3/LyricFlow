@@ -393,6 +393,7 @@ private struct EqualizerView: View {
     @AppStorage("eqBand2") private var band2: Double = 0
     @AppStorage("eqBand3") private var band3: Double = 0
     @AppStorage("eqBand4") private var band4: Double = 0
+    @AppStorage("bassBoost") private var bassBoost: Double = 0
 
     var body: some View {
         Form {
@@ -406,6 +407,29 @@ private struct EqualizerView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                VStack(spacing: 4) {
+                    HStack {
+                        Text("Bass Booster")
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text("\(bassBoost, specifier: "%.0f") dB")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $bassBoost, in: 0...12, step: 1)
+                        .onChange(of: bassBoost) { _, _ in
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                    HStack {
+                        ForEach([0, 3, 6, 9, 12], id: \.self) { value in
+                            Text("\(value)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: value == 0 ? .leading : (value == 12 ? .trailing : .center))
+                        }
+                    }
+                }
+                .padding(.top, 8)
             } footer: {
                 Text("再生中の音にそのまま反映されます。")
             }

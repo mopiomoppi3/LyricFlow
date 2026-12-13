@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.94
+
+- Bass Booster slider with snap steps and haptics.
+- Bass Boosterスライダーを追加しました。
+
 ## v1.93
 
 - Settings list restyled after Spotify.

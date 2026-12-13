@@ -694,9 +694,12 @@ final class PlayerController: ObservableObject {
                 // 5-band peaking EQ from Settings
                 // (gains in dB, keys eqBand0...eqBand4).
                 let defaults = UserDefaults.standard
-                let gains = (0..<5).map {
+                var gains = (0..<5).map {
                     defaults.double(forKey: "eqBand\($0)")
                 }
+                let bassBoost = defaults.double(forKey: "bassBoost")
+                gains[0] += bassBoost
+                gains[1] += bassBoost * 0.5
                 let freqs = [60.0, 230.0, 910.0, 3600.0, 14000.0]
                 var coeffs: [[Double]] = []
                 for band in 0..<5 {
