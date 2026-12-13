@@ -64,9 +64,15 @@ final class LyricsClient {
         let artistCandidates = [track.artist, track.displayArtist]
             .map { normalizedForMatch($0) }
             .filter { $0.count >= 2 }
-        guard title.count >= 2, !artistCandidates.isEmpty else { return result }
+        let composer = result.composer.map { normalizedForMatch($0) } ?? ""
         func isHeader(_ text: String) -> Bool {
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("作詞") || trimmed.hasPrefix("作曲") || trimmed.hasPrefix("編曲") {
+                return true
+            }
             let n = normalizedForMatch(text)
+            if !composer.isEmpty, n == composer { return true }
+            guard title.count >= 2, !artistCandidates.isEmpty else { return false }
             guard n.contains(title) else { return false }
             if artistCandidates.contains(where: { n.contains($0) }) { return true }
             // The full artist string can miss when the
@@ -97,6 +103,7 @@ final class LyricsClient {
         // title, and it contains a 4+ character fragment
         // of the artist.
         func isSplitHeader(_ a: String, _ b: String) -> Bool {
+            guard title.count >= 2, !artistCandidates.isEmpty else { return false }
             let na = normalizedForMatch(a)
             let nb = normalizedForMatch(b)
             guard na.count >= 2, nb.count >= 2 else { return false }

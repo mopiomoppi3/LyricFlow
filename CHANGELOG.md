@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.54
+
+- Restored the removal of a lone composer-name or credit line at the start of the lyrics, lost in the v1.51 rollback.
+- v1.51の巻き戻しで消えていた、歌詞先頭の作曲者名・クレジット行の除去を戻しました。
+- iPad support: the app now runs full-screen on iPad, in portrait and landscape.
+- iPadに対応しました。iPadで全画面表示になり、縦向き・横向きの両方で使えます。
+
 ## v1.53
 
 - If HLS playback keeps failing, playback falls back to a direct audio stream.
