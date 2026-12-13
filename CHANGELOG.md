@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.6
+
+- Taller library menu rows.
+- ライブラリのメニュー行を広くしました。
+
 ## v2.5
 
 - Lyrics and queue icons back to regular weight.
