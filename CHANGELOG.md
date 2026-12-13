@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.0
+
+- Strip English credit lines from lyrics headers.
+- 英語のクレジット行を歌詞から除きました。
+
 ## v2.9
 
 - Background pulse now follows kick onsets.

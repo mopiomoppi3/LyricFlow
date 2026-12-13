@@ -5,7 +5,7 @@ import Compression
 /// to lyrics. They are not sung lines, so they never display as
 /// lyrics; the composer's name is kept for the end-of-lyrics
 /// credits line.
-private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲"]
+private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by"]
 
 private func creditName(in trimmed: String, prefix: String) -> String? {
     guard trimmed.hasPrefix(prefix) else { return nil }
@@ -67,7 +67,14 @@ final class LyricsClient {
         let composer = result.composer.map { normalizedForMatch($0) } ?? ""
         func isHeader(_ text: String) -> Bool {
             let trimmed = text.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("作詞") || trimmed.hasPrefix("作曲") || trimmed.hasPrefix("編曲") {
+            if trimmed.hasPrefix("作詞") || trimmed.hasPrefix("作曲") || trimmed.hasPrefix("編曲")
+                || isCreditLine(trimmed) {
+                return true
+            }
+            // Credit names spilling onto their own lines,
+            // e.g. "(Jack Brady/Jordan Roman/...)" after a
+            // Produced by line.
+            if trimmed.hasPrefix("("), trimmed.contains("/") {
                 return true
             }
             let n = normalizedForMatch(text)
@@ -123,7 +130,7 @@ final class LyricsClient {
         var result = result
         if var lines = result.syncedLines {
             var removed = 0
-            while removed < 2, let first = lines.first, isHeader(first.text) {
+            while removed < 6, let first = lines.first, isHeader(first.text) {
                 lines.removeFirst()
                 removed += 1
             }
@@ -145,7 +152,7 @@ final class LyricsClient {
         }
         if var lines = result.plainLines {
             var removed = 0
-            while removed < 2, let first = lines.first, isHeader(first) {
+            while removed < 6, let first = lines.first, isHeader(first) {
                 lines.removeFirst()
                 removed += 1
             }
