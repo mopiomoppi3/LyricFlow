@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.2
+
+- Track duration no longer doubled.
+- 曲の長さが2倍になる問題を修正しました。
+
 ## v4.1
 
 - Non-lyrics background is the plain dominant-colour gradient again.
