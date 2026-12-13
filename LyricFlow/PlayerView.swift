@@ -40,6 +40,8 @@ struct PlayerView: View {
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
     @State private var outputIsWired = false
+    @State private var prevBounce = 0
+    @State private var nextBounce = 0
     @StateObject private var routePickerStore = RoutePickerStore()
 
     /// The device's real safe-area insets, read from the
@@ -757,9 +759,11 @@ struct PlayerView: View {
         HStack {
             Spacer()
             Button {
+                prevBounce += 1
                 player.playPrevious()
             } label: {
                 Image(systemName: "backward.fill")
+                    .symbolEffect(.bounce, value: prevBounce)
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
@@ -771,9 +775,11 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
+                nextBounce += 1
                 player.playNext()
             } label: {
                 Image(systemName: "forward.fill")
+                    .symbolEffect(.bounce, value: nextBounce)
                     .font(.system(size: 30))
                     .foregroundStyle(.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)

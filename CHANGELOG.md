@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.97
+
+- Previous/next buttons bounce when tapped.
+- 前へ・次へボタンが跳ねるようになりました。
+
 ## v1.96
 
 - Bluetooth speaker icon in the player.
