@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Network
 
 enum AppSettings {
     static let fontSizeKey = "lyricsFontSize"
@@ -15,6 +16,31 @@ enum AppSettings {
     static let crossfadeSecondsKey = "crossfadeSeconds"
     static let showDotsKey = "showInterludeDots"
     static let audioQualityKey = "audioQuality"
+    static let audioQualityWifiKey = "audioQualityWifi"
+    static let audioQualityCellularKey = "audioQualityCellular"
+
+    private static var pathMonitor: NWPathMonitor?
+    private static var isCellular = false
+
+    /// Audio quality for the current connection:
+    /// separate Wi-Fi and cellular settings.
+    static func currentAudioQuality() -> String {
+        if pathMonitor == nil {
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+                isCellular = path.usesInterfaceType(.cellular)
+            }
+            monitor.start(queue: DispatchQueue(label: "lyricflow.path"))
+            pathMonitor = monitor
+        }
+        let defaults = UserDefaults.standard
+        if isCellular {
+            return defaults.string(forKey: audioQualityCellularKey)
+                ?? defaults.string(forKey: audioQualityKey) ?? "standard"
+        }
+        return defaults.string(forKey: audioQualityWifiKey)
+            ?? defaults.string(forKey: audioQualityKey) ?? "high"
+    }
 
     /// Clears the disposable caches: the URL cache
     /// (artwork and page downloads) and the scraped

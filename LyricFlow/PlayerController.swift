@@ -759,7 +759,7 @@ final class PlayerController: ObservableObject {
                 }
             }
         }
-        switch UserDefaults.standard.string(forKey: "audioQuality") ?? "high" {
+        switch AppSettings.currentAudioQuality() {
         case "low":
             item.preferredPeakBitRate = 64_000
         case "standard":

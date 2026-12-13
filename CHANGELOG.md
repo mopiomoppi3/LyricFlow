@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.80
+
+- Separate audio quality settings for Wi-Fi and cellular.
+- 音質の設定をWi-Fiとモバイル通信で分けました。
+
 ## v1.79
 
 - Dolby mark frame matches its actual aspect.
