@@ -51,7 +51,6 @@ struct SettingsView: View {
             } footer: {
                 Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。外観は「システム」のとき端末の設定に従います。")
             }
-        }
         .navigationTitle("見た目")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -87,7 +86,6 @@ struct SettingsView: View {
             } footer: {
                 Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
             }
-        }
         .navigationTitle("歌詞")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -126,7 +124,6 @@ struct SettingsView: View {
             } footer: {
                 Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
             }
-        }
         .navigationTitle("再生")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -170,7 +167,6 @@ struct SettingsView: View {
             } footer: {
                 Text("ログインすると、YouTube 側の「ボット確認」で止められた再生が通るようになる場合があります。ログイン情報は端末のキーチェーンに保存され、YouTube へのリクエストにだけ使われます。")
             }
-        }
         .navigationTitle("YouTube")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -222,7 +218,6 @@ struct SettingsView: View {
             } footer: {
                 Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。")
             }
-        }
         .navigationTitle("データと情報")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -246,7 +241,6 @@ struct SettingsView: View {
             } footer: {
                 Text("再生に失敗したときの詳細（試したクライアントごとの応答など）が時刻つきで記録されます。")
             }
-        }
         }
         .navigationTitle("エラーログ")
         .navigationBarTitleDisplayMode(.inline)
@@ -416,7 +410,6 @@ private struct EqualizerView: View {
             } header: {
                 Text("プリセット")
             }
-        }
         .navigationTitle("イコライザ")
         .navigationBarTitleDisplayMode(.inline)
     }
