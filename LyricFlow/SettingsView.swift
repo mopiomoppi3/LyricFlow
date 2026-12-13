@@ -551,6 +551,7 @@ private struct EqualizerView: View {
 
 private struct MixerSlider: View {
     @Binding var value: Double
+    @State private var dragging = false
 
     var body: some View {
         GeometryReader { geo in
@@ -585,15 +586,18 @@ private struct MixerSlider: View {
                     .shadow(radius: 2, y: 1)
                     .frame(width: 30, height: 18)
                     .offset(y: y - height / 2)
+                    .animation(dragging ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: value)
             }
             .frame(width: geo.size.width, height: height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
+                        dragging = true
                         let f = 1 - min(max(drag.location.y / height, 0), 1)
                         value = (f * 24 - 12).rounded()
                     }
+                    .onEnded { _ in dragging = false }
             )
         }
     }

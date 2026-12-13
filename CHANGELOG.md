@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.4
+
+- Faders glide when presets change.
+- プリセット変更時にフェーダーが滑らかに動きます。
+
 ## v3.3
 
 - DAW-style EQ faders.
