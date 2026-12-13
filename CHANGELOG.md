@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.1
+
+- Credits line format.
+- クレジット表記を整えました。
+
 ## v3.0
 
 - Strip English credit lines from lyrics headers.

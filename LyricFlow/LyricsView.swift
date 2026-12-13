@@ -157,7 +157,7 @@ struct LyricsView: View {
                     // wants the credit at the end of the
                     // lyrics on every song).
                     if let composer, !composer.isEmpty {
-                        Text("作成：\(composer)")
+                        Text("作成: \(composer)")
                             .font(.system(size: fontSize * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
                             .foregroundStyle(lyricsTextColor.opacity(0.7))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1370,7 +1370,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // readable — the request.
         let blurRadius: CGFloat = (sharp || interacting) ? 0 : min(1.5 + CGFloat(distance - 1) * 0.5, 3.0)
         let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(distance - 1) * 0.03, 0.2)
-        return Text("作成：\(composer ?? "")")
+        return Text("作成: \(composer ?? "")")
             .font(.system(size: CGFloat(fontSize) * 0.7, weight: AppSettings.fontWeight(for: fontWeightName)))
             .foregroundStyle(Color.white)
             .opacity(baseOpacity)
