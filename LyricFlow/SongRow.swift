@@ -5,6 +5,7 @@ struct SongRow: View {
     var queue: [Track] = []
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
+    @State private var resolvedArtwork: String?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -42,6 +43,10 @@ struct SongRow: View {
         .onTapGesture {
             player.select(track, library: library, queue: queue)
         }
+        .task(id: track.videoId) {
+            guard track.thumbnailURLString.contains("ytimg") else { return }
+            resolvedArtwork = await InnertubeClient.shared.albumArtworkURL(for: track)
+        }
     }
 
     private var subtitle: String {
@@ -53,7 +58,7 @@ struct SongRow: View {
 
     @ViewBuilder
     private var artwork: some View {
-        if let url = track.thumbnailURL {
+        if let url = resolvedArtwork.flatMap(URL.init(string:)) ?? track.thumbnailURL {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):

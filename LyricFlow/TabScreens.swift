@@ -98,6 +98,7 @@ struct HomeView: View {
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
     @State private var showSettings: Bool = false
+    @State private var resolvedArtwork: [String: String] = [:]
 
     private var recentTracks: [Track] {
         Array(library.history.prefix(10))
@@ -259,7 +260,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func cardArtwork(_ track: Track) -> some View {
-        if let url = track.thumbnailURL {
+        if let url = resolvedArtwork[track.videoId].flatMap(URL.init(string:)) ?? track.thumbnailURL {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
@@ -281,6 +282,25 @@ struct HomeView: View {
         }
     }
 
+    private func resolveArtwork() {
+        let targets = (songs + recentTracks).filter {
+            $0.thumbnailURLString.contains("ytimg") && resolvedArtwork[$0.videoId] == nil
+        }
+        guard !targets.isEmpty else { return }
+        Task {
+            await withTaskGroup(of: (String, String?).self) { group in
+                for track in targets {
+                    group.addTask {
+                        (track.videoId, await InnertubeClient.shared.albumArtworkURL(for: track))
+                    }
+                }
+                for await (videoId, url) in group {
+                    if let url { resolvedArtwork[videoId] = url }
+                }
+            }
+        }
+    }
+
     private func load() {
         if isLoading { return }
         isLoading = true
@@ -289,6 +309,7 @@ struct HomeView: View {
             do {
                 songs = try await InnertubeClient.shared.homeSongs()
                 isLoading = false
+                resolveArtwork()
             } catch {
                 errorMessage = error.localizedDescription
                 isLoading = false

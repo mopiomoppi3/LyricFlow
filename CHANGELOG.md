@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.5
+
+- EQ headroom and soft limiter, preamp, custom presets, album artwork on cards and rows.
+- 音割れ防止、基準音量、カスタムプリセット、ジャケット表示を改善しました。
+
 ## v3.4
 
 - Faders glide when presets change.

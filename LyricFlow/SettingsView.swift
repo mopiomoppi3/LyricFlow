@@ -435,6 +435,10 @@ private struct EqualizerView: View {
     @AppStorage("eqBand8") private var band8: Double = 0
     @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
+    @AppStorage("eqPreamp") private var preamp: Double = 0
+    @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
+    @State private var showSavePreset = false
+    @State private var newPresetName = ""
 
     var body: some View {
         Form {
@@ -455,6 +459,18 @@ private struct EqualizerView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                VStack(spacing: 4) {
+                    HStack {
+                        Text("基準音量")
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text("\(preamp, specifier: "%+.0f") dB")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $preamp, in: -12...12, step: 1)
+                }
+                .padding(.top, 8)
                 VStack(spacing: 4) {
                     HStack {
                         Text("Bass Booster")
@@ -529,9 +545,46 @@ private struct EqualizerView: View {
             } header: {
                 Text("プリセット")
             }
+            Section {
+                ForEach(customPresets) { preset in
+                    Button(preset.name) {
+                        apply(preset)
+                    }
+                }
+                .onDelete { offsets in
+                    customPresets.remove(atOffsets: offsets)
+                    CustomEQPreset.save(customPresets)
+                }
+                Button("現在の設定を保存") {
+                    showSavePreset = true
+                }
+            } header: {
+                Text("カスタムプリセット")
+            }
+        }
+        .alert("プリセットを保存", isPresented: $showSavePreset) {
+            TextField("名前", text: $newPresetName)
+            Button("保存") {
+                let name = newPresetName.trimmingCharacters(in: .whitespaces)
+                customPresets.append(CustomEQPreset(
+                    name: name.isEmpty ? "カスタム" : name,
+                    bands: [band0, band1, band2, band3, band4, band5, band6, band7, band8, band9],
+                    bassBoost: bassBoost, preamp: preamp))
+                CustomEQPreset.save(customPresets)
+                newPresetName = ""
+            }
+            Button("キャンセル", role: .cancel) {}
         }
         .navigationTitle("イコライザ")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func apply(_ preset: CustomEQPreset) {
+        let b = preset.bands + Array(repeating: 0.0, count: max(0, 10 - preset.bands.count))
+        band0 = b[0]; band1 = b[1]; band2 = b[2]; band3 = b[3]; band4 = b[4]
+        band5 = b[5]; band6 = b[6]; band7 = b[7]; band8 = b[8]; band9 = b[9]
+        bassBoost = preset.bassBoost
+        preamp = preset.preamp
     }
 
     private func mixerColumn(_ label: String, value: Binding<Double>) -> some View {
@@ -722,4 +775,26 @@ private struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+
+struct CustomEQPreset: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var bands: [Double]
+    var bassBoost: Double
+    var preamp: Double
+
+    static func load() -> [CustomEQPreset] {
+        guard let data = UserDefaults.standard.data(forKey: "customEQPresets"),
+              let presets = try? JSONDecoder().decode([CustomEQPreset].self, from: data)
+        else { return [] }
+        return presets
+    }
+
+    static func save(_ presets: [CustomEQPreset]) {
+        if let data = try? JSONEncoder().encode(presets) {
+            UserDefaults.standard.set(data, forKey: "customEQPresets")
+        }
+    }
 }
