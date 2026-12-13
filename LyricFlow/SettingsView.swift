@@ -33,231 +33,266 @@ struct SettingsView: View {
     @State private var importMessage: String?
     @ObservedObject private var youTubeAuth = YouTubeAuth.shared
 
+    @ViewBuilder private var settingsPage1: some View {
+        Form {
+            Section {
+                Picker("アクセントカラー", selection: $accentName) {
+                    ForEach(AppSettings.accentNames, id: \.self) { name in
+                        Text(AppSettings.accentLabel(for: name)).tag(name)
+                    }
+                }
+                Picker("外観", selection: $appearanceMode) {
+                    Text("システム").tag("system")
+                    Text("ライト").tag("light")
+                    Text("ダーク").tag("dark")
+                }
+            } header: {
+                Text("見た目")
+            } footer: {
+                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。外観は「システム」のとき端末の設定に従います。")
+            }
+        }
+        .navigationTitle("見た目")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage2: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading) {
+                    Text("歌詞の文字サイズ: \(Int(fontSize)) pt")
+                    Slider(value: $fontSize, in: 20...44, step: 1)
+                }
+                Picker("歌詞の文字の太さ", selection: $fontWeightName) {
+                    Text("細め").tag("medium")
+                    Text("標準").tag("semibold")
+                    Text("太め").tag("bold")
+                }
+                Picker("歌詞の提供元", selection: $lyricsProvider) {
+                    Text("自動").tag("auto")
+                    Text("QQ Music").tag("qq")
+                    Text("LyricsPlus").tag("lyricsplus")
+                    Text("LRCLIB").tag("lrclib")
+                    Text("YouTube Music").tag("ytmusic")
+                }
+                Toggle("歌詞の提供元を表示", isOn: $showProvider)
+                Toggle("間奏ドットを表示", isOn: $showDots)
+                VStack(alignment: .leading) {
+                    Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
+                    Slider(value: $offset, in: -2.0...2.0, step: 0.1)
+                }
+            } header: {
+                Text("歌詞")
+            } footer: {
+                Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
+            }
+        }
+        .navigationTitle("歌詞")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage3: some View {
+        Form {
+            Section {
+                Picker("音質（Wi-Fi）", selection: $audioQualityWifi) {
+                    Text("高音質").tag("high")
+                    Text("標準").tag("standard")
+                    Text("低音質（データ節約）").tag("low")
+                }
+                Picker("音質（モバイル通信）", selection: $audioQualityCellular) {
+                    Text("高音質").tag("high")
+                    Text("標準").tag("standard")
+                    Text("低音質（データ節約）").tag("low")
+                }
+                Toggle("音量を自動調整", isOn: $soundCheck)
+                TextField("AirPods の名前", text: $airPodsName)
+                    .autocorrectionDisabled()
+                Toggle("デバイス名を表示", isOn: $routeNameVisible)
+                Picker("AirPods のアイコン", selection: $airpodsIconChoice) {
+                    ForEach(AppSettings.airpodsIconOptions, id: \.id) { option in
+                        Text(option.label).tag(option.id)
+                    }
+                }
+                Picker("クロスフェードの長さ", selection: $crossfadeSeconds) {
+                    Text("2秒").tag(2.0)
+                    Text("4秒").tag(4.0)
+                    Text("6秒").tag(6.0)
+                    Text("8秒").tag(8.0)
+                }
+            } header: {
+                Text("再生")
+            } footer: {
+                Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
+            }
+        }
+        .navigationTitle("再生")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage4: some View {
+        Form {
+            Section {
+                if youTubeAuth.isLoggedIn {
+                    HStack(spacing: 10) {
+                        if let url = youTubeAuth.avatarURL {
+                            AsyncImage(url: url) { phase in
+                                if let image = phase.image {
+                                    image.resizable().scaledToFill()
+                                } else {
+                                    Color.secondary.opacity(0.2)
+                                }
+                            }
+                            .frame(width: 32, height: 32)
+                            .clipShape(Circle())
+                        }
+                        Text(youTubeAuth.accountName ?? "ログイン中")
+                    }
+                    Button("ログアウト", role: .destructive) {
+                        youTubeAuth.logout()
+                        // Clear the web view's own
+                        // session too, so the next
+                        // login starts signed out.
+                        let store = WKWebsiteDataStore.default().httpCookieStore
+                        store.getAllCookies { cookies in
+                            for cookie in cookies where cookie.domain.contains("youtube.com") || cookie.domain.contains("google.com") {
+                                store.delete(cookie)
+                            }
+                        }
+                    }
+                } else {
+                    Button("YouTube にログイン") { showYouTubeLogin = true }
+                }
+            } header: {
+                Text("YouTube")
+            } footer: {
+                Text("ログインすると、YouTube 側の「ボット確認」で止められた再生が通るようになる場合があります。ログイン情報は端末のキーチェーンに保存され、YouTube へのリクエストにだけ使われます。")
+            }
+        }
+        .navigationTitle("YouTube")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage5: some View {
+        Form {
+            Section {
+                Button {
+                    AppSettings.clearCaches()
+                    cacheCleared = true
+                    cacheSizeText = AppSettings.formattedCacheSize()
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        cacheCleared = false
+                    }
+                } label: {
+                    HStack {
+                        Text(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除")
+                        Spacer()
+                        Text(cacheSizeText)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button("再生履歴を消去", role: .destructive) {
+                    confirmClearHistory = true
+                }
+                Button("曲ごとの歌詞設定をすべてリセット", role: .destructive) {
+                    confirmResetTrackPrefs = true
+                }
+                Button("データを書き出す") {
+                    if let url = BackupManager.makeBackupFile(library: library) {
+                        exportFile = ExportFile(url: url)
+                    } else {
+                        importMessage = "書き出しに失敗しました。"
+                    }
+                }
+                Button("データを読み込む") {
+                    showImporter = true
+                }
+                HStack {
+                    Text("バージョン")
+                    Spacer()
+                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("データと情報")
+            } footer: {
+                Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。")
+            }
+        }
+        .navigationTitle("データと情報")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage6: some View {
+        Form {
+            Section {
+                Button("エラーログを見る") {
+                    logText = AppLog.text
+                    showLog = true
+                }
+                Button("エラーログをコピー") {
+                    UIPasteboard.general.string = AppLog.text
+                }
+                Button("エラーログを消去", role: .destructive) {
+                    AppLog.clear()
+                }
+            } header: {
+                Text("エラーログ")
+            } footer: {
+                Text("再生に失敗したときの詳細（試したクライアントごとの応答など）が時刻つきで記録されます。")
+            }
+        }
+        }
+        .navigationTitle("エラーログ")
+        .navigationBarTitleDisplayMode(.inline)
+
+    }
+
+    @ViewBuilder private var settingsPage7: some View {
+        EqualizerView()
+
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 NavigationLink {
-                    Form {
-                        Section {
-                            Picker("アクセントカラー", selection: $accentName) {
-                                ForEach(AppSettings.accentNames, id: \.self) { name in
-                                    Text(AppSettings.accentLabel(for: name)).tag(name)
-                                }
-                            }
-                            Picker("外観", selection: $appearanceMode) {
-                                Text("システム").tag("system")
-                                Text("ライト").tag("light")
-                                Text("ダーク").tag("dark")
-                            }
-                        } header: {
-                            Text("見た目")
-                        } footer: {
-                            Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。外観は「システム」のとき端末の設定に従います。")
-                        }
-                    }
-                    .navigationTitle("見た目")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage1
                 } label: {
                     Label("見た目", systemImage: "paintpalette")
                 }
                 NavigationLink {
-                    Form {
-                        Section {
-                            VStack(alignment: .leading) {
-                                Text("歌詞の文字サイズ: \(Int(fontSize)) pt")
-                                Slider(value: $fontSize, in: 20...44, step: 1)
-                            }
-                            Picker("歌詞の文字の太さ", selection: $fontWeightName) {
-                                Text("細め").tag("medium")
-                                Text("標準").tag("semibold")
-                                Text("太め").tag("bold")
-                            }
-                            Picker("歌詞の提供元", selection: $lyricsProvider) {
-                                Text("自動").tag("auto")
-                                Text("QQ Music").tag("qq")
-                                Text("LyricsPlus").tag("lyricsplus")
-                                Text("LRCLIB").tag("lrclib")
-                                Text("YouTube Music").tag("ytmusic")
-                            }
-                            Toggle("歌詞の提供元を表示", isOn: $showProvider)
-                            Toggle("間奏ドットを表示", isOn: $showDots)
-                            VStack(alignment: .leading) {
-                                Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
-                                Slider(value: $offset, in: -2.0...2.0, step: 0.1)
-                            }
-                        } header: {
-                            Text("歌詞")
-                        } footer: {
-                            Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
-                        }
-                    }
-                    .navigationTitle("歌詞")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage2
                 } label: {
                     Label("歌詞", systemImage: "text.quote")
                 }
                 NavigationLink {
-                    Form {
-                        Section {
-                            Picker("音質（Wi-Fi）", selection: $audioQualityWifi) {
-                                Text("高音質").tag("high")
-                                Text("標準").tag("standard")
-                                Text("低音質（データ節約）").tag("low")
-                            }
-                            Picker("音質（モバイル通信）", selection: $audioQualityCellular) {
-                                Text("高音質").tag("high")
-                                Text("標準").tag("standard")
-                                Text("低音質（データ節約）").tag("low")
-                            }
-                            Toggle("音量を自動調整", isOn: $soundCheck)
-                            TextField("AirPods の名前", text: $airPodsName)
-                                .autocorrectionDisabled()
-                            Toggle("デバイス名を表示", isOn: $routeNameVisible)
-                            Picker("AirPods のアイコン", selection: $airpodsIconChoice) {
-                                ForEach(AppSettings.airpodsIconOptions, id: \.id) { option in
-                                    Text(option.label).tag(option.id)
-                                }
-                            }
-                            Picker("クロスフェードの長さ", selection: $crossfadeSeconds) {
-                                Text("2秒").tag(2.0)
-                                Text("4秒").tag(4.0)
-                                Text("6秒").tag(6.0)
-                                Text("8秒").tag(8.0)
-                            }
-                        } header: {
-                            Text("再生")
-                        } footer: {
-                            Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
-                        }
-                    }
-                    .navigationTitle("再生")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage3
                 } label: {
                     Label("再生", systemImage: "play.circle")
                 }
                 NavigationLink {
-                    Form {
-                        Section {
-                            if youTubeAuth.isLoggedIn {
-                                HStack(spacing: 10) {
-                                    if let url = youTubeAuth.avatarURL {
-                                        AsyncImage(url: url) { phase in
-                                            if let image = phase.image {
-                                                image.resizable().scaledToFill()
-                                            } else {
-                                                Color.secondary.opacity(0.2)
-                                            }
-                                        }
-                                        .frame(width: 32, height: 32)
-                                        .clipShape(Circle())
-                                    }
-                                    Text(youTubeAuth.accountName ?? "ログイン中")
-                                }
-                                Button("ログアウト", role: .destructive) {
-                                    youTubeAuth.logout()
-                                    // Clear the web view's own
-                                    // session too, so the next
-                                    // login starts signed out.
-                                    let store = WKWebsiteDataStore.default().httpCookieStore
-                                    store.getAllCookies { cookies in
-                                        for cookie in cookies where cookie.domain.contains("youtube.com") || cookie.domain.contains("google.com") {
-                                            store.delete(cookie)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Button("YouTube にログイン") { showYouTubeLogin = true }
-                            }
-                        } header: {
-                            Text("YouTube")
-                        } footer: {
-                            Text("ログインすると、YouTube 側の「ボット確認」で止められた再生が通るようになる場合があります。ログイン情報は端末のキーチェーンに保存され、YouTube へのリクエストにだけ使われます。")
-                        }
-                    }
-                    .navigationTitle("YouTube")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage4
                 } label: {
                     Label("YouTube", systemImage: "person.crop.circle")
                 }
                 NavigationLink {
-                    Form {
-                        Section {
-                            Button {
-                                AppSettings.clearCaches()
-                                cacheCleared = true
-                                cacheSizeText = AppSettings.formattedCacheSize()
-                                Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 2_000_000_000)
-                                    cacheCleared = false
-                                }
-                            } label: {
-                                HStack {
-                                    Text(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除")
-                                    Spacer()
-                                    Text(cacheSizeText)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Button("再生履歴を消去", role: .destructive) {
-                                confirmClearHistory = true
-                            }
-                            Button("曲ごとの歌詞設定をすべてリセット", role: .destructive) {
-                                confirmResetTrackPrefs = true
-                            }
-                            Button("データを書き出す") {
-                                if let url = BackupManager.makeBackupFile(library: library) {
-                                    exportFile = ExportFile(url: url)
-                                } else {
-                                    importMessage = "書き出しに失敗しました。"
-                                }
-                            }
-                            Button("データを読み込む") {
-                                showImporter = true
-                            }
-                            HStack {
-                                Text("バージョン")
-                                Spacer()
-                                Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                                    .foregroundStyle(.secondary)
-                            }
-                        } header: {
-                            Text("データと情報")
-                        } footer: {
-                            Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。")
-                        }
-                    }
-                    .navigationTitle("データと情報")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage5
                 } label: {
                     Label("データと情報", systemImage: "externaldrive")
                 }
                 NavigationLink {
-                    Form {
-                        Section {
-                            Button("エラーログを見る") {
-                                logText = AppLog.text
-                                showLog = true
-                            }
-                            Button("エラーログをコピー") {
-                                UIPasteboard.general.string = AppLog.text
-                            }
-                            Button("エラーログを消去", role: .destructive) {
-                                AppLog.clear()
-                            }
-                        } header: {
-                            Text("エラーログ")
-                        } footer: {
-                            Text("再生に失敗したときの詳細（試したクライアントごとの応答など）が時刻つきで記録されます。")
-                        }
-                    }
-                    }
-                    .navigationTitle("エラーログ")
-                    .navigationBarTitleDisplayMode(.inline)
+                    settingsPage6
                 } label: {
                     Label("エラーログ", systemImage: "doc.text")
                 }
                 NavigationLink {
-                    EqualizerView()
+                    settingsPage7
                 } label: {
                     Label("イコライザ", systemImage: "slider.horizontal.3")
                 }

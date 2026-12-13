@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.84
+
+- Settings pages split for the compiler.
+- 設定ページを分割しました。
+
 ## v1.83
 
 - Build fix for settings pages.
