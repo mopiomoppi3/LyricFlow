@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.9
+
+- Brighter background.
+- 背景を明るくしました。
+
 ## v3.8
 
 - Interlude dots anchored on their peak centre.
