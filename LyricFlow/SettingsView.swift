@@ -326,7 +326,7 @@ struct SettingsView: View {
                     settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観") { settingsPage1 }
                     settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 }
                     settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 }
-                    settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "5バンド・プリセット") { settingsPage7 }
+                    settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 }
                     settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 }
                     settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 }
                     settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 }
@@ -429,17 +429,29 @@ private struct EqualizerView: View {
     @AppStorage("eqBand2") private var band2: Double = 0
     @AppStorage("eqBand3") private var band3: Double = 0
     @AppStorage("eqBand4") private var band4: Double = 0
+    @AppStorage("eqBand5") private var band5: Double = 0
+    @AppStorage("eqBand6") private var band6: Double = 0
+    @AppStorage("eqBand7") private var band7: Double = 0
+    @AppStorage("eqBand8") private var band8: Double = 0
+    @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
 
     var body: some View {
         Form {
             Section {
-                HStack(alignment: .bottom, spacing: 8) {
-                    mixerColumn("60", value: $band0)
-                    mixerColumn("230", value: $band1)
-                    mixerColumn("910", value: $band2)
-                    mixerColumn("3.6k", value: $band3)
-                    mixerColumn("14k", value: $band4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .bottom, spacing: 4) {
+                        mixerColumn("32", value: $band0)
+                        mixerColumn("64", value: $band1)
+                        mixerColumn("125", value: $band2)
+                        mixerColumn("250", value: $band3)
+                        mixerColumn("500", value: $band4)
+                        mixerColumn("1k", value: $band5)
+                        mixerColumn("2k", value: $band6)
+                        mixerColumn("4k", value: $band7)
+                        mixerColumn("8k", value: $band8)
+                        mixerColumn("16k", value: $band9)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -479,40 +491,40 @@ private struct EqualizerView: View {
             }
             Section {
                 Button("フラットに戻す") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; bassBoost = 0
+                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 0
                 }
                 Button("低音ブースト") {
-                    band0 = 6; band1 = 4; band2 = 0; band3 = 0; band4 = 0; bassBoost = 6
+                    band0 = 6; band1 = 6; band2 = 5; band3 = 3; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 6
                 }
                 Button("高音ブースト") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = 4; band4 = 6; bassBoost = 0
+                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = 2; band7 = 4; band8 = 5; band9 = 6; bassBoost = 0
                 }
                 Button("ボーカル") {
-                    band0 = -2; band1 = 0; band2 = 4; band3 = 3; band4 = 0; bassBoost = 0
+                    band0 = -2; band1 = -2; band2 = 0; band3 = 2; band4 = 4; band5 = 4; band6 = 3; band7 = 2; band8 = 0; band9 = 0; bassBoost = 0
                 }
                 Button("ロック") {
-                    band0 = 5; band1 = 3; band2 = -2; band3 = 2; band4 = 4; bassBoost = 4
+                    band0 = 5; band1 = 5; band2 = 3; band3 = 1; band4 = -2; band5 = 0; band6 = 2; band7 = 3; band8 = 4; band9 = 4; bassBoost = 4
                 }
                 Button("ポップ") {
-                    band0 = 2; band1 = 1; band2 = 2; band3 = 3; band4 = 2; bassBoost = 2
+                    band0 = 2; band1 = 2; band2 = 1; band3 = 1; band4 = 2; band5 = 2; band6 = 3; band7 = 3; band8 = 2; band9 = 2; bassBoost = 2
                 }
                 Button("ジャズ") {
-                    band0 = 3; band1 = 2; band2 = 0; band3 = 2; band4 = 3; bassBoost = 2
+                    band0 = 3; band1 = 3; band2 = 2; band3 = 1; band4 = 0; band5 = 0; band6 = 1; band7 = 2; band8 = 3; band9 = 3; bassBoost = 2
                 }
                 Button("クラシック") {
-                    band0 = 2; band1 = 1; band2 = 0; band3 = 1; band4 = 2; bassBoost = 0
+                    band0 = 2; band1 = 2; band2 = 1; band3 = 0; band4 = 0; band5 = 0; band6 = 0; band7 = 1; band8 = 2; band9 = 2; bassBoost = 0
                 }
                 Button("ダンス") {
-                    band0 = 7; band1 = 4; band2 = 0; band3 = 2; band4 = 5; bassBoost = 6
+                    band0 = 7; band1 = 7; band2 = 5; band3 = 2; band4 = 0; band5 = 0; band6 = 1; band7 = 3; band8 = 5; band9 = 5; bassBoost = 6
                 }
                 Button("ラウドネス") {
-                    band0 = 6; band1 = 2; band2 = -1; band3 = 2; band4 = 6; bassBoost = 4
+                    band0 = 6; band1 = 6; band2 = 3; band3 = 0; band4 = -1; band5 = 0; band6 = 1; band7 = 3; band8 = 5; band9 = 6; bassBoost = 4
                 }
                 Button("低音カット") {
-                    band0 = -8; band1 = -4; band2 = 0; band3 = 0; band4 = 0; bassBoost = 0
+                    band0 = -10; band1 = -8; band2 = -5; band3 = -2; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 0
                 }
                 Button("高音カット") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = -4; band4 = -8; bassBoost = 0
+                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = -2; band7 = -4; band8 = -6; band9 = -10; bassBoost = 0
                 }
             } header: {
                 Text("プリセット")

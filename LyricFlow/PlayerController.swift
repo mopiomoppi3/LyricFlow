@@ -46,7 +46,7 @@ final class AudioLevelBox {
     var slowEnvelope: Double = 0
     /// Biquad state per channel per band (x1,x2,y1,y2).
     var eqState: [[[Double]]] = Array(
-        repeating: Array(repeating: [0, 0, 0, 0], count: 5), count: 2)
+        repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
     func store(_ rms: Double) {
         lock.lock(); value = rms; lock.unlock()
     }
@@ -695,15 +695,15 @@ final class PlayerController: ObservableObject {
                 // 5-band peaking EQ from Settings
                 // (gains in dB, keys eqBand0...eqBand4).
                 let defaults = UserDefaults.standard
-                var gains = (0..<5).map {
+                var gains = (0..<10).map {
                     defaults.double(forKey: "eqBand\($0)")
                 }
                 let bassBoost = defaults.double(forKey: "bassBoost")
                 gains[0] += bassBoost
                 gains[1] += bassBoost * 0.5
-                let freqs = [60.0, 230.0, 910.0, 3600.0, 14000.0]
+                let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
                 var coeffs: [[Double]] = []
-                for band in 0..<5 {
+                for band in 0..<10 {
                     let gain = gains[band]
                     if abs(gain) < 0.1 {
                         coeffs.append([1, 0, 0, 0, 0])
@@ -733,7 +733,7 @@ final class PlayerController: ObservableObject {
                     for i in 0..<n {
                         var x = Double(samples[i])
                         if channel < 2 {
-                            for band in 0..<5 {
+                            for band in 0..<10 {
                                 let c = coeffs[band]
                                 if c[1] == 0 && c[2] == 0 { continue }
                                 var st = box.eqState[channel][band]

@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.2
+
+- 10-band equalizer.
+- イコライザを10バンドにしました。
+
 ## v3.1
 
 - Credits line format.
