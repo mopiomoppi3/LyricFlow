@@ -14,6 +14,7 @@ enum AppSettings {
     static let routeNameVisibleKey = "routeNameVisible"
     static let crossfadeSecondsKey = "crossfadeSeconds"
     static let showDotsKey = "showInterludeDots"
+    static let audioQualityKey = "audioQuality"
 
     /// Clears the disposable caches: the URL cache
     /// (artwork and page downloads) and the scraped

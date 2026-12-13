@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.routeNameVisibleKey) private var routeNameVisible: Bool = true
     @AppStorage(AppSettings.airpodsIconKey) private var airpodsIconChoice: String = "pro1"
     @AppStorage(AppSettings.crossfadeSecondsKey) private var crossfadeSeconds: Double = 4
+    @AppStorage(AppSettings.audioQualityKey) private var audioQuality: String = "high"
     @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClearHistory = false
@@ -81,6 +82,11 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("音質", selection: $audioQuality) {
+                        Text("高音質").tag("high")
+                        Text("標準").tag("standard")
+                        Text("低音質（データ節約）").tag("low")
+                    }
                     Toggle("音量を自動調整", isOn: $soundCheck)
                     TextField("AirPods の名前", text: $airPodsName)
                         .autocorrectionDisabled()

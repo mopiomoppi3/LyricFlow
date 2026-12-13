@@ -747,6 +747,14 @@ final class PlayerController: ObservableObject {
                 }
             }
         }
+        switch UserDefaults.standard.string(forKey: "audioQuality") ?? "high" {
+        case "low":
+            item.preferredPeakBitRate = 64_000
+        case "standard":
+            item.preferredPeakBitRate = 128_000
+        default:
+            item.preferredPeakBitRate = 0
+        }
         player.replaceCurrentItem(with: item)
         if crossfadeEnabled, fadeInPending {
             // Start silent; the clock observer ramps the

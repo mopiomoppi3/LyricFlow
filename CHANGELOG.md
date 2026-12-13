@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.57
+
+- Audio quality option in Settings: high, standard, or low (data saving). Applies from the next track.
+- 設定に音質オプション（高音質／標準／低音質）を追加しました。次の曲から反映されます。
+
 ## v1.56
 
 - iPad landscape: artwork and controls on the left, lyrics on the right, like Apple Music.
