@@ -381,6 +381,8 @@ struct SettingsView: View {
 
 
 
+}
+
 private struct EqualizerView: View {
     @AppStorage("eqBand0") private var band0: Double = 0
     @AppStorage("eqBand1") private var band1: Double = 0
