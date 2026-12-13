@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.7
+
+- Library menu: playlists, artists, albums, songs.
+- ライブラリのメニューをプレイリスト・アーティスト・アルバム・曲にしました。
+
 ## v2.6
 
 - Taller library menu rows.

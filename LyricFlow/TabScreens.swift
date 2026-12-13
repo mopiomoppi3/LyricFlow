@@ -584,24 +584,26 @@ struct LibraryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    libraryMenuRow(icon: "star.fill", title: "お気に入り") {
-                        LibrarySongListView(kind: .favorites)
+                    libraryMenuRow(icon: "music.note.list", title: "プレイリスト") {
+                        LibraryPlaylistListView()
                     }
                     Divider()
                         .padding(.leading, 56)
-                    libraryMenuRow(icon: "clock.fill", title: "最近再生した曲") {
-                        LibrarySongListView(kind: .history)
+                    libraryMenuRow(icon: "music.mic", title: "アーティスト") {
+                        LibraryArtistListView()
                     }
                     Divider()
                         .padding(.leading, 56)
-                    libraryMenuRow(icon: "rectangle.stack.fill", title: "アルバム") {
+                    libraryMenuRow(icon: "rectangle.stack", title: "アルバム") {
                         LibraryAlbumListView()
                     }
                     Divider()
                         .padding(.leading, 56)
-                    libraryMenuRow(icon: "chart.bar.fill", title: "リプレイ") {
-                        ReplayView()
+                    libraryMenuRow(icon: "music.note", title: "曲") {
+                        LibrarySongListView(kind: .all)
                     }
+                    Divider()
+                        .padding(.leading, 56)
 
                     // One grid for everything kept in
                     // the library: the favourites
@@ -750,7 +752,7 @@ struct LibraryView: View {
     private func menuRow(icon: String, title: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.body)
+                .font(.system(size: 20))
                 .foregroundStyle(accent)
                 .frame(width: 28)
             Text(title)
@@ -1111,6 +1113,108 @@ struct LocalPlaylistPageView: View {
 /// Albums added from the album page's add button,
 /// listed in the library; tapping one reopens its
 /// page, swiping removes it.
+
+struct LibraryPlaylistListView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+
+    var body: some View {
+        List {
+            NavigationLink {
+                LocalPlaylistPageView(source: .favorites)
+            } label: {
+                HStack(spacing: 12) {
+                    FavouritesArtworkView()
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("お気に入り")
+                        Text("\(library.favorites.count)曲")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            ForEach(library.userPlaylists) { playlist in
+                NavigationLink {
+                    LocalPlaylistPageView(source: .user(playlist.id))
+                } label: {
+                    HStack(spacing: 12) {
+                        UserPlaylistArtworkView(track: playlist.tracks.first)
+                            .frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(playlist.name)
+                                .lineLimit(1)
+                            Text("\(playlist.tracks.count)曲")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("プレイリスト")
+        .floatingChromeInset(player: player)
+    }
+}
+
+struct LibraryArtistListView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+
+    private var artists: [(name: String, tracks: [Track])] {
+        var seen = Set<String>()
+        let all = (library.favorites + library.history).filter { seen.insert($0.videoId).inserted }
+        return Dictionary(grouping: all, by: { $0.artist })
+            .map { (name: $0.key, tracks: $0.value) }
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        List {
+            if artists.isEmpty {
+                Text("アーティストはまだありません")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(artists, id: \.name) { artist in
+                NavigationLink {
+                    List {
+                        ForEach(artist.tracks) { track in
+                            SongRow(track: track, queue: artist.tracks)
+                        }
+                    }
+                    .navigationTitle(artist.name)
+                    .floatingChromeInset(player: player)
+                } label: {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(Color.secondary.opacity(0.15))
+                            Image(systemName: "person.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(artist.name)
+                                .lineLimit(1)
+                            Text("\(artist.tracks.count)曲")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("アーティスト")
+        .floatingChromeInset(player: player)
+    }
+}
+
 struct LibraryAlbumListView: View {
     @EnvironmentObject private var library: LibraryStore
 
@@ -1167,6 +1271,7 @@ struct LibrarySongListView: View {
     enum Kind {
         case favorites
         case history
+        case all
     }
 
     var kind: Kind
@@ -1174,11 +1279,21 @@ struct LibrarySongListView: View {
     @EnvironmentObject private var player: PlayerController
 
     private var tracks: [Track] {
-        kind == .favorites ? library.favorites : library.history
+        switch kind {
+        case .favorites: return library.favorites
+        case .history: return library.history
+        case .all:
+            var seen = Set<String>()
+            return (library.favorites + library.history).filter { seen.insert($0.videoId).inserted }
+        }
     }
 
     private var title: String {
-        kind == .favorites ? "お気に入り" : "最近再生した曲"
+        switch kind {
+        case .favorites: return "お気に入り"
+        case .history: return "最近再生した曲"
+        case .all: return "曲"
+        }
     }
 
     private var emptyMessage: String {
