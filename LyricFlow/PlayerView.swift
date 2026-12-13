@@ -745,13 +745,10 @@ struct PlayerView: View {
                     DolbyMark()
                         .frame(width: 14, height: 9)
                     Text("Dolby Atmos")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 12, weight: .medium))
                 }
-                .foregroundStyle(.white.opacity(0.75))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
-                    .offset(y: 2)
+                .foregroundStyle(.white.opacity(0.6))
+                    .offset(y: 1)
                     .allowsHitTesting(false)
             }
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.60
+
+- The Dolby Atmos label matches Apple Music: plain logo and text, no pill background.
+- Dolby AtmosラベルをApple Musicと同じ、背景なしのロゴと文字だけにしました。
+
 ## v1.59
 
 - The Dolby Atmos label now carries the double-D mark.
