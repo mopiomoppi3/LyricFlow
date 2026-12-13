@@ -2165,9 +2165,9 @@ struct PlayerBackgroundView: View {
             }
             LinearGradient(
                 colors: [
-                    Color.black.opacity(0.10),
-                    Color.black.opacity(0.18),
-                    Color.black.opacity(0.36)
+                    Color.black.opacity(softened ? 0.18 : 0.10),
+                    Color.black.opacity(softened ? 0.28 : 0.18),
+                    Color.black.opacity(softened ? 0.48 : 0.36)
                 ],
                 startPoint: .top,
                 endPoint: .bottom

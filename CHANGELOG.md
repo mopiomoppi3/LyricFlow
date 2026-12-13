@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.0
+
+- Non-lyrics background back to the earlier look.
+- 歌詞モード以外の背景を以前の見た目に戻しました。
+
 ## v3.9
 
 - Brighter background.
