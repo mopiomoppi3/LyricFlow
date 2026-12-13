@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.59
+
+- The Dolby Atmos label now carries the double-D mark.
+- Dolby Atmosラベルにロゴマークを付けました。
+
 ## v1.58
 
 - A Dolby Atmos label appears under the seek bar while AirPods are the output.

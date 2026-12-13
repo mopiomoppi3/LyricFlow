@@ -713,15 +713,41 @@ struct PlayerView: View {
     /// the bar — never the rest of the player, whose
     /// menus must stay tappable during playback (the
     /// user's prescribed fix, 2026-12-08).
+    private struct DolbyMark: View {
+        var body: some View {
+            Canvas { context, size in
+                let r = size.height / 2
+                var left = Path()
+                left.move(to: CGPoint(x: size.width / 2 - 0.5, y: 0))
+                left.addArc(center: CGPoint(x: size.width / 2 - 0.5, y: r),
+                            radius: r, startAngle: .degrees(-90),
+                            endAngle: .degrees(90), clockwise: true)
+                left.closeSubpath()
+                var right = Path()
+                right.move(to: CGPoint(x: size.width / 2 + 0.5, y: 0))
+                right.addArc(center: CGPoint(x: size.width / 2 + 0.5, y: r),
+                             radius: r, startAngle: .degrees(-90),
+                             endAngle: .degrees(90), clockwise: false)
+                right.closeSubpath()
+                context.fill(left, with: .foreground)
+                context.fill(right, with: .foreground)
+            }
+        }
+    }
+
     private var progressSection: some View {
         ZStack(alignment: .bottom) {
             ProgressSection(clock: player.clock, duration: player.duration) { target in
                 player.seek(to: target)
             }
             if isAirPodsOutput {
-                Text("Dolby Atmos")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                HStack(spacing: 4) {
+                    DolbyMark()
+                        .frame(width: 14, height: 9)
+                    Text("Dolby Atmos")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
