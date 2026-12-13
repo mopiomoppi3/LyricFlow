@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.1
+
+- Fix audio download 403 with ranged fetching.
+- 音声ダウンロードの403を修正しました。
+
 ## v2.0
 
 - Bold lyrics and queue icons.

@@ -887,19 +887,34 @@ final class PlayerController: ObservableObject {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             return fileURL
         }
-        var request = URLRequest(url: remoteURL)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let (downloadedURL, response) = try await URLSession.shared.download(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw InnertubeError.badResponse("Audio download returned HTTP \(http.statusCode)")
+        // googlevideo answers range requests but 403s a plain full GET,
+        // so fetch in 1 MB ranges and assemble.
+        let chunk = 1_048_576
+        var data = Data()
+        var total: Int? = nil
+        while total == nil || data.count < total! {
+            var request = URLRequest(url: remoteURL)
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue("bytes=\(data.count)-\(data.count + chunk - 1)", forHTTPHeaderField: "Range")
+            let (part, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
+                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                throw InnertubeError.badResponse("Audio download returned HTTP \(code)")
+            }
+            if total == nil, let range = http.value(forHTTPHeaderField: "Content-Range"),
+               let slash = range.lastIndex(of: "/"), let n = Int(range[range.index(after: slash)...]) {
+                total = n
+            }
+            if part.isEmpty { break }
+            data.append(part)
+            if http.statusCode == 200 { break }
         }
-        let size = (try? FileManager.default.attributesOfItem(atPath: downloadedURL.path)[.size] as? Int) ?? 0
-        AppLog.log("ダウンロード本体: \(size) bytes")
-        if size < 50_000 {
-            throw InnertubeError.badResponse("Audio download suspiciously small (\(size) bytes)")
+        AppLog.log("ダウンロード本体: \(data.count) bytes")
+        if data.count < 50_000 {
+            throw InnertubeError.badResponse("Audio download suspiciously small (\(data.count) bytes)")
         }
         try? FileManager.default.removeItem(at: fileURL)
-        try FileManager.default.moveItem(at: downloadedURL, to: fileURL)
+        try data.write(to: fileURL)
         return fileURL
     }
 
