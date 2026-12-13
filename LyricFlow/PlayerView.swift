@@ -744,10 +744,6 @@ struct PlayerView: View {
                 }
                 .foregroundStyle(.white.opacity(0.6))
             }
-            Text(AppSettings.currentAudioQuality() == "low" ? "低音質"
-                 : AppSettings.currentAudioQuality() == "standard" ? "標準" : "高音質")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
             }
             .offset(y: 1)
             .allowsHitTesting(false)

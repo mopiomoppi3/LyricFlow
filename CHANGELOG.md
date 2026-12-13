@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.90
+
+- Removed the audio quality label from the player.
+- プレイヤーの音質表示を消しました。
+
 ## v1.89
 
 - Settings pages build fix.
