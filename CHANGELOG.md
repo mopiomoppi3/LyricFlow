@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.93
+
+- Settings list restyled after Spotify.
+- 設定リストをSpotify風にしました。
+
 ## v1.92
 
 - More equalizer presets.

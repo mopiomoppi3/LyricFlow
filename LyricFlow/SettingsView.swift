@@ -257,44 +257,48 @@ struct SettingsView: View {
 
     }
 
+
+    private func settingsRow<Destination: View>(icon: String, title: String, subtitle: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .regular))
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                    Text(subtitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                NavigationLink {
-                    settingsPage1
-                } label: {
-                    Label("見た目", systemImage: "paintpalette")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観") { settingsPage1 }
+                    settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 }
+                    settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 }
+                    settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "5バンド・プリセット") { settingsPage7 }
+                    settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 }
+                    settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 }
+                    settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 }
                 }
-                NavigationLink {
-                    settingsPage2
-                } label: {
-                    Label("歌詞", systemImage: "text.quote")
-                }
-                NavigationLink {
-                    settingsPage3
-                } label: {
-                    Label("再生", systemImage: "play.circle")
-                }
-                NavigationLink {
-                    settingsPage4
-                } label: {
-                    Label("YouTube", systemImage: "person.crop.circle")
-                }
-                NavigationLink {
-                    settingsPage5
-                } label: {
-                    Label("データと情報", systemImage: "externaldrive")
-                }
-                NavigationLink {
-                    settingsPage6
-                } label: {
-                    Label("エラーログ", systemImage: "doc.text")
-                }
-                NavigationLink {
-                    settingsPage7
-                } label: {
-                    Label("イコライザ", systemImage: "slider.horizontal.3")
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
             .navigationTitle("設定")
             .toolbar {
