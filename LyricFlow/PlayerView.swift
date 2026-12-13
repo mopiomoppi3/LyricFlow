@@ -2144,7 +2144,7 @@ struct PlayerBackgroundView: View {
                             }
                         }
                     }
-                    .scaleEffect(1.0 + clock.audioLevel * (softened ? 0 : 0.22))
+                    .scaleEffect(1.0 + clock.audioLevel * (softened ? 0 : 0.10))
                 }
                 .blur(radius: softened ? 40 : 0)
                 .animation(.easeInOut(duration: 0.5), value: softened)

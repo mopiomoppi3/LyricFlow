@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.6
+
+- Smaller background pulse.
+- 背景の鼓動を小さくしました。
+
 ## v3.5
 
 - EQ headroom and soft limiter, preamp, custom presets, album artwork on cards and rows.
