@@ -730,6 +730,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// own saved value when one exists, else the global
     /// Settings offset (resolved by LyricsView).
     var timingOffset: Double = 0
+    var focusTopFraction: CGFloat? = nil
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
@@ -1108,11 +1109,11 @@ struct SyncedLyricsScroller: View, Equatable {
                     // slot: without it the scroll range runs out
                     // near the end of the song and the active line
                     // stops below its pinned position.
-                    .padding(.bottom, max(geo.size.height - focusSlotHeight, 60))
+                    .padding(.bottom, max(geo.size.height - (focusTopFraction.map { geo.size.height * $0 } ?? focusSlotHeight), 60))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .mask(edgeFadeMask)
-                .contentMargins(.top, focusSlotHeight, for: .scrollContent)
+                .contentMargins(.top, focusTopFraction.map { geo.size.height * $0 } ?? focusSlotHeight, for: .scrollContent)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 10)
                         .onChanged { _ in

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.66
+
+- iPad landscape: the highlighted lyric sits level with the artwork centre.
+- Dolby mark replaced with the cropped logo image.
+- iPad横向きでは、ハイライト位置がジャケットの真ん中あたりになりました。
+- Dolbyのロゴを切り取った画像に差し替えました。
+
 ## v1.65
 
 - Device name centred between the route glyph and the bottom edge.
