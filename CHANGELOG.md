@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0
+
+- Bold lyrics and queue icons.
+- 歌詞・キューのアイコンをBoldにしました。
+
 ## v1.99
 
 - Bolder lyrics and queue icons.
