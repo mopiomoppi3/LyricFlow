@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.82
+
+- Lyrics fill the screen again when controls auto-hide.
+- コントロールが消えたときに歌詞が下まで表示されるようになりました。
+
 ## v1.81
 
 - Settings is now a list with pages, plus a 5-band equalizer; audio quality shown in the player.
