@@ -213,7 +213,7 @@ struct SettingsView: View {
             .sheet(item: $exportFile) { file in
                 ShareSheet(items: [file.url])
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .data, .item]) { result in
                 switch result {
                 case .success(let url):
                     let scoped = url.startAccessingSecurityScopedResource()

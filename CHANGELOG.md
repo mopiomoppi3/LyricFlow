@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.55
+
+- Fixed the backup file picker refusing to open the exported file.
+- バックアップのファイル選択で、書き出したファイルを開けない問題を直しました。
+
 ## v1.54
 
 - Restored the removal of a lone composer-name or credit line at the start of the lyrics, lost in the v1.51 rollback.
