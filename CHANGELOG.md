@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.79
+
+- Dolby mark frame matches its actual aspect.
+- Dolbyのロゴの枠を実際の比率に合わせました。
+
 ## v1.78
 
 - Dolby Atmos label back to original size.
