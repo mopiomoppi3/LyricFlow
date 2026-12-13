@@ -744,8 +744,8 @@ struct PlayerView: View {
                 HStack(spacing: 4) {
                     DolbyMark()
                         .frame(width: 14, height: 9)
-                    Text("Dolby Atmos")
-                        .font(.system(size: 12, weight: .medium))
+                    Text("Dolby").font(.system(size: 12, weight: .semibold))
+                        + Text(" Atmos").font(.system(size: 12, weight: .regular))
                 }
                 .foregroundStyle(.white.opacity(0.6))
                     .offset(y: 1)

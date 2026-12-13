@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.61
+
+- Dolby in semibold, Atmos in regular, matching the wordmark weights.
+- Dolbyを太め、Atmosを細めにしてロゴの太さに合わせました。
+
 ## v1.60
 
 - The Dolby Atmos label matches Apple Music: plain logo and text, no pill background.
