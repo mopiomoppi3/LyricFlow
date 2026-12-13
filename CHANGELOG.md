@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.69
+
+- Dolby mark sized to match the wordmark.
+- Dolbyのロゴの大きさを文字に合わせました。
+
 ## v1.68
 
 - Pale washed-out colours no longer become background pools.
