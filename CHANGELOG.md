@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.96
+
+- Bluetooth speaker icon in the player.
+- Bluetooth接続時にスピーカーマークが出るようになりました。
+
 ## v1.95
 
 - Wired headphones icon in the player.

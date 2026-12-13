@@ -958,6 +958,11 @@ struct PlayerView: View {
                         .font(.system(size: 22))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
+                } else if outputIsBluetooth {
+                    Image(systemName: "speaker.bluetooth.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: 20))
