@@ -735,11 +735,11 @@ struct PlayerView: View {
                 player.seek(to: target)
             }
             if isAirPodsOutput {
-                HStack(alignment: .center, spacing: 3) {
+                HStack(alignment: .center, spacing: 4) {
                     DolbyMark()
-                        .frame(width: 14, height: 8.5)
-                    Text("Dolby").font(.system(size: 12, weight: .semibold))
-                        + Text("\u{2009}Atmos").font(.system(size: 12, weight: .medium))
+                        .frame(width: 17.5, height: 10.6)
+                    Text("Dolby").font(.system(size: 15, weight: .semibold))
+                        + Text("\u{2009}Atmos").font(.system(size: 15, weight: .medium))
                 }
                 .foregroundStyle(.white.opacity(0.6))
                     .offset(y: 1)

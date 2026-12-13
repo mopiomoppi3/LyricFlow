@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.76
+
+- Dolby Atmos label 1.25x larger.
+- Dolby Atmosの表示を1.25倍大きくしました。
+
 ## v1.75
 
 - Bass pulse much stronger in lyrics mode.
