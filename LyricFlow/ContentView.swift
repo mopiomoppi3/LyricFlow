@@ -396,6 +396,7 @@ struct MiniPlayerAccessory: View {
                             .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 // The transport cluster is its own tight
                 // HStack: inside the row's spacing-10 stack
@@ -515,6 +516,7 @@ struct MiniPlayerBar: View {
                             .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Button {
                     player.togglePlayPause()

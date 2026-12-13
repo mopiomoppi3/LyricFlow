@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.67
+
+- Mini player artist name no longer truncates early.
+- ミニプレイヤーのアーティスト名が途中で切れる問題を直しました。
+
 ## v1.66
 
 - iPad landscape: the highlighted lyric sits level with the artwork centre.
