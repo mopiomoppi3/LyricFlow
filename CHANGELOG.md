@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.8
+
+- Interlude dots anchored on their peak centre.
+- 間奏ドットの中心を最大時の中心に固定しました。
+
 ## v3.7
 
 - Background colours migrate with each kick.
