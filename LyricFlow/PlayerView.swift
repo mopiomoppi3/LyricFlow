@@ -118,7 +118,7 @@ struct PlayerView: View {
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo))
                             morphTitle(track: track, bigTop: 8 + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: artworkCornerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
-                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (controlsHidden ? 29 : 331), 0), alignment: .top)
+                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0), alignment: .top)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -167,7 +167,7 @@ struct PlayerView: View {
                         // opens the space it lives in
                         // without moving any content (the
                         // frame is top-aligned).
-                        .frame(height: controlsHidden ? 0 : (shownRouteName == nil ? 302 : 318), alignment: .top)
+                        .frame(height: shownRouteName == nil ? 302 : 318, alignment: .top)
                         .clipped()
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3
+
+- No layout shift when controls hide.
+- コントロール表示切替でUIが上下しないようにしました。
+
 ## v4.2
 
 - Track duration no longer doubled.
