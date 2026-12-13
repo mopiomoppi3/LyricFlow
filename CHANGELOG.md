@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.5
+
+- Lyrics and queue icons back to regular weight.
+- 歌詞・キューのアイコンを通常の太さに戻しました。
+
 ## v2.4
 
 - Show a "copied" toast sliding up from the bottom when copying the error log.
