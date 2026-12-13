@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.73
+
+- Dolby mark aligned with the wordmark.
+- Dolbyのロゴの位置と大きさを文字に合わせました。
+
 ## v1.72
 
 - Outside lyrics mode the background is the plain v1.18 gradient again.
