@@ -14,6 +14,7 @@ struct LyricsView: View {
     var state: LyricsLoadState
     var player: PlayerController
     var transparentBackground: Bool = false
+    var focusTopFraction: CGFloat? = nil
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -133,7 +134,8 @@ struct LyricsView: View {
             player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek,
-            timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset
+            timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset,
+            focusTopFraction: focusTopFraction
         )
         .equatable()
         .id(track?.videoId ?? "")
