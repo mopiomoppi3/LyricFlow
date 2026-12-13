@@ -2086,7 +2086,7 @@ struct PlayerBackgroundView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            if !palette.isEmpty {
+            if !palette.isEmpty && !softened {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.72
+
+- Outside lyrics mode the background is the plain v1.18 gradient again.
+- 歌詞モード以外の背景をv1.18のグラデーションに戻しました。
+
 ## v1.71
 
 - Bass pulse only in lyrics mode, stronger there; no pulse outside lyrics mode.
