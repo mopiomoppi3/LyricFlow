@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.7
+
+- Background colours migrate with each kick.
+- 鼓動のたびに背景の色が少しずつ移動します。
+
 ## v3.6
 
 - Smaller background pulse.

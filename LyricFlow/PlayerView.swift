@@ -2084,6 +2084,8 @@ struct PlayerBackgroundView: View {
     /// Outside lyrics mode the background is blurred
     /// further (the user's request, 2026-12-12).
     var softened: Bool
+    @State private var pulseShift: Double = 0
+    @State private var lastLevel: Double = 0
 
     /// One wandering pool: which palette colour, home
     /// position as screen fractions, size relative to
@@ -2134,7 +2136,7 @@ struct PlayerBackgroundView: View {
             )
             if !palette.isEmpty && !softened {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let t = timeline.date.timeIntervalSinceReferenceDate + pulseShift
                     GeometryReader { geo in
                         ZStack {
                             ForEach(Array(pools.enumerated()), id: \.offset) { _, pool in
@@ -2172,6 +2174,14 @@ struct PlayerBackgroundView: View {
             )
         }
         .allowsHitTesting(false)
+        .onChange(of: clock.audioLevel) { _, level in
+            // Each kick nudges the colour drift forward a
+            // little, so the pools keep migrating.
+            if level > lastLevel {
+                pulseShift += (level - lastLevel) * 6
+            }
+            lastLevel = level
+        }
         .animation(.easeInOut(duration: 0.6), value: dominantColor)
         .animation(.easeInOut(duration: 0.6), value: trackId)
     }
