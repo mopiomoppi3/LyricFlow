@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.71
+
+- Bass pulse only in lyrics mode, stronger there; no pulse outside lyrics mode.
+- 低音の反応は歌詞モードの時だけにしました。
+
 ## v1.70
 
 - Stronger bass pulse outside lyrics mode; lyrics-mode background unchanged.
