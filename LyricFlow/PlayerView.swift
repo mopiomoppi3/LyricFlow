@@ -974,7 +974,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
                         .frame(width: 130)
-                        .offset(y: 15)
+                        .offset(y: 10)
                         .allowsHitTesting(false)
                 }
             }

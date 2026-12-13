@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.65
+
+- Device name centred between the route glyph and the bottom edge.
+- デバイス名をマークと下端の真ん中にしました。
+
 ## v1.64
 
 - Favourite toggle from the system Now Playing controls (lock screen / Dynamic Island where shown).
