@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.63
+
+- Narrower gap between Dolby and Atmos; Atmos at medium weight.
+- DolbyとAtmosの間隔を狭め、Atmosの太さを中間にしました。
+
 ## v1.62
 
 - Fixed the Dolby double-D mark, which was drawn facing the wrong way.

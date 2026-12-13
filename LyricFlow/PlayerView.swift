@@ -745,7 +745,7 @@ struct PlayerView: View {
                     DolbyMark()
                         .frame(width: 14, height: 9)
                     Text("Dolby").font(.system(size: 12, weight: .semibold))
-                        + Text(" Atmos").font(.system(size: 12, weight: .regular))
+                        + Text("\u{2009}Atmos").font(.system(size: 12, weight: .medium))
                 }
                 .foregroundStyle(.white.opacity(0.6))
                     .offset(y: 1)
