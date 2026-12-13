@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.1
+
+- Non-lyrics background is the plain dominant-colour gradient again.
+- 通常時の背景を単色グラデーションに戻しました。
+
 ## v4.0
 
 - Non-lyrics background back to the earlier look.
