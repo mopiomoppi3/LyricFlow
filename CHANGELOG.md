@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.62
+
+- Fixed the Dolby double-D mark, which was drawn facing the wrong way.
+- Dolbyのロゴマークの向きを直しました。
+
 ## v1.61
 
 - Dolby in semibold, Atmos in regular, matching the wordmark weights.

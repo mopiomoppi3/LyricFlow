@@ -721,13 +721,13 @@ struct PlayerView: View {
                 left.move(to: CGPoint(x: size.width / 2 - 0.5, y: 0))
                 left.addArc(center: CGPoint(x: size.width / 2 - 0.5, y: r),
                             radius: r, startAngle: .degrees(-90),
-                            endAngle: .degrees(90), clockwise: true)
+                            endAngle: .degrees(90), clockwise: false)
                 left.closeSubpath()
                 var right = Path()
                 right.move(to: CGPoint(x: size.width / 2 + 0.5, y: 0))
                 right.addArc(center: CGPoint(x: size.width / 2 + 0.5, y: r),
                              radius: r, startAngle: .degrees(-90),
-                             endAngle: .degrees(90), clockwise: false)
+                             endAngle: .degrees(90), clockwise: true)
                 right.closeSubpath()
                 context.fill(left, with: .foreground)
                 context.fill(right, with: .foreground)
