@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.92
+
+- More equalizer presets.
+- イコライザのプリセットを増やしました。
+
 ## v1.91
 
 - Background now reacts to the kick: direct streams are preferred so the audio tap works.

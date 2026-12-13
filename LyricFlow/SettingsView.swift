@@ -418,6 +418,30 @@ private struct EqualizerView: View {
                 Button("ボーカル") {
                     band0 = -2; band1 = 0; band2 = 4; band3 = 3; band4 = 0
                 }
+                Button("ロック") {
+                    band0 = 5; band1 = 3; band2 = -2; band3 = 2; band4 = 4
+                }
+                Button("ポップ") {
+                    band0 = 2; band1 = 1; band2 = 2; band3 = 3; band4 = 2
+                }
+                Button("ジャズ") {
+                    band0 = 3; band1 = 2; band2 = 0; band3 = 2; band4 = 3
+                }
+                Button("クラシック") {
+                    band0 = 2; band1 = 1; band2 = 0; band3 = 1; band4 = 2
+                }
+                Button("ダンス") {
+                    band0 = 7; band1 = 4; band2 = 0; band3 = 2; band4 = 5
+                }
+                Button("ラウドネス") {
+                    band0 = 6; band1 = 2; band2 = -1; band3 = 2; band4 = 6
+                }
+                Button("低音カット") {
+                    band0 = -8; band1 = -4; band2 = 0; band3 = 0; band4 = 0
+                }
+                Button("高音カット") {
+                    band0 = 0; band1 = 0; band2 = 0; band3 = -4; band4 = -8
+                }
             } header: {
                 Text("プリセット")
             }
