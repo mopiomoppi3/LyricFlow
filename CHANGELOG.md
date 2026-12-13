@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.78
+
+- Dolby Atmos label back to original size.
+- Dolby Atmosの表示を元の大きさに戻しました。
+
 ## v1.77
 
 - Lyrics and artwork no longer shift when controls auto-hide.
