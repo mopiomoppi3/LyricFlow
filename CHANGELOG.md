@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.77
+
+- Lyrics and artwork no longer shift when controls auto-hide.
+- 再生コントロールが消えるときに歌詞とジャケットが下がる問題を直しました。
+
 ## v1.76
 
 - Dolby Atmos label 1.25x larger.
