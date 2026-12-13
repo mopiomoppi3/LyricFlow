@@ -416,12 +416,15 @@ private struct EqualizerView: View {
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    Slider(value: $bassBoost, in: 0...12, step: 1)
+                    Slider(value: $bassBoost, in: 0...12, step: 2)
                         .onChange(of: bassBoost) { _, _ in
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         }
+                        .onAppear {
+                            bassBoost = min(max((bassBoost / 2).rounded() * 2, 0), 12)
+                        }
                     HStack {
-                        ForEach([0, 3, 6, 9, 12], id: \.self) { value in
+                        ForEach([0, 2, 4, 6, 8, 10, 12], id: \.self) { value in
                             Text("\(value)")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
@@ -435,40 +438,40 @@ private struct EqualizerView: View {
             }
             Section {
                 Button("フラットに戻す") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0
+                    band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; bassBoost = 0
                 }
                 Button("低音ブースト") {
-                    band0 = 6; band1 = 4; band2 = 0; band3 = 0; band4 = 0
+                    band0 = 6; band1 = 4; band2 = 0; band3 = 0; band4 = 0; bassBoost = 6
                 }
                 Button("高音ブースト") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = 4; band4 = 6
+                    band0 = 0; band1 = 0; band2 = 0; band3 = 4; band4 = 6; bassBoost = 0
                 }
                 Button("ボーカル") {
-                    band0 = -2; band1 = 0; band2 = 4; band3 = 3; band4 = 0
+                    band0 = -2; band1 = 0; band2 = 4; band3 = 3; band4 = 0; bassBoost = 0
                 }
                 Button("ロック") {
-                    band0 = 5; band1 = 3; band2 = -2; band3 = 2; band4 = 4
+                    band0 = 5; band1 = 3; band2 = -2; band3 = 2; band4 = 4; bassBoost = 4
                 }
                 Button("ポップ") {
-                    band0 = 2; band1 = 1; band2 = 2; band3 = 3; band4 = 2
+                    band0 = 2; band1 = 1; band2 = 2; band3 = 3; band4 = 2; bassBoost = 2
                 }
                 Button("ジャズ") {
-                    band0 = 3; band1 = 2; band2 = 0; band3 = 2; band4 = 3
+                    band0 = 3; band1 = 2; band2 = 0; band3 = 2; band4 = 3; bassBoost = 2
                 }
                 Button("クラシック") {
-                    band0 = 2; band1 = 1; band2 = 0; band3 = 1; band4 = 2
+                    band0 = 2; band1 = 1; band2 = 0; band3 = 1; band4 = 2; bassBoost = 0
                 }
                 Button("ダンス") {
-                    band0 = 7; band1 = 4; band2 = 0; band3 = 2; band4 = 5
+                    band0 = 7; band1 = 4; band2 = 0; band3 = 2; band4 = 5; bassBoost = 6
                 }
                 Button("ラウドネス") {
-                    band0 = 6; band1 = 2; band2 = -1; band3 = 2; band4 = 6
+                    band0 = 6; band1 = 2; band2 = -1; band3 = 2; band4 = 6; bassBoost = 4
                 }
                 Button("低音カット") {
-                    band0 = -8; band1 = -4; band2 = 0; band3 = 0; band4 = 0
+                    band0 = -8; band1 = -4; band2 = 0; band3 = 0; band4 = 0; bassBoost = 0
                 }
                 Button("高音カット") {
-                    band0 = 0; band1 = 0; band2 = 0; band3 = -4; band4 = -8
+                    band0 = 0; band1 = 0; band2 = 0; band3 = -4; band4 = -8; bassBoost = 0
                 }
             } header: {
                 Text("プリセット")

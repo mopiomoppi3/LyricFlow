@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2
+
+- Bass Booster now steps by 2 dB (0/2/4/6/8/10/12), and EQ presets set it too.
+- Bass Boosterを2dB刻み（0/2/4/6/8/10/12）にし、EQプリセットでも設定されるようにしました。
+
 ## v2.1
 
 - Fix audio download 403 with ranged fetching.
