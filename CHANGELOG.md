@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.9
+
+- Background pulse now follows kick onsets.
+- 背景の反応をキックの立ち上がりに合わせました。
+
 ## v2.8
 
 - Medium lyrics and queue icons.

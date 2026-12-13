@@ -43,6 +43,7 @@ final class AudioLevelBox {
     /// One-pole lowpass state per channel, audio
     /// thread only.
     var lowpassState: [Double] = [0, 0]
+    var slowEnvelope: Double = 0
     /// Biquad state per channel per band (x1,x2,y1,y2).
     var eqState: [[[Double]]] = Array(
         repeating: Array(repeating: [0, 0, 0, 0], count: 5), count: 2)
@@ -720,7 +721,7 @@ final class PlayerController: ObservableObject {
                     let a2 = 1 - alphaQ / a
                     coeffs.append([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
                 }
-                let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
+                let alpha = 1.0 - exp(-2.0 * Double.pi * 120.0 / box.sampleRate)
                 var sum = 0.0
                 var count = 0
                 for (channel, buffer) in buffers.enumerated() {
@@ -754,7 +755,13 @@ final class PlayerController: ObservableObject {
                     count += n
                 }
                 if count > 0 {
-                    box.store((sum / Double(count)).squareRoot())
+                    let rms = (sum / Double(count)).squareRoot()
+                    // Kick onset only: how far the low end jumps
+                    // above its recent average, so sustained bass
+                    // does not keep the background swollen.
+                    let onset = max(0, rms - box.slowEnvelope * 1.15)
+                    box.slowEnvelope += 0.04 * (rms - box.slowEnvelope)
+                    box.store(onset * 2.2)
                 }
             }
         )
