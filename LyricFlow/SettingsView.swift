@@ -417,6 +417,7 @@ private struct EqualizerView: View {
             } header: {
                 Text("プリセット")
             }
+        }
         .navigationTitle("イコライザ")
         .navigationBarTitleDisplayMode(.inline)
     }
