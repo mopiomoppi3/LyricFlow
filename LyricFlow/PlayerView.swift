@@ -39,6 +39,7 @@ struct PlayerView: View {
     @AppStorage(AppSettings.soundCheckKey) private var soundCheckEnabled: Bool = true
     @State private var outputIsBluetooth: Bool = false
     @State private var outputIsExternal = false
+    @State private var outputIsWired = false
     @StateObject private var routePickerStore = RoutePickerStore()
 
     /// The device's real safe-area insets, read from the
@@ -952,6 +953,11 @@ struct PlayerView: View {
                         .font(.system(size: 24))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
+                } else if outputIsWired {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: 20))
@@ -1241,9 +1247,11 @@ struct PlayerView: View {
                 || portType == .bluetoothHFP
                 || portType == .bluetoothLE
             outputIsExternal = portType != .builtInSpeaker && portType != .builtInReceiver
+            outputIsWired = portType == .headphones
         } else {
             outputIsBluetooth = false
             outputIsExternal = false
+            outputIsWired = false
         }
     }
 

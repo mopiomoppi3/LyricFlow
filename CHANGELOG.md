@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.95
+
+- Wired headphones icon in the player.
+- 有線接続時にヘッドフォンマークが出るようになりました。
+
 ## v1.94
 
 - Bass Booster slider with snap steps and haptics.
