@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.70
+
+- Stronger bass pulse outside lyrics mode; lyrics-mode background unchanged.
+- 歌詞モード以外の背景だけ低音の反応を強くしました。歌詞モードの背景はそのままです。
+
 ## v1.69
 
 - Dolby mark sized to match the wordmark.
