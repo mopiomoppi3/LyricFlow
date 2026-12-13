@@ -762,10 +762,7 @@ struct PlayerView: View {
                 prevBounce += 1
                 player.playPrevious()
             } label: {
-                Image(systemName: "backward.fill")
-                    .symbolEffect(.bounce, value: prevBounce)
-                    .font(.system(size: 30))
-                    .foregroundStyle(.white)
+                SkipGlyph(forward: false, trigger: prevBounce)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -778,10 +775,7 @@ struct PlayerView: View {
                 nextBounce += 1
                 player.playNext()
             } label: {
-                Image(systemName: "forward.fill")
-                    .symbolEffect(.bounce, value: nextBounce)
-                    .font(.system(size: 30))
-                    .foregroundStyle(.white)
+                SkipGlyph(forward: true, trigger: nextBounce)
                     .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
@@ -1398,6 +1392,37 @@ extension UIColor {
 /// at the seam mid-animation and spat out a small flipped
 /// triangle at the right edge, so it was retired (the user's
 /// call, 2026-12-07).
+
+private struct SkipGlyph: View {
+    let forward: Bool
+    let trigger: Int
+    @State private var phase: Double = 0
+
+    var body: some View {
+        ZStack {
+            triangle(offset: -7, opacity: 1)
+            triangle(offset: 7, opacity: 1)
+            triangle(offset: forward ? -21 : 21, opacity: phase)
+        }
+        .rotationEffect(.degrees(forward ? 0 : 180))
+        .onChange(of: trigger) { _, _ in
+            phase = 0
+            withAnimation(.easeOut(duration: 0.18)) { phase = 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                withAnimation(.easeIn(duration: 0.2)) { phase = 0 }
+            }
+        }
+    }
+
+    private func triangle(offset: Double, opacity: Double) -> some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 22, weight: .bold))
+            .foregroundStyle(.white)
+            .opacity(opacity)
+            .offset(x: offset + (forward ? phase * 7 : -phase * 7) * (abs(offset) > 10 ? 1 : 0.4))
+    }
+}
+
 struct PlayPauseMorphButton: View {
     var isPlaying: Bool
     var color: Color

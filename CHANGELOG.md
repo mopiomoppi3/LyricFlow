@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.98
+
+- Previous/next triple-arrow animation.
+- 前へ・次への3つ矢印アニメーションを追加しました。
+
 ## v1.97
 
 - Previous/next buttons bounce when tapped.
