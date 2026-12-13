@@ -393,11 +393,15 @@ private struct EqualizerView: View {
     var body: some View {
         Form {
             Section {
-                eqSlider("60 Hz", value: $band0)
-                eqSlider("230 Hz", value: $band1)
-                eqSlider("910 Hz", value: $band2)
-                eqSlider("3.6 kHz", value: $band3)
-                eqSlider("14 kHz", value: $band4)
+                HStack(alignment: .bottom, spacing: 8) {
+                    mixerColumn("60", value: $band0)
+                    mixerColumn("230", value: $band1)
+                    mixerColumn("910", value: $band2)
+                    mixerColumn("3.6k", value: $band3)
+                    mixerColumn("14k", value: $band4)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             } footer: {
                 Text("再生中の音にそのまま反映されます。")
             }
@@ -422,10 +426,52 @@ private struct EqualizerView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func eqSlider(_ label: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading) {
-            Text("\(label): \(value.wrappedValue, specifier: "%+.0f") dB")
-            Slider(value: value, in: -12...12, step: 1)
+    private func mixerColumn(_ label: String, value: Binding<Double>) -> some View {
+        VStack(spacing: 6) {
+            Text("\(value.wrappedValue, specifier: "%+.0f")")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            MixerSlider(value: value)
+                .frame(width: 44, height: 180)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct MixerSlider: View {
+    @Binding var value: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let height = geo.size.height
+            let fraction = (value + 12) / 24
+            let y = height * (1 - fraction)
+            ZStack {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.25))
+                    .frame(width: 4, height: height)
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 4, height: max(height - y, 0))
+                    .offset(y: y / 2)
+                Circle()
+                    .fill(Color.white)
+                    .shadow(radius: 2, y: 1)
+                    .frame(width: 26, height: 26)
+                    .offset(y: y - height / 2)
+            }
+            .frame(width: geo.size.width, height: height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let f = 1 - min(max(drag.location.y / height, 0), 1)
+                        value = (f * 24 - 12).rounded()
+                    }
+            )
         }
     }
 }

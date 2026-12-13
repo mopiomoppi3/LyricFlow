@@ -755,9 +755,6 @@ final class InnertubeClient {
     /// direct audio/mp4 format.
     private func pickStream(from json: [String: Any]) -> (url: URL, itag: Int?, mimeType: String?, isHLS: Bool)? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
-        if !avoidHLS, let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
-            return (url, nil, "application/vnd.apple.mpegurl", true)
-        }
         var candidates: [[String: Any]] = []
         if let formats = streaming["formats"] as? [[String: Any]] { candidates += formats }
         if let adaptive = streaming["adaptiveFormats"] as? [[String: Any]] { candidates += adaptive }
@@ -781,6 +778,9 @@ final class InnertubeClient {
         }
         if let chosen, let urlString = chosen["url"] as? String, let url = URL(string: urlString) {
             return (url, chosen["itag"] as? Int, chosen["mimeType"] as? String, false)
+        }
+        if !avoidHLS, let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+            return (url, nil, "application/vnd.apple.mpegurl", true)
         }
         return nil
     }

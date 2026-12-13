@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.91
+
+- Background now reacts to the kick: direct streams are preferred so the audio tap works.
+- Mixer-style vertical equalizer sliders.
+- 背景がキックに反応するようになりました。イコライザをミキサー型にしました。
+
 ## v1.90
 
 - Removed the audio quality label from the player.
