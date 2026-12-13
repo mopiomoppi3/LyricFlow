@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.74
+
+- Dolby mark height matches the D cap height.
+- Dolbyのロゴの高さをDの上端と下端に合わせました。
+
 ## v1.73
 
 - Dolby mark aligned with the wordmark.
