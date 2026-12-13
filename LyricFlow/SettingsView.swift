@@ -247,7 +247,6 @@ struct SettingsView: View {
                 Text("再生に失敗したときの詳細（試したクライアントごとの応答など）が時刻つきで記録されます。")
             }
         }
-        }
         .navigationTitle("エラーログ")
         .navigationBarTitleDisplayMode(.inline)
 
@@ -381,8 +380,6 @@ struct SettingsView: View {
     }
 
 
-
-}
 
 private struct EqualizerView: View {
     @AppStorage("eqBand0") private var band0: Double = 0

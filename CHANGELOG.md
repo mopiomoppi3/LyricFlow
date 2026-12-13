@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.87
+
+- Settings pages build fix.
+- 設定ページのビルドエラーを直しました。
+
 ## v1.86
 
 - Settings pages build fix.
