@@ -714,8 +714,20 @@ struct PlayerView: View {
     /// menus must stay tappable during playback (the
     /// user's prescribed fix, 2026-12-08).
     private var progressSection: some View {
-        ProgressSection(clock: player.clock, duration: player.duration) { target in
-            player.seek(to: target)
+        ZStack(alignment: .bottom) {
+            ProgressSection(clock: player.clock, duration: player.duration) { target in
+                player.seek(to: target)
+            }
+            if isAirPodsOutput {
+                Text("Dolby Atmos")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
+                    .offset(y: 2)
+                    .allowsHitTesting(false)
+            }
         }
     }
 

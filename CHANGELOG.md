@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.58
+
+- A Dolby Atmos label appears under the seek bar while AirPods are the output.
+- AirPods接続中はシークバーの下にDolby Atmosのラベルを表示するようになりました。
+
 ## v1.57
 
 - Audio quality option in Settings: high, standard, or low (data saving). Applies from the next track.
