@@ -344,7 +344,6 @@ struct SettingsView: View {
             }
         }
     }
-}
 
 
 

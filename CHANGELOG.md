@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.83
+
+- Build fix for settings pages.
+- 設定ページのビルドエラーを直しました。
+
 ## v1.82
 
 - Lyrics fill the screen again when controls auto-hide.
