@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.8
+
+- Medium lyrics and queue icons.
+- 歌詞・キューのアイコンをMediumにしました。
+
 ## v2.7
 
 - Library menu: playlists, artists, albums, songs.

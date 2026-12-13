@@ -916,14 +916,14 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 16))
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 20))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
@@ -1006,14 +1006,14 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 16))
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 20))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
