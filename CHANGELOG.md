@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.64
+
+- Favourite toggle from the system Now Playing controls (lock screen / Dynamic Island where shown).
+- システムの再生コントロールからお気に入りできるようになりました。
+
 ## v1.63
 
 - Narrower gap between Dolby and Atmos; Atmos at medium weight.
