@@ -27,11 +27,45 @@ struct SettingsView: View {
     @State private var showLog = false
     @State private var logText = ""
     @State private var showYouTubeLogin = false
+    @State private var showCopiedToast = false
+    @State private var copiedToastTask: Task<Void, Never>?
     @State private var exportFile: ExportFile?
     @State private var showImporter = false
     @State private var pendingBackup: LyricFlowBackup?
     @State private var importMessage: String?
     @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+
+    private func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+        copiedToastTask?.cancel()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            showCopiedToast = true
+        }
+        copiedToastTask = Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                showCopiedToast = false
+            }
+        }
+    }
+
+    @ViewBuilder private var copiedToast: some View {
+        if showCopiedToast {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                Text("コピーしました")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(Color(uiColor: .systemBackground))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(Color.primary, in: Capsule())
+            .shadow(radius: 8, y: 2)
+            .padding(.bottom, 24)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
 
     @ViewBuilder private var settingsPage1: some View {
         Form {
@@ -236,7 +270,7 @@ struct SettingsView: View {
                     showLog = true
                 }
                 Button("エラーログをコピー") {
-                    UIPasteboard.general.string = AppLog.text
+                    copyToPasteboard(AppLog.text)
                 }
                 Button("エラーログを消去", role: .destructive) {
                     AppLog.clear()
@@ -301,6 +335,7 @@ struct SettingsView: View {
                 .padding(.top, 8)
             }
             .navigationTitle("設定")
+            .overlay(alignment: .bottom) { copiedToast }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
@@ -368,13 +403,14 @@ struct SettingsView: View {
                     }
                     .navigationTitle("エラーログ")
                     .navigationBarTitleDisplayMode(.inline)
+                    .overlay(alignment: .bottom) { copiedToast }
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("完了") { showLog = false }
                         }
                         ToolbarItem(placement: .cancellationAction) {
                             Button("コピー") {
-                                UIPasteboard.general.string = logText
+                                copyToPasteboard(logText)
                             }
                         }
                     }

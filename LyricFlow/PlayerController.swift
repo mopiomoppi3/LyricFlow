@@ -887,9 +887,12 @@ final class PlayerController: ObservableObject {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             return fileURL
         }
-        // googlevideo answers range requests but 403s a plain full GET,
-        // so fetch in 1 MB ranges and assemble.
-        let chunk = 1_048_576
+        // googlevideo answers range requests but 403s a plain full GET
+        // and also 403s a 1 MB range (measured on device, v2.2 log:
+        // a 2-byte range answers 206 while bytes=0-1048575 answers
+        // 403), so fetch in 256 KB ranges and assemble. If a range is
+        // still refused, halve it and retry the same offset.
+        var chunk = 262_144
         var data = Data()
         var total: Int? = nil
         while total == nil || data.count < total! {
@@ -899,7 +902,12 @@ final class PlayerController: ObservableObject {
             let (part, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-                throw InnertubeError.badResponse("Audio download returned HTTP \(code)")
+                if code == 403, chunk > 65_536 {
+                    chunk /= 2
+                    AppLog.log("ダウンロード: offset \(data.count) で403、範囲を\(chunk) bytesに縮めて再試行")
+                    continue
+                }
+                throw InnertubeError.badResponse("Audio download returned HTTP \(code) at offset \(data.count)")
             }
             if total == nil, let range = http.value(forHTTPHeaderField: "Content-Range"),
                let slash = range.lastIndex(of: "/"), let n = Int(range[range.index(after: slash)...]) {

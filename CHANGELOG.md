@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.4
+
+- Show a "copied" toast sliding up from the bottom when copying the error log.
+- Fetch audio in smaller ranges (256 KB, halving on 403) since googlevideo refuses 1 MB ranges.
+- エラーログをコピーしたとき、下から「コピーしました」が出るようにしました。
+- 音声ダウンロードの範囲を小さくしました（256KB、403ならさらに半分）。
+
 ## v2.3
 
 - Evenly spaced the Bass Booster numbers under the slider.
