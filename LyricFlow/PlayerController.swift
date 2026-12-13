@@ -649,7 +649,7 @@ final class PlayerController: ObservableObject {
 
     private func updateAudioLevel() {
         let target = player.timeControlStatus == .playing
-            ? min(1, audioLevelBox.read() * 6.0) : 0
+            ? min(1, audioLevelBox.read() * 14.0) : 0
         smoothedLevel += (target - smoothedLevel) * (target > smoothedLevel ? 0.55 : 0.14)
         if abs(smoothedLevel - clock.audioLevel) > 0.008 {
             clock.audioLevel = smoothedLevel

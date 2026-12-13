@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.75
+
+- Bass pulse much stronger in lyrics mode.
+- 歌詞モードの低音の反応を強くしました。
+
 ## v1.74
 
 - Dolby mark height matches the D cap height.
