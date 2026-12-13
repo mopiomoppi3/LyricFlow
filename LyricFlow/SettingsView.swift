@@ -558,17 +558,32 @@ private struct MixerSlider: View {
             let fraction = (value + 12) / 24
             let y = height * (1 - fraction)
             ZStack {
-                Capsule()
-                    .fill(Color.secondary.opacity(0.25))
-                    .frame(width: 4, height: height)
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: 4, height: max(height - y, 0))
-                    .offset(y: y / 2)
-                Circle()
-                    .fill(Color.white)
+                // DAW-style fader: slot, tick marks, cap.
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.black.opacity(0.55))
+                    .frame(width: 5, height: height)
+                ForEach(0...12, id: \.self) { i in
+                    Rectangle()
+                        .fill(Color.secondary.opacity(i == 6 ? 0.9 : 0.45))
+                        .frame(width: i == 6 ? 18 : 12, height: 1)
+                        .offset(y: height * CGFloat(i) / 12 - height / 2)
+                }
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.92), Color(white: 0.72), Color(white: 0.88)],
+                            startPoint: .top, endPoint: .bottom))
+                    .overlay(
+                        Rectangle()
+                            .fill(Color.accentColor)
+                            .frame(height: 2)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(Color.black.opacity(0.35), lineWidth: 0.5)
+                    )
                     .shadow(radius: 2, y: 1)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 30, height: 18)
                     .offset(y: y - height / 2)
             }
             .frame(width: geo.size.width, height: height)

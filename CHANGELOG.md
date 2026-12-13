@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.3
+
+- DAW-style EQ faders.
+- イコライザをDAW風フェーダーにしました。
+
 ## v3.2
 
 - 10-band equalizer.
