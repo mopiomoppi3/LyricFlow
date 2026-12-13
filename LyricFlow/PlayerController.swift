@@ -43,6 +43,9 @@ final class AudioLevelBox {
     /// One-pole lowpass state per channel, audio
     /// thread only.
     var lowpassState: [Double] = [0, 0]
+    /// Biquad state per channel per band (x1,x2,y1,y2).
+    var eqState: [[[Double]]] = Array(
+        repeating: Array(repeating: [0, 0, 0, 0], count: 5), count: 2)
     func store(_ rms: Double) {
         lock.lock(); value = rms; lock.unlock()
     }
@@ -688,6 +691,32 @@ final class PlayerController: ObservableObject {
                 // drum and bass (the user's request,
                 // 2026-12-12): a one-pole lowpass around
                 // 150 Hz per channel before measuring.
+                // 5-band peaking EQ from Settings
+                // (gains in dB, keys eqBand0...eqBand4).
+                let defaults = UserDefaults.standard
+                let gains = (0..<5).map {
+                    defaults.double(forKey: "eqBand\($0)")
+                }
+                let freqs = [60.0, 230.0, 910.0, 3600.0, 14000.0]
+                var coeffs: [[Double]] = []
+                for band in 0..<5 {
+                    let gain = gains[band]
+                    if abs(gain) < 0.1 {
+                        coeffs.append([1, 0, 0, 0, 0])
+                        continue
+                    }
+                    let a = pow(10.0, gain / 40.0)
+                    let w = 2.0 * Double.pi * freqs[band] / box.sampleRate
+                    let alphaQ = sin(w) / (2.0 * 1.0)
+                    let cosW = cos(w)
+                    let b0 = 1 + alphaQ * a
+                    let b1 = -2 * cosW
+                    let b2 = 1 - alphaQ * a
+                    let a0 = 1 + alphaQ / a
+                    let a1 = -2 * cosW
+                    let a2 = 1 - alphaQ / a
+                    coeffs.append([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
+                }
                 let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
                 var sum = 0.0
                 var count = 0
@@ -698,6 +727,21 @@ final class PlayerController: ObservableObject {
                     var state = channel < box.lowpassState.count
                         ? box.lowpassState[channel] : 0
                     for i in 0..<n {
+                        var x = Double(samples[i])
+                        if channel < 2 {
+                            for band in 0..<5 {
+                                let c = coeffs[band]
+                                if c[1] == 0 && c[2] == 0 { continue }
+                                var st = box.eqState[channel][band]
+                                let y = c[0] * x + c[1] * st[0] + c[2] * st[1]
+                                    - c[3] * st[2] - c[4] * st[3]
+                                st[1] = st[0]; st[0] = x
+                                st[3] = st[2]; st[2] = y
+                                box.eqState[channel][band] = st
+                                x = y
+                            }
+                            samples[i] = Float(max(-1, min(1, x)))
+                        }
                         state += alpha * (Double(samples[i]) - state)
                         sum += state * state
                     }

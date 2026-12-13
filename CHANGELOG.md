@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.81
+
+- Settings is now a list with pages, plus a 5-band equalizer; audio quality shown in the player.
+- 設定をリスト型のページ分けにし、5バンドのイコライザを追加。プレイヤーに音質を表示します。
+
 ## v1.80
 
 - Separate audio quality settings for Wi-Fi and cellular.
