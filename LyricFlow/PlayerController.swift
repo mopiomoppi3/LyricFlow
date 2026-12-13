@@ -334,6 +334,18 @@ final class PlayerController: ObservableObject {
             Task { @MainActor in self.playPrevious() }
             return .success
         }
+        center.likeCommand.isEnabled = true
+        center.likeCommand.localizedTitle = "お気に入り"
+        center.likeCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            Task { @MainActor in
+                if let track = self.currentTrack, let library = self.library {
+                    library.toggleFavorite(track)
+                    MPRemoteCommandCenter.shared().likeCommand.isActive = library.isFavorite(track)
+                }
+            }
+            return .success
+        }
     }
 
     func select(_ track: Track, library: LibraryStore, queue: [Track] = []) {
