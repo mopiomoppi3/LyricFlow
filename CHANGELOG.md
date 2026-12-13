@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3
+
+- Evenly spaced the Bass Booster numbers under the slider.
+- Bass Boosterの数字の間隔を均等にしました。
+
 ## v2.2
 
 - Bass Booster now steps by 2 dB (0/2/4/6/8/10/12), and EQ presets set it too.

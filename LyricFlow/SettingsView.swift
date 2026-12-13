@@ -423,14 +423,19 @@ private struct EqualizerView: View {
                         .onAppear {
                             bassBoost = min(max((bassBoost / 2).rounded() * 2, 0), 12)
                         }
-                    HStack {
+                    GeometryReader { geo in
+                        let inset: CGFloat = 18
                         ForEach([0, 2, 4, 6, 8, 10, 12], id: \.self) { value in
                             Text("\(value)")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: value == 0 ? .leading : (value == 12 ? .trailing : .center))
+                                .position(
+                                    x: inset + (geo.size.width - inset * 2) * CGFloat(value) / 12,
+                                    y: geo.size.height / 2
+                                )
                         }
                     }
+                    .frame(height: 16)
                 }
                 .padding(.top, 8)
             } footer: {
