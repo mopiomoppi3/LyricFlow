@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.99
+
+- Bolder lyrics and queue icons.
+- 歌詞・キューのアイコンを太くしました。
+
 ## v1.98
 
 - Previous/next triple-arrow animation.
