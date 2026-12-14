@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.0
+
+- Rounder latest-release card.
+- 最新リリースカードの角丸を強めました。
+
 ## v4.9
 
 - Artist photo blur without the elliptical mask.

@@ -2379,7 +2379,7 @@ struct ArtistPageView: View {
                 Spacer()
             }
             .padding(12)
-            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 24))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
