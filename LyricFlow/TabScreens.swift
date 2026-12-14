@@ -2302,7 +2302,7 @@ struct ArtistPageView: View {
                         // wordmarks like LE SSERAFIM's
                         // read small at 340x56 (the
                         // report).
-                        .frame(maxWidth: 358, maxHeight: 66)
+                        .frame(maxWidth: 320, maxHeight: 58)
                 } else {
                     nameText(page)
                 }

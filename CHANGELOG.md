@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.5
+
+- Slightly smaller artist logo.
+- アーティストロゴを少し小さくしました。
+
 ## v4.4
 
 - Artist photo reaches the top edge with no blur or gradient.
