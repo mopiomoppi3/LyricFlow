@@ -2228,12 +2228,12 @@ struct ArtistPageView: View {
             .frame(width: width, height: heroPhotoHeight(width: width))
     }
 
-    private var ellipseMask: some View {
+    private func maskStops(from start: Double) -> some View {
         LinearGradient(
             stops: [
-                .init(color: .clear, location: 0.78),
-                .init(color: .black.opacity(0.1), location: 0.86),
-                .init(color: .black.opacity(0.92), location: 0.96),
+                .init(color: .clear, location: start),
+                .init(color: .black.opacity(0.25), location: start + (1 - start) * 0.35),
+                .init(color: .black.opacity(0.6), location: start + (1 - start) * 0.65),
                 .init(color: .black, location: 1.0)
             ],
             startPoint: .top,
@@ -2258,10 +2258,13 @@ struct ArtistPageView: View {
             // ellipse centred above the photo, so the
             // lower part dissolves in an arc.
             heroImage(width: width, height: photoHeight)
+                .blur(radius: 12)
+                .mask(maskStops(from: 0.55))
+            heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
-                .mask(ellipseMask)
+                .mask(maskStops(from: 0.72))
             tintColor.opacity(0.95)
-                .mask(ellipseMask)
+                .mask(maskStops(from: 0.82))
         }
         .frame(width: width, height: photoHeight)
     }

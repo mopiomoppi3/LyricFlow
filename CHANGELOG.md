@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.5
+
+- Gradual blur at the bottom of artist photos.
+- アーティスト写真の下部を少しずつぼかします。
+
 ## v5.4
 
 - Artist photo tint only at the very bottom.
