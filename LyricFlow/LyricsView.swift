@@ -28,7 +28,7 @@ struct LyricsView: View {
     @State private var backgroundAnimated: Bool = false
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @State private var translations: [Int: String] = [:]
-    @State private var translationConfig: TranslationSession.Configuration?
+    @State private var translationConfig: Any?
 
     // The lyrics screen is intentionally dark in both appearance modes (like Apple Music lyrics).
     private let lyricsTextColor = Color.white
@@ -45,25 +45,39 @@ struct LyricsView: View {
             translations = [:]
             if showTranslation { startTranslation() }
         }
-        .translationTask(translationConfig) { session in
-            guard case .loaded(let result) = state,
-                  let lines = result.syncedLines else { return }
-            let requests = lines.map {
-                TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.index))
-            }
-            if let responses = try? await session.translations(from: requests) {
-                for response in responses {
-                    if let id = response.clientIdentifier, let index = Int(id) {
-                        translations[index] = response.targetText
-                    }
+        .modifier(translationModifier)
+    }
+
+    private var translationModifier: some ViewModifier {
+        if #available(iOS 18.0, *) {
+            return AnyViewModifier(TranslationModifier(config: translationConfig) { session in
+                await runTranslation(session)
+            })
+        }
+        return AnyViewModifier(EmptyModifier())
+    }
+
+    @available(iOS 18.0, *)
+    private func runTranslation(_ session: TranslationSession) async {
+        guard case .loaded(let result) = state,
+              let lines = result.syncedLines else { return }
+        let requests = lines.map {
+            TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.index))
+        }
+        if let responses = try? await session.translations(from: requests) {
+            for response in responses {
+                if let id = response.clientIdentifier, let index = Int(id) {
+                    translations[index] = response.targetText
                 }
             }
         }
     }
 
     private func startTranslation() {
-        translationConfig = TranslationSession.Configuration(
-            target: Locale.Language(identifier: "ja"))
+        if #available(iOS 18.0, *) {
+            translationConfig = TranslationSession.Configuration(
+                target: Locale.Language(identifier: "ja"))
+        }
     }
 
     @ViewBuilder
@@ -2248,4 +2262,29 @@ struct InterludeDotsView: View {
             }
         }
     }
+}
+
+
+@available(iOS 18.0, *)
+private struct TranslationModifier: ViewModifier {
+    var config: Any?
+    var action: (TranslationSession) async -> Void
+    func body(content: Content) -> some View {
+        content.translationTask(config as? TranslationSession.Configuration) { session in
+            await action(session)
+        }
+    }
+}
+
+
+private struct AnyViewModifier: ViewModifier {
+    private let apply: (Content) -> AnyView
+    init<M: ViewModifier>(_ modifier: M) {
+        apply = { AnyView($0.modifier(modifier)) }
+    }
+    func body(content: Content) -> some View { apply(content) }
+}
+
+private struct EmptyModifier: ViewModifier {
+    func body(content: Content) -> some View { content }
 }

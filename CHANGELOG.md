@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.8
+
+- Translation build fix.
+- 翻訳のビルド修正。
+
 ## v5.7
 
 - Optional lyric translation under each line.
