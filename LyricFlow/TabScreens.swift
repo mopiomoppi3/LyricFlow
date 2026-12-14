@@ -2244,30 +2244,13 @@ struct ArtistPageView: View {
                 .mask(
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: 0.68),
+                            .init(color: .clear, location: 0.55),
                             .init(color: .black, location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-            // The tint settles over the bottom 100pt
-            // only, with a soft mid-stop: even the
-            // softened 170pt ramp still started washing
-            // the photo out around its middle, while
-            // the reference keeps the photo readable
-            // almost to its bottom edge and blends in a
-            // short band just above the artist name
-            LinearGradient(
-                stops: [
-                    .init(color: tintColor.opacity(0), location: 0),
-                    .init(color: tintColor.opacity(0.30), location: 0.55),
-                    .init(color: tintColor, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(width: width, height: 100)
         }
         .frame(width: width, height: photoHeight)
     }

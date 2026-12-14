@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.7
+
+- Artist photo bottom blends with blur only.
+- アーティスト写真の下部はぼかしのみで馴染ませます。
+
 ## v4.6
 
 - Smaller, lighter info and favourite icons on artist pages.
