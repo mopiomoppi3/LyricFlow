@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.4
+
+- Artist photo tint only at the very bottom.
+- アーティスト写真の色被せを下端だけにしました。
+
 ## v5.3
 
 - Lyrics fill the screen when controls hide, without shifting.
