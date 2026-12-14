@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.9
+
+- Translation toggle button in the player.
+- プレイヤーに翻訳ボタン。
+
 ## v5.8
 
 - Translation build fix.

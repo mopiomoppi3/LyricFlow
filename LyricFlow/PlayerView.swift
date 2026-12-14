@@ -892,6 +892,8 @@ struct PlayerView: View {
 
     // MARK: - Bottom row (lyrics toggle / output / queue)
 
+    @AppStorage("showTranslation") private var showTranslation: Bool = false
+
     private var hasLyrics: Bool {
         if case .failed = lyricsState { return false }
         return true
@@ -935,6 +937,17 @@ struct PlayerView: View {
                 }
                 .frame(width: 44, height: 44)
                 .opacity(hasLyrics ? 1 : 0.3)
+            }
+            .disabled(!hasLyrics)
+            Button {
+                showTranslation.toggle()
+            } label: {
+                Image(systemName: "character.bubble")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(showTranslation ? 1 : 0.8))
+                    .frame(width: 44, height: 44)
+                    .background(showTranslation ? Color.white.opacity(0.25) : Color.clear, in: Circle())
+                    .opacity(hasLyrics ? 1 : 0.3)
             }
             .disabled(!hasLyrics)
             Spacer()
