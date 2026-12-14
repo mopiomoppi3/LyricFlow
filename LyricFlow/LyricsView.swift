@@ -27,7 +27,7 @@ struct LyricsView: View {
 
     @State private var backgroundAnimated: Bool = false
     @AppStorage("showTranslation") private var showTranslation: Bool = false
-    @State private var translations: [Int: String] = [:]
+    @ObservedObject private var translationStore = TranslationStore.shared
     @State private var translationConfig: Any?
 
     // The lyrics screen is intentionally dark in both appearance modes (like Apple Music lyrics).
@@ -42,7 +42,7 @@ struct LyricsView: View {
             if on { startTranslation() }
         }
         .onChange(of: track?.videoId) { _, _ in
-            translations = [:]
+            translationStore.map = [:]
             if showTranslation { startTranslation() }
         }
         .modifier(translationModifier)
@@ -67,7 +67,7 @@ struct LyricsView: View {
         if let responses = try? await session.translations(from: requests) {
             for response in responses {
                 if let id = response.clientIdentifier, let index = Int(id) {
-                    translations[index] = response.targetText
+                    translationStore.map[index] = response.targetText
                 }
             }
         }
@@ -791,6 +791,8 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
+    @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @ObservedObject private var translationStore = TranslationStore.shared
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
@@ -1553,7 +1555,7 @@ struct SyncedLyricsScroller: View, Equatable {
         .scaleEffect(scale, anchor: .leading)
         .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
-        if showTranslation, let translated = translations[line.index],
+        if showTranslation, let translated = translationStore.map[line.index],
            translated != line.text {
             return AnyView(VStack(alignment: .leading, spacing: 2) {
                 base
@@ -2287,4 +2289,10 @@ private struct AnyViewModifier: ViewModifier {
 
 private struct EmptyModifier: ViewModifier {
     func body(content: Content) -> some View { content }
+}
+
+
+final class TranslationStore: ObservableObject {
+    static let shared = TranslationStore()
+    @Published var map: [Int: String] = [:]
 }

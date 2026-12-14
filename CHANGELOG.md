@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.3
+
+- Translation build fix.
+- 翻訳のビルド修正。
+
 ## v6.2
 
 - Translation button above the seek bar for foreign lyrics.
