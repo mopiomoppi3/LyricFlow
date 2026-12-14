@@ -94,7 +94,8 @@ struct PlayerView: View {
                                     ) { time in
                                         player.seek(to: time)
                                     }
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .frame(maxWidth: .infinity,
+                                           height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0) - 86 + (controlsHidden ? 302 : 0))
                                 }
                             } else {
                                 let layout = artworkLayout(geo: geo)

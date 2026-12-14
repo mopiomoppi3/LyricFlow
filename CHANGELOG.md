@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.3
+
+- Lyrics fill the screen when controls hide, without shifting.
+- コントロール非表示時に歌詞が下まで広がります。
+
 ## v5.2
 
 - Interlude dots centred on the middle dot.
