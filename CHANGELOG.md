@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.6
+
+- Smaller, lighter info and favourite icons on artist pages.
+- アーティストページのアイコンを小さく細くしました。
+
 ## v4.5
 
 - Slightly smaller artist logo.

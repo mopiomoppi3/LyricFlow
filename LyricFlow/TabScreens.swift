@@ -2319,7 +2319,7 @@ struct ArtistPageView: View {
                     showAbout = true
                 } label: {
                     Image(systemName: "info")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle((logoAccent ?? .white).opacity(amInfo?.hasBio == true ? 1 : 0.35))
                         .frame(width: 46, height: 46)
                         .background(Color.white.opacity(amInfo?.hasBio == true ? 0.14 : 0.07), in: Circle())
@@ -2346,7 +2346,7 @@ struct ArtistPageView: View {
                     library.toggleFavoriteArtist(ref)
                 } label: {
                     Image(systemName: library.isFavoriteArtist(id: ref.id) ? "star.fill" : "star")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(logoAccent ?? .white)
                         .frame(width: 46, height: 46)
                         .background(Color.white.opacity(0.14), in: Circle())
