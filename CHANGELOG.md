@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.6
+
+- Lyrics button greyed out when a song has no lyrics.
+- 歌詞がない曲では歌詞ボタンをグレーアウトします。
+
 ## v5.5
 
 - Gradual blur at the bottom of artist photos.

@@ -892,6 +892,11 @@ struct PlayerView: View {
 
     // MARK: - Bottom row (lyrics toggle / output / queue)
 
+    private var hasLyrics: Bool {
+        if case .failed = lyricsState { return false }
+        return true
+    }
+
     private var bottomRow: some View {
         HStack {
             Button {
@@ -929,7 +934,9 @@ struct PlayerView: View {
                     }
                 }
                 .frame(width: 44, height: 44)
+                .opacity(hasLyrics ? 1 : 0.3)
             }
+            .disabled(!hasLyrics)
             Spacer()
             // The route button: while AirPods are the output
             // it shows the AirPods glyph (the user's request);
