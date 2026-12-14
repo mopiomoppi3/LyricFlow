@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.9
+
+- Artist photo blur without the elliptical mask.
+- 楕円マスクをやめました。
+
 ## v4.8
 
 - Artist photo blur matches Apple Music web's elliptical mask.

@@ -2229,16 +2229,15 @@ struct ArtistPageView: View {
     }
 
     private var ellipseMask: some View {
-        EllipticalGradient(
+        LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.53),
                 .init(color: .black.opacity(0.1), location: 0.61),
                 .init(color: .black.opacity(0.92), location: 0.74),
                 .init(color: .black, location: 1.0)
             ],
-            center: UnitPoint(x: 0.5, y: -0.03),
-            startRadiusFraction: 0,
-            endRadiusFraction: 1.0
+            startPoint: .top,
+            endPoint: .bottom
         )
     }
 
