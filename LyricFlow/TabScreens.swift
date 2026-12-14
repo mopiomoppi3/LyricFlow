@@ -2222,15 +2222,10 @@ struct ArtistPageView: View {
     }
 
     private func hero(width: CGFloat) -> some View {
-        // The photo starts 54 pt down so it clears the
-        // Dynamic Island;
-        // the band above it is plain page tint.
-        VStack(spacing: 0) {
-            Color.clear
-                .frame(width: width, height: 54)
-            heroPhoto(width: width)
-        }
-        .frame(width: width, height: 54 + heroPhotoHeight(width: width))
+        // The photo goes all the way to the top edge,
+        // no tint band above it.
+        heroPhoto(width: width)
+            .frame(width: width, height: heroPhotoHeight(width: width))
     }
 
     private func heroPhoto(width: CGFloat) -> some View {
@@ -2273,50 +2268,6 @@ struct ArtistPageView: View {
                 endPoint: .bottom
             )
             .frame(width: width, height: 100)
-            // The same treatment at the top edge (the
-            // request): a blurred
-            // copy masked to the top stretch plus a
-            // tint gradient, so the photo dissolves
-            // into the tint band above it instead of
-            // starting with a hard edge.
-            heroImage(width: width, height: photoHeight)
-                .blur(radius: 30)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .clear, location: 0.25)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [tintColor, tintColor.opacity(0)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(width: width, height: 70)
-                Spacer(minLength: 0)
-            }
-            .frame(width: width, height: photoHeight)
-            // Top scrim: with some photos the subjects
-            // reach the very top and collide with the
-            // Dynamic Island, the status bar and the
-            // toolbar buttons (the report,
-            //) — darken the top stretch so
-            // they stay readable whatever the photo.
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [Color.black.opacity(0.45), Color.clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(width: width, height: 130)
-                Spacer(minLength: 0)
-            }
-            .frame(width: width, height: photoHeight)
         }
         .frame(width: width, height: photoHeight)
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.4
+
+- Artist photo reaches the top edge with no blur or gradient.
+- アーティスト写真を一番上まで表示し、上部のぼかしとグラデーションを削除しました。
+
 ## v4.3
 
 - No layout shift when controls hide.
