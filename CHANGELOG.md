@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.7
+
+- Optional lyric translation under each line.
+- 歌詞の下に翻訳を表示できるようにしました。
+
 ## v5.6
 
 - Lyrics button greyed out when a song has no lyrics.

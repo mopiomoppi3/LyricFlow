@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Combine
 import NaturalLanguage
+import Translation
 
 enum LyricsLoadState {
     case loading
@@ -25,6 +26,9 @@ struct LyricsView: View {
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
 
     @State private var backgroundAnimated: Bool = false
+    @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @State private var translations: [Int: String] = [:]
+    @State private var translationConfig: TranslationSession.Configuration?
 
     // The lyrics screen is intentionally dark in both appearance modes (like Apple Music lyrics).
     private let lyricsTextColor = Color.white
@@ -34,6 +38,32 @@ struct LyricsView: View {
             backgroundView
             content
         }
+        .onChange(of: showTranslation) { _, on in
+            if on { startTranslation() }
+        }
+        .onChange(of: track?.videoId) { _, _ in
+            translations = [:]
+            if showTranslation { startTranslation() }
+        }
+        .translationTask(translationConfig) { session in
+            guard case .loaded(let result) = state,
+                  let lines = result.syncedLines else { return }
+            let requests = lines.map {
+                TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.index))
+            }
+            if let responses = try? await session.translations(from: requests) {
+                for response in responses {
+                    if let id = response.clientIdentifier, let index = Int(id) {
+                        translations[index] = response.targetText
+                    }
+                }
+            }
+        }
+    }
+
+    private func startTranslation() {
+        translationConfig = TranslationSession.Configuration(
+            target: Locale.Language(identifier: "ja"))
     }
 
     @ViewBuilder
@@ -1509,6 +1539,17 @@ struct SyncedLyricsScroller: View, Equatable {
         .scaleEffect(scale, anchor: .leading)
         .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
+        if showTranslation, let translated = translations[line.index],
+           translated != line.text {
+            return AnyView(VStack(alignment: .leading, spacing: 2) {
+                base
+                Text(translated)
+                    .font(.system(size: CGFloat(fontSize) * 0.55, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.75))
+                    .opacity(baseOpacity)
+                    .blur(radius: blurRadius)
+            })
+        }
         return AnyView(base)
     }
 }
