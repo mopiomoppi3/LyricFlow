@@ -2145,9 +2145,9 @@ struct InterludeDotsView: View {
         // Anchor on the centre the row has at maximum
         // swell (scale 1.6): as the dots grow and shrink
         // the row shifts so that centre never moves.
+        // Anchor on the middle dot's centre at rest.
         let s = dotScale(at: liveNow)
-        let width = 33 * s + 2 * dotSpacing(at: liveNow)
-        let peakWidth: CGFloat = 33 * 1.6 + 2 * (8 + 0.6 * 12)
+        let middleOffset = 24.5 - (16.5 * s + dotSpacing(at: liveNow))
         return HStack(spacing: dotSpacing(at: liveNow)) {
             ForEach(0..<3, id: \.self) { i in
                 Circle()
@@ -2157,7 +2157,7 @@ struct InterludeDotsView: View {
                     .opacity(0.35 + 0.65 * lit(i, at: liveNow))
             }
         }
-        .offset(x: (peakWidth - width) / 2)
+        .offset(x: middleOffset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

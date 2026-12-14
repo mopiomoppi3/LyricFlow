@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.2
+
+- Interlude dots centred on the middle dot.
+- 間奏ドットの中心を真ん中のドットにしました。
+
 ## v5.1
 
 - Gentler colour migration per kick.
