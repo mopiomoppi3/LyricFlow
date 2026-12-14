@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.8
+
+- Artist photo blur matches Apple Music web's elliptical mask.
+- アーティスト写真のぼかしをApple Music Webと同じ楕円マスクにしました。
+
 ## v4.7
 
 - Artist photo bottom blends with blur only.

@@ -2228,6 +2228,20 @@ struct ArtistPageView: View {
             .frame(width: width, height: heroPhotoHeight(width: width))
     }
 
+    private var ellipseMask: some View {
+        EllipticalGradient(
+            stops: [
+                .init(color: .clear, location: 0.53),
+                .init(color: .black.opacity(0.1), location: 0.61),
+                .init(color: .black.opacity(0.92), location: 0.74),
+                .init(color: .black, location: 1.0)
+            ],
+            center: UnitPoint(x: 0.5, y: -0.03),
+            startRadiusFraction: 0,
+            endRadiusFraction: 1.0
+        )
+    }
+
     private func heroPhoto(width: CGFloat) -> some View {
         let photoHeight = heroPhotoHeight(width: width)
         return ZStack(alignment: .bottom) {
@@ -2239,18 +2253,16 @@ struct ArtistPageView: View {
             // tint gradient — the reference's treatment
             // (the request: ぼかし＋
             // グラデーション).
+            // Apple Music web's own treatment (read from
+            // its CSS): a backdrop blur of 30px and the
+            // page tint at 95%, both masked by a radial
+            // ellipse centred above the photo, so the
+            // lower part dissolves in an arc.
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.55),
-                            .init(color: .black, location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .mask(ellipseMask)
+            tintColor.opacity(0.95)
+                .mask(ellipseMask)
         }
         .frame(width: width, height: photoHeight)
     }
