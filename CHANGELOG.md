@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.0
+
+- Translation from the lyrics button long-press menu.
+- 歌詞ボタン長押しで翻訳を表示。
+
 ## v5.9
 
 - Translation toggle button in the player.

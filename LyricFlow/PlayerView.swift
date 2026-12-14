@@ -939,17 +939,14 @@ struct PlayerView: View {
                 .opacity(hasLyrics ? 1 : 0.3)
             }
             .disabled(!hasLyrics)
-            Button {
-                showTranslation.toggle()
-            } label: {
-                Image(systemName: "character.bubble")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(showTranslation ? 1 : 0.8))
-                    .frame(width: 44, height: 44)
-                    .background(showTranslation ? Color.white.opacity(0.25) : Color.clear, in: Circle())
-                    .opacity(hasLyrics ? 1 : 0.3)
+            .contextMenu {
+                Button {
+                    showTranslation.toggle()
+                } label: {
+                    Label(showTranslation ? "翻訳を隠す" : "翻訳を表示",
+                          systemImage: "character.bubble")
+                }
             }
-            .disabled(!hasLyrics)
             Spacer()
             // The route button: while AirPods are the output
             // it shows the AirPods glyph (the user's request);
