@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1
+
+- Gentler colour migration per kick.
+- 鼓動ごとの色の移動を小さくしました。
+
 ## v5.0
 
 - Rounder latest-release card.

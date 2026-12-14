@@ -2178,7 +2178,7 @@ struct PlayerBackgroundView: View {
             // Each kick nudges the colour drift forward a
             // little, so the pools keep migrating.
             if level > lastLevel {
-                pulseShift += (level - lastLevel) * 6
+                pulseShift += (level - lastLevel) * 2
             }
             lastLevel = level
         }
