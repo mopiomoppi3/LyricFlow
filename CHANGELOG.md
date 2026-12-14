@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.2
+
+- Translation button above the seek bar for foreign lyrics.
+- 外国語歌詞のときシークバー上に翻訳ボタン。
+
 ## v6.1
 
 - Tap lyrics button in lyrics mode for translation menu.

@@ -155,6 +155,26 @@ struct PlayerView: View {
                             // bottom edge (the user's
                             // adjustments).
                             progressSection.offset(y: 18)
+                                .overlay(alignment: .topLeading) {
+                                    if showLyrics && isForeignLyrics {
+                                        Button {
+                                            showLyricsMenu = true
+                                        } label: {
+                                            Image(systemName: "character.bubble.fill")
+                                                .font(.system(size: 18, weight: .medium))
+                                                .foregroundStyle(Color.black.opacity(0.7))
+                                                .frame(width: 40, height: 40)
+                                                .background(Color.white.opacity(0.55), in: Circle())
+                                        }
+                                        .offset(y: -52)
+                                        .confirmationDialog("", isPresented: $showLyricsMenu) {
+                                            Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
+                                                showTranslation.toggle()
+                                            }
+                                            Button("キャンセル", role: .cancel) {}
+                                        }
+                                    }
+                                }
                             transportRow.offset(y: 18)
                             volumeRow.offset(y: 18)
                             bottomRow.offset(y: 18)
@@ -895,6 +915,16 @@ struct PlayerView: View {
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @State private var showLyricsMenu = false
 
+    private var isForeignLyrics: Bool {
+        guard case .loaded(let result) = lyricsState,
+              let lines = result.syncedLines else { return false }
+        let text = lines.prefix(20).map(\.text).joined()
+        let kana = text.unicodeScalars.filter {
+            (0x3040...0x30FF).contains($0.value)
+        }.count
+        return kana < max(text.count / 10, 1)
+    }
+
     private var hasLyrics: Bool {
         if case .failed = lyricsState { return false }
         return true
@@ -903,13 +933,9 @@ struct PlayerView: View {
     private var bottomRow: some View {
         HStack {
             Button {
-                if showLyrics {
-                    showLyricsMenu = true
-                } else {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        showHistory = false
-                        showLyrics = true
-                    }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showHistory = false
+                    showLyrics.toggle()
                 }
             } label: {
                 Group {
@@ -944,17 +970,6 @@ struct PlayerView: View {
                 .opacity(hasLyrics ? 1 : 0.3)
             }
             .disabled(!hasLyrics)
-            .confirmationDialog("", isPresented: $showLyricsMenu) {
-                Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
-                    showTranslation.toggle()
-                }
-                Button("歌詞を閉じる") {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        showLyrics = false
-                    }
-                }
-                Button("キャンセル", role: .cancel) {}
-            }
             Spacer()
             // The route button: while AirPods are the output
             // it shows the AirPods glyph (the user's request);
