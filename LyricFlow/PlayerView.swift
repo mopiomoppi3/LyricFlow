@@ -893,6 +893,7 @@ struct PlayerView: View {
     // MARK: - Bottom row (lyrics toggle / output / queue)
 
     @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @State private var showLyricsMenu = false
 
     private var hasLyrics: Bool {
         if case .failed = lyricsState { return false }
@@ -902,9 +903,13 @@ struct PlayerView: View {
     private var bottomRow: some View {
         HStack {
             Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showHistory = false
-                    showLyrics.toggle()
+                if showLyrics {
+                    showLyricsMenu = true
+                } else {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showHistory = false
+                        showLyrics = true
+                    }
                 }
             } label: {
                 Group {
@@ -939,13 +944,16 @@ struct PlayerView: View {
                 .opacity(hasLyrics ? 1 : 0.3)
             }
             .disabled(!hasLyrics)
-            .contextMenu {
-                Button {
+            .confirmationDialog("", isPresented: $showLyricsMenu) {
+                Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
                     showTranslation.toggle()
-                } label: {
-                    Label(showTranslation ? "翻訳を隠す" : "翻訳を表示",
-                          systemImage: "character.bubble")
                 }
+                Button("歌詞を閉じる") {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showLyrics = false
+                    }
+                }
+                Button("キャンセル", role: .cancel) {}
             }
             Spacer()
             // The route button: while AirPods are the output

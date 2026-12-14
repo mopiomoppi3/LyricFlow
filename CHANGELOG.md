@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.1
+
+- Tap lyrics button in lyrics mode for translation menu.
+- 歌詞モードで歌詞ボタンをタップすると翻訳メニュー。
+
 ## v6.0
 
 - Translation from the lyrics button long-press menu.
