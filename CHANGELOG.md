@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.8
+
+- Artist photo bottom edge dissolves earlier.
+- アー写の下端を早めに溶かします。
+
 ## v7.7
 
 - No overlay at the top of artist pages.

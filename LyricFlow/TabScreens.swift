@@ -2260,12 +2260,12 @@ struct ArtistPageView: View {
             // lower part dissolves in an arc.
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 12)
-                .mask(maskStops(from: 0.55))
+                .mask(maskStops(from: 0.45))
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
-                .mask(maskStops(from: 0.72))
+                .mask(maskStops(from: 0.60))
             tintColor.opacity(0.95)
-                .mask(maskStops(from: 0.82))
+                .mask(maskStops(from: 0.70))
         }
         .frame(width: width, height: photoHeight)
     }
