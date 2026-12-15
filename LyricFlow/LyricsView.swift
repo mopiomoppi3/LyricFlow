@@ -1576,11 +1576,11 @@ struct SyncedLyricsScroller: View, Equatable {
         return AnyView(VStack(alignment: .leading, spacing: 2) {
             base
             Text(translated ?? " ")
-                .font(.system(size: CGFloat(fontSize) * 0.55, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.75))
+                .font(.system(size: CGFloat(fontSize) * CGFloat(translationScale), weight: .medium))
+                .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && translated != line.text ? baseOpacity : 0)
                 .blur(radius: blurRadius)
-                .frame(height: line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) } ? 0 : CGFloat(fontSize) * 0.7)
+                .frame(height: line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) } ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
         })
     }
 }

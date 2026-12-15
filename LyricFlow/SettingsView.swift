@@ -19,6 +19,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.audioQualityCellularKey) private var audioQualityCellular: String = "standard"
     @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
     @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @AppStorage("translationScale") private var translationScale: Double = 0.55
+    @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
@@ -114,6 +116,14 @@ struct SettingsView: View {
                 Toggle("歌詞の提供元を表示", isOn: $showProvider)
                 Toggle("間奏ドットを表示", isOn: $showDots)
                 Toggle("歌詞の翻訳を表示", isOn: $showTranslation)
+                VStack(alignment: .leading) {
+                    Text("翻訳の文字サイズ: \(Int(translationScale * 100))%")
+                    Slider(value: $translationScale, in: 0.35...0.9, step: 0.05)
+                }
+                VStack(alignment: .leading) {
+                    Text("翻訳の濃さ: \(Int(translationOpacity * 100))%")
+                    Slider(value: $translationOpacity, in: 0.3...1.0, step: 0.05)
+                }
                 VStack(alignment: .leading) {
                     Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
                     Slider(value: $offset, in: -2.0...2.0, step: 0.1)

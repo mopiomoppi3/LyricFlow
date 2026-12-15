@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.4
+
+- Translation size and opacity settings.
+- 翻訳のサイズと濃さの設定。
+
 ## v8.3
 
 - Duration and stale translation fixes.
