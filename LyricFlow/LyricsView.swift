@@ -27,6 +27,8 @@ struct LyricsView: View {
 
     @State private var backgroundAnimated: Bool = false
     @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @AppStorage("translationScale") private var translationScale: Double = 0.55
+    @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @ObservedObject private var translationStore = TranslationStore.shared
     @State private var translationConfig: Any?
 

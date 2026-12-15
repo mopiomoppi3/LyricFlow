@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.3
+
+- Translation settings build fix.
+- 翻訳設定のビルド修正。
+
 ## v9.2
 
 - Settings build fix.
