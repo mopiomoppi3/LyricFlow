@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.5
+
+- Translation row height reserved; focus stays put.
+- 翻訳で固定位置がずれないよう修正。
+
 ## v7.4
 
 - Translation button toggles directly; translation retriggers.

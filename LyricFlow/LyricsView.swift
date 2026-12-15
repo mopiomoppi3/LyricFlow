@@ -1561,18 +1561,18 @@ struct SyncedLyricsScroller: View, Equatable {
         .scaleEffect(scale, anchor: .leading)
         .animation(.easeInOut(duration: 0.3), value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
-        if showTranslation, let translated = translationStore.map[line.index],
-           translated != line.text {
-            return AnyView(VStack(alignment: .leading, spacing: 2) {
-                base
-                Text(translated)
-                    .font(.system(size: CGFloat(fontSize) * 0.55, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.75))
-                    .opacity(baseOpacity)
-                    .blur(radius: blurRadius)
-            })
-        }
-        return AnyView(base)
+        // Always reserve the translation row height so
+        // toggling translation does not shift the focus.
+        let translated = translationStore.map[line.index]
+        return AnyView(VStack(alignment: .leading, spacing: 2) {
+            base
+            Text(translated ?? " ")
+                .font(.system(size: CGFloat(fontSize) * 0.55, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.75))
+                .opacity(showTranslation && translated != nil && translated != line.text ? baseOpacity : 0)
+                .blur(radius: blurRadius)
+                .frame(height: line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) } ? 0 : CGFloat(fontSize) * 0.7)
+        })
     }
 }
 
