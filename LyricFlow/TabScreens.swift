@@ -84,7 +84,7 @@ struct LoginHintView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(onDark ? Color.white : Color.accentColor)
             }
-            .fullScreenCover(isPresented: $showSettings) {
+            .navigationDestination(isPresented: $showSettings) {
                 SettingsView()
             }
         }
@@ -168,7 +168,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showSettings) {
+        .navigationDestination(isPresented: $showSettings) {
             SettingsView()
         }
         .floatingChromeInset(player: player)
@@ -391,7 +391,7 @@ struct NewReleasesView: View {
         .navigationDestination(for: ReleaseItem.self) { item in
             ReleaseTracksView(item: item)
         }
-        .fullScreenCover(isPresented: $showSettings) {
+        .navigationDestination(isPresented: $showSettings) {
             SettingsView()
         }
         .floatingChromeInset(player: player)
@@ -680,7 +680,7 @@ struct LibraryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showSettings) {
+        .navigationDestination(isPresented: $showSettings) {
             SettingsView()
         }
         .alert("新規プレイリスト", isPresented: $showCreatePlaylist) {
@@ -1447,7 +1447,7 @@ struct SearchView: View {
         // the very top of the screen (the real app's
         // behaviour, kept from the earlier report).
         .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showSettings) {
+        .navigationDestination(isPresented: $showSettings) {
             SettingsView()
         }
         .floatingChromeInset(player: player)

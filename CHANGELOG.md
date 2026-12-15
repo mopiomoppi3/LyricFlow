@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.3
+
+- Settings as pushed page.
+- 設定を戻るボタン付きページに。
+
 ## v11.2
 
 - Lyrics transition faster.
