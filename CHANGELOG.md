@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.3
+
+- Artist logo block lower.
+- ロゴ以下を下げた。
+
 ## v12.2
 
 - Provider picker options.
