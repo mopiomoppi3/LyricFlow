@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.4
+
+- Settings expanded.
+- 設定項目を大幅追加。
+
 ## v11.3
 
 - Settings as pushed page.

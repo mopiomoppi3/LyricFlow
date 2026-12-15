@@ -8,6 +8,26 @@ struct SettingsView: View {
     @AppStorage("motionArtwork") private var motionArtwork = "wifi"
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
+    @AppStorage("gapless") private var gapless = true
+    @AppStorage("autoplay") private var autoplay = true
+    @AppStorage("pauseOnDisconnect") private var pauseOnDisconnect = true
+    @AppStorage("eqEnabled") private var eqEnabled = true
+    @AppStorage("karaokeHighlight") private var karaokeHighlight = true
+    @AppStorage("lyricsBlur") private var lyricsBlur = "standard"
+    @AppStorage("keepScreenOn") private var keepScreenOn = false
+    @AppStorage("lyricsReturnSeconds") private var lyricsReturnSeconds = 3.0
+    @AppStorage("dynamicBackground") private var dynamicBackground = true
+    @AppStorage("showVolumeSlider") private var showVolumeSlider = true
+    @AppStorage("tabBarMinimize") private var tabBarMinimize = true
+    @AppStorage("startupTab") private var startupTab = "home"
+    @AppStorage("motionLowPowerOff") private var motionLowPowerOff = true
+    @AppStorage("motionLightOff") private var motionLightOff = true
+    @AppStorage("cacheLimitMB") private var cacheLimitMB = 1024.0
+    @AppStorage("includeLocalMusic") private var includeLocalMusic = false
+    @AppStorage("lastfmToken") private var lastfmToken = ""
+    @AppStorage("listenBrainzToken") private var listenBrainzToken = ""
+    @AppStorage("sourceClient") private var sourceClient = "visionOS"
+    @AppStorage("codec") private var codec = "AAC"
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
@@ -350,13 +370,71 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder private var settingsPage8: some View {
+        Form {
+            Section("アカウントと連携") {
+                TextField("Last.fm トークン", text: $lastfmToken)
+                TextField("ListenBrainz トークン", text: $listenBrainzToken)
+            }
+            Section("音質とソース") {
+                Picker("取得元クライアント", selection: $sourceClient) {
+                    Text("visionOS").tag("visionOS"); Text("TVHTML5").tag("TVHTML5"); Text("IOS").tag("IOS")
+                }
+                Picker("コーデック", selection: $codec) {
+                    Text("AAC").tag("AAC"); Text("Opus").tag("Opus")
+                }
+                Toggle("サウンドチェック", isOn: $soundCheck)
+                Toggle("空間オーディオ", isOn: $spatialAudio)
+                Toggle("ハイレゾ", isOn: $hiResAudio)
+            }
+            Section("再生・イコライザ") {
+                Toggle("ギャップレス再生", isOn: $gapless)
+                Toggle("自動おすすめ再生", isOn: $autoplay)
+                Toggle("切断時に一時停止", isOn: $pauseOnDisconnect)
+                Toggle("イコライザ有効", isOn: $eqEnabled)
+            }
+            Section("歌詞") {
+                Toggle("カラオケハイライト", isOn: $karaokeHighlight)
+                Picker("非アクティブ行のぼかし", selection: $lyricsBlur) {
+                    Text("オフ").tag("off"); Text("弱め").tag("weak"); Text("標準").tag("standard")
+                }
+                Toggle("画面を常にオン", isOn: $keepScreenOn)
+                VStack(alignment: .leading) {
+                    Text("自動復帰 \(lyricsReturnSeconds, specifier: "%.1f")秒")
+                    Slider(value: $lyricsReturnSeconds, in: 1.5...5, step: 0.5)
+                }
+            }
+            Section("外観と操作") {
+                Toggle("動的グラデーション", isOn: $dynamicBackground)
+                Toggle("音量スライダーを表示", isOn: $showVolumeSlider)
+                Toggle("タブバーを最小化", isOn: $tabBarMinimize)
+                Picker("起動時に開くタブ", selection: $startupTab) {
+                    Text("ホーム").tag("home"); Text("ライブラリ").tag("library"); Text("検索").tag("search")
+                }
+                Picker("動くアートワーク", selection: $motionArtwork) {
+                    Text("常にオン").tag("on"); Text("Wi-Fiのみ").tag("wifi"); Text("オフ").tag("off")
+                }
+                Toggle("低電力モード時はオフ", isOn: $motionLowPowerOff)
+                Toggle("軽量モード時はオフ", isOn: $motionLightOff)
+            }
+            Section("ストレージとデータ") {
+                VStack(alignment: .leading) {
+                    Text("曲キャッシュ上限 \(Int(cacheLimitMB))MB")
+                    Slider(value: $cacheLimitMB, in: 256...5120, step: 256)
+                }
+                Toggle("ローカル音楽を含める", isOn: $includeLocalMusic)
+            }
+        }
+        .navigationTitle("詳細設定")
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search settings", text: $settingsSearch)
+                        TextField("設定を検索", text: $settingsSearch)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.18), in: Capsule())
@@ -367,6 +445,7 @@ struct SettingsView: View {
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
                         if matches("データ 情報 書き出し 読み込み キャッシュ") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("詳細 アカウント 音質 ソース スクロブリング ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
                         if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
                     }
                     .padding(.horizontal, 16)
