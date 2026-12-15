@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.9
+
+- Rebuild after runner failure.
+- 再ビルド。
+
 ## v8.8
 
 - Hi-res (high-frequency enhancement) toggle.
