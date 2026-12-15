@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.8
+
+- Artist hero taller.
+- アーティストヒーローを拡大。
+
 ## v11.7
 
 - Settings pushed, no done button.

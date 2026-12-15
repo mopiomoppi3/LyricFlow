@@ -1912,7 +1912,7 @@ struct ArtistPageView: View {
                         hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
-                                .padding(.bottom, -24)
+                                .padding(.bottom, 20)
                         }
                     }
                     VStack(alignment: .leading, spacing: 26) {
@@ -2221,10 +2221,7 @@ struct ArtistPageView: View {
     /// jumping when it arrives; a fallback banner
     /// without a size in its URL keeps the old 286.
     private func heroPhotoHeight(width: CGFloat) -> CGFloat {
-        if let height = mzstaticAspectHeight(of: heroURL, width: width) {
-            return height
-        }
-        return amInfoResolved ? 286 : width
+        return 400
     }
 
     private func hero(width: CGFloat) -> some View {
