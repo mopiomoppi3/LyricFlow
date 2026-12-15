@@ -1944,8 +1944,7 @@ private struct ActiveSweepLine: View {
             let sung = sungCount(at: warped, anchors: anchors.anchors, total: anchors.total) * factor
             return (sung, min(max(sung / anchors.total, 0), 1))
         }
-        let fraction = min(max((warped - line.time) / span, 0), 1) * factor
-        return (fraction * Double(sweepCharCount(line.text)), fraction)
+        return (Double(sweepCharCount(line.text)), 1)
     }
 
     private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {

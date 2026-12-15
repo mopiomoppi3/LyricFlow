@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.3
+
+- Line-only lyrics full highlight.
+- 行同期は最初から全ハイライト。
+
 ## v13.2
 
 - Tab setting moved to appearance.
