@@ -1947,6 +1947,7 @@ struct ArtistPageView: View {
                 .frame(width: geo.size.width, alignment: .leading)
             }
             .ignoresSafeArea(edges: .top)
+            .modifier(ScrollEdgeHiddenModifier())
         }
         .background(tintColor.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -3544,6 +3545,17 @@ struct ArtistAboutView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+
+private struct ScrollEdgeHiddenModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
         }
     }
 }

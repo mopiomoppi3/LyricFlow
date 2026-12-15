@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.7
+
+- No overlay at the top of artist pages.
+- アーティストページ上部の被せを消しました。
+
 ## v7.6
 
 - Previous/next button size fixed.
