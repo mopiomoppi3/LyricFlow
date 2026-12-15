@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.4
+
+- Dots less protruding.
+- ドットを右へ。
+
 ## v13.3
 
 - Line-only lyrics full highlight.

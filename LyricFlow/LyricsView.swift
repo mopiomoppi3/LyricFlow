@@ -2222,7 +2222,7 @@ struct InterludeDotsView: View {
         // the row shifts so that centre never moves.
         // Anchor on the middle dot's centre at rest.
         let s = dotScale(at: liveNow)
-        let middleOffset = 24.5 - (16.5 * s + dotSpacing(at: liveNow))
+        let middleOffset = 16.5 - (16.5 * s + dotSpacing(at: liveNow))
         return HStack(spacing: dotSpacing(at: liveNow)) {
             ForEach(0..<3, id: \.self) { i in
                 Circle()
