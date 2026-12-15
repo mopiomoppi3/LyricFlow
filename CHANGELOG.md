@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.8
+
+- EQ distortion fix with extra headroom.
+- イコライザの音割れを修正。
+
 ## v6.7
 
 - Background colours follow artwork area share.

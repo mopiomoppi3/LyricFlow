@@ -714,7 +714,7 @@ final class PlayerController: ObservableObject {
                 // boosting cannot clip.
                 let preampDb = defaults.double(forKey: "eqPreamp")
                 let maxBoost = max(0, gains.max() ?? 0)
-                let outputGain = pow(10.0, (preampDb - maxBoost) / 20.0)
+                let outputGain = pow(10.0, (preampDb - maxBoost - 6.0) / 20.0)
                 let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
                 var coeffs: [[Double]] = []
                 for band in 0..<10 {
@@ -758,7 +758,9 @@ final class PlayerController: ObservableObject {
                                 box.eqState[channel][band] = st
                                 x = y
                             }
-                            samples[i] = Float(tanh(x * outputGain))
+                            let v = x * outputGain
+                                let a = abs(v)
+                                samples[i] = Float(a <= 0.7 ? v : (v > 0 ? 1 : -1) * (0.7 + 0.3 * tanh((a - 0.7) / 0.3)))
                         }
                         state += alpha * (Double(samples[i]) - state)
                         sum += state * state
