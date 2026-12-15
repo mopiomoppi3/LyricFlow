@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.7
+
+- Settings pushed, no done button.
+- 設定はプッシュ遷移、完了ボタン削除。
+
 ## v11.6
 
 - Duration never overwritten by item.

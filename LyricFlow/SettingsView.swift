@@ -429,7 +429,6 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 8) {
@@ -456,11 +455,6 @@ struct SettingsView: View {
             }
             .navigationTitle("設定")
             .overlay(alignment: .bottom) { copiedToast }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完了") { dismiss() }
-                }
-            }
             .sheet(isPresented: $showYouTubeLogin) {
                 YouTubeLoginView()
             }
@@ -536,7 +530,6 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
     }
 
 
