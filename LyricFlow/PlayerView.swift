@@ -2068,6 +2068,8 @@ struct TrackLyricsSettingsView: View {
                         Text("自動（既定）").tag(String?.none)
                         Text("QQ Music").tag(Optional("qq"))
                         Text("LyricsPlus").tag(Optional("lyricsplus"))
+                        Text("Musixmatch").tag(Optional("musixmatch"))
+                        Text("プチリリ").tag(Optional("petitlyrics"))
                         Text("LRCLIB").tag(Optional("lrclib"))
                         Text("YouTube Music").tag(Optional("ytmusic"))
                     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.2
+
+- Provider picker options.
+- 取得元にMusixmatch・プチリリ追加。
+
 ## v12.1
 
 - Marquee fade out early.

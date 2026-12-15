@@ -135,6 +135,8 @@ struct SettingsView: View {
                     Text("自動").tag("auto")
                     Text("QQ Music").tag("qq")
                     Text("LyricsPlus").tag("lyricsplus")
+                    Text("Musixmatch").tag("musixmatch")
+                    Text("プチリリ").tag("petitlyrics")
                     Text("LRCLIB").tag("lrclib")
                     Text("YouTube Music").tag("ytmusic")
                 }
