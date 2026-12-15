@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.5
+
+- Artist nav black.
+- ナビを黒に統一。
+
 ## v12.4
 
 - Hide artist nav title, white tint.

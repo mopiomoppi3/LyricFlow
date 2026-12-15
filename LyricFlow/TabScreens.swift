@@ -1960,7 +1960,7 @@ struct ArtistPageView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .tint(.white)
+        .tint(.black)
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1973,7 +1973,7 @@ struct ArtistPageView: View {
                 if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
                     ShareLink(item: channelURL) {
                         Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.black)
                     }
                 }
                 Menu {
