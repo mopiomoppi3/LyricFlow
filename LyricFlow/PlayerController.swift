@@ -466,8 +466,9 @@ final class PlayerController: ObservableObject {
         if repeatMode == .one {
             flushListenedTime()
             if let currentTrack { library?.recordPlay(currentTrack) }
-            seek(to: 0)
-            player.play()
+            player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                self?.player.play()
+            }
             isPlaying = true
             return
         }

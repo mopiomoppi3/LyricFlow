@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.1
+
+- Repeat-one restart fix.
+- 1曲リピート修正。
+
 ## v13.0
 
 - Motion search by title.
