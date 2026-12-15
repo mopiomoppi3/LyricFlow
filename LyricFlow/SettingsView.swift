@@ -438,6 +438,7 @@ private struct EqualizerView: View {
     @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
+    @AppStorage("selectedEQPreset") private var selectedPreset = ""
     @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
     @State private var showSavePreset = false
     @State private var newPresetName = ""
@@ -508,41 +509,149 @@ private struct EqualizerView: View {
                 Text("再生中の音にそのまま反映されます。")
             }
             Section {
-                Button("フラットに戻す") {
+                Button {
+                    selectedPreset = "フラットに戻す"
                     band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("フラットに戻す").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "フラットに戻す" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("低音ブースト") {
+                Button {
+                    selectedPreset = "低音ブースト"
                     band0 = 6; band1 = 6; band2 = 5; band3 = 3; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 6
+                } label: {
+                    HStack {
+                        Text("低音ブースト").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "低音ブースト" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("高音ブースト") {
+                Button {
+                    selectedPreset = "高音ブースト"
                     band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = 2; band7 = 4; band8 = 5; band9 = 6; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("高音ブースト").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "高音ブースト" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ボーカル") {
+                Button {
+                    selectedPreset = "ボーカル"
                     band0 = -2; band1 = -2; band2 = 0; band3 = 2; band4 = 4; band5 = 4; band6 = 3; band7 = 2; band8 = 0; band9 = 0; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("ボーカル").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ボーカル" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ロック") {
+                Button {
+                    selectedPreset = "ロック"
                     band0 = 5; band1 = 5; band2 = 3; band3 = 1; band4 = -2; band5 = 0; band6 = 2; band7 = 3; band8 = 4; band9 = 4; bassBoost = 4
+                } label: {
+                    HStack {
+                        Text("ロック").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ロック" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ポップ") {
+                Button {
+                    selectedPreset = "ポップ"
                     band0 = 2; band1 = 2; band2 = 1; band3 = 1; band4 = 2; band5 = 2; band6 = 3; band7 = 3; band8 = 2; band9 = 2; bassBoost = 2
+                } label: {
+                    HStack {
+                        Text("ポップ").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ポップ" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ジャズ") {
+                Button {
+                    selectedPreset = "ジャズ"
                     band0 = 3; band1 = 3; band2 = 2; band3 = 1; band4 = 0; band5 = 0; band6 = 1; band7 = 2; band8 = 3; band9 = 3; bassBoost = 2
+                } label: {
+                    HStack {
+                        Text("ジャズ").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ジャズ" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("クラシック") {
+                Button {
+                    selectedPreset = "クラシック"
                     band0 = 2; band1 = 2; band2 = 1; band3 = 0; band4 = 0; band5 = 0; band6 = 0; band7 = 1; band8 = 2; band9 = 2; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("クラシック").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "クラシック" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ダンス") {
+                Button {
+                    selectedPreset = "ダンス"
                     band0 = 7; band1 = 7; band2 = 5; band3 = 2; band4 = 0; band5 = 0; band6 = 1; band7 = 3; band8 = 5; band9 = 5; bassBoost = 6
+                } label: {
+                    HStack {
+                        Text("ダンス").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ダンス" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("ラウドネス") {
+                Button {
+                    selectedPreset = "ラウドネス"
                     band0 = 6; band1 = 6; band2 = 3; band3 = 0; band4 = -1; band5 = 0; band6 = 1; band7 = 3; band8 = 5; band9 = 6; bassBoost = 4
+                } label: {
+                    HStack {
+                        Text("ラウドネス").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "ラウドネス" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("低音カット") {
+                Button {
+                    selectedPreset = "低音カット"
                     band0 = -10; band1 = -8; band2 = -5; band3 = -2; band4 = 0; band5 = 0; band6 = 0; band7 = 0; band8 = 0; band9 = 0; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("低音カット").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "低音カット" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
-                Button("高音カット") {
+                Button {
+                    selectedPreset = "高音カット"
                     band0 = 0; band1 = 0; band2 = 0; band3 = 0; band4 = 0; band5 = 0; band6 = -2; band7 = -4; band8 = -6; band9 = -10; bassBoost = 0
+                } label: {
+                    HStack {
+                        Text("高音カット").foregroundStyle(.primary)
+                        Spacer()
+                        if selectedPreset == "高音カット" {
+                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                        }
+                    }
                 }
             } header: {
                 Text("プリセット")

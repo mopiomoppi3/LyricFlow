@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.1
+
+- Checkmark on the selected EQ preset.
+- 選択中のプリセットにチェックマーク。
+
 ## v8.0
 
 - EQ boosts are audible again.
