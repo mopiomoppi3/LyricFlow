@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.6
+
+- Tab icons aligned to home icon size.
+- タブアイコンをホーム基準で整列。
+
 ## v10.5
 
 - Marquee left fade only while scrolling.
