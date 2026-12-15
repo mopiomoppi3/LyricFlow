@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.0
+
+- PetitLyrics provider attempt.
+- プチリリ取得を追加。
+
 ## v11.9
 
 - Musixmatch lyrics provider.

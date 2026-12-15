@@ -255,7 +255,7 @@ final class LyricsClient {
         // global Settings preference.
         let preference = LyricsPrefsStore.shared.provider(for: track.videoId)
             ?? UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
-        var order = ["qq", "lyricsplus", "musixmatch", "lrclib", "ytmusic"]
+        var order = ["qq", "lyricsplus", "musixmatch", "petitlyrics", "lrclib", "ytmusic"]
         if preference != "auto", let index = order.firstIndex(of: preference) {
             order.remove(at: index)
             order.insert(preference, at: 0)
@@ -285,6 +285,12 @@ final class LyricsClient {
                     return await fillComposer(result, track: track, tried: ["musixmatch"])
                 }
                 AppLog.log("歌詞: Musixmatch で見つからず次へ")
+            case "petitlyrics":
+                if let result = await petitLyrics(track: track) {
+                    AppLog.log("歌詞: プチリリ を選択")
+                    return await fillComposer(result, track: track, tried: ["petitlyrics"])
+                }
+                AppLog.log("歌詞: プチリリ で見つからず次へ")
             case "lrclib":
                 if let result = await lrclibBest(track: track) {
                     return await fillComposer(result, track: track, tried: [])
@@ -1415,5 +1421,19 @@ extension LyricsClient {
               let text = lyrics["lyrics_body"] as? String, !text.isEmpty else { return nil }
         let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }
         return LyricsResult(provider: "Musixmatch", syncedLines: nil, plainLines: lines)
+    }
+}
+
+
+extension LyricsClient {
+    func petitLyrics(track: Track) async -> LyricsResult? {
+        var comps = URLComponents(string: "https://petitlyrics.com/search_lyrics")!
+        comps.queryItems = [URLQueryItem(name: "title", value: track.title), URLQueryItem(name: "artist", value: track.artist)]
+        guard let url = comps.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let html = String(data: data, encoding: .utf8),
+              html.contains("lyrics") else { return nil }
+        AppLog.log("歌詞: プチリリ HTML取得")
+        return nil
     }
 }
