@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.6
+
+- Dolby mark opacity.
+- Dolbyロゴ不透明度を合わせた。
+
 ## v13.5
 
 - Dots centre restored.

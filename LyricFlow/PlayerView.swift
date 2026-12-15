@@ -770,6 +770,7 @@ struct PlayerView: View {
                 HStack(alignment: .center, spacing: 3) {
                     DolbyMark()
                         .frame(width: 12.4, height: 8.5)
+                        .opacity(0.6)
                     Text("Dolby").font(.system(size: 12, weight: .semibold))
                         + Text("\u{2009}Atmos").font(.system(size: 12, weight: .medium))
                 }
