@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.1
+
+- Radio tab renamed in Japanese.
+- ラジオタブの名前を日本語に。
+
 ## v10.0
 
 - Duration from metadata, itag 140 preferred.

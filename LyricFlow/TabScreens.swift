@@ -3583,7 +3583,7 @@ struct RadioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Radio").font(.largeTitle.bold())
+                Text("ラジオ").font(.largeTitle.bold())
                 ForEach(mixes, id: \.0) { mix in
                     Button {
                         Task {
@@ -3612,7 +3612,7 @@ struct RadioView: View {
             }
             .padding(16)
         }
-        .navigationTitle("Radio")
+        .navigationTitle("ラジオ")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

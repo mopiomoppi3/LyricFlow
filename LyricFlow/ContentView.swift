@@ -12,7 +12,7 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "ホーム"
         case .newReleases: return "新着"
-        case .radio: return "Radio"
+        case .radio: return "ラジオ"
         case .library: return "ライブラリ"
         case .search: return "検索"
         }
