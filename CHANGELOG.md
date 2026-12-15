@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.1
+
+- Search tab setting build fix.
+- 検索タブ設定のビルド修正。
+
 ## v9.0
 
 - Separate search tab can be turned off in settings.

@@ -156,6 +156,7 @@ struct ContentView: View {
     @EnvironmentObject private var player: PlayerController
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
+    @AppStorage("separateSearchTab") private var separateSearchTab = true
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
 
