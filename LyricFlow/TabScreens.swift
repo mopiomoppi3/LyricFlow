@@ -3570,6 +3570,7 @@ struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @State private var loading: String?
+    @State private var artwork: [String: URL] = [:]
     private let mixes: [(String, String, String, String, Color, Color)] = [
         ("My Music", "あなた向けのミックス", "My Music mix", "person.crop.circle.fill", .pink, .purple),
         ("エネルギーミックス", "元気が出る曲", "エネルギーミックス", "bolt.fill", .orange, .red),
@@ -3595,11 +3596,22 @@ struct RadioView: View {
                         }
                     } label: {
                         HStack(spacing: 16) {
-                            Image(systemName: mix.3)
-                                .font(.system(size: 26, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 56, height: 56)
-                                .background(LinearGradient(colors: [mix.4, mix.5], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14))
+                            Group {
+                                if let url = artwork[mix.0] {
+                                    AsyncImage(url: url) { phase in
+                                        if let image = phase.image { image.resizable().scaledToFill() }
+                                        else { Color.secondary.opacity(0.2) }
+                                    }
+                                } else {
+                                    Image(systemName: mix.3)
+                                        .font(.system(size: 26, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(LinearGradient(colors: [mix.4, mix.5], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                }
+                            }
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(mix.0).font(.system(size: 17, weight: .semibold))
                                 Text(mix.1).font(.system(size: 13)).foregroundStyle(.secondary)
@@ -3618,5 +3630,13 @@ struct RadioView: View {
         }
         .navigationTitle("ラジオ")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            for mix in mixes where artwork[mix.0] == nil {
+                if let tracks = try? await InnertubeClient.shared.searchSongs(query: mix.2),
+                   let url = tracks.first?.thumbnailURL {
+                    artwork[mix.0] = url
+                }
+            }
+        }
     }
 }
