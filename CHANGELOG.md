@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.1
+
+- Marquee fade out early.
+- マーキーぼかしを早めに消す。
+
 ## v12.0
 
 - PetitLyrics provider attempt.

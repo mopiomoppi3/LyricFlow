@@ -1755,7 +1755,11 @@ struct MarqueeText: View {
                 withAnimation(.linear(duration: scrollDuration)) {
                     offsetX = -distance
                 }
-                try? await Task.sleep(nanoseconds: UInt64(scrollDuration * 1_000_000_000))
+                let fadeLead = min(1.0, scrollDuration * 0.2)
+                try? await Task.sleep(nanoseconds: UInt64(max(0, scrollDuration - fadeLead) * 1_000_000_000))
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: fadeLead)) { isScrolling = false }
+                try? await Task.sleep(nanoseconds: UInt64(fadeLead * 1_000_000_000))
                 if Task.isCancelled { break }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
