@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.4
+
+- Tab icons same size and alignment.
+- タブアイコンの大きさと位置を統一。
+
 ## v10.3
 
 - Revert icon.

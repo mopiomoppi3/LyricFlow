@@ -49,6 +49,22 @@ enum AppTab: Int, CaseIterable {
 /// to a template image; it stays crisp at any size,
 /// unlike the traced PNG rejected earlier.
 enum TabGlyphs {
+    static func symbol(_ name: String) -> UIImage {
+        let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
+        let symbol = UIImage(systemName: name, withConfiguration: config) ?? UIImage()
+        let size = CGSize(width: 25, height: 25)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 8
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            let rect = CGRect(x: (size.width - symbol.size.width) / 2,
+                              y: (size.height - symbol.size.height) / 2,
+                              width: symbol.size.width, height: symbol.size.height)
+            symbol.withTintColor(.black, renderingMode: .alwaysOriginal).draw(in: rect)
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+
     static let home: UIImage = {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 8
@@ -233,7 +249,7 @@ struct ContentView: View {
                     NewReleasesView().routedDestinations(tab: .newReleases, router: router)
                 }
             } label: {
-                Label(AppTab.newReleases.title, systemImage: AppTab.newReleases.icon)
+                Label { Text(AppTab.newReleases.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.newReleases.icon)) }
             }
 
             Tab(value: AppTab.radio) {
@@ -241,7 +257,7 @@ struct ContentView: View {
                     RadioView().routedDestinations(tab: .radio, router: router)
                 }
             } label: {
-                Label(AppTab.radio.title, systemImage: AppTab.radio.icon)
+                Label { Text(AppTab.radio.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.radio.icon)) }
             }
 
             Tab(value: AppTab.library) {
@@ -249,7 +265,7 @@ struct ContentView: View {
                     LibraryView().routedDestinations(tab: .library, router: router)
                 }
             } label: {
-                Label(AppTab.library.title, systemImage: AppTab.library.icon)
+                Label { Text(AppTab.library.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.library.icon)) }
             }
 
             // The search role: when the tab bar
@@ -261,7 +277,7 @@ struct ContentView: View {
                         SearchView().routedDestinations(tab: .search, router: router)
                     }
                 } label: {
-                    Label(AppTab.search.title, systemImage: AppTab.search.icon)
+                    Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
                 }
             } else {
                 Tab(value: AppTab.search) {
@@ -269,7 +285,7 @@ struct ContentView: View {
                         SearchView().routedDestinations(tab: .search, router: router)
                     }
                 } label: {
-                    Label(AppTab.search.title, systemImage: AppTab.search.icon)
+                    Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
                 }
             }
         }
