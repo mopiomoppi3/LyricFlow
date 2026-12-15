@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.4
+
+- Settings grouped card layout with search.
+- 設定をカード型レイアウト＋検索に。
+
 ## v9.3
 
 - Translation settings build fix.

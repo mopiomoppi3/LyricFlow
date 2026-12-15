@@ -3,6 +3,7 @@ import WebKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @State private var settingsSearch = ""
     @AppStorage("separateSearchTab") private var separateSearchTab = true
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
@@ -312,6 +313,10 @@ struct SettingsView: View {
     }
 
 
+    private func matches(_ keywords: String) -> Bool {
+        settingsSearch.isEmpty || keywords.localizedCaseInsensitiveContains(settingsSearch)
+    }
+
     private func settingsRow<Destination: View>(icon: String, title: String, subtitle: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink {
             destination()
@@ -342,14 +347,24 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観") { settingsPage1 }
-                    settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 }
-                    settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 }
-                    settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 }
-                    settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 }
-                    settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 }
-                    settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 }
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search settings", text: $settingsSearch)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(Color.secondary.opacity(0.18), in: Capsule())
+                    VStack(spacing: 0) {
+                        if matches("見た目 アクセントカラー 外観") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観") { settingsPage1 } }
+                        if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
+                        if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
+                        if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
+                        if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
+                        if matches("データ 情報 書き出し 読み込み キャッシュ") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
+                    }
+                    .padding(.horizontal, 16)
+                    .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 28))
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

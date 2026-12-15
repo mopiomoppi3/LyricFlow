@@ -809,6 +809,8 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
     @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
     @AppStorage("showTranslation") private var showTranslation: Bool = false
+    @AppStorage("translationScale") private var translationScale: Double = 0.55
+    @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @ObservedObject private var translationStore = TranslationStore.shared
 
     @State private var followPos: Int = 0
