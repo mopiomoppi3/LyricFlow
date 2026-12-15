@@ -45,6 +45,9 @@ struct LyricsView: View {
             translationStore.map = [:]
             if showTranslation { startTranslation() }
         }
+        .onAppear {
+            if showTranslation { startTranslation() }
+        }
         .modifier(translationModifier)
     }
 
@@ -75,8 +78,11 @@ struct LyricsView: View {
 
     private func startTranslation() {
         if #available(iOS 18.0, *) {
-            translationConfig = TranslationSession.Configuration(
-                target: Locale.Language(identifier: "ja"))
+            translationConfig = nil
+            DispatchQueue.main.async {
+                translationConfig = TranslationSession.Configuration(
+                    target: Locale.Language(identifier: "ja"))
+            }
         }
     }
 

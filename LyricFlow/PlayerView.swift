@@ -173,7 +173,7 @@ struct PlayerView: View {
                         .overlay(alignment: .topLeading) {
                             if showLyrics && isForeignLyrics && !controlsHidden {
                                 Button {
-                                    showLyricsMenu = true
+                                    showTranslation.toggle()
                                 } label: {
                                     Image(systemName: "translate")
                                         .font(.system(size: 18, weight: .medium))
@@ -182,22 +182,6 @@ struct PlayerView: View {
                                         .background(Color.white.opacity(0.55), in: Circle())
                                 }
                                 .offset(y: -46)
-                                .popover(isPresented: $showLyricsMenu, arrowEdge: .bottom) {
-                                    Button {
-                                        showTranslation.toggle()
-                                        showLyricsMenu = false
-                                    } label: {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: "translate")
-                                            Text(showTranslation ? "翻訳を隠す" : "翻訳を表示")
-                                        }
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(Color.white)
-                                        .padding(.horizontal, 18)
-                                        .padding(.vertical, 14)
-                                    }
-                                    .presentationCompactAdaptation(.popover)
-                                }
                             }
                         }
                         .opacity(controlsHidden ? 0 : 1)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.4
+
+- Translation button toggles directly; translation retriggers.
+- 翻訳ボタンで直接切り替え。
+
 ## v7.3
 
 - Translation button position adjusted.
