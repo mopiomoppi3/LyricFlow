@@ -3564,3 +3564,55 @@ private struct ScrollEdgeHiddenModifier: ViewModifier {
         }
     }
 }
+
+
+struct RadioView: View {
+    @EnvironmentObject private var player: PlayerController
+    @EnvironmentObject private var library: LibraryStore
+    @State private var loading: String?
+    private let mixes: [(String, String, String)] = [
+        ("My Music", "あなた向けのミックス", "My Music mix"),
+        ("エネルギーミックス", "元気が出る曲", "エネルギーミックス"),
+        ("フォーカスミックス", "集中したいときに", "フォーカスミックス 作業用"),
+        ("チルミックス", "ゆったりくつろぐ", "チルミックス"),
+        ("パーティーミックス", "盛り上がる曲", "パーティーミックス"),
+        ("ワークアウトミックス", "運動のお供に", "ワークアウトミックス"),
+        ("ドライブミックス", "ドライブに合う曲", "ドライブミックス"),
+        ("リラックスミックス", "落ち着きたいときに", "リラックスミックス")
+    ]
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Radio").font(.largeTitle.bold())
+                ForEach(mixes, id: \.0) { mix in
+                    Button {
+                        Task {
+                            loading = mix.0
+                            if let tracks = try? await InnertubeClient.shared.searchSongs(query: mix.2), let first = tracks.first {
+                                player.select(first, library: library, queue: tracks)
+                            }
+                            loading = nil
+                        }
+                    } label: {
+                        HStack(spacing: 16) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 22)).frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mix.0).font(.system(size: 16, weight: .semibold))
+                                Text(mix.1).font(.system(size: 13)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if loading == mix.0 { ProgressView() }
+                        }
+                        .padding(16)
+                        .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 24))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle("Radio")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

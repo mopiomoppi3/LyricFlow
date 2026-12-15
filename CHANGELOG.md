@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.5
+
+- Radio tab with mixes in the centre.
+- 真ん中にRadioタブ（ミックス）を追加。
+
 ## v9.4
 
 - Settings grouped card layout with search.

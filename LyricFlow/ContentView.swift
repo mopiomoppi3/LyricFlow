@@ -4,6 +4,7 @@ import UIKit
 enum AppTab: Int, CaseIterable {
     case home
     case newReleases
+    case radio
     case library
     case search
 
@@ -11,6 +12,7 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "ホーム"
         case .newReleases: return "新着"
+        case .radio: return "Radio"
         case .library: return "ライブラリ"
         case .search: return "検索"
         }
@@ -20,6 +22,7 @@ enum AppTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .newReleases: return "square.grid.2x2.fill"
+        case .radio: return "dot.radiowaves.left.and.right"
         case .library: return AppTab.libraryIcon
         case .search: return "magnifyingglass"
         }
@@ -233,6 +236,14 @@ struct ContentView: View {
                 Label(AppTab.newReleases.title, systemImage: AppTab.newReleases.icon)
             }
 
+            Tab(value: AppTab.radio) {
+                NavigationStack {
+                    RadioView().routedDestinations(tab: .radio, router: router)
+                }
+            } label: {
+                Label(AppTab.radio.title, systemImage: AppTab.radio.icon)
+            }
+
             Tab(value: AppTab.library) {
                 NavigationStack {
                     LibraryView().routedDestinations(tab: .library, router: router)
@@ -283,6 +294,12 @@ struct ContentView: View {
                 }
                 .toolbar(.hidden, for: .tabBar)
                 .tag(AppTab.newReleases)
+
+                NavigationStack {
+                    RadioView().routedDestinations(tab: .radio, router: router)
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(AppTab.radio)
 
                 NavigationStack {
                     LibraryView().routedDestinations(tab: .library, router: router)
