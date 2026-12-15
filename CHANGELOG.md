@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.0
+
+- Radio mixes redesigned.
+- ラジオを再デザイン。
+
 ## v10.9
 
 - Tab icons larger.

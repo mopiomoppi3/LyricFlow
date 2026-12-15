@@ -3570,15 +3570,15 @@ struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @State private var loading: String?
-    private let mixes: [(String, String, String)] = [
-        ("My Music", "あなた向けのミックス", "My Music mix"),
-        ("エネルギーミックス", "元気が出る曲", "エネルギーミックス"),
-        ("フォーカスミックス", "集中したいときに", "フォーカスミックス 作業用"),
-        ("チルミックス", "ゆったりくつろぐ", "チルミックス"),
-        ("パーティーミックス", "盛り上がる曲", "パーティーミックス"),
-        ("ワークアウトミックス", "運動のお供に", "ワークアウトミックス"),
-        ("ドライブミックス", "ドライブに合う曲", "ドライブミックス"),
-        ("リラックスミックス", "落ち着きたいときに", "リラックスミックス")
+    private let mixes: [(String, String, String, String, Color, Color)] = [
+        ("My Music", "あなた向けのミックス", "My Music mix", "person.crop.circle.fill", .pink, .purple),
+        ("エネルギーミックス", "元気が出る曲", "エネルギーミックス", "bolt.fill", .orange, .red),
+        ("フォーカスミックス", "集中したいときに", "フォーカスミックス 作業用", "scope", .blue, .cyan),
+        ("チルミックス", "ゆったりくつろぐ", "チルミックス", "leaf.fill", .green, .teal),
+        ("パーティーミックス", "盛り上がる曲", "パーティーミックス", "party.popper.fill", .purple, .pink),
+        ("ワークアウトミックス", "運動のお供に", "ワークアウトミックス", "figure.run", .red, .orange),
+        ("ドライブミックス", "ドライブに合う曲", "ドライブミックス", "car.fill", .indigo, .blue),
+        ("リラックスミックス", "落ち着きたいときに", "リラックスミックス", "moon.fill", .teal, .indigo)
     ]
     var body: some View {
         ScrollView {
@@ -3595,17 +3595,21 @@ struct RadioView: View {
                         }
                     } label: {
                         HStack(spacing: 16) {
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 22)).frame(width: 28)
+                            Image(systemName: mix.3)
+                                .font(.system(size: 26, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 56, height: 56)
+                                .background(LinearGradient(colors: [mix.4, mix.5], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(mix.0).font(.system(size: 16, weight: .semibold))
+                                Text(mix.0).font(.system(size: 17, weight: .semibold))
                                 Text(mix.1).font(.system(size: 13)).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if loading == mix.0 { ProgressView() }
+                            else { Image(systemName: "play.circle.fill").font(.system(size: 28)).foregroundStyle(.secondary) }
                         }
-                        .padding(16)
-                        .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 24))
+                        .padding(14)
+                        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                 }
