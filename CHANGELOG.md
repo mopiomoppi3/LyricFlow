@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.5
+
+- Build fix.
+- ビルド修正。
+
 ## v6.4
 
 - Build fix.

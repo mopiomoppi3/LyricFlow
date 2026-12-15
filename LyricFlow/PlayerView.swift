@@ -94,7 +94,8 @@ struct PlayerView: View {
                                     ) { time in
                                         player.seek(to: time)
                                     }
-                                    .frame(maxWidth: .infinity, height: lyricsHeight(geo: geo))
+                                    .frame(height: lyricsHeight(geo: geo))
+                                    .frame(maxWidth: .infinity)
                                 }
                             } else {
                                 let layout = artworkLayout(geo: geo)
