@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.9
+
+- EQ Q 1.4, dynamic headroom, envelope limiter.
+- EQのQ値・ヘッドルーム・リミッター改善。
+
 ## v9.8
 
 - Settings as full-screen page.

@@ -44,6 +44,7 @@ final class AudioLevelBox {
     /// thread only.
     var lowpassState: [Double] = [0, 0]
     var slowEnvelope: Double = 0
+    var limiterEnvelope: Double = 0
     /// Biquad state per channel per band (x1,x2,y1,y2).
     var eqState: [[[Double]]] = Array(
         repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
@@ -722,7 +723,12 @@ final class PlayerController: ObservableObject {
                 // boosting cannot clip.
                 let preampDb = defaults.double(forKey: "eqPreamp")
                 let maxBoost = max(0, gains.max() ?? 0)
-                let outputGain = pow(10.0, (preampDb - 3.0) / 20.0)
+                var overlap = 0.0
+                for band in 0..<9 {
+                    overlap = max(overlap, min(max(0, gains[band]), max(0, gains[band + 1])) * 0.35)
+                }
+                let headroom = maxBoost > 0 ? maxBoost * 0.7 + min(4.5, max(3.0, overlap)) : 0
+                let outputGain = pow(10.0, (preampDb - headroom) / 20.0)
                 let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
                 var coeffs: [[Double]] = []
                 for band in 0..<10 {
@@ -733,7 +739,7 @@ final class PlayerController: ObservableObject {
                     }
                     let a = pow(10.0, gain / 40.0)
                     let w = 2.0 * Double.pi * freqs[band] / box.sampleRate
-                    let alphaQ = sin(w) / (2.0 * 1.0)
+                    let alphaQ = sin(w) / (2.0 * 1.4)
                     let cosW = cos(w)
                     let b0 = 1 + alphaQ * a
                     let b1 = -2 * cosW
@@ -766,9 +772,18 @@ final class PlayerController: ObservableObject {
                                 box.eqState[channel][band] = st
                                 x = y
                             }
-                            let v = x * outputGain
-                                let a = abs(v)
-                                samples[i] = Float(a <= 0.7 ? v : (v > 0 ? 1 : -1) * (0.7 + 0.3 * tanh((a - 0.7) / 0.3)))
+                            var v = x * outputGain
+                            let attack = 1.0 - exp(-1.0 / (0.001 * box.sampleRate))
+                            let release = 1.0 - exp(-1.0 / (0.065 * box.sampleRate))
+                            let a = abs(v)
+                            let coeff = a > box.limiterEnvelope ? attack : release
+                            box.limiterEnvelope += coeff * (a - box.limiterEnvelope)
+                            let ceiling = 0.891
+                            if box.limiterEnvelope > ceiling {
+                                v *= ceiling / box.limiterEnvelope
+                            }
+                            let av = abs(v)
+                            samples[i] = Float(av <= 0.7 ? v : (v > 0 ? 1 : -1) * (0.7 + 0.191 * tanh((av - 0.7) / 0.191)))
                         }
                         state += alpha * (Double(samples[i]) - state)
                         sum += state * state
