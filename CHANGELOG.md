@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.0
+
+- Translation button visible again.
+- 翻訳ボタンが表示されるよう修正。
+
 ## v6.9
 
 - Plain previous/next buttons, no animation.

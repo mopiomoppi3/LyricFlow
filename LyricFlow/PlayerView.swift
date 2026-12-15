@@ -155,26 +155,6 @@ struct PlayerView: View {
                             // bottom edge (the user's
                             // adjustments).
                             progressSection.offset(y: 18)
-                                .overlay(alignment: .topLeading) {
-                                    if showLyrics && isForeignLyrics {
-                                        Button {
-                                            showLyricsMenu = true
-                                        } label: {
-                                            Image(systemName: "character.bubble.fill")
-                                                .font(.system(size: 18, weight: .medium))
-                                                .foregroundStyle(Color.black.opacity(0.7))
-                                                .frame(width: 40, height: 40)
-                                                .background(Color.white.opacity(0.55), in: Circle())
-                                        }
-                                        .offset(y: -52)
-                                        .confirmationDialog("", isPresented: $showLyricsMenu) {
-                                            Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
-                                                showTranslation.toggle()
-                                            }
-                                            Button("キャンセル", role: .cancel) {}
-                                        }
-                                    }
-                                }
                             transportRow.offset(y: 18)
                             volumeRow.offset(y: 18)
                             bottomRow.offset(y: 18)
@@ -190,6 +170,26 @@ struct PlayerView: View {
                         // frame is top-aligned).
                         .frame(height: shownRouteName == nil ? 302 : 318, alignment: .top)
                         .clipped()
+                        .overlay(alignment: .topLeading) {
+                            if showLyrics && isForeignLyrics && !controlsHidden {
+                                Button {
+                                    showLyricsMenu = true
+                                } label: {
+                                    Image(systemName: "character.bubble.fill")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundStyle(Color.black.opacity(0.7))
+                                        .frame(width: 40, height: 40)
+                                        .background(Color.white.opacity(0.55), in: Circle())
+                                }
+                                .offset(y: -52)
+                                .confirmationDialog("", isPresented: $showLyricsMenu) {
+                                    Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
+                                        showTranslation.toggle()
+                                    }
+                                    Button("キャンセル", role: .cancel) {}
+                                }
+                            }
+                        }
                         .opacity(controlsHidden ? 0 : 1)
                         .allowsHitTesting(!controlsHidden)
                     } else {
