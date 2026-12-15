@@ -225,6 +225,9 @@ struct SettingsView: View {
     @ViewBuilder private var settingsPage5: some View {
         Form {
             Section {
+                Toggle("空間オーディオ（ステレオ拡張）", isOn: $spatialAudio)
+            }
+            Section {
                 Button {
                     AppSettings.clearCaches()
                     cacheCleared = true
@@ -448,6 +451,7 @@ private struct EqualizerView: View {
     @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
+    @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("selectedEQPreset") private var selectedPreset = ""
     @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
     @State private var showSavePreset = false

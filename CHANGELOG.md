@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.7
+
+- Spatial audio (stereo widening) toggle in EQ settings.
+- 空間オーディオ（ステレオ拡張）を追加。
+
 ## v8.6
 
 - Swipe up in lyrics mode hides controls.

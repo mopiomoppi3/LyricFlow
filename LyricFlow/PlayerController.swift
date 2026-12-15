@@ -775,6 +775,18 @@ final class PlayerController: ObservableObject {
                     }
                     count += n
                 }
+                if defaults.bool(forKey: "spatialAudio"), buffers.count >= 2,
+                   let d0 = buffers[0].mData, let d1 = buffers[1].mData {
+                    let l = d0.assumingMemoryBound(to: Float.self)
+                    let r = d1.assumingMemoryBound(to: Float.self)
+                    let n = min(Int(buffers[0].mDataByteSize), Int(buffers[1].mDataByteSize)) / MemoryLayout<Float>.size
+                    for i in 0..<n {
+                        let mid = (Double(l[i]) + Double(r[i])) / 2
+                        let side = (Double(l[i]) - Double(r[i])) / 2 * 1.5
+                        l[i] = Float(max(-1, min(1, mid + side)))
+                        r[i] = Float(max(-1, min(1, mid - side)))
+                    }
+                }
                 if count > 0 {
                     let rms = (sum / Double(count)).squareRoot()
                     // Kick onset only: how far the low end jumps
