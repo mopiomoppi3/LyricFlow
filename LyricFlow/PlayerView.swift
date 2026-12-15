@@ -182,11 +182,21 @@ struct PlayerView: View {
                                         .background(Color.white.opacity(0.55), in: Circle())
                                 }
                                 .offset(y: -52)
-                                .confirmationDialog("", isPresented: $showLyricsMenu) {
-                                    Button(showTranslation ? "翻訳を隠す" : "翻訳を表示") {
+                                .popover(isPresented: $showLyricsMenu, arrowEdge: .bottom) {
+                                    Button {
                                         showTranslation.toggle()
+                                        showLyricsMenu = false
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: "character.bubble")
+                                            Text(showTranslation ? "翻訳を隠す" : "翻訳を表示")
+                                        }
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(Color.white)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 14)
                                     }
-                                    Button("キャンセル", role: .cancel) {}
+                                    .presentationCompactAdaptation(.popover)
                                 }
                             }
                         }

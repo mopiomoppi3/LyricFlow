@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.1
+
+- Translation menu as a popover.
+- 翻訳メニューをポップオーバーにしました。
+
 ## v7.0
 
 - Translation button visible again.
