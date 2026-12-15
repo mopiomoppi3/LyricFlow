@@ -50,14 +50,14 @@ enum AppTab: Int, CaseIterable {
 /// unlike the traced PNG rejected earlier.
 enum TabGlyphs {
     static func symbol(_ name: String) -> UIImage {
-        let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
         let symbol = UIImage(systemName: name, withConfiguration: config) ?? UIImage()
         let size = CGSize(width: 25, height: 25)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 8
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
-            let scale = min(20 / symbol.size.width, 20 / symbol.size.height, 1)
+            let scale = min(23 / symbol.size.width, 23 / symbol.size.height, 1)
             let w = symbol.size.width * scale
             let h = symbol.size.height * scale
             let rect = CGRect(x: (size.width - w) / 2,
@@ -75,7 +75,7 @@ enum TabGlyphs {
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
             UIColor.black.setFill()
-            housePath(in: CGRect(x: 2.5, y: 2.5, width: 20, height: 20)).fill()
+            housePath(in: CGRect(x: 1, y: 1, width: 23, height: 23)).fill()
         }
         return image.withRenderingMode(.alwaysTemplate)
     }()

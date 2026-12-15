@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.9
+
+- Tab icons larger.
+- タブアイコンを大きく。
+
 ## v10.8
 
 - Fix release card overflow.
