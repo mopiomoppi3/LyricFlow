@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.6
+
+- Duration never overwritten by item.
+- 再生時間の上書き禁止。
+
 ## v11.5
 
 - Motion artwork logging and extraction.

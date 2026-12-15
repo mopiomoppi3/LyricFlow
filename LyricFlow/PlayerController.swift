@@ -278,23 +278,17 @@ final class PlayerController: ObservableObject {
                 // The track's own duration wins: downloaded
                 // direct streams can report a doubled item
                 // duration.
-                var trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
-                if let itemDuration = self.player.currentItem?.duration.seconds,
-                   itemDuration.isFinite, itemDuration > 0, trackDuration > 0,
-                   itemDuration > trackDuration * 1.5 {
-                    // HE-AAC/SBR doubled item duration: metadata wins.
-                } else if let itemDuration = self.player.currentItem?.duration.seconds,
-                   itemDuration.isFinite, itemDuration > 0,
-                   trackDuration > itemDuration * 1.4 {
-                    trackDuration = itemDuration
-                }
+                let trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
                 if trackDuration > 0 {
                     if abs(trackDuration - self.duration) > 0.5 {
                         self.duration = trackDuration
                     }
-                } else if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
-                   abs(itemDuration - self.duration) > 0.5 {
-                    self.duration = itemDuration
+                } else if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
+                    // No metadata: HE-AAC/SBR may report double.
+                    let corrected = itemDuration / 2
+                    if abs(corrected - self.duration) > 0.5 {
+                        self.duration = corrected
+                    }
                 }
                 let playingNow = self.player.timeControlStatus == .playing
                 if playingNow != self.isPlaying {
