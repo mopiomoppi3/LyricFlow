@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.5
+
+- Dots centre restored.
+- ドット中心を戻した。
+
 ## v13.4
 
 - Dots less protruding.
