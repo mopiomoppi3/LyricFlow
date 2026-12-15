@@ -255,7 +255,7 @@ final class LyricsClient {
         // global Settings preference.
         let preference = LyricsPrefsStore.shared.provider(for: track.videoId)
             ?? UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
-        var order = ["qq", "lyricsplus", "lrclib", "ytmusic"]
+        var order = ["qq", "lyricsplus", "musixmatch", "lrclib", "ytmusic"]
         if preference != "auto", let index = order.firstIndex(of: preference) {
             order.remove(at: index)
             order.insert(preference, at: 0)
@@ -279,6 +279,12 @@ final class LyricsClient {
                     return await fillComposer(plus, track: track, tried: ["lyricsplus"])
                 }
                 AppLog.log("歌詞: LyricsPlus で見つからず次へ")
+            case "musixmatch":
+                if let result = await musixmatch(track: track) {
+                    AppLog.log("歌詞: Musixmatch を選択")
+                    return await fillComposer(result, track: track, tried: ["musixmatch"])
+                }
+                AppLog.log("歌詞: Musixmatch で見つからず次へ")
             case "lrclib":
                 if let result = await lrclibBest(track: track) {
                     return await fillComposer(result, track: track, tried: [])
@@ -1383,5 +1389,31 @@ private enum MusicBrainzComposer {
               let http = response as? HTTPURLResponse, http.statusCode == 200
         else { return nil }
         return data
+    }
+}
+
+
+extension LyricsClient {
+    func musixmatch(track: Track) async -> LyricsResult? {
+        var comps = URLComponents(string: "https://apic-desktop.musixmatch.com/ws/1.1/matcher.lyrics.get")!
+        comps.queryItems = [
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "namespace", value: "lyrics_richsynched"),
+            URLQueryItem(name: "subtitle_format", value: "lrc"),
+            URLQueryItem(name: "app_id", value: "web-desktop-app-v1.0"),
+            URLQueryItem(name: "q_track", value: track.title),
+            URLQueryItem(name: "q_artist", value: track.artist)
+        ]
+        guard let url = comps.url else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = json["message"] as? [String: Any],
+              let body = message["body"] as? [String: Any],
+              let lyrics = body["lyrics"] as? [String: Any],
+              let text = lyrics["lyrics_body"] as? String, !text.isEmpty else { return nil }
+        let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }
+        return LyricsResult(provider: "Musixmatch", syncedLines: nil, plainLines: lines)
     }
 }

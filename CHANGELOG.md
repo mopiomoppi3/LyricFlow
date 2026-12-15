@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.9
+
+- Musixmatch lyrics provider.
+- Musixmatchから歌詞取得。
+
 ## v11.8
 
 - Artist hero taller.
