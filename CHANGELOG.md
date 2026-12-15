@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.4
+
+- Hide artist nav title, white tint.
+- アーティスト名非表示、色統一。
+
 ## v12.3
 
 - Artist logo block lower.

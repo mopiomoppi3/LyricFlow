@@ -1957,8 +1957,10 @@ struct ArtistPageView: View {
         .background(tintColor.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(.white)
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
@@ -2484,7 +2486,7 @@ struct ArtistNamePageView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(name)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if let artist = try? await InnertubeClient.shared.searchArtist(query: name) {
