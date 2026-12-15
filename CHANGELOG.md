@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.8
+
+- Clearer motion toggle labels.
+- 設定文言を明確化。
+
 ## v12.7
 
 - Tab icons height aligned to home.

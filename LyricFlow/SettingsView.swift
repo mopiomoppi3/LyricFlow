@@ -416,8 +416,8 @@ struct SettingsView: View {
                 Picker("動くアートワーク", selection: $motionArtwork) {
                     Text("常にオン").tag("on"); Text("Wi-Fiのみ").tag("wifi"); Text("オフ").tag("off")
                 }
-                Toggle("低電力モード時はオフ", isOn: $motionLowPowerOff)
-                Toggle("軽量モード時はオフ", isOn: $motionLightOff)
+                Toggle("低電力モード時は動くアートワークをオフ", isOn: $motionLowPowerOff)
+                Toggle("軽量モード時は動くアートワークをオフ", isOn: $motionLightOff)
             }
             Section("ストレージとデータ") {
                 VStack(alignment: .leading) {
