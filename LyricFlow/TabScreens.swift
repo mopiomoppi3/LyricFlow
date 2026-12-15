@@ -417,8 +417,8 @@ struct NewReleasesView: View {
 
     @ViewBuilder
     private func releaseArtwork(_ item: ReleaseItem) -> some View {
-        ZStack {
-            Color(.secondarySystemBackground)
+        Color(.secondarySystemBackground)
+            .overlay {
             if let url = item.thumbnailURL {
                 AsyncImage(url: url) { phase in
                     switch phase {
@@ -432,7 +432,7 @@ struct NewReleasesView: View {
                 Image(systemName: "sparkles")
                     .foregroundStyle(.secondary)
             }
-        }
+            }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }

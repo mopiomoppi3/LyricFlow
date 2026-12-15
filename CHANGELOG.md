@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.8
+
+- Fix release card overflow.
+- 新着カードのはみ出し修正。
+
 ## v10.7
 
 - Motion artwork in player.
