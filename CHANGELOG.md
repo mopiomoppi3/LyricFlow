@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.0
+
+- EQ boosts are audible again.
+- イコライザの効きを戻しました。
+
 ## v7.9
 
 - Artist logo and play button over the photo.
