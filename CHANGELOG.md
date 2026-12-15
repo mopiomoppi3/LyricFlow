@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.7
+
+- Tab icons height aligned to home.
+- タブアイコンの高さをホームに合わせた。
+
 ## v12.6
 
 - Radio/library icons larger.
