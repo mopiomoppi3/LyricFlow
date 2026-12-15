@@ -243,12 +243,22 @@ struct ContentView: View {
             // The search role: when the tab bar
             // minimizes on scroll-down, this tab becomes
             // the separate round search button.
-            Tab(value: AppTab.search, role: .search) {
-                NavigationStack {
-                    SearchView().routedDestinations(tab: .search, router: router)
+            if separateSearchTab {
+                Tab(value: AppTab.search, role: .search) {
+                    NavigationStack {
+                        SearchView().routedDestinations(tab: .search, router: router)
+                    }
+                } label: {
+                    Label(AppTab.search.title, systemImage: AppTab.search.icon)
                 }
-            } label: {
-                Label(AppTab.search.title, systemImage: AppTab.search.icon)
+            } else {
+                Tab(value: AppTab.search) {
+                    NavigationStack {
+                        SearchView().routedDestinations(tab: .search, router: router)
+                    }
+                } label: {
+                    Label(AppTab.search.title, systemImage: AppTab.search.icon)
+                }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)

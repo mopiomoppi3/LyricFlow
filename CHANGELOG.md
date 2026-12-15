@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.0
+
+- Separate search tab can be turned off in settings.
+- 検索タブを分けるか設定で選べます。
+
 ## v8.9
 
 - Rebuild after runner failure.

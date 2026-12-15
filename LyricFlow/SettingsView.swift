@@ -115,6 +115,7 @@ struct SettingsView: View {
                 }
                 Toggle("歌詞の提供元を表示", isOn: $showProvider)
                 Toggle("間奏ドットを表示", isOn: $showDots)
+                Toggle("検索タブを分ける", isOn: $separateSearchTab)
                 Toggle("歌詞の翻訳を表示", isOn: $showTranslation)
                 VStack(alignment: .leading) {
                     Text("翻訳の文字サイズ: \(Int(translationScale * 100))%")
@@ -452,6 +453,7 @@ private struct EqualizerView: View {
     @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
+    @AppStorage("separateSearchTab") private var separateSearchTab = true
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
     @AppStorage("selectedEQPreset") private var selectedPreset = ""
