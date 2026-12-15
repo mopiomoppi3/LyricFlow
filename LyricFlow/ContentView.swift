@@ -57,7 +57,8 @@ enum TabGlyphs {
         format.scale = 8
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
-            let scale = min(23 / symbol.size.width, 23 / symbol.size.height, 1)
+            let target: CGFloat = (name.contains("radiowaves") || name.contains("stack")) ? 26 : 23
+            let scale = min(target / symbol.size.width, target / symbol.size.height, 1.2)
             let w = symbol.size.width * scale
             let h = symbol.size.height * scale
             let rect = CGRect(x: (size.width - w) / 2,

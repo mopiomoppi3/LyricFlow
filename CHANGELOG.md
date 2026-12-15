@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.6
+
+- Radio/library icons larger.
+- ラジオ・ライブラリアイコン拡大。
+
 ## v12.5
 
 - Artist nav black.
