@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.4
+
+- Build fix.
+- ビルド修正。
+
 ## v6.3
 
 - Translation build fix.

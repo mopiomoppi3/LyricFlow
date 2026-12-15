@@ -94,8 +94,7 @@ struct PlayerView: View {
                                     ) { time in
                                         player.seek(to: time)
                                     }
-                                    .frame(maxWidth: .infinity,
-                                           height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0) - 86 + (controlsHidden ? 302 : 0))
+                                    .frame(maxWidth: .infinity, height: lyricsHeight(geo: geo))
                                 }
                             } else {
                                 let layout = artworkLayout(geo: geo)
@@ -914,6 +913,11 @@ struct PlayerView: View {
 
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @State private var showLyricsMenu = false
+
+    private func lyricsHeight(geo: GeometryProxy) -> CGFloat {
+        let region = max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0)
+        return region - 86 + (controlsHidden ? 302 : 0)
+    }
 
     private var isForeignLyrics: Bool {
         guard case .loaded(let result) = lyricsState,
