@@ -175,7 +175,7 @@ struct PlayerView: View {
                                 Button {
                                     showLyricsMenu = true
                                 } label: {
-                                    Image(systemName: "character.bubble.fill")
+                                    Image(systemName: "translate")
                                         .font(.system(size: 18, weight: .medium))
                                         .foregroundStyle(Color.black.opacity(0.7))
                                         .frame(width: 40, height: 40)
@@ -188,7 +188,7 @@ struct PlayerView: View {
                                         showLyricsMenu = false
                                     } label: {
                                         HStack(spacing: 10) {
-                                            Image(systemName: "character.bubble")
+                                            Image(systemName: "translate")
                                             Text(showTranslation ? "翻訳を隠す" : "翻訳を表示")
                                         }
                                         .font(.system(size: 16, weight: .medium))

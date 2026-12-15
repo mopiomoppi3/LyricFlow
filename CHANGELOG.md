@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.2
+
+- Translate symbol for the translation button.
+- 翻訳アイコンを変更。
+
 ## v7.1
 
 - Translation menu as a popover.
