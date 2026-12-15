@@ -21,7 +21,7 @@ enum AppTab: Int, CaseIterable {
     var icon: String {
         switch self {
         case .home: return "house.fill"
-        case .newReleases: return "square.grid.2x2.fill"
+        case .newReleases: return "compass.fill"
         case .radio: return "dot.radiowaves.left.and.right"
         case .library: return AppTab.libraryIcon
         case .search: return "magnifyingglass"

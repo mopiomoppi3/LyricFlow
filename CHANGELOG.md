@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.2
+
+- New releases icon alignment.
+- 新着アイコンを揃えた。
+
 ## v10.1
 
 - Radio tab renamed in Japanese.
