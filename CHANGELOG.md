@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.6
+
+- Smaller background pulse.
+- 背景の鼓動を小さくしました。
+
 ## v6.5
 
 - Build fix.
