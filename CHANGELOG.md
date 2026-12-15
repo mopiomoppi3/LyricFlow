@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.2
+
+- Settings build fix.
+- 設定のビルド修正。
+
 ## v9.1
 
 - Search tab setting build fix.

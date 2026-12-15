@@ -3,6 +3,9 @@ import WebKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @AppStorage("separateSearchTab") private var separateSearchTab = true
+    @AppStorage("spatialAudio") private var spatialAudio = false
+    @AppStorage("hiResAudio") private var hiResAudio = false
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
     @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
@@ -453,9 +456,6 @@ private struct EqualizerView: View {
     @AppStorage("eqBand9") private var band9: Double = 0
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
-    @AppStorage("separateSearchTab") private var separateSearchTab = true
-    @AppStorage("spatialAudio") private var spatialAudio = false
-    @AppStorage("hiResAudio") private var hiResAudio = false
     @AppStorage("selectedEQPreset") private var selectedPreset = ""
     @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
     @State private var showSavePreset = false
