@@ -60,10 +60,10 @@ struct SettingsView: View {
                 Text("コピーしました")
                     .font(.system(size: 15, weight: .semibold))
             }
-            .foregroundStyle(Color(uiColor: .systemBackground))
+            .foregroundStyle(.primary)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(Color.primary, in: Capsule())
+            .modifier(GlassCapsuleModifier())
             .shadow(radius: 8, y: 2)
             .padding(.bottom, 24)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -916,6 +916,17 @@ struct CustomEQPreset: Codable, Identifiable {
     static func save(_ presets: [CustomEQPreset]) {
         if let data = try? JSONEncoder().encode(presets) {
             UserDefaults.standard.set(data, forKey: "customEQPresets")
+        }
+    }
+}
+
+
+private struct GlassCapsuleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
         }
     }
 }

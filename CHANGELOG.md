@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.5
+
+- Liquid Glass copied toast.
+- コピー完了をLiquid Glassカードに。
+
 ## v8.4
 
 - Translation size and opacity settings.
