@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.2
+
+- Bluetooth route icon fixed.
+- Bluetoothアイコンを修正。
+
 ## v8.1
 
 - Checkmark on the selected EQ preset.

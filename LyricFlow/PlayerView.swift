@@ -1001,7 +1001,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
                 } else if outputIsBluetooth {
-                    Image(systemName: "speaker.bluetooth.fill")
+                    Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 22))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
