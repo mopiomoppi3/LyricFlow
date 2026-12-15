@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.3
+
+- Revert icon.
+- アイコンを戻した。
+
 ## v10.2
 
 - New releases icon alignment.
