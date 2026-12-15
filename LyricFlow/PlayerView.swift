@@ -181,7 +181,7 @@ struct PlayerView: View {
                                         .frame(width: 40, height: 40)
                                         .background(Color.white.opacity(0.55), in: Circle())
                                 }
-                                .offset(y: -52)
+                                .offset(y: -46)
                                 .popover(isPresented: $showLyricsMenu, arrowEdge: .bottom) {
                                     Button {
                                         showTranslation.toggle()

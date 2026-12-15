@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.3
+
+- Translation button position adjusted.
+- 翻訳ボタンの位置を調整。
+
 ## v7.2
 
 - Translate symbol for the translation button.
