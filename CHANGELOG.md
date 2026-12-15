@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.3
+
+- Duration and stale translation fixes.
+- 長さと翻訳の混入を修正。
+
 ## v8.2
 
 - Bluetooth route icon fixed.

@@ -64,10 +64,19 @@ struct LyricsView: View {
     private func runTranslation(_ session: TranslationSession) async {
         guard case .loaded(let result) = state,
               let lines = result.syncedLines else { return }
+        let kana = lines.prefix(20).flatMap { $0.text.unicodeScalars }
+            .filter { (0x3040...0x30FF).contains($0.value) }.count
+        let total = lines.prefix(20).reduce(0) { $0 + $1.text.count }
+        guard total == 0 || Double(kana) / Double(total) < 0.1 else {
+            translationStore.map = [:]
+            return
+        }
+        let owner = track?.videoId
         let requests = lines.map {
             TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.index))
         }
-        if let responses = try? await session.translations(from: requests) {
+        if let responses = try? await session.translations(from: requests),
+           track?.videoId == owner {
             for response in responses {
                 if let id = response.clientIdentifier, let index = Int(id) {
                     translationStore.map[index] = response.targetText

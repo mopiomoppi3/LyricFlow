@@ -277,7 +277,12 @@ final class PlayerController: ObservableObject {
                 // The track's own duration wins: downloaded
                 // direct streams can report a doubled item
                 // duration.
-                let trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
+                var trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
+                if let itemDuration = self.player.currentItem?.duration.seconds,
+                   itemDuration.isFinite, itemDuration > 0,
+                   trackDuration > itemDuration * 1.4 {
+                    trackDuration = itemDuration
+                }
                 if trackDuration > 0 {
                     if abs(trackDuration - self.duration) > 0.5 {
                         self.duration = trackDuration
