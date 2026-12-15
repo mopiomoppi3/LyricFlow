@@ -198,6 +198,14 @@ struct PlayerView: View {
                 .padding(.bottom, windowInsets.bottom)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .animation(.easeInOut(duration: 0.35), value: controlsHidden)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 40)
+                        .onEnded { value in
+                            if showLyrics && value.translation.height < -60 {
+                                withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+                            }
+                        }
+                )
                 }
             }
         }

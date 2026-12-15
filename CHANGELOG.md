@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.6
+
+- Swipe up in lyrics mode hides controls.
+- 歌詞モードで上にスワイプするとコントロールを隠します。
+
 ## v8.5
 
 - Liquid Glass copied toast.
