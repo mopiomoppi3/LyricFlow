@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.9
+
+- Artist logo and play button over the photo.
+- ロゴと再生ボタンをアー写の上に。
+
 ## v7.8
 
 - Artist photo bottom edge dissolves earlier.

@@ -1908,10 +1908,15 @@ struct ArtistPageView: View {
                     // down the screen with a large empty
                     // band above it. The reports,
                     //.)
-                    hero(width: geo.size.width)
-                    VStack(alignment: .leading, spacing: 26) {
+                    ZStack(alignment: .bottom) {
+                        hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
+                                .padding(.bottom, 8)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 26) {
+                        if let page {
                             if let latest = page.latestRelease {
                                 VStack(alignment: .leading, spacing: 10) {
                                     latestReleaseCard(latest)
