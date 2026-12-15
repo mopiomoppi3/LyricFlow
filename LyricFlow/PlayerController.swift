@@ -1043,7 +1043,7 @@ final class PlayerController: ObservableObject {
             // averaged away into the dark room around
             // them.
             let vivid = max(r, g, b) - min(r, g, b)
-            let w = 1.0 + vivid / 128.0
+            let w = 1.0 + vivid / 32.0
             var bucket = buckets[key] ?? Bucket()
             bucket.r += r * w; bucket.g += g * w; bucket.b += b * w
             bucket.weight += w; bucket.count += 1
@@ -1057,14 +1057,14 @@ final class PlayerController: ObservableObject {
                 let g = bucket.g / bucket.weight
                 let b = bucket.b / bucket.weight
                 let vivid = max(r, g, b) - min(r, g, b)
-                return Double(bucket.count) * (1.0 + vivid / 192.0)
+                return Double(bucket.count) * (1.0 + vivid / 48.0)
             }
             return score(lhs) > score(rhs)
         }
         var picked: [(r: Double, g: Double, b: Double)] = []
         for bucket in sorted {
             // Tiny accent colours do not become pools.
-            if !picked.isEmpty && bucket.count < side * side / 50 { continue }
+            if !picked.isEmpty && bucket.count < side * side / 400 { continue }
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)

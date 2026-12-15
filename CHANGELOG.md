@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.6
+
+- Background colours drift slowly again, more colours.
+- 背景色はゆっくり移動、色数を増加。
+
 ## v9.5
 
 - Radio tab with mixes in the centre.

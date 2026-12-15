@@ -2186,7 +2186,7 @@ struct PlayerBackgroundView: View {
             )
             if !palette.isEmpty && !softened {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate + pulseShift
+                    let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
                         ZStack {
                             ForEach(Array(pools.enumerated()), id: \.offset) { _, pool in
@@ -2228,7 +2228,6 @@ struct PlayerBackgroundView: View {
             // Each kick nudges the colour drift forward a
             // little, so the pools keep migrating.
             if level > lastLevel {
-                pulseShift += (level - lastLevel) * 2
             }
             lastLevel = level
         }
