@@ -1912,7 +1912,7 @@ struct ArtistPageView: View {
                         hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, -24)
                         }
                     }
                     VStack(alignment: .leading, spacing: 26) {

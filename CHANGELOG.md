@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.7
+
+- Artist logo lower.
+- アーティストロゴを下に。
+
 ## v9.6
 
 - Background colours drift slowly again, more colours.
