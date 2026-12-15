@@ -1,5 +1,10 @@
 # Changelog
 
+## v9.8
+
+- Settings as full-screen page.
+- 設定を全画面ページに。
+
 ## v9.7
 
 - Artist logo lower.
