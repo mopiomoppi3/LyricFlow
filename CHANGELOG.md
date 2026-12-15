@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.0
+
+- Motion search by title.
+- モーション検索を曲名に。
+
 ## v12.9
 
 - No translation gap when off.

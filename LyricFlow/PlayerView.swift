@@ -508,7 +508,7 @@ struct PlayerView: View {
         .frame(width: side, height: side)
         .overlay {
             if !small {
-                MotionArtworkView(query: track.album + " " + track.artist)
+                MotionArtworkView(query: track.title + " " + track.artist)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
