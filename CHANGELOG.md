@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.0
+
+- Duration from metadata, itag 140 preferred.
+- 再生時間はメタデータ優先、itag 140優先。
+
 ## v9.9
 
 - EQ Q 1.4, dynamic headroom, envelope limiter.

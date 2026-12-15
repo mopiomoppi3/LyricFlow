@@ -766,11 +766,16 @@ final class InnertubeClient {
             (($0["mimeType"] as? String) ?? "").contains("audio/mp4") && ($0["url"] as? String) != nil
         }
         let quality = AppSettings.currentAudioQuality()
-        let sorted = mp4Audio.sorted { (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0) }
+        let sorted = mp4Audio.sorted {
+            let a140 = ($0["itag"] as? Int) == 140
+            let b140 = ($1["itag"] as? Int) == 140
+            if a140 != b140 { return a140 }
+            return (($0["bitrate"] as? Int) ?? 0) > (($1["bitrate"] as? Int) ?? 0)
+        }
         let chosen: [String: Any]?
         switch quality {
         case "low":
-            chosen = sorted.last
+            chosen = sorted.first { ($0["itag"] as? Int) == 140 } ?? sorted.last
         case "standard":
             chosen = sorted.first { (($0["bitrate"] as? Int) ?? 0) <= 140_000 } ?? sorted.last
         default:

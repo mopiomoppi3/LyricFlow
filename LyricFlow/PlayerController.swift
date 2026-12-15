@@ -280,6 +280,10 @@ final class PlayerController: ObservableObject {
                 // duration.
                 var trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
                 if let itemDuration = self.player.currentItem?.duration.seconds,
+                   itemDuration.isFinite, itemDuration > 0, trackDuration > 0,
+                   itemDuration > trackDuration * 1.5 {
+                    // HE-AAC/SBR doubled item duration: metadata wins.
+                } else if let itemDuration = self.player.currentItem?.duration.seconds,
                    itemDuration.isFinite, itemDuration > 0,
                    trackDuration > itemDuration * 1.4 {
                     trackDuration = itemDuration
