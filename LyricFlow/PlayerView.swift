@@ -780,10 +780,11 @@ struct PlayerView: View {
         HStack {
             Spacer()
             Button {
-                prevBounce += 1
                 player.playPrevious()
             } label: {
-                SkipGlyph(forward: false, trigger: prevBounce)
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 36, weight: .medium))
+                    .foregroundStyle(Color.white)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -793,10 +794,11 @@ struct PlayerView: View {
             }
             Spacer()
             Button {
-                nextBounce += 1
                 player.playNext()
             } label: {
-                SkipGlyph(forward: true, trigger: nextBounce)
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 36, weight: .medium))
+                    .foregroundStyle(Color.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())

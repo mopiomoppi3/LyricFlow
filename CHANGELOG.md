@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.9
+
+- Plain previous/next buttons, no animation.
+- 前へ・次へを通常のボタンに戻しました。
+
 ## v6.8
 
 - EQ distortion fix with extra headroom.
