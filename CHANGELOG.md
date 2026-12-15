@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.5
+
+- Marquee left fade only while scrolling.
+- スクロール中だけ左端をぼかす。
+
 ## v10.4
 
 - Tab icons same size and alignment.

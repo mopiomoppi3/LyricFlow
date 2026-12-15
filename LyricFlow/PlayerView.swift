@@ -1652,6 +1652,7 @@ struct MarqueeText: View {
     /// this width.
     var width: CGFloat
     @State private var offsetX: CGFloat = 0
+    @State private var isScrolling = false
     @State private var loopTask: Task<Void, Never>?
 
     private var textWidth: CGFloat {
@@ -1705,11 +1706,12 @@ struct MarqueeText: View {
     private var edgeFadeMask: some View {
         let fade: CGFloat = 30
         let zone = (overflow > 4 && width > 0) ? min(fade / width, 0.5) : 0
+        let leftZone = isScrolling ? zone : 0
         return LinearGradient(
             stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black.opacity(0.55), location: zone * 0.5),
-                .init(color: .black, location: zone),
+                .init(color: isScrolling ? .clear : .black, location: 0),
+                .init(color: .black.opacity(isScrolling ? 0.55 : 1), location: leftZone * 0.5),
+                .init(color: .black, location: leftZone),
                 .init(color: .black, location: 1 - zone),
                 .init(color: .black.opacity(0.55), location: 1 - zone * 0.5),
                 .init(color: .clear, location: 1)
@@ -1741,6 +1743,7 @@ struct MarqueeText: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
                 if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.3)) { isScrolling = true }
                 // Constant speed, no easing into or out
                 // of the scroll (the user's request,
                 // 2026-12-10).
@@ -1753,6 +1756,7 @@ struct MarqueeText: View {
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
                     offsetX = 0
+                    isScrolling = false
                 }
             }
         }
