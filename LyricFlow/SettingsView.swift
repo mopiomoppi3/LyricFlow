@@ -103,6 +103,7 @@ struct SettingsView: View {
                         Text(AppSettings.accentLabel(for: name)).tag(name)
                     }
                 }
+                Toggle("検索タブを分ける", isOn: $separateSearchTab)
                 Picker("外観", selection: $appearanceMode) {
                     Text("システム").tag("system")
                     Text("ライト").tag("light")
@@ -142,7 +143,6 @@ struct SettingsView: View {
                 }
                 Toggle("歌詞の提供元を表示", isOn: $showProvider)
                 Toggle("間奏ドットを表示", isOn: $showDots)
-                Toggle("検索タブを分ける", isOn: $separateSearchTab)
                 Picker("動くアートワーク", selection: $motionArtwork) {
                     Text("Wi-Fiのみ").tag("wifi")
                     Text("常にオン").tag("on")

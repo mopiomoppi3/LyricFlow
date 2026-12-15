@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.2
+
+- Tab setting moved to appearance.
+- タブ設定を見た目へ移動。
+
 ## v13.1
 
 - Repeat-one restart fix.
