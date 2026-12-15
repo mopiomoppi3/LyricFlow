@@ -777,7 +777,7 @@ struct PlayerView: View {
                 player.playPrevious()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 36, weight: .medium))
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(Color.white)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
@@ -791,7 +791,7 @@ struct PlayerView: View {
                 player.playNext()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 36, weight: .medium))
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(Color.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 44, height: 44)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.6
+
+- Previous/next button size fixed.
+- 前へ・次への大きさを修正。
+
 ## v7.5
 
 - Translation row height reserved; focus stays put.
