@@ -714,6 +714,9 @@ final class PlayerController: ObservableObject {
                 let bassBoost = defaults.double(forKey: "bassBoost")
                 gains[0] += bassBoost
                 gains[1] += bassBoost * 0.5
+                if defaults.bool(forKey: "hiResAudio") {
+                    gains[8] += 2; gains[9] += 4
+                }
                 // Headroom: pull the whole signal down by the
                 // largest boost (plus the user's preamp) so
                 // boosting cannot clip.

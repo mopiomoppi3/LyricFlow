@@ -1,5 +1,10 @@
 # Changelog
 
+## v8.8
+
+- Hi-res (high-frequency enhancement) toggle.
+- ハイレゾ（高域補完）を追加。
+
 ## v8.7
 
 - Spatial audio (stereo widening) toggle in EQ settings.

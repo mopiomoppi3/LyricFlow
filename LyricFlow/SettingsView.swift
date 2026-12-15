@@ -226,6 +226,7 @@ struct SettingsView: View {
         Form {
             Section {
                 Toggle("空間オーディオ（ステレオ拡張）", isOn: $spatialAudio)
+                Toggle("ハイレゾ（高域補完）", isOn: $hiResAudio)
             }
             Section {
                 Button {
@@ -452,6 +453,7 @@ private struct EqualizerView: View {
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
     @AppStorage("spatialAudio") private var spatialAudio = false
+    @AppStorage("hiResAudio") private var hiResAudio = false
     @AppStorage("selectedEQPreset") private var selectedPreset = ""
     @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
     @State private var showSavePreset = false
