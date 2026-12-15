@@ -1,5 +1,10 @@
 # Changelog
 
+## v10.7
+
+- Motion artwork in player.
+- 動くアートワークを追加。
+
 ## v10.6
 
 - Tab icons aligned to home icon size.

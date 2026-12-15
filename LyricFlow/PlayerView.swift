@@ -506,6 +506,11 @@ struct PlayerView: View {
             }
         }
         .frame(width: side, height: side)
+        .overlay {
+            if !small {
+                MotionArtworkView(query: track.album + " " + track.artist)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
         .shadow(color: .black.opacity(small ? 0 : 0.35), radius: small ? 0 : 20, x: 0, y: small ? 0 : 10)
         .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
@@ -2284,5 +2289,85 @@ struct PlayerBackgroundView: View {
                 )
             )
             .frame(width: diameter, height: diameter)
+    }
+}
+
+struct MotionArtworkView: View {
+    var query: String
+    var entity: String = "album"
+    @AppStorage("motionArtwork") private var mode = "wifi"
+    @State private var videoURL: URL?
+    var body: some View {
+        Group {
+            if mode != "off", let videoURL {
+                MotionVideoView(url: videoURL)
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: query) { await load() }
+    }
+    private func load() async {
+        if mode == "off" { return }
+        let key = "motion:" + entity + ":" + query
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            videoURL = cached.isEmpty ? nil : URL(string: cached)
+            return
+        }
+        var comps = URLComponents(string: "https://itunes.apple.com/search")!
+        comps.queryItems = [
+            URLQueryItem(name: "term", value: query),
+            URLQueryItem(name: "entity", value: entity),
+            URLQueryItem(name: "country", value: "jp"),
+            URLQueryItem(name: "limit", value: "1")
+        ]
+        guard let url = comps.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]],
+              let first = results.first,
+              let page = (first["collectionViewUrl"] as? String) ?? (first["artistViewUrl"] as? String),
+              let pageURL = URL(string: page),
+              let (htmlData, _) = try? await URLSession.shared.data(from: pageURL),
+              let html = String(data: htmlData, encoding: .utf8) else {
+            UserDefaults.standard.set("", forKey: key)
+            return
+        }
+        let pattern = "https://[^\"'\\\\ ]+\\.m3u8[^\"'\\\\ ]*"
+        if let range = html.range(of: pattern, options: .regularExpression) {
+            let found = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
+            UserDefaults.standard.set(found, forKey: key)
+            videoURL = URL(string: found)
+        } else {
+            UserDefaults.standard.set("", forKey: key)
+        }
+    }
+}
+
+struct MotionVideoView: UIViewRepresentable {
+    var url: URL
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let item = AVPlayerItem(url: url)
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        let looper = AVPlayerLooper(player: player, templateItem: item)
+        context.coordinator.looper = looper
+        context.coordinator.player = player
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(layer)
+        context.coordinator.layer = layer
+        player.play()
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.layer?.frame = view.bounds
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator {
+        var player: AVQueuePlayer?
+        var looper: AVPlayerLooper?
+        var layer: AVPlayerLayer?
     }
 }

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @State private var settingsSearch = ""
     @AppStorage("separateSearchTab") private var separateSearchTab = true
+    @AppStorage("motionArtwork") private var motionArtwork = "wifi"
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -120,6 +121,11 @@ struct SettingsView: View {
                 Toggle("歌詞の提供元を表示", isOn: $showProvider)
                 Toggle("間奏ドットを表示", isOn: $showDots)
                 Toggle("検索タブを分ける", isOn: $separateSearchTab)
+                Picker("動くアートワーク", selection: $motionArtwork) {
+                    Text("Wi-Fiのみ").tag("wifi")
+                    Text("常にオン").tag("on")
+                    Text("オフ").tag("off")
+                }
                 Toggle("歌詞の翻訳を表示", isOn: $showTranslation)
                 VStack(alignment: .leading) {
                     Text("翻訳の文字サイズ: \(Int(translationScale * 100))%")
