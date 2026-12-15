@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.5
+
+- Motion artwork logging and extraction.
+- モーション取得を強化。
+
 ## v11.4
 
 - Settings expanded.

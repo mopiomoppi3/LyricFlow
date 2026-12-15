@@ -2309,37 +2309,51 @@ struct MotionArtworkView: View {
     }
     private func load() async {
         if mode == "off" { return }
-        let key = "motion:" + entity + ":" + query
-        if let cached = UserDefaults.standard.string(forKey: key) {
-            videoURL = cached.isEmpty ? nil : URL(string: cached)
+        let key = "motion2:" + entity + ":" + query
+        if let cached = UserDefaults.standard.string(forKey: key), !cached.isEmpty {
+            videoURL = URL(string: cached)
             return
         }
-        var comps = URLComponents(string: "https://itunes.apple.com/search")!
-        comps.queryItems = [
-            URLQueryItem(name: "term", value: query),
-            URLQueryItem(name: "entity", value: entity),
-            URLQueryItem(name: "country", value: "jp"),
-            URLQueryItem(name: "limit", value: "1")
-        ]
-        guard let url = comps.url,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let results = json["results"] as? [[String: Any]],
-              let first = results.first,
-              let page = (first["collectionViewUrl"] as? String) ?? (first["artistViewUrl"] as? String),
-              let pageURL = URL(string: page),
-              let (htmlData, _) = try? await URLSession.shared.data(from: pageURL),
+        let cleaned = query.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+        AppLog.log("motion: query=\(cleaned)")
+        var page: String?
+        for ent in ["song", "album"] {
+            var comps = URLComponents(string: "https://itunes.apple.com/search")!
+            comps.queryItems = [
+                URLQueryItem(name: "term", value: cleaned),
+                URLQueryItem(name: "entity", value: ent),
+                URLQueryItem(name: "country", value: "jp"),
+                URLQueryItem(name: "limit", value: "1")
+            ]
+            if let url = comps.url,
+               let (data, _) = try? await URLSession.shared.data(from: url),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first {
+                page = (first["collectionViewUrl"] as? String) ?? (first["trackViewUrl"] as? String)
+                if page != nil { break }
+            }
+        }
+        guard let page, let pageURL = URL(string: page) else {
+            AppLog.log("motion: collectionViewUrl not found")
+            return
+        }
+        AppLog.log("motion: page=\(page)")
+        var req = URLRequest(url: pageURL)
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        guard let (htmlData, _) = try? await URLSession.shared.data(for: req),
               let html = String(data: htmlData, encoding: .utf8) else {
-            UserDefaults.standard.set("", forKey: key)
+            AppLog.log("motion: HTML fetch failed")
             return
         }
-        let pattern = "https://[^\"'\\\\ ]+\\.m3u8[^\"'\\\\ ]*"
+        let pattern = "https://mvod\\.itunes\\.apple\\.com/[^\"'\\s\\\\]+\\.m3u8"
         if let range = html.range(of: pattern, options: .regularExpression) {
             let found = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
+            AppLog.log("motion: m3u8=\(String(found.prefix(80)))")
             UserDefaults.standard.set(found, forKey: key)
             videoURL = URL(string: found)
         } else {
-            UserDefaults.standard.set("", forKey: key)
+            AppLog.log("motion: HTML内にm3u8が見つからず")
         }
     }
 }
@@ -2359,6 +2373,7 @@ struct MotionVideoView: UIViewRepresentable {
         view.layer.addSublayer(layer)
         context.coordinator.layer = layer
         player.play()
+        AppLog.log("motion: playback started")
         return view
     }
     func updateUIView(_ view: UIView, context: Context) {
