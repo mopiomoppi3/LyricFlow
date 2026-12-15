@@ -120,7 +120,7 @@ struct PlayerView: View {
                             morphTitle(track: track, bigTop: 8 + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: artworkCornerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0), alignment: .top)
-                        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
+                        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
                             errorBanner(error)

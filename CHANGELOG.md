@@ -1,5 +1,10 @@
 # Changelog
 
+## v11.2
+
+- Lyrics transition faster.
+- 歌詞遷移を速く。
+
 ## v11.1
 
 - Radio artwork.
