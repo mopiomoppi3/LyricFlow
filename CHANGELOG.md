@@ -1,5 +1,10 @@
 # Changelog
 
+## v6.7
+
+- Background colours follow artwork area share.
+- 背景色をジャケットの面積比に寄せました。
+
 ## v6.6
 
 - Smaller background pulse.
