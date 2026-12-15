@@ -1584,7 +1584,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && translated != line.text ? baseOpacity : 0)
                 .blur(radius: blurRadius)
-                .frame(height: line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) } ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
+                .frame(height: (!showTranslation || line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }) ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
         })
     }
 }

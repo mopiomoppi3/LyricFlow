@@ -1,5 +1,10 @@
 # Changelog
 
+## v12.9
+
+- No translation gap when off.
+- 翻訳オフで隙間なし。
+
 ## v12.8
 
 - Clearer motion toggle labels.
