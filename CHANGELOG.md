@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.6
+
+- Require an artist match for LRCLIB lyrics when the artist name is non-ASCII, so a same-title song with the same duration is not adopted.
+- アーティスト名が非ASCIIのときはLRCLIB歌詞にアーティスト一致を必須にし、同名・同尺の別曲を拾わないようにした。
+
 ## v16.5
 
 - Block credit lines in lyrics.

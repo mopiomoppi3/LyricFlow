@@ -540,13 +540,23 @@ final class LyricsClient {
         // title-only lookup especially — returns other
         // artists' songs with the same name, and with
         // no adoption floor they won by default.
-        // Require the artist to match, or an exact
-        // title with a near-identical duration
-        // (romanised artist names fail the name check
-        // even for the right song).
+        // Require the artist to match. The only
+        // exception is an exact title with a
+        // near-identical duration when the track's
+        // artist is ASCII, where a romanised singer
+        // name can fail the name check even for the
+        // right song. For a non-ASCII artist that
+        // exception adopted a different song outright:
+        // "Puzzle" by 変な人 (214s) matched CNBLUE's
+        // "Puzzle" at exactly 214s (user's report,
+        // 2026-12-16), so there the artist must match.
         let exactTitle = normalized(json["trackName"] as? String ?? "") == normalized(track.title)
         let durationOK = delta.map { $0 <= 2 } ?? false
-        guard titleOK, artistOK || (exactTitle && durationOK) else { return nil }
+        let artistIsASCII = [track.artist, track.displayArtist]
+            .allSatisfy { $0.allSatisfy { $0.isASCII } }
+        guard titleOK,
+              artistOK || (artistIsASCII && exactTitle && durationOK)
+        else { return nil }
         if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
             let lines = LRCParser.parse(synced)
             if !lines.isEmpty {
