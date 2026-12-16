@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.2
+
+- Previous track; small artwork colours dropped.
+- 前の曲、面積の小さい色を除外。
+
 ## v16.1
 
 - English lyrics translation; radio title aligned.

@@ -567,7 +567,8 @@ final class PlayerController: ObservableObject {
     }
 
     func playPrevious() {
-        if currentTime > 3 {
+        let now = player.currentTime().seconds
+        if now.isFinite && now > 3 {
             seek(to: 0)
             return
         }
@@ -1075,7 +1076,7 @@ final class PlayerController: ObservableObject {
         var picked: [(r: Double, g: Double, b: Double)] = []
         for bucket in sorted {
             // Tiny accent colours do not become pools.
-            if !picked.isEmpty && bucket.count < side * side / 400 { continue }
+            if !picked.isEmpty && bucket.count < side * side / 40 { continue }
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)
