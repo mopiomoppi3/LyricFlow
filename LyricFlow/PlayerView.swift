@@ -1319,7 +1319,7 @@ struct PlayerView: View {
                 || portType == .bluetoothHFP
                 || portType == .bluetoothLE
             outputIsExternal = portType != .builtInSpeaker && portType != .builtInReceiver
-            outputIsWired = portType == .headphones
+            outputIsWired = portType == .headphones || portType == .usbAudio || portType == .airPlay
         } else {
             outputIsBluetooth = false
             outputIsExternal = false

@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.3
+
+- Wired, USB and AirPlay outputs use headphones icon.
+- 有線・USB・AirPlayはheadphonesアイコン。
+
 ## v15.2
 
 - Library icon, motion label, EQ curve, SelfCover lyrics, search favorites, dots clip, background brightness.
