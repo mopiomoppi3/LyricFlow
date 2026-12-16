@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.1
+
+- Highlight focus drift fix.
+- ハイライト固定ずれ修正。
+
 ## v14.0
 
 - English-only lines untranslated, mixed lines keep English.
