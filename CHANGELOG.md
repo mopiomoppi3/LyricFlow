@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.6
+
+- Custom EQ presets show accent-colour checkmark.
+- カスタムプリセットにアクセントカラーのチェック。
+
 ## v15.5
 
 - Background saturation slider; lyrics mode persists across player reopen.

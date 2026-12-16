@@ -658,7 +658,7 @@ private struct EqualizerView: View {
                         Text("フラットに戻す").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "フラットに戻す" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -670,7 +670,7 @@ private struct EqualizerView: View {
                         Text("低音ブースト").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "低音ブースト" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -682,7 +682,7 @@ private struct EqualizerView: View {
                         Text("高音ブースト").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "高音ブースト" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -694,7 +694,7 @@ private struct EqualizerView: View {
                         Text("ボーカル").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ボーカル" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -706,7 +706,7 @@ private struct EqualizerView: View {
                         Text("ロック").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ロック" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -718,7 +718,7 @@ private struct EqualizerView: View {
                         Text("ポップ").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ポップ" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -730,7 +730,7 @@ private struct EqualizerView: View {
                         Text("ジャズ").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ジャズ" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -742,7 +742,7 @@ private struct EqualizerView: View {
                         Text("クラシック").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "クラシック" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -754,7 +754,7 @@ private struct EqualizerView: View {
                         Text("ダンス").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ダンス" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -766,7 +766,7 @@ private struct EqualizerView: View {
                         Text("ラウドネス").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "ラウドネス" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -778,7 +778,7 @@ private struct EqualizerView: View {
                         Text("低音カット").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "低音カット" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -790,7 +790,7 @@ private struct EqualizerView: View {
                         Text("高音カット").foregroundStyle(.primary)
                         Spacer()
                         if selectedPreset == "高音カット" {
-                            Image(systemName: "checkmark").foregroundStyle(.blue)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
                 }
@@ -799,8 +799,17 @@ private struct EqualizerView: View {
             }
             Section {
                 ForEach(customPresets) { preset in
-                    Button(preset.name) {
+                    Button {
                         apply(preset)
+                        selectedPreset = "custom:" + preset.name
+                    } label: {
+                        HStack {
+                            Text(preset.name)
+                            Spacer()
+                            if selectedPreset == "custom:" + preset.name {
+                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            }
+                        }
                     }
                 }
                 .onDelete { offsets in
