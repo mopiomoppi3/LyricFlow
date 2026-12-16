@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.8
+
+- Radio uses official YouTube Music playlists; background darkened.
+- ラジオを公式プレイリストに、背景を少し暗く。
+
 ## v15.7
 
 - No forced lyric line breaks at pauses.

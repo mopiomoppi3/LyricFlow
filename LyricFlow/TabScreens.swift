@@ -3613,34 +3613,8 @@ private struct ScrollEdgeHiddenModifier: ViewModifier {
 struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
-    @State private var loading: String?
-    @State private var artwork: [String: URL] = [:]
-    private let sections: [(String, [(String, String, String)])] = [
-        ("Your Mixes", [
-            ("My Mix 01", "あなた向けのミックス", "My Music mix"),
-            ("My Mix 02", "最近よく聴く曲から", "My Mix"),
-            ("スーパーミックス", "お気に入りから", "スーパーミックス")
-        ]),
-        ("エネルギーミックス", [
-            ("エネルギーミックス", "元気が出る曲", "エネルギーミックス"),
-            ("ミックス 1", "アップテンポ", "アップテンポ ミックス"),
-            ("ミックス 2", "盛り上がる曲", "パーティーミックス")
-        ]),
-        ("ワークアウトミックス", [
-            ("ワークアウトミックス", "運動のお供に", "ワークアウトミックス"),
-            ("ランニング", "走るペースに", "ランニング ミックス"),
-            ("トレーニング", "集中して動く", "トレーニング ミックス")
-        ]),
-        ("チルミックス", [
-            ("チルミックス", "ゆったりくつろぐ", "チルミックス"),
-            ("リラックスミックス", "落ち着きたいときに", "リラックスミックス"),
-            ("フォーカスミックス", "集中したいときに", "フォーカスミックス 作業用")
-        ]),
-        ("ドライブミックス", [
-            ("ドライブミックス", "ドライブに合う曲", "ドライブミックス"),
-            ("夜のドライブ", "夜道に合う曲", "夜 ドライブ ミックス")
-        ])
-    ]
+    @State private var sections: [(String, [ReleaseItem])] = []
+    private let queries = ["エネルギーミックス", "ワークアウトミックス", "チルミックス", "ドライブミックス", "フォーカスミックス"]
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -3650,33 +3624,25 @@ struct RadioView: View {
                         Text(section.0).font(.title3.bold()).padding(.horizontal, 16)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
-                                ForEach(section.1, id: \.0) { mix in
+                                ForEach(section.1, id: \.browseId) { item in
                                     Button {
                                         Task {
-                                            loading = mix.0
-                                            if let tracks = try? await InnertubeClient.shared.searchSongs(query: mix.2), let first = tracks.first {
+                                            if let tracks = try? await InnertubeClient.shared.fetchPlaylistTracks(item), let first = tracks.first {
                                                 player.select(first, library: library, queue: tracks)
                                             }
-                                            loading = nil
                                         }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 8) {
-                                            Group {
-                                                if let url = artwork[mix.0] {
-                                                    AsyncImage(url: url) { phase in
-                                                        if let image = phase.image { image.resizable().scaledToFill() }
-                                                        else { Color.secondary.opacity(0.2) }
-                                                    }
-                                                } else {
-                                                    Color.secondary.opacity(0.2)
-                                                }
+                                            AsyncImage(url: item.thumbnailURL) { phase in
+                                                if let image = phase.image { image.resizable().scaledToFill() }
+                                                else { Color.secondary.opacity(0.2) }
                                             }
-                                            .frame(width: section.0 == "Your Mixes" ? 220 : 150, height: section.0 == "Your Mixes" ? 220 : 150)
+                                            .frame(width: 180, height: 180)
                                             .clipShape(RoundedRectangle(cornerRadius: 16))
-                                            Text(mix.0).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary)
-                                            Text(mix.1).font(.system(size: 13)).foregroundStyle(.secondary)
+                                            Text(item.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).lineLimit(2)
+                                            Text(item.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                                         }
-                                        .frame(width: section.0 == "Your Mixes" ? 220 : 150, alignment: .leading)
+                                        .frame(width: 180, alignment: .leading)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -3691,14 +3657,12 @@ struct RadioView: View {
         .navigationTitle("ラジオ")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            for section in sections {
-                for mix in section.1 where artwork[mix.0] == nil {
-                    if let tracks = try? await InnertubeClient.shared.searchSongs(query: mix.2),
-                       let url = tracks.first?.thumbnailURL {
-                        artwork[mix.0] = url
-                    }
-                }
+            var loaded: [(String, [ReleaseItem])] = []
+            for query in queries {
+                let items = await InnertubeClient.shared.genrePlaylists(query: query, tokens: [])
+                if !items.isEmpty { loaded.append((query, items)) }
             }
+            sections = loaded
         }
     }
 }

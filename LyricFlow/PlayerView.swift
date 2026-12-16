@@ -2256,6 +2256,7 @@ struct PlayerBackgroundView: View {
         }
         .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
         .saturation(bgSaturation)
+        .overlay(Color.black.opacity(0.18))
         .allowsHitTesting(false)
         .onChange(of: clock.audioLevel) { _, level in
             // Each kick nudges the colour drift forward a
