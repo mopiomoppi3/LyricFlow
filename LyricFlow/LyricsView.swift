@@ -74,15 +74,31 @@ struct LyricsView: View {
             return
         }
         let owner = track?.videoId
-        let requests = lines.map {
-            TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.index))
+        var requests: [TranslationSession.Request] = []
+        var templates: [Int: [String]] = [:]
+        for line in lines where needsTranslationText(line.text) {
+            let tokens = line.text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+            templates[line.index] = tokens
+            for (offset, token) in tokens.enumerated() where needsTranslationText(token) {
+                requests.append(TranslationSession.Request(
+                    sourceText: token,
+                    clientIdentifier: "\(line.index)-\(offset)"))
+            }
         }
         if let responses = try? await session.translations(from: requests),
            track?.videoId == owner {
+            var translated = templates
             for response in responses {
-                if let id = response.clientIdentifier, let index = Int(id) {
-                    translationStore.map[index] = response.targetText
+                if let id = response.clientIdentifier {
+                    let parts = id.split(separator: "-")
+                    if parts.count == 2, let index = Int(parts[0]), let offset = Int(parts[1]),
+                       translated[index]?.indices.contains(offset) == true {
+                        translated[index]?[offset] = response.targetText
+                    }
                 }
+            }
+            for (index, tokens) in translated {
+                translationStore.map[index] = tokens.joined(separator: " ")
             }
         }
     }
@@ -1025,7 +1041,7 @@ struct SyncedLyricsScroller: View, Equatable {
         if let lineIndex = item.lineIndex {
             let line = lines[lineIndex]
             let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
-            let translationHeight: CGFloat = (showTranslation && !line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
+            let translationHeight: CGFloat = (showTranslation && needsTranslationText(line.text)) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
             return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + translationHeight
         }
         return focusSlotHeight
@@ -1585,7 +1601,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && translated != line.text ? baseOpacity : 0)
                 .blur(radius: blurRadius)
-                .frame(height: (!showTranslation || line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }) ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
+                .frame(height: (!showTranslation || !needsTranslationText(line.text)) ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
         })
     }
 }
@@ -2309,6 +2325,15 @@ private struct EmptyModifier: ViewModifier {
     func body(content: Content) -> some View { content }
 }
 
+
+func needsTranslationText(_ text: String) -> Bool {
+    text.unicodeScalars.contains { scalar in
+        (0xAC00...0xD7AF).contains(scalar.value) ||
+        (0x1100...0x11FF).contains(scalar.value) ||
+        (0x0400...0x04FF).contains(scalar.value) ||
+        (0x4E00...0x9FFF).contains(scalar.value) && !text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }
+    }
+}
 
 final class TranslationStore: ObservableObject {
     static let shared = TranslationStore()

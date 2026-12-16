@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.0
+
+- English-only lines untranslated, mixed lines keep English.
+- 英語のみ行は翻訳なし、混在行は英語そのまま。
+
 ## v13.9
 
 - Translation button state colour, dots centre fixed.

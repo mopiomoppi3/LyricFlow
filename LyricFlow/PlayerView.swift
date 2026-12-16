@@ -181,7 +181,7 @@ struct PlayerView: View {
                                         .frame(width: 40, height: 40)
                                         .background(showTranslation ? Color.white.opacity(0.35) : Color.white.opacity(0.55), in: Circle())
                                 }
-                                .offset(y: -46)
+                                .offset(x: 12, y: -46)
                             }
                         }
                         .opacity(controlsHidden ? 0 : 1)
