@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.9
+
+- Translation button state colour, dots centre fixed.
+- 翻訳ボタン色変化、ドット中心固定。
+
 ## v13.8
 
 - Artist pinned card overlap fix, menu colour.
