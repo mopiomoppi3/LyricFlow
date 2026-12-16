@@ -1438,9 +1438,13 @@ final class InnertubeClient {
     func searchAlbum(title: String, artist: String) async throws -> ReleaseItem? {
         let candidates = try await searchAlbums(query: artist.isEmpty ? title : "\(title) \(artist)")
         let wanted = title.lowercased()
-        if let exact = candidates.first(where: { $0.title.lowercased() == wanted }) { return exact }
-        if let partial = candidates.first(where: { $0.title.lowercased().contains(wanted) || wanted.contains($0.title.lowercased()) }) { return partial }
-        return candidates.first
+        let wantedArtist = artist.lowercased()
+        let matching = candidates.filter {
+            wantedArtist.isEmpty || $0.subtitle.lowercased().contains(wantedArtist)
+        }
+        if let exact = matching.first(where: { $0.title.lowercased() == wanted }) { return exact }
+        if let partial = matching.first(where: { $0.title.lowercased().contains(wanted) || wanted.contains($0.title.lowercased()) }) { return partial }
+        return nil
     }
 
     /// The album cover art for a track, resolved through the

@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.0
+
+- Artwork matching stricter.
+- ジャケ写マッチ厳格化。
+
 ## v14.9
 
 - Radio redesign, player spacing.
