@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.5
+
+- Block credit lines in lyrics.
+- クレジット行を除外。
+
 ## v16.4
 
 - Radio Your Mixes layout, filtered mixes, lyric wrap, dot spacing.

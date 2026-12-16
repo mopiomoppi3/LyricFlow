@@ -5,7 +5,7 @@ import Compression
 /// to lyrics. They are not sung lines, so they never display as
 /// lyrics; the composer's name is kept for the end-of-lyrics
 /// credits line.
-private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by"]
+private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by", "Guitar", "Bass", "Drums", "Piano", "Keyboard", "Chorus Arrange", "Chorus", "Arrange", "Arrangement", "Vocal", "Vocals", "Mix", "Mastering", "Recording", "Programming", "Strings", "Brass", "作詞", "編曲者"]
 
 private func creditName(in trimmed: String, prefix: String) -> String? {
     guard trimmed.hasPrefix(prefix) else { return nil }
