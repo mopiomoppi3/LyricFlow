@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("separateSearchTab") private var separateSearchTab = true
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
+    @AppStorage("bgSaturation") private var bgSaturation: Double = 1
     @AppStorage("motionArtwork") private var motionArtwork = "wifi"
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
@@ -113,6 +114,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading) {
                     Text("背景の明るさ（通常）: \(Int(bgBrightnessNormal * 100))%")
                     Slider(value: $bgBrightnessNormal, in: -0.4...0.4, step: 0.02)
+                    Text("背景の彩度: \(Int(bgSaturation * 100))%")
+                    Slider(value: $bgSaturation, in: 0...1.5, step: 0.05)
                 }
                 Picker("外観", selection: $appearanceMode) {
                     Text("システム").tag("system")

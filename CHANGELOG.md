@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.5
+
+- Background saturation slider; lyrics mode persists across player reopen.
+- 背景の彩度スライダー、歌詞モード保持。
+
 ## v15.4
 
 - EQ curve points drag directly like Spotify; wider dot spacing when swollen; history hidden until scroll; repeat-one reloads track.

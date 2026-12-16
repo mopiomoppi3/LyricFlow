@@ -18,7 +18,7 @@ struct PlayerView: View {
     @EnvironmentObject private var router: AppRouter
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showHistory: Bool = false
-    @State private var showLyrics: Bool = false
+    @AppStorage("showLyrics") private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
     @State private var showShareSheet = false
     @State private var showCreatePlaylistAlert = false
@@ -2164,6 +2164,7 @@ struct PlayerBackgroundView: View {
     var softened: Bool
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
+    @AppStorage("bgSaturation") private var bgSaturation: Double = 1
     @State private var pulseShift: Double = 0
     @State private var lastLevel: Double = 0
 
@@ -2254,6 +2255,7 @@ struct PlayerBackgroundView: View {
             )
         }
         .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
+        .saturation(bgSaturation)
         .allowsHitTesting(false)
         .onChange(of: clock.audioLevel) { _, level in
             // Each kick nudges the colour drift forward a
