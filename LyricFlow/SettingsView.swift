@@ -578,12 +578,9 @@ private struct EqualizerView: View {
                 if eqStyle == "curve" {
                     curveView
                     HStack {
-                        curveColumn("60", value: $band1)
-                        curveColumn("150", value: $band2)
-                        curveColumn("400", value: $band4)
-                        curveColumn("1k", value: $band5)
-                        curveColumn("2.4k", value: $band6)
-                        curveColumn("15k", value: $band9)
+                        ForEach(["60", "150", "400", "1k", "2.4k", "15k"], id: \.self) { label in
+                            Text(label).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        }
                     }
                 } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -833,26 +830,39 @@ private struct EqualizerView: View {
 
     private var curveView: some View {
         GeometryReader { geo in
-            let values = [band1, band2, band4, band5, band6, band9]
-            Path { path in
-                for (i, v) in values.enumerated() {
+            let bindings: [Binding<Double>] = [$band1, $band2, $band4, $band5, $band6, $band9]
+            let values = bindings.map { $0.wrappedValue }
+            ZStack {
+                Path { path in
+                    for (i, v) in values.enumerated() {
+                        let x = geo.size.width * CGFloat(i) / 5
+                        let y = geo.size.height / 2 - CGFloat(v) / 12 * geo.size.height / 2
+                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                        else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                }
+                .stroke(Color.accentColor, lineWidth: 2)
+                ForEach(0..<6, id: \.self) { i in
                     let x = geo.size.width * CGFloat(i) / 5
-                    let y = geo.size.height / 2 - CGFloat(v) / 12 * geo.size.height / 2
-                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) }
-                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    let y = geo.size.height / 2 - CGFloat(values[i]) / 12 * geo.size.height / 2
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 18, height: 18)
+                        .position(x: x, y: y)
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                            let v = Double((geo.size.height / 2 - drag.location.y) / (geo.size.height / 2) * 12)
+                            bindings[i].wrappedValue = min(max(v.rounded(), -12), 12)
+                        })
                 }
             }
-            .stroke(Color.accentColor, lineWidth: 2)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let i = min(max(Int((drag.location.x / geo.size.width * 5).rounded()), 0), 5)
+                let v = Double((geo.size.height / 2 - drag.location.y) / (geo.size.height / 2) * 12)
+                bindings[i].wrappedValue = min(max(v.rounded(), -12), 12)
+            })
         }
-        .frame(height: 80)
-    }
-
-    private func curveColumn(_ label: String, value: Binding<Double>) -> some View {
-        VStack(spacing: 4) {
-            Slider(value: value, in: -12...12, step: 1)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
+        .frame(height: 140)
     }
 
     private func apply(_ preset: CustomEQPreset) {

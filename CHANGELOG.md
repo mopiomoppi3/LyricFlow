@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.4
+
+- EQ curve points drag directly like Spotify; wider dot spacing when swollen; history hidden until scroll; repeat-one reloads track.
+- EQカーブを直接ドラッグ、ドット間隔拡大、履歴はスクロールまで非表示、リピート1曲修正。
+
 ## v15.3
 
 - Wired, USB and AirPlay outputs use headphones icon.

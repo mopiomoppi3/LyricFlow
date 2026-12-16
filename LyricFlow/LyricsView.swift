@@ -2231,7 +2231,7 @@ struct InterludeDotsView: View {
     private func dotSpacing(at now: Double) -> CGFloat {
         let s = dotScale(at: now)
         let finaleExtra: CGFloat = now >= finaleStart ? max(s - 1, 0) * 10 : 0
-        return 8 * s + finaleExtra
+        return 8 * s + max(s - 1, 0) * 14 + finaleExtra
     }
 
     private func dotsRow(at liveNow: Double) -> some View {

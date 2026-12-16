@@ -1234,6 +1234,7 @@ struct PlayerView: View {
                     }
                     .padding(.top, 4)
                     .padding(.bottom, 12)
+                    .frame(minHeight: 900, alignment: .top)
                     .padding(.horizontal, artworkInset)
                 }
                 .onAppear {

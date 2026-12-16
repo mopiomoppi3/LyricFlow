@@ -1913,7 +1913,7 @@ struct ArtistPageView: View {
                         hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
-                                .padding(.bottom, -56)
+                                .padding(.bottom, -18)
                         }
                     }
                     VStack(alignment: .leading, spacing: 26) {
@@ -1946,7 +1946,7 @@ struct ArtistPageView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 88)
+                    .padding(.top, 50)
                     .padding(.bottom, 24)
                     .frame(width: geo.size.width, alignment: .leading)
                 }
@@ -2305,7 +2305,7 @@ struct ArtistPageView: View {
                         // wordmarks like LE SSERAFIM's
                         // read small at 340x56 (the
                         // report).
-                        .frame(maxWidth: 320, maxHeight: 58)
+                        .frame(maxWidth: 320, maxHeight: 44)
                 } else {
                     nameText(page)
                 }
@@ -2397,7 +2397,7 @@ struct ArtistPageView: View {
     private func topSongsSection(_ songs: [Track]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("トップソング")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.white)
             VStack(spacing: 0) {
                 ForEach(songs) { track in
