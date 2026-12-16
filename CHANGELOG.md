@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.1
+
+- Transport gaps, lyrics guard, album navigation, artist page alignment.
+- 再生コントロール上下幅、歌詞マッチ、アルバム遷移、アーティストページ位置。
+
 ## v15.0
 
 - Artwork matching stricter.

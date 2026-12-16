@@ -701,7 +701,8 @@ enum QQMusic {
         // (romanised singer names fail the name check
         // even for the right song).
         if bestArtistMatched { return bestId }
-        if bestExactTitle, let delta = bestDurationDelta, delta <= 2 { return bestId }
+        let artistIsASCII = [track.artist, track.displayArtist].allSatisfy { $0.allSatisfy { $0.isASCII } }
+        if artistIsASCII, bestExactTitle, let delta = bestDurationDelta, delta <= 2 { return bestId }
         if track.artist.isEmpty, track.displayArtist.isEmpty { return bestId }
         AppLog.log("歌詞: QQ Music の候補を同名別曲の疑いで棄却 (score \(bestScore))")
         return nil

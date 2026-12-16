@@ -1945,7 +1945,7 @@ struct ArtistPageView: View {
                             .padding(.top, 30)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.top, 88)
                     .padding(.bottom, 24)
                     .frame(width: geo.size.width, alignment: .leading)
@@ -2336,7 +2336,7 @@ struct ArtistPageView: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 25, weight: .semibold))
                             .foregroundStyle(logoAccent != nil ? logoAccentGlyph : Color.black.opacity(0.85))
-                            .frame(width: 64, height: 64)
+                            .frame(width: 72, height: 72)
                             .background(logoAccent ?? Color.white, in: Circle())
                             .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 5)
                     }
@@ -2368,7 +2368,7 @@ struct ArtistPageView: View {
             AlbumPageView(item: item, showsDoneButton: false)
         } label: {
             HStack(spacing: 14) {
-                artwork(item.thumbnailURL, size: 92, radius: 10)
+                artwork(item.thumbnailURL, size: 94, radius: 10)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.subtitle)
                         .font(.caption)
@@ -2397,15 +2397,57 @@ struct ArtistPageView: View {
     private func topSongsSection(_ songs: [Track]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("トップソング")
-                .font(.title3.weight(.bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(.white)
             VStack(spacing: 0) {
                 ForEach(songs) { track in
-                    SongRow(track: track, queue: songs)
+                    topSongRow(track, queue: songs)
                         .padding(.vertical, 6)
                 }
             }
         }
+    }
+
+    private func topSongRow(_ track: Track, queue: [Track]) -> some View {
+        HStack(spacing: 12) {
+            artwork(track.thumbnailURL, size: 44, radius: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.title)
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(track.displayArtist)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Menu {
+                Button { library.toggleFavorite(track) } label: {
+                    Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
+                }
+                if let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                    ShareLink(item: channelURL) {
+                        Label("曲を共有", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: 30, height: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+        .overlay(alignment: .leading) {
+            if library.isFavorite(track) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white)
+                    .offset(x: -14)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { player.select(track, library: library, queue: queue) }
     }
 
     /// A horizontal carousel of release cards — big square

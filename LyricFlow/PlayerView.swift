@@ -163,7 +163,7 @@ struct PlayerView: View {
                             // bottom edge (the user's
                             // adjustments).
                             progressSection.offset(y: 10)
-                            transportRow.offset(y: 20)
+                            transportRow.offset(y: 14)
                             volumeRow.offset(y: 18)
                             bottomRow.offset(y: 18)
                         }
@@ -665,7 +665,7 @@ struct PlayerView: View {
         guard let track = player.currentTrack else { return }
         let albumName = track.displayAlbum.isEmpty ? track.title : track.displayAlbum
         Task {
-            if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.artist) {
+            if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.displayArtist.isEmpty ? track.artist : track.displayArtist) {
                 router.openAlbum(item)
                 player.isFullPlayerPresented = false
             }
