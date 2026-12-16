@@ -1025,7 +1025,8 @@ struct SyncedLyricsScroller: View, Equatable {
         if let lineIndex = item.lineIndex {
             let line = lines[lineIndex]
             let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
-            return CGFloat(rows) * (focusSlotHeight - spacing) + spacing
+            let translationHeight: CGFloat = (showTranslation && !line.text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
+            return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + translationHeight
         }
         return focusSlotHeight
     }

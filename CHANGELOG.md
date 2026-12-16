@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.7
+
+- Translation gap no longer shifts highlight position.
+- 翻訳オンでもハイライト位置が変わらないよう修正。
+
 ## v13.6
 
 - Dolby mark opacity.
