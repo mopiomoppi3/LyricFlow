@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.6
+
+- Bluetooth icon from original transparent PNG.
+- Bluetoothアイコン原画差し替え。
+
 ## v14.5
 
 - Bluetooth speaker icon from supplied image.
