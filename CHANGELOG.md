@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.2
+
+- Dots centre anchored, tab icon fit.
+- ドット中心固定、タブアイコン調整。
+
 ## v14.1
 
 - Highlight focus drift fix.

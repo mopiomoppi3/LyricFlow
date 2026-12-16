@@ -2229,7 +2229,7 @@ struct InterludeDotsView: View {
     /// frozen gaps read wrong next to the regular
     /// pulse, whose gaps close as the dots shrink
     private func dotSpacing(at now: Double) -> CGFloat {
-        8
+        8 * dotScale(at: now)
     }
 
     private func dotsRow(at liveNow: Double) -> some View {
@@ -2238,7 +2238,7 @@ struct InterludeDotsView: View {
         // the row shifts so that centre never moves.
         // Anchor on the middle dot's centre at rest.
         let s = dotScale(at: liveNow)
-        let middleOffset: CGFloat = 0
+        let middleOffset: CGFloat = 8 - dotSpacing(at: liveNow)
         return HStack(spacing: dotSpacing(at: liveNow)) {
             ForEach(0..<3, id: \.self) { i in
                 Circle()
