@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.8
+
+- Cascade delay, dots finale width and smoothness.
+- 歌詞の遅れ、ドット最後の広がりと滑らかさ。
+
 ## v14.7
 
 - Bluetooth icon smaller.

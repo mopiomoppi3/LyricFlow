@@ -1655,7 +1655,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // between rows and 0.03 as rows moving in
         // lockstep —
         // the middle value.
-        let delay = distance > 0 ? steps * 0.045 : 0
+        let delay = distance > 0 ? steps * 0.065 : 0
         let localDuration = distance > 0 ? max(0.66 - steps * 0.024, 0.36) : 0.66
         let x = (elapsed - delay) / localDuration
         let travelled: Double
@@ -2229,7 +2229,9 @@ struct InterludeDotsView: View {
     /// frozen gaps read wrong next to the regular
     /// pulse, whose gaps close as the dots shrink
     private func dotSpacing(at now: Double) -> CGFloat {
-        8 * dotScale(at: now)
+        let s = dotScale(at: now)
+        let finaleExtra: CGFloat = now >= finaleStart ? max(s - 1, 0) * 10 : 0
+        return 8 * s + finaleExtra
     }
 
     private func dotsRow(at liveNow: Double) -> some View {
@@ -2249,6 +2251,7 @@ struct InterludeDotsView: View {
             }
         }
         .offset(x: middleOffset)
+        .animation(nil, value: s)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
