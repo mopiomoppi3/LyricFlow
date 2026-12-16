@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.5
+
+- Bluetooth speaker icon from supplied image.
+- Bluetoothスピーカーアイコン。
+
 ## v14.4
 
 - Radio icon clipping, dots hold and smoothness.
