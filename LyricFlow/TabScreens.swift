@@ -1945,7 +1945,7 @@ struct ArtistPageView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 20)
+                    .padding(.top, 88)
                     .padding(.bottom, 24)
                     .frame(width: geo.size.width, alignment: .leading)
                 }
@@ -1993,7 +1993,7 @@ struct ArtistPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.black)
                 }
             }
         }

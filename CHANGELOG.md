@@ -1,5 +1,10 @@
 # Changelog
 
+## v13.8
+
+- Artist pinned card overlap fix, menu colour.
+- ピン留め重なり修正、…ボタン色統一。
+
 ## v13.7
 
 - Translation gap no longer shifts highlight position.
