@@ -162,8 +162,8 @@ struct PlayerView: View {
                             // 3 pt above the container's
                             // bottom edge (the user's
                             // adjustments).
-                            progressSection.offset(y: 18)
-                            transportRow.offset(y: 18)
+                            progressSection.offset(y: 10)
+                            transportRow.offset(y: 20)
                             volumeRow.offset(y: 18)
                             bottomRow.offset(y: 18)
                         }
@@ -384,7 +384,7 @@ struct PlayerView: View {
         // why v0.80 removed it while the cover lasted.)
         let contentHeight = geo.size.height - windowInsets.top - windowInsets.bottom
         let regionHeight = max(contentHeight - 331, 0)
-        let size = max(min(geo.size.width * 0.84, contentHeight - 331 - 8 - 58), 0)
+        let size = max(min(geo.size.width * 0.87, contentHeight - 331 - 8 - 58), 0)
         let total = max(regionHeight - 8 - size - 48, 0)
         let gapBottom = max((total - 36.5) / 2, 0)
         return (size, total - gapBottom, gapBottom)

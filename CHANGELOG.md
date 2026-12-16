@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.9
+
+- Radio redesign, player spacing.
+- ラジオ作り直し、プレイヤー隙間。
+
 ## v14.8
 
 - Cascade delay, dots finale width and smoothness.
