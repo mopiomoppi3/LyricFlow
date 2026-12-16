@@ -716,10 +716,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     for range in segments {
         let segment = (text as NSString).substring(with: range)
         if segment.isEmpty { continue }
-        if needsWrap, forcedBreaks.contains(range.location), !current.isEmpty {
-            rows.append(current)
-            current = ""
-        }
+        _ = forcedBreaks
         if !current.isEmpty, width(of: current + segment) > effectiveWidth {
             rows.append(current)
             current = ""

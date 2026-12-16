@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.7
+
+- No forced lyric line breaks at pauses.
+- 歌詞の強制改行を廃止。
+
 ## v15.6
 
 - Custom EQ presets show accent-colour checkmark.
