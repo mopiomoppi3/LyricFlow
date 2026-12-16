@@ -3654,7 +3654,7 @@ struct RadioView: View {
             }
             .padding(.vertical, 16)
         }
-        .navigationTitle("ラジオ")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             var loaded: [(String, [ReleaseItem])] = []

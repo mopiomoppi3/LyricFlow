@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.9
+
+- Remove small radio navigation title.
+- 小さいラジオの文字を削除。
+
 ## v15.8
 
 - Radio uses official YouTube Music playlists; background darkened.
