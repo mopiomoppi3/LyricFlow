@@ -3618,7 +3618,7 @@ struct RadioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Text("ラジオ").font(.largeTitle.bold()).padding(.horizontal, 16)
+                Text("ラジオ").font(.largeTitle.weight(.bold)).foregroundStyle(.primary).padding(.horizontal, 16)
                 ForEach(sections, id: \.0) { section in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(section.0).font(.title3.bold()).padding(.horizontal, 16)
@@ -3652,7 +3652,8 @@ struct RadioView: View {
                     }
                 }
             }
-            .padding(.vertical, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 16)
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)

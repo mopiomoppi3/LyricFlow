@@ -2328,7 +2328,11 @@ private struct EmptyModifier: ViewModifier {
 
 
 func needsTranslationText(_ text: String) -> Bool {
-    text.unicodeScalars.contains { scalar in
+    if text.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil,
+       !text.unicodeScalars.contains(where: { (0x3040...0x30FF).contains($0.value) }) {
+        return true
+    }
+    return text.unicodeScalars.contains { scalar in
         (0xAC00...0xD7AF).contains(scalar.value) ||
         (0x1100...0x11FF).contains(scalar.value) ||
         (0x0400...0x04FF).contains(scalar.value) ||

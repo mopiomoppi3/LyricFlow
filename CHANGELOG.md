@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.1
+
+- English lyrics translation; radio title aligned.
+- 英語歌詞の翻訳、ラジオタイトル位置。
+
 ## v16.0
 
 - Finale dot spacing restored; no orphan first lyric row.
