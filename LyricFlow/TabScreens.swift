@@ -1096,6 +1096,7 @@ struct LocalPlaylistPageView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
                 }
             }
@@ -2729,6 +2730,7 @@ struct PlaylistPageView: View {
             .padding(16)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .tint(.primary)
         .task {
             do {
                 tracks = try await InnertubeClient.shared.fetchPlaylistTracks(item)
@@ -3049,6 +3051,7 @@ struct AlbumPageView: View {
                 .ignoresSafeArea()
         }
         .preferredColorScheme(isLight ? .light : .dark)
+        .tint(primaryText)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {

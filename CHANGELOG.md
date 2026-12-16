@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.3
+
+- Album and playlist toolbar colours unified.
+- アルバム・プレイリストのボタン色統一。
+
 ## v14.2
 
 - Dots centre anchored, tab icon fit.
