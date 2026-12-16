@@ -557,7 +557,7 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
     // あ / なた — the screenshots). Either one
     // replaces the rows with the word-balanced split,
     // provided that split is itself clean.
-    let orphanTail = rows.count > 1 && (rows.last.map { sweepCharCount($0) <= 2 } ?? false)
+    let orphanTail = rows.count > 1 && ((rows.last.map { sweepCharCount($0) <= 2 } ?? false) || (rows.first.map { sweepCharCount($0) <= 2 } ?? false))
     // A row starting with a particle is the same
     // class of defect: だから split as だ / から
     //. The old
@@ -2228,7 +2228,7 @@ struct InterludeDotsView: View {
     private func dotSpacing(at now: Double) -> CGFloat {
         let s = dotScale(at: now)
         let finaleExtra: CGFloat = now >= finaleStart ? max(s - 1, 0) * 10 : 0
-        return 8 * s + max(s - 1, 0) * 14 + finaleExtra
+        return 8 * s + (now >= finaleStart ? 0 : max(s - 1, 0) * 14) + finaleExtra
     }
 
     private func dotsRow(at liveNow: Double) -> some View {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.0
+
+- Finale dot spacing restored; no orphan first lyric row.
+- 最後の収縮の間隔を戻し、歌詞1行目の孤立を防止。
+
 ## v15.9
 
 - Remove small radio navigation title.
