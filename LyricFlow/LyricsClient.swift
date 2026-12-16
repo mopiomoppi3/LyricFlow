@@ -37,7 +37,29 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
-        var result = try await fetchLyricsRaw(for: track)
+        var result: LyricsResult
+        do {
+            result = try await fetchLyricsRaw(for: track)
+            if result.syncedLines == nil, track.title.localizedCaseInsensitiveContains("selfcover") || track.title.localizedCaseInsensitiveContains("self cover") {
+                var stripped = track
+                stripped.title = track.title
+                    .replacingOccurrences(of: "SelfCover", with: "", options: .caseInsensitive)
+                    .replacingOccurrences(of: "Self Cover", with: "", options: .caseInsensitive)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " -–—()[]"))
+                if let retry = try? await fetchLyricsRaw(for: stripped), retry.syncedLines != nil {
+                    result = retry
+                }
+            }
+        } catch {
+            if track.title.localizedCaseInsensitiveContains("selfcover") || track.title.localizedCaseInsensitiveContains("self cover") {
+                var stripped = track
+                stripped.title = track.title
+                    .replacingOccurrences(of: "SelfCover", with: "", options: .caseInsensitive)
+                    .replacingOccurrences(of: "Self Cover", with: "", options: .caseInsensitive)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " -–—()[]"))
+                result = try await fetchLyricsRaw(for: stripped)
+            } else { throw error }
+        }
         // The winning provider's own credit passes the
         // same sanity gate as the filled-in ones.
         result.composer = Self.sanitizedComposerName(result.composer)

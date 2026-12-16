@@ -2161,6 +2161,8 @@ struct PlayerBackgroundView: View {
     /// Outside lyrics mode the background is blurred
     /// further (the user's request, 2026-12-12).
     var softened: Bool
+    @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
+    @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @State private var pulseShift: Double = 0
     @State private var lastLevel: Double = 0
 
@@ -2250,6 +2252,7 @@ struct PlayerBackgroundView: View {
                 endPoint: .bottom
             )
         }
+        .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
         .allowsHitTesting(false)
         .onChange(of: clock.audioLevel) { _, level in
             // Each kick nudges the colour drift forward a

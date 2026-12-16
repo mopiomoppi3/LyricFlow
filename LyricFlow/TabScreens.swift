@@ -1790,7 +1790,7 @@ struct SearchView: View {
             let artists = (try? await artistsFetch) ?? []
             let albums = (try? await albumsFetch) ?? []
             if Task.isCancelled { return }
-            results = found
+            results = found.sorted { library.isFavorite($0) && !library.isFavorite($1) }
             artistResults = artists
             albumResults = albums
             errorMessage = nil
@@ -1802,7 +1802,7 @@ struct SearchView: View {
                 query: trimmed, existing: found)
             if Task.isCancelled { return }
             if !dug.isEmpty {
-                results = dug + found
+                results = (dug + found).sorted { library.isFavorite($0) && !library.isFavorite($1) }
             }
         } catch {
             if Task.isCancelled { return }

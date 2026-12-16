@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @State private var settingsSearch = ""
     @AppStorage("separateSearchTab") private var separateSearchTab = true
+    @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
+    @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("motionArtwork") private var motionArtwork = "wifi"
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
@@ -104,6 +106,14 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("検索タブを分ける", isOn: $separateSearchTab)
+                VStack(alignment: .leading) {
+                    Text("背景の明るさ（歌詞モード）: \(Int(bgBrightnessLyrics * 100))%")
+                    Slider(value: $bgBrightnessLyrics, in: -0.4...0.4, step: 0.02)
+                }
+                VStack(alignment: .leading) {
+                    Text("背景の明るさ（通常）: \(Int(bgBrightnessNormal * 100))%")
+                    Slider(value: $bgBrightnessNormal, in: -0.4...0.4, step: 0.02)
+                }
                 Picker("外観", selection: $appearanceMode) {
                     Text("システム").tag("system")
                     Text("ライト").tag("light")
@@ -143,7 +153,7 @@ struct SettingsView: View {
                 }
                 Toggle("歌詞の提供元を表示", isOn: $showProvider)
                 Toggle("間奏ドットを表示", isOn: $showDots)
-                Picker("動くアートワーク", selection: $motionArtwork) {
+                Picker("モーションアートワーク", selection: $motionArtwork) {
                     Text("Wi-Fiのみ").tag("wifi")
                     Text("常にオン").tag("on")
                     Text("オフ").tag("off")
@@ -413,11 +423,11 @@ struct SettingsView: View {
                 Picker("起動時に開くタブ", selection: $startupTab) {
                     Text("ホーム").tag("home"); Text("ライブラリ").tag("library"); Text("検索").tag("search")
                 }
-                Picker("動くアートワーク", selection: $motionArtwork) {
+                Picker("モーションアートワーク", selection: $motionArtwork) {
                     Text("常にオン").tag("on"); Text("Wi-Fiのみ").tag("wifi"); Text("オフ").tag("off")
                 }
-                Toggle("低電力モード時は動くアートワークをオフ", isOn: $motionLowPowerOff)
-                Toggle("軽量モード時は動くアートワークをオフ", isOn: $motionLightOff)
+                Toggle("低電力モード時はモーションアートワークをオフ", isOn: $motionLowPowerOff)
+                Toggle("軽量モード時はモーションアートワークをオフ", isOn: $motionLightOff)
             }
             Section("ストレージとデータ") {
                 VStack(alignment: .leading) {
@@ -552,6 +562,7 @@ private struct EqualizerView: View {
     @AppStorage("bassBoost") private var bassBoost: Double = 0
     @AppStorage("eqPreamp") private var preamp: Double = 0
     @AppStorage("selectedEQPreset") private var selectedPreset = ""
+    @AppStorage("eqStyle") private var eqStyle = "curve"
     @State private var customPresets: [CustomEQPreset] = CustomEQPreset.load()
     @State private var showSavePreset = false
     @State private var newPresetName = ""
@@ -559,6 +570,22 @@ private struct EqualizerView: View {
     var body: some View {
         Form {
             Section {
+                Picker("タイプ（beta）", selection: $eqStyle) {
+                    Text("カーブ").tag("curve")
+                    Text("フェーダー").tag("fader")
+                }
+                .pickerStyle(.segmented)
+                if eqStyle == "curve" {
+                    curveView
+                    HStack {
+                        curveColumn("60", value: $band1)
+                        curveColumn("150", value: $band2)
+                        curveColumn("400", value: $band4)
+                        curveColumn("1k", value: $band5)
+                        curveColumn("2.4k", value: $band6)
+                        curveColumn("15k", value: $band9)
+                    }
+                } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: 4) {
                         mixerColumn("32", value: $band0)
@@ -575,6 +602,7 @@ private struct EqualizerView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                }
                 VStack(spacing: 4) {
                     HStack {
                         Text("基準音量")
@@ -801,6 +829,30 @@ private struct EqualizerView: View {
         }
         .navigationTitle("イコライザ")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var curveView: some View {
+        GeometryReader { geo in
+            let values = [band1, band2, band4, band5, band6, band9]
+            Path { path in
+                for (i, v) in values.enumerated() {
+                    let x = geo.size.width * CGFloat(i) / 5
+                    let y = geo.size.height / 2 - CGFloat(v) / 12 * geo.size.height / 2
+                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+            }
+            .stroke(Color.accentColor, lineWidth: 2)
+        }
+        .frame(height: 80)
+    }
+
+    private func curveColumn(_ label: String, value: Binding<Double>) -> some View {
+        VStack(spacing: 4) {
+            Slider(value: value, in: -12...12, step: 1)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func apply(_ preset: CustomEQPreset) {

@@ -2252,6 +2252,7 @@ struct InterludeDotsView: View {
         }
         .offset(x: middleOffset)
         .animation(nil, value: s)
+        .padding(.leading, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

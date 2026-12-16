@@ -1,5 +1,10 @@
 # Changelog
 
+## v15.2
+
+- Library icon, motion label, EQ curve, SelfCover lyrics, search favorites, dots clip, background brightness.
+- ライブラリアイコン、モーション表記、EQカーブ、SelfCover歌詞、検索お気に入り、ドット見切れ、背景明るさ。
+
 ## v15.1
 
 - Transport gaps, lyrics guard, album navigation, artist page alignment.

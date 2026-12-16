@@ -57,7 +57,7 @@ enum TabGlyphs {
         format.scale = 8
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
-            let target: CGFloat = name.contains("music.note.square.stack") ? 25 : 23
+            let target: CGFloat = name.contains("music.note.square.stack") ? 27 : 23
             let scale = target / symbol.size.height
             let w = symbol.size.width * scale
             let h = symbol.size.height * scale
