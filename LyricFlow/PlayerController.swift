@@ -466,7 +466,9 @@ final class PlayerController: ObservableObject {
         if repeatMode == .one {
             flushListenedTime()
             if let currentTrack { library?.recordPlay(currentTrack) }
-            if let currentTrack { playFromQueue(currentTrack) }
+            if let currentTrack {
+                Task { await start(track: currentTrack, forceRestart: true) }
+            }
             return
         }
         if crossfadeEnabled { fadeInPending = true }
@@ -584,8 +586,8 @@ final class PlayerController: ObservableObject {
         Task { await start(track: track) }
     }
 
-    func start(track: Track) async {
-        if currentTrack?.videoId == track.videoId, player.currentItem != nil {
+    func start(track: Track, forceRestart: Bool = false) async {
+        if !forceRestart, currentTrack?.videoId == track.videoId, player.currentItem != nil {
             return
         }
         if currentTrack?.videoId != track.videoId {
@@ -1073,10 +1075,14 @@ final class PlayerController: ObservableObject {
             }
             return score(lhs) > score(rhs)
         }
+        // One dominant colour covering most of the
+        // artwork: small accents stay out. A colourful
+        // artwork with no dominant colour: keep them.
+        let dominantShare = Double(sorted.first?.count ?? 0) / Double(side * side)
+        let minShare = dominantShare > 0.35 ? side * side / 40 : side * side / 400
         var picked: [(r: Double, g: Double, b: Double)] = []
         for bucket in sorted {
-            // Tiny accent colours do not become pools.
-            if !picked.isEmpty && bucket.count < side * side / 40 { continue }
+            if !picked.isEmpty && bucket.count < minShare { continue }
             let color = (bucket.r / bucket.weight,
                          bucket.g / bucket.weight,
                          bucket.b / bucket.weight)

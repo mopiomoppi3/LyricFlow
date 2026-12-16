@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.3
+
+- Repeat-one restarts; palette adapts to artwork.
+- リピート、ジャケ写に応じた色抽出。
+
 ## v16.2
 
 - Previous track; small artwork colours dropped.
