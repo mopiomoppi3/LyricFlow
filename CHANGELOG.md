@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.7
+
+- Bluetooth icon smaller.
+- Bluetoothアイコン小さく。
+
 ## v14.6
 
 - Bluetooth icon from original transparent PNG.

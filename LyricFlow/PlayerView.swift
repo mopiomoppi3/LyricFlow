@@ -1028,7 +1028,7 @@ struct PlayerView: View {
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(.white.opacity(0.9))
-                        .frame(width: 32, height: 24)
+                        .frame(width: 26, height: 20)
                         .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
