@@ -1,5 +1,10 @@
 # Changelog
 
+## v14.4
+
+- Radio icon clipping, dots hold and smoothness.
+- ラジオ端切れ、ドットのタメと滑らかさ。
+
 ## v14.3
 
 - Album and playlist toolbar colours unified.

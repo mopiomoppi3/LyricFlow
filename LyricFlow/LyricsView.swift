@@ -1744,7 +1744,7 @@ private struct ActiveSweepLine: View {
         // the report).
         return Group {
             if scenePhase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+                TimelineView(.animation) { _ in
                     sweepContent(rowLayouts: rowLayouts, anchors: anchors)
                 }
             } else {
@@ -2152,7 +2152,7 @@ struct InterludeDotsView: View {
         if now >= finaleStart {
             let local = now - finaleStart
             let swellDur = finaleWindow * 0.5
-            let holdDur = finaleWindow * 0.2
+            let holdDur = finaleWindow * 0.05
             if local < swellDur {
                 let wave = 0.5 - 0.5 * cos(local / swellDur * Double.pi)
                 return CGFloat(1.0 + 0.6 * wave)

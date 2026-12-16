@@ -52,13 +52,13 @@ enum TabGlyphs {
     static func symbol(_ name: String) -> UIImage {
         let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
         let symbol = UIImage(systemName: name, withConfiguration: config) ?? UIImage()
-        let size = CGSize(width: 25, height: 25)
+        let size = CGSize(width: 31, height: 25)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 8
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
             let target: CGFloat = name.contains("music.note.square.stack") ? 25 : 23
-            let scale = min(target / symbol.size.height, 23 / symbol.size.width)
+            let scale = target / symbol.size.height
             let w = symbol.size.width * scale
             let h = symbol.size.height * scale
             let rect = CGRect(x: (size.width - w) / 2,
