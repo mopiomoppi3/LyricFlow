@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.4
+
+- Radio Your Mixes layout, filtered mixes, lyric wrap, dot spacing.
+- ラジオ並び、改行、ドット間隔。
+
 ## v16.3
 
 - Repeat-one restarts; palette adapts to artwork.

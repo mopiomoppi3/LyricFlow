@@ -567,11 +567,16 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
     // line finds the break that keeps the word
     // together instead.
     let particleStart = rows.dropFirst().contains { startsWithParticle($0) }
-    guard orphanTail || particleStart || breaksMidWord(rows: rows, text: text),
+    let midWord = breaksMidWord(rows: rows, text: text)
+    guard orphanTail || particleStart || midWord,
           let balanced = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth),
-          balanced.count > 1, let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2,
-          !breaksMidWord(rows: balanced, text: text)
+          balanced.count > 1
     else { return rows }
+    if !midWord {
+        guard let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2,
+              !breaksMidWord(rows: balanced, text: text)
+        else { return rows }
+    }
     if particleStart, balanced.dropFirst().contains(where: { startsWithParticle($0) }) {
         return rows
     }
@@ -2228,7 +2233,7 @@ struct InterludeDotsView: View {
     private func dotSpacing(at now: Double) -> CGFloat {
         let s = dotScale(at: now)
         let finaleExtra: CGFloat = now >= finaleStart ? max(s - 1, 0) * 10 : 0
-        return 8 * s + (now >= finaleStart ? 0 : max(s - 1, 0) * 14) + finaleExtra
+        return 8 * s + (now >= finaleStart ? 0 : max(s - 1, 0) * 8) + finaleExtra
     }
 
     private func dotsRow(at liveNow: Double) -> some View {

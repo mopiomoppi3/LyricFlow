@@ -3614,16 +3614,16 @@ struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @State private var sections: [(String, [ReleaseItem])] = []
-    private let queries = ["エネルギーミックス", "ワークアウトミックス", "チルミックス", "ドライブミックス", "フォーカスミックス"]
+    private let queries = ["ワークアウトミックス", "エネルギーミックス", "チルミックス", "ドライブミックス", "フォーカスミックス"]
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Text("ラジオ").font(.largeTitle.weight(.bold)).foregroundStyle(.primary).padding(.horizontal, 16)
+                Text("ラジオ").font(.largeTitle.weight(.bold)).foregroundStyle(.primary)
                 ForEach(sections, id: \.0) { section in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(section.0).font(.title3.bold()).padding(.horizontal, 16)
+                        Text(section.0).font(.title3.bold())
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
+                            HStack(alignment: .top, spacing: 14) {
                                 ForEach(section.1, id: \.browseId) { item in
                                     Button {
                                         Task {
@@ -3637,31 +3637,39 @@ struct RadioView: View {
                                                 if let image = phase.image { image.resizable().scaledToFill() }
                                                 else { Color.secondary.opacity(0.2) }
                                             }
-                                            .frame(width: 180, height: 180)
+                                            .frame(width: section.0 == "Your Mixes" ? 300 : 180, height: section.0 == "Your Mixes" ? 300 : 180)
                                             .clipShape(RoundedRectangle(cornerRadius: 16))
                                             Text(item.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).lineLimit(2)
-                                            Text(item.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                                            Text(item.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
                                         }
-                                        .frame(width: 180, alignment: .leading)
+                                        .frame(width: section.0 == "Your Mixes" ? 300 : 180, alignment: .leading)
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 16)
                         }
                     }
                 }
             }
+            .padding(.horizontal, 16)
             .padding(.top, 2)
             .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             var loaded: [(String, [ReleaseItem])] = []
+            let mine = await InnertubeClient.shared.genrePlaylists(query: "マイ ミックス", tokens: [])
+            let myFiltered = mine.filter { $0.title.contains("マイ") && $0.title.contains("ミックス") }
+            if !myFiltered.isEmpty { loaded.append(("Your Mixes", myFiltered)) }
             for query in queries {
+                let base = query.replacingOccurrences(of: "ミックス", with: "")
                 let items = await InnertubeClient.shared.genrePlaylists(query: query, tokens: [])
-                if !items.isEmpty { loaded.append((query, items)) }
+                let filtered = items.filter {
+                    let t = $0.title.replacingOccurrences(of: " ", with: "")
+                    return t.contains(base) && t.contains("ミックス")
+                }
+                if !filtered.isEmpty { loaded.append((query, filtered)) }
             }
             sections = loaded
         }
