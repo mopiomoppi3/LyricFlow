@@ -132,10 +132,10 @@ struct SettingsView: View {
                         Text("アプリアイコン")
                         Spacer()
                         Image("IconPreview-\(AppIconChoice.currentPreviewName)")
-                            .id(iconRefresh)
                             .resizable()
                             .frame(width: 30, height: 30)
                             .clipShape(RoundedRectangle(cornerRadius: 7))
+                            .id(iconRefresh)
                     }
                 }
             } header: {

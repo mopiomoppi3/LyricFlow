@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.18
+
+- Build fix: the app-icon preview in Settings applied `.resizable()` after `.id()`, which erased the Image type; modifiers reordered.
+- ビルド修正。設定のアプリアイコンプレビューで `.id()` の後に `.resizable()` を付けていてImage型が消えていたため、順序を直した。
+
 ## v16.17
 
 - Custom app icons: Settings > Appearance > App Icon now offers 13 colour variants (Pink, Orange, Yellow, Emerald, Light Blue, Purple, Purple Dark, Blue, Black, Brown/Orange/Sky Blue on white, Purple Light) with previews, applied via alternate app icons. The default icon was also redrawn (light and dark).
