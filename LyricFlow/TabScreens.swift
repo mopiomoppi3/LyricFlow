@@ -1856,7 +1856,6 @@ struct ReplayStoryView: View {
 
     private var introPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            chip("LyricFlow Replay", dark: true).modifier(reveal())
             Text("Replay'\(String(year % 100))").font(.system(size: 64, weight: .black)).foregroundStyle(.black)
                 .lineLimit(1).minimumScaleFactor(0.6).modifier(reveal(0.06))
             Text("\(String(year))年、あなたの音楽は\nこんな感じでした").font(.system(size: 30, weight: .heavy)).foregroundStyle(.black).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)

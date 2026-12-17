@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.35
+
+- Replay intro page: removed the "LyricFlow Replay" pill above the Replay'26 headline, as it duplicated the header. The headline, subtitle and artwork collage move up by the pill's height (plus its spacing), leaving no blank where the pill was; the closing line stays anchored at the bottom.
+- リプレイ最初のページで、見出し「Replay'26」の上の「LyricFlow Replay」のピルを外した。ヘッダーと重複していたため。見出し・説明文・ジャケ写コラージュはピルの高さ（とその間隔）分だけ上に詰まり、ピルのあった場所に空白は残らない。下の文章は下端に固定のまま。
+
 ## v16.34
 
 - Replay header text is a little larger: Replay'26 (top left) and LyricFlow (top right) went from caption size to 14pt bold.
