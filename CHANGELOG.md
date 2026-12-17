@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.29
+
+- Interlude dots finale timing: the last contraction now completes and the dots are fully gone a beat before the next lyric arrives. It used to run 0.15s late, so the lyric came in while the dots were still shrinking. The finale's spacing and movement shape are unchanged — only its timing shifted earlier. The normal (pre-finale) pulse contraction is also slower, on a roughly six-second cycle instead of ~4.2 seconds.
+- 間奏の3点ドット、最後の収縮が歌詞の前に終わって完全に消えるようにした。前は0.15秒遅れて動いていて、ドットがまだ縮んでいる途中で歌詞が来ていた。最後の収縮の間隔と動きの形はそのまま、タイミングだけ前倒し。最後以外の通常の収縮も、約4.2秒周期から約6秒周期にゆっくりにした。
+
 ## v16.28
 
 - Replay intro page: the closing line no longer has the background's black ring and red bars striking through it. The decorations keep the same cream/black/red poster design but moved out of the bottom text band: the ring peeks out from behind the artwork collage on the left and the red bars sit in the gap between the collage and the text on the right. Positions are height fractions, so they stay clear of the text, tap caption and share button at both full-screen and share-card sizes.

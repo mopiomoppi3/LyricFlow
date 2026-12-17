@@ -2250,15 +2250,17 @@ struct InterludeDotsView: View {
         min(0.9, totalDuration / 2)
     }
 
-    /// The finale starts this much later than it
-    /// used to: the dots vanished and then there
-    /// was a gap before the next lyric arrived, so
-    /// the whole finale shifts later by this beat.
-    /// Its spacing and movement shape are exactly
-    /// as before — only the timing moves, and the
-    /// dots now finish vanishing just after the
-    /// next line starts instead of before it.
-    private var finaleDelay: Double { 0.15 }
+    /// The finale is shifted this much from the
+    /// lyric's start: negative, so the contraction
+    /// completes and the dots are fully gone a
+    /// beat BEFORE the next lyric arrives. (It
+    /// used to run 0.15s late, finishing after the
+    /// lyric had already come in — the report:
+    /// the dots had not fully vanished when the
+    /// lyric arrived.) Its spacing and movement
+    /// shape are exactly as before — only the
+    /// timing moves.
+    private var finaleDelay: Double { -0.08 }
 
     private var finaleStart: Double {
         end - finaleWindow + finaleDelay
@@ -2269,13 +2271,14 @@ struct InterludeDotsView: View {
     }
 
     /// The pulse cycle that divides the pre-finale span
-    /// into whole cycles, nearest to the roughly
-    /// four-second cycle one settled on, so the last
-    /// pulse settles back to rest exactly as the finale
-    /// begins.
+    /// into whole cycles, nearest to a roughly
+    /// six-second cycle, so the last pulse settles
+    /// back to rest exactly as the finale begins.
+    /// (Slowed from ~4.2s: the normal contraction
+    /// read as too fast.)
     private var pulseCycle: Double {
         let span = max(finaleStart - start, 0.1)
-        let cycles = max(1.0, (span / 4.2).rounded())
+        let cycles = max(1.0, (span / 5.8).rounded())
         return span / cycles
     }
 
