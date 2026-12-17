@@ -18,6 +18,9 @@ enum AppSettings {
     static let audioQualityKey = "audioQuality"
     static let audioQualityWifiKey = "audioQualityWifi"
     static let audioQualityCellularKey = "audioQualityCellular"
+    static let geminiApiKeyKey = "geminiApiKey"
+    static let geminiModelKey = "geminiModel"
+    static let geminiDefaultModel = "gemini-3.5-flash-lite"
 
     private static var pathMonitor: NWPathMonitor?
     private static var isCellular = false

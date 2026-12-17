@@ -35,6 +35,8 @@
             </array>
         </dict>
     </array>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Replayの共有カードを写真に保存するために使います。</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIBackgroundModes</key>

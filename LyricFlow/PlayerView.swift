@@ -1381,16 +1381,48 @@ struct PlayerView: View {
 
     private func loadLyrics() async {
         guard let track = player.currentTrack else { return }
+        // Already loaded earlier (the player was
+        // closed and reopened): show it as-is, no
+        // reload and no loading state.
+        if let cached = LyricsClient.shared.cachedLyrics(for: track) {
+            lyricsState = .loaded(cached)
+            await applyAIBreaks(to: cached, track: track)
+            return
+        }
         lyricsState = .loading
         do {
             let result = try await LyricsClient.shared.fetchLyrics(for: track)
             if player.currentTrack?.videoId == track.videoId {
                 lyricsState = .loaded(result)
             }
+            await applyAIBreaks(to: result, track: track)
         } catch {
             if player.currentTrack?.videoId == track.videoId {
                 lyricsState = .failed("LRCLIB had no synced lyrics for this song, and the YouTube Music fallback failed: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// Fills in AI line-break positions after the
+    /// lyrics are already on screen (Gemini, when a
+    /// key is set in Settings; cached per song, so
+    /// this is usually instant or a no-op). The
+    /// updated result goes back into the lyrics
+    /// cache so a reopened player keeps the breaks.
+    private func applyAIBreaks(to result: LyricsResult, track: Track) async {
+        guard let lines = result.syncedLines,
+              !lines.contains(where: { !$0.aiBreaks.isEmpty }) else { return }
+        let breaks = await GeminiLineBreakClient.shared.breaks(track: track, lines: lines)
+        guard !breaks.isEmpty else { return }
+        var updated = result
+        updated.syncedLines = lines.map { line in
+            var line = line
+            if let offsets = breaks[line.index] { line.aiBreaks = offsets }
+            return line
+        }
+        LyricsClient.shared.storeInCache(updated, for: track)
+        if player.currentTrack?.videoId == track.videoId {
+            lyricsState = .loaded(updated)
         }
     }
 }
@@ -1429,6 +1461,16 @@ extension UIColor {
         var a: CGFloat = 0
         guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
         let lifted = b < 0.5 ? min(b * 1.55, 0.75) : min(b * 1.08, 0.96)
+        // Highly saturated colours of any hue blow
+        // out in the lyrics background (the Doodle
+        // report; not just reds and purples): soft-cap
+        // just those instead of desaturating everything
+        // toward monochrome. Less saturated colours
+        // keep the vivid treatment.
+        if s > 0.55 {
+            return UIColor(hue: h, saturation: min(s * 1.05, 0.72),
+                           brightness: min(lifted, 0.62), alpha: a)
+        }
         return UIColor(hue: h, saturation: min(s * 1.3, 1.0),
                        brightness: lifted, alpha: a)
     }
@@ -2256,7 +2298,9 @@ struct PlayerBackgroundView: View {
         }
         .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
         .saturation(bgSaturation)
-        .overlay(Color.black.opacity(0.18))
+        // Lyrics mode sits a little darker (darken,
+        // not desaturate — the user's standing call).
+        .overlay(Color.black.opacity(softened ? 0.18 : 0.24))
         .allowsHitTesting(false)
         .onChange(of: clock.audioLevel) { _, level in
             // Each kick nudges the colour drift forward a

@@ -108,6 +108,11 @@ struct LyricLine: Identifiable {
     /// Per-syllable timing when the provider has it (LyricsPlus);
     /// nil for line-synced sources like LRCLIB.
     var syllables: [LyricSyllable]? = nil
+    /// AI-suggested wrap positions (character offsets
+    /// where a row should fold), filled in after the
+    /// lyrics load when a Gemini API key is set.
+    /// Empty means the built-in wrap rules decide.
+    var aiBreaks: [Int] = []
     var id: Int { index }
 }
 

@@ -98,6 +98,7 @@ struct HomeView: View {
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
     @State private var showSettings: Bool = false
+    @State private var showReplayStory: Bool = false
     @State private var resolvedArtwork: [String: String] = [:]
 
     private var recentTracks: [Track] {
@@ -153,9 +154,7 @@ struct HomeView: View {
                     )
                 }
 
-                if !songs.isEmpty {
-                    pickupSection
-                }
+                pickupSection
                 if !recentTracks.isEmpty {
                     recentSection
                 }
@@ -170,6 +169,9 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showSettings) {
             SettingsView()
+        }
+        .fullScreenCover(isPresented: $showReplayStory) {
+            ReplayStoryView()
         }
         .floatingChromeInset(player: player)
         .task { load() }
@@ -194,6 +196,8 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("あなたへのピックアップ")
                 .font(.title3.weight(.bold))
+            replayCard
+            if !songs.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(pickupTracks) { track in
@@ -203,7 +207,81 @@ struct HomeView: View {
                 .padding(.horizontal, 16)
             }
             .padding(.horizontal, -16)
+            }
         }
+    }
+
+    /// The yearly Replay entry: a large card at the
+    /// top of the pickup section opening the
+    /// full-screen story. LyricFlow's own look —
+    /// deep indigo to teal with lyric-line bars —
+    /// not another app's red pill.
+    private var replayCard: some View {
+        let year = Calendar.current.component(.year, from: Date())
+        let stats = library.replayStats(
+            from: Calendar.current.date(from: DateComponents(year: year, month: 1, day: 1)) ?? Date(),
+            to: Date().addingTimeInterval(1))
+        return Button {
+            ReplayHaptics.impact(.medium, intensity: 0.9)
+            showReplayStory = true
+        } label: {
+            ZStack(alignment: .leading) {
+                LinearGradient(
+                    colors: [Color(red: 0.13, green: 0.10, blue: 0.38),
+                             Color(red: 0.30, green: 0.16, blue: 0.55),
+                             Color(red: 0.05, green: 0.42, blue: 0.48)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Lyric-line bars, the LyricFlow motif.
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach([150, 104, 128, 72], id: \.self) { width in
+                        Capsule()
+                            .fill(Color.white.opacity(0.14))
+                            .frame(width: CGFloat(width), height: 9)
+                    }
+                }
+                .offset(x: 132, y: 34)
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("LyricFlow Replay")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.white.opacity(0.75))
+                        Text("Replay'\(String(format: "%02d", year % 100))")
+                            .font(.system(size: 38, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(stats.totalPlays > 0
+                             ? "今年は\(ReplayView.formatDuration(stats.totalSeconds))聴いたよ"
+                             : "今年のあなたの音楽を振り返る")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    if let top = stats.topArtists.first ?? stats.topSongs.first,
+                       !top.thumbnailURLString.isEmpty,
+                       let url = URL(string: top.thumbnailURLString) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Color.white.opacity(0.15)
+                            }
+                        }
+                        .frame(width: 92, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .rotationEffect(.degrees(5))
+                        .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 5)
+                    }
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.white)
+                }
+                .padding(18)
+            }
+            .frame(height: 168)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var recentSection: some View {
@@ -964,6 +1042,695 @@ struct ReplayView: View {
     }
 }
 
+/// Haptics for the Replay story: the user asked for
+/// plenty of them, so page turns, reveals, share and
+/// button taps all tick, with varied styles and
+/// intensity instead of one flat buzz.
+enum ReplayHaptics {
+    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, intensity: CGFloat = 1.0) {
+        let generator = UIImpactFeedbackGenerator(style: style)
+        generator.prepare()
+        generator.impactOccurred(intensity: min(max(intensity, 0), 1))
+    }
+
+    static func selection() {
+        let generator = UISelectionFeedbackGenerator()
+        generator.prepare()
+        generator.selectionChanged()
+    }
+
+    static func success() {
+        let generator = UINotificationFeedbackGenerator()
+        generator.prepare()
+        generator.notificationOccurred(.success)
+    }
+}
+
+/// The yearly Replay story: full-screen pages with
+/// progress bars, tap / swipe to move, a share
+/// button that renders the current page as a card
+/// image. LyricFlow's own naming and colours —
+/// artwork-derived indigo/teal gradients with
+/// lyric-line bars — rather than a copy of another
+/// app's Replay. No BGM: starting the top song
+/// would replace the current queue and log a play,
+/// so playback is left untouched.
+struct ReplayStoryView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Page {
+        case intro, total, topArtist, topSongs, topAlbums, summary, empty
+    }
+
+    @State private var pageIndex = 0
+    @State private var progress: Double = 0
+    @State private var revealed = false
+    @State private var displayedMinutes = 0
+    @State private var images: [String: UIImage] = [:]
+    @State private var baseColor = Color(red: 0.16, green: 0.12, blue: 0.42)
+    @State private var shareImage: UIImage?
+    @State private var showShareSheet = false
+    @State private var showActivity = false
+    @State private var saved = false
+
+    private let pageDuration: Double = 5.5
+
+    private var year: Int { Calendar.current.component(.year, from: Date()) }
+
+    private var stats: ReplayStats {
+        let start = Calendar.current.date(from: DateComponents(year: year, month: 1, day: 1)) ?? Date()
+        return library.replayStats(from: start, to: Date().addingTimeInterval(1))
+    }
+
+    private var pages: [Page] {
+        let current = stats
+        guard current.totalPlays > 0 else { return [.intro, .empty] }
+        var result: [Page] = [.intro, .total]
+        if !current.topArtists.isEmpty { result.append(.topArtist) }
+        if !current.topSongs.isEmpty { result.append(.topSongs) }
+        if !current.topAlbums.isEmpty { result.append(.topAlbums) }
+        result.append(.summary)
+        return result
+    }
+
+    private var page: Page { pages[min(pageIndex, pages.count - 1)] }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                ZStack {
+                    background
+                    pageContent(page)
+                        .id(pageIndex)
+                        .padding(.horizontal, 26)
+                        .padding(.top, 76)
+                        .padding(.bottom, 96)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                SpatialTapGesture()
+                    .onEnded { value in
+                        if value.location.x < geo.size.width * 0.32 {
+                            goBack()
+                        } else {
+                            advance()
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 40)
+                    .onEnded { value in
+                        if value.translation.width < -60 {
+                            ReplayHaptics.selection()
+                            advance()
+                        } else if value.translation.width > 60 {
+                            ReplayHaptics.selection()
+                            goBack()
+                        } else if value.translation.height > 90 {
+                            close()
+                        }
+                    }
+                )
+                controls
+            }
+        }
+        .statusBarHidden(true)
+        .task { await preloadImages() }
+        .task(id: pageIndex) { await runPage() }
+        .sheet(isPresented: $showShareSheet) { shareSheet }
+    }
+
+    // MARK: Chrome
+
+    private var background: some View {
+        ZStack {
+            LinearGradient(
+                colors: [baseColor,
+                         Color(red: 0.10, green: 0.08, blue: 0.30),
+                         Color(red: 0.03, green: 0.20, blue: 0.26),
+                         Color.black],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            // Lyric-line bars drifting in the corner.
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach([190, 132, 164, 92], id: \.self) { width in
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(width: CGFloat(width), height: 11)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .offset(x: 40, y: 120)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var controls: some View {
+        VStack {
+            HStack(spacing: 6) {
+                ForEach(Array(pages.enumerated()), id: \.offset) { index, _ in
+                    Capsule()
+                        .fill(Color.white.opacity(0.28))
+                        .frame(height: 4)
+                        .overlay(alignment: .leading) {
+                            GeometryReader { bar in
+                                Capsule()
+                                    .fill(Color.white)
+                                    .frame(width: bar.size.width * fill(for: index), height: 4)
+                            }
+                        }
+                }
+            }
+            HStack {
+                Text("LyricFlow Replay \(String(year))")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                Spacer()
+                Button {
+                    close()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Color.white.opacity(0.16), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 10)
+            Spacer()
+            HStack {
+                Text(pageIndex < pages.count - 1 ? "タップで次へ" : "最後のページ")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.65))
+                Spacer()
+                Button {
+                    shareCurrentPage()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 50, height: 50)
+                        .background(Color.white.opacity(0.18), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 22)
+    }
+
+    private func fill(for index: Int) -> CGFloat {
+        if index < pageIndex { return 1 }
+        if index == pageIndex { return CGFloat(progress) }
+        return 0
+    }
+
+    // MARK: Navigation and timing
+
+    private func runPage() async {
+        progress = 0
+        revealed = false
+        displayedMinutes = 0
+        let current = pageIndex
+        withAnimation(.linear(duration: pageDuration)) { progress = 1 }
+        try? await Task.sleep(nanoseconds: 180_000_000)
+        guard !Task.isCancelled, pageIndex == current else { return }
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) { revealed = true }
+        if page == .total {
+            withAnimation(.easeOut(duration: 1.3)) {
+                displayedMinutes = Int(stats.totalSeconds) / 60
+            }
+        }
+        await revealHaptics(for: page)
+        // Wait out the rest of the page, pausing while
+        // the share sheet is up.
+        var waited = 0.2
+        while waited < pageDuration {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, pageIndex == current else { return }
+            if !showShareSheet && !showActivity { waited += 0.2 }
+        }
+        guard pageIndex == current else { return }
+        advance(auto: true)
+    }
+
+    private func revealHaptics(for page: Page) async {
+        switch page {
+        case .intro:
+            ReplayHaptics.impact(.medium, intensity: 0.8)
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            ReplayHaptics.impact(.light, intensity: 0.6)
+        case .total:
+            for step in 0..<4 {
+                ReplayHaptics.impact(.light, intensity: 0.35 + CGFloat(step) * 0.18)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            ReplayHaptics.impact(.medium, intensity: 0.9)
+        case .topArtist:
+            ReplayHaptics.impact(.heavy, intensity: 1.0)
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            ReplayHaptics.success()
+        case .topSongs, .topAlbums:
+            let count = min(5, page == .topSongs ? stats.topSongs.count : stats.topAlbums.count)
+            for step in 0..<count {
+                ReplayHaptics.impact(.light, intensity: 0.4 + CGFloat(step) * 0.13)
+                try? await Task.sleep(nanoseconds: 140_000_000)
+            }
+        case .summary:
+            ReplayHaptics.impact(.medium, intensity: 0.85)
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            ReplayHaptics.success()
+        case .empty:
+            ReplayHaptics.impact(.soft, intensity: 0.7)
+        }
+    }
+
+    private func advance(auto: Bool = false) {
+        if pageIndex >= pages.count - 1 {
+            if auto {
+                ReplayHaptics.success()
+                dismiss()
+            } else {
+                ReplayHaptics.impact(.rigid, intensity: 0.7)
+            }
+            return
+        }
+        ReplayHaptics.impact(.light, intensity: 0.55 + CGFloat(pageIndex) * 0.09)
+        revealed = false
+        pageIndex += 1
+    }
+
+    private func goBack() {
+        guard pageIndex > 0 else {
+            ReplayHaptics.impact(.soft, intensity: 0.6)
+            return
+        }
+        ReplayHaptics.impact(.soft, intensity: 0.75)
+        revealed = false
+        pageIndex -= 1
+    }
+
+    private func close() {
+        ReplayHaptics.impact(.soft, intensity: 0.8)
+        dismiss()
+    }
+
+    // MARK: Share
+
+    private func shareCurrentPage() {
+        ReplayHaptics.impact(.medium, intensity: 0.9)
+        revealed = true
+        displayedMinutes = Int(stats.totalSeconds) / 60
+        let card = ZStack {
+            background
+            pageContent(page)
+                .padding(30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack {
+                Spacer()
+                Text("LyricFlow Replay \(String(year))")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.white.opacity(0.75))
+                    .padding(.bottom, 20)
+            }
+        }
+        .frame(width: 360, height: 640)
+        .clipped()
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 3
+        shareImage = renderer.uiImage
+        saved = false
+        if shareImage != nil {
+            ReplayHaptics.selection()
+            showShareSheet = true
+        }
+    }
+
+    private var shareSheet: some View {
+        VStack(spacing: 18) {
+            Text("このページを共有")
+                .font(.headline)
+            if let shareImage {
+                Image(uiImage: shareImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 400)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+            if saved {
+                Text("保存したよ")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 14) {
+                Button {
+                    if let shareImage {
+                        UIImageWriteToSavedPhotosAlbum(shareImage, nil, nil, nil)
+                        saved = true
+                        ReplayHaptics.success()
+                    }
+                } label: {
+                    Label("保存", systemImage: "square.and.arrow.down")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color(.secondarySystemBackground), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Button {
+                    ReplayHaptics.impact(.medium, intensity: 0.85)
+                    showActivity = true
+                } label: {
+                    Label("共有", systemImage: "square.and.arrow.up")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color(red: 0.30, green: 0.22, blue: 0.72), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(22)
+        .presentationDetents([.large])
+        .sheet(isPresented: $showActivity) {
+            if let shareImage {
+                ReplayActivityView(items: [shareImage])
+            }
+        }
+    }
+
+    // MARK: Artwork
+
+    private func preloadImages() async {
+        let current = stats
+        var urls: [String] = []
+        for entry in Array(current.topSongs.prefix(5)) + Array(current.topArtists.prefix(1)) + Array(current.topAlbums.prefix(5)) {
+            if !entry.thumbnailURLString.isEmpty, !urls.contains(entry.thumbnailURLString) {
+                urls.append(entry.thumbnailURLString)
+            }
+        }
+        for string in urls {
+            guard let url = URL(string: string),
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: data) else { continue }
+            images[string] = image
+        }
+        if let top = current.topArtists.first ?? current.topSongs.first,
+           let image = images[top.thumbnailURLString],
+           let color = Self.averageColor(of: image) {
+            baseColor = color
+        }
+    }
+
+    private static func averageColor(of image: UIImage) -> Color? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        let extent = ciImage.extent
+        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: ciImage,
+            kCIInputExtentKey: CIVector(cgRect: extent)
+        ]), let output = filter.outputImage else { return nil }
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        CIContext().render(output, toBitmap: &bitmap, rowBytes: 4,
+                           bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBA8,
+                           colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        // Darken toward the story's indigo so white
+        // text stays readable whatever the jacket.
+        let r = Double(bitmap[0]) / 255 * 0.45 + 0.05
+        let g = Double(bitmap[1]) / 255 * 0.45 + 0.04
+        let b = Double(bitmap[2]) / 255 * 0.45 + 0.16
+        return Color(red: r, green: g, blue: b)
+    }
+
+    @ViewBuilder
+    private func artwork(_ entry: ReplayEntry, size: CGFloat, radius: CGFloat) -> some View {
+        ZStack {
+            Color.white.opacity(0.14)
+            if let image = images[entry.thumbnailURLString] {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let url = URL(string: entry.thumbnailURLString),
+                      !entry.thumbnailURLString.isEmpty {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    }
+                }
+            } else {
+                Image(systemName: "music.note")
+                    .foregroundStyle(Color.white.opacity(0.7))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+    }
+
+    // MARK: Pages
+
+    @ViewBuilder
+    private func pageContent(_ page: Page) -> some View {
+        switch page {
+        case .intro: introPage
+        case .total: totalPage
+        case .topArtist: topArtistPage
+        case .topSongs: listPage(title: "よく聴いた曲", entries: Array(stats.topSongs.prefix(5)))
+        case .topAlbums: listPage(title: "よく聴いたアルバム", entries: Array(stats.topAlbums.prefix(5)))
+        case .summary: summaryPage
+        case .empty: emptyPage
+        }
+    }
+
+    private func reveal(_ delay: Double = 0) -> some ViewModifier {
+        ReplayRevealModifier(revealed: revealed, delay: delay)
+    }
+
+    private var introPage: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Spacer()
+            Text("LyricFlow Replay")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .modifier(reveal())
+            Text("\(String(year))年の\nあなたの音楽")
+                .font(.system(size: 46, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .modifier(reveal(0.08))
+            HStack(spacing: -18) {
+                ForEach(Array(stats.topSongs.prefix(3).enumerated()), id: \.element.id) { index, entry in
+                    artwork(entry, size: 104, radius: 14)
+                        .rotationEffect(.degrees(Double(index - 1) * 6))
+                        .shadow(color: .black.opacity(0.4), radius: 12, x: 0, y: 6)
+                        .modifier(reveal(0.16 + Double(index) * 0.1))
+                }
+            }
+            .padding(.top, 8)
+            Text("歌詞と一緒に振り返ろう")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal(0.45))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var totalPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer()
+            Text("今年、音楽と過ごした時間")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal())
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text("\(displayedMinutes)")
+                    .font(.system(size: 92, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text("分")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.85))
+            }
+            .modifier(reveal(0.08))
+            Text("だいたい\(ReplayView.formatDuration(stats.totalSeconds))。\(stats.totalPlays)回再生して、\(stats.songCount)曲に出会ったよ。")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal(0.3))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var topArtistPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Spacer()
+            Text("一番聴いたアーティスト")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal())
+            if let top = stats.topArtists.first {
+                artwork(top, size: 216, radius: 20)
+                    .shadow(color: .black.opacity(0.45), radius: 18, x: 0, y: 10)
+                    .modifier(reveal(0.1))
+                Text(top.title)
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .modifier(reveal(0.22))
+                Text("\(ReplayView.formatDuration(top.seconds))・\(top.plays)回再生。聴いた\(stats.artistCount)組の中で一番だよ。")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.85))
+                    .modifier(reveal(0.34))
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func listPage(title: String, entries: [ReplayEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .modifier(reveal())
+            VStack(spacing: 14) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    HStack(spacing: 14) {
+                        Text("\(index + 1)")
+                            .font(.title3.weight(.heavy))
+                            .foregroundStyle(Color.white.opacity(0.75))
+                            .frame(width: 26, alignment: .trailing)
+                        artwork(entry, size: 56, radius: 9)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.title)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            if !entry.subtitle.isEmpty {
+                                Text(entry.subtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.white.opacity(0.7))
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        Text("\(entry.plays)回")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.white.opacity(0.8))
+                    }
+                    .modifier(reveal(0.12 + Double(index) * 0.12))
+                }
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 24)
+    }
+
+    private var summaryPage: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("\(String(year))年まとめ")
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .modifier(reveal())
+            if let top = stats.topArtists.first {
+                HStack(spacing: 14) {
+                    artwork(top, size: 84, radius: 14)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("トップアーティスト")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.white.opacity(0.7))
+                        Text(top.title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                }
+                .modifier(reveal(0.1))
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                summaryRow(label: "合計時間", value: ReplayView.formatDuration(stats.totalSeconds))
+                summaryRow(label: "再生回数", value: "\(stats.totalPlays)回")
+                summaryRow(label: "聴いた曲", value: "\(stats.songCount)曲")
+                summaryRow(label: "聴いたアーティスト", value: "\(stats.artistCount)組")
+                if let song = stats.topSongs.first {
+                    summaryRow(label: "一番聴いた曲", value: song.title)
+                }
+            }
+            .modifier(reveal(0.22))
+            Spacer()
+            Text("来年もいい音楽と出会えますように")
+                .font(.headline.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal(0.4))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 24)
+    }
+
+    private func summaryRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.7))
+            Spacer()
+            Text(value)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.white.opacity(0.16)).frame(height: 1)
+        }
+    }
+
+    private var emptyPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Spacer()
+            Text("まだ記録がないよ")
+                .font(.system(size: 36, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .modifier(reveal())
+            Text("曲を30秒以上聴くと記録されるよ。たくさん聴いて、また開いてみて。")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .modifier(reveal(0.12))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Staggered fade/rise used by every story page.
+private struct ReplayRevealModifier: ViewModifier {
+    var revealed: Bool
+    var delay: Double
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(revealed ? 1 : 0)
+            .offset(y: revealed ? 0 : 22)
+            .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(delay), value: revealed)
+    }
+}
+
+private struct ReplayActivityView: UIViewControllerRepresentable {
+    var items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 /// The favourites playlist's artwork: a white square
 /// with a filled red star.
 struct FavouritesArtworkView: View {
@@ -1358,6 +2125,57 @@ private struct SearchCategory: Identifiable {
     var id: String { label }
 }
 
+/// Genre-card artwork and its background colour,
+/// cached across launches: the card colour matches
+/// the genre playlist's artwork (the way a playlist
+/// page takes its background from the jacket), and
+/// neither the artwork nor the colour is reloaded
+/// unless the playlist artwork itself changes.
+private enum GenreCardCache {
+    static func artworkURL(for categoryId: String) -> URL? {
+        UserDefaults.standard.string(forKey: "genreCardArtwork:" + categoryId)
+            .flatMap { URL(string: $0) }
+    }
+
+    static func storeArtworkURL(_ url: URL, for categoryId: String) {
+        UserDefaults.standard.set(url.absoluteString, forKey: "genreCardArtwork:" + categoryId)
+    }
+
+    static func color(for artworkURL: URL) -> Color? {
+        guard let rgb = UserDefaults.standard.array(forKey: "genreCardColor:" + artworkURL.absoluteString) as? [Double],
+              rgb.count == 3 else { return nil }
+        return Color(red: rgb[0], green: rgb[1], blue: rgb[2])
+    }
+
+    static func storeColor(_ rgb: [Double], for artworkURL: URL) {
+        UserDefaults.standard.set(rgb, forKey: "genreCardColor:" + artworkURL.absoluteString)
+    }
+
+    /// The artwork's average colour, darkened only
+    /// when it is so light that the white card label
+    /// would wash out.
+    static func averageRGB(of image: UIImage) -> [Double]? {
+        guard let ciImage = CIImage(image: image) else { return nil }
+        let extent = ciImage.extent
+        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: ciImage,
+            kCIInputExtentKey: CIVector(cgRect: extent)
+        ]), let output = filter.outputImage else { return nil }
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        CIContext().render(output, toBitmap: &bitmap, rowBytes: 4,
+                           bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBA8,
+                           colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        var rgb = [Double(bitmap[0]) / 255, Double(bitmap[1]) / 255, Double(bitmap[2]) / 255]
+        let luminance = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+        if luminance > 0.55 {
+            let scale = 0.55 / luminance
+            rgb = rgb.map { $0 * scale }
+        }
+        return rgb
+    }
+}
+
 struct SearchView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
@@ -1386,6 +2204,7 @@ struct SearchView: View {
     ]
 
     @State private var categoryArtwork: [String: URL] = [:]
+    @State private var categoryColors: [String: Color] = [:]
 
     private let categoryColumns: [GridItem] = [
         GridItem(.flexible(), spacing: 12),
@@ -1452,13 +2271,7 @@ struct SearchView: View {
             SettingsView()
         }
         .floatingChromeInset(player: player)
-        .task {
-            for category in categories where categoryArtwork[category.id] == nil {
-                if let url = await InnertubeClient.shared.genreArtworkURL(query: category.query, tokens: category.tokens) {
-                    categoryArtwork[category.id] = url
-                }
-            }
-        }
+        .task { await loadCategoryArtwork() }
         .onChange(of: query) { _, _ in scheduleSearch() }
         .onChange(of: segment) { _, _ in scheduleSearch() }
         .onChange(of: player.currentTrack?.videoId) { _, _ in
@@ -1472,6 +2285,42 @@ struct SearchView: View {
                 || libraryResults.contains(where: { $0.videoId == track.videoId })
                 || searchHistory.tracks.contains(where: { $0.videoId == track.videoId }) {
                 searchHistory.record(track)
+            }
+        }
+    }
+
+    /// Seeds the genre cards from the cache first
+    /// (no flicker, no reload), then checks each
+    /// genre's playlist artwork: only when it has
+    /// changed is the image fetched again and its
+    /// colour re-extracted for the card background.
+    private func loadCategoryArtwork() async {
+        for category in categories {
+            if categoryArtwork[category.id] == nil,
+               let cached = GenreCardCache.artworkURL(for: category.id) {
+                categoryArtwork[category.id] = cached
+                if let color = GenreCardCache.color(for: cached) {
+                    categoryColors[category.id] = color
+                }
+            }
+        }
+        for category in categories {
+            guard let url = await InnertubeClient.shared.genreArtworkURL(query: category.query, tokens: category.tokens) else { continue }
+            if url == categoryArtwork[category.id], categoryColors[category.id] != nil {
+                continue
+            }
+            categoryArtwork[category.id] = url
+            GenreCardCache.storeArtworkURL(url, for: category.id)
+            if let color = GenreCardCache.color(for: url) {
+                withAnimation(.easeInOut(duration: 0.35)) { categoryColors[category.id] = color }
+                continue
+            }
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: data),
+                  let rgb = GenreCardCache.averageRGB(of: image) else { continue }
+            GenreCardCache.storeColor(rgb, for: url)
+            withAnimation(.easeInOut(duration: 0.35)) {
+                categoryColors[category.id] = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
             }
         }
     }
@@ -1716,7 +2565,7 @@ struct SearchView: View {
                         // tilted at the bottom right, cropped
                         // by the card's edge.
                         ZStack(alignment: .topLeading) {
-                            category.color
+                            categoryColors[category.id] ?? category.color
                             if let url = categoryArtwork[category.id] {
                                 AsyncImage(url: url) { phase in
                                     switch phase {

@@ -49,6 +49,8 @@ struct SettingsView: View {
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @AppStorage("translationScale") private var translationScale: Double = 0.55
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
+    @AppStorage(AppSettings.geminiApiKeyKey) private var geminiApiKey: String = ""
+    @AppStorage(AppSettings.geminiModelKey) private var geminiModel: String = AppSettings.geminiDefaultModel
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
@@ -174,10 +176,16 @@ struct SettingsView: View {
                     Text("歌詞のタイミング調整: \(offset, specifier: "%.1f") 秒")
                     Slider(value: $offset, in: -2.0...2.0, step: 0.1)
                 }
+                SecureField("Gemini APIキー（歌詞の改行AI）", text: $geminiApiKey)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                TextField("Geminiモデル名", text: $geminiModel)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
             } header: {
                 Text("歌詞")
             } footer: {
-                Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。")
+                Text("提供元は、選んだものを最初に試して、見つからなければ他の提供元にフォールバックします。「自動」は QQ Music → LyricsPlus → LRCLIB → YouTube Music の順です。提供元の変更は次に読み込む曲から反映されます。タイミング調整をプラスにするとハイライトが遅くなります。Gemini APIキーを入れると、長い日本語の歌詞行の改行位置をAIが決めます（曲ごとに1回だけ取得してキャッシュします。無料枠を使い切った場合やキーが無い場合は通常の改行ルールになります）。")
             }
         }
         .navigationTitle("歌詞")

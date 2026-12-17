@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.9
+
+- LyricFlow Replay: a large Replay card in the home pickup section opens a full-screen yearly story (intro, total listening time, top artist, top songs, top albums, summary) with progress bars, tap/swipe navigation, plenty of haptics, and a share button that renders the current page as a card image to save or share. Lyrics background: highly saturated artwork colours of any hue are soft-capped and lyrics mode sits slightly darker, without desaturating less saturated colours. When the highlight moves to the composer credits, the last lyric line's highlight clears (size and sharpness unchanged). The interlude dots' finale contraction starts slightly later so there is no gap before the next lyric (spacing and movement unchanged). Optional Gemini Flash-Lite AI line breaks for long Japanese lyric lines (API key and model name in Settings, one request per song, cached on disk, built-in rules when unavailable). Lyrics stay loaded when the player is closed and reopened. Search genre cards take their background colour from the genre playlist's artwork, cached until the artwork changes.
+- LyricFlow Replay：ホームのピックアップにある大きなReplayカードから、年間リプレイの全画面ストーリー（イントロ、合計時間、トップアーティスト、トップソング、トップアルバム、まとめ）を開けるようにした。プログレスバー、タップ／スワイプ移動、多めの触覚フィードバック、現在のページをカード画像にして保存・共有できる共有ボタン付き。歌詞背景は、色相を問わず彩度の高い色を抑えて歌詞モードを少し暗くし、彩度の低い色はそのままにした。作成者クレジットにハイライトが移ったら、最後の歌詞行のハイライトだけ消える（大きさと鮮明さはそのまま）。間奏ドットの最後の収縮の開始を少し遅らせ、次の歌詞までの空白をなくした（間隔と動きはそのまま）。長い日本語歌詞の改行位置をGemini Flash-Liteに決めさせる任意機能（APIキーとモデル名は設定、曲ごとに1回だけ取得してキャッシュ、使えない場合は通常ルール）。プレイヤーを閉じて開き直しても歌詞は読み込み直しにならない。検索のジャンルカードの背景色はジャンルのプレイリストのジャケット色に合わせ、ジャケットが変わるまでキャッシュする。
+
 ## v16.8
 
 - Japanese lyric lines now break at a space when four or more characters follow it. Smoother interlude-dot contraction before the finale (finale unchanged).

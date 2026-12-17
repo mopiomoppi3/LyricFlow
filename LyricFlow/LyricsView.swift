@@ -763,8 +763,29 @@ private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range:
 /// rows break at phrase boundaries (see phraseSegments);
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
-private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
+private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
+    // AI break positions (Gemini, when configured):
+    // fold at the first suggested character offset,
+    // but only when the line actually needs to wrap
+    // at this width — a line that fits stays one row.
+    // Each side then wraps normally (further AI
+    // breaks and the space rule still apply inside).
+    if let aiBreak = aiBreaks.first(where: { $0 >= 2 && text.count - $0 >= 2 }) {
+        let font = lyricUIFont(fontSize: fontSize, weightName: lyricWeightName(for: text, base: weightName))
+        let effectiveWidth = max(maxWidth - 6, 1)
+        let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        if textWidth > effectiveWidth {
+            let chars = Array(text)
+            let before = String(chars[0..<aiBreak]).trimmingCharacters(in: .whitespaces)
+            let after = String(chars[aiBreak..<chars.count]).trimmingCharacters(in: .whitespaces)
+            if !before.isEmpty, !after.isEmpty {
+                let rest = aiBreaks.filter { $0 > aiBreak }.map { $0 - aiBreak }
+                return wrappedRows(text: before, syllables: slicedSyllables(syllables, text: text, range: 0..<aiBreak), maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
+                    + wrappedRows(text: after, syllables: slicedSyllables(syllables, text: text, range: aiBreak..<text.count), maxWidth: maxWidth, fontSize: fontSize, weightName: weightName, aiBreaks: rest)
+            }
+        }
+    }
     // Space-break rule first (see japaneseSpaceBreak):
     // each side then wraps normally on its own, so a
     // side that is still too wide folds as usual and a
@@ -845,9 +866,9 @@ private struct RowLayout {
 /// renders — for the active line AND for inactive lines,
 /// which render the same rows (see lineView), so a line's
 /// folding can no longer change when it becomes active.
-private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [RowLayout] {
+private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [RowLayout] {
     guard maxWidth > 0, !text.isEmpty else { return [RowLayout(text: text, width: 0, glyphs: [])] }
-    let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
+    let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName, aiBreaks: aiBreaks)
     var result: [RowLayout] = []
     var countable = 0
     for rowText in rows {
@@ -900,6 +921,7 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.count == rhs.lines.count
             && lhs.lines.first?.time == rhs.lines.first?.time
             && lhs.lines.last?.time == rhs.lines.last?.time
+            && lhs.lines.map(\.aiBreaks) == rhs.lines.map(\.aiBreaks)
             && lhs.durationSeconds == rhs.durationSeconds
             && lhs.timingOffset == rhs.timingOffset
             && lhs.player === rhs.player
@@ -1125,7 +1147,7 @@ struct SyncedLyricsScroller: View, Equatable {
     private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
         if let lineIndex = item.lineIndex {
             let line = lines[lineIndex]
-            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName).count
+            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks).count
             let translationHeight: CGFloat = (showTranslation && needsTranslationText(line.text)) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
             return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + 2 + translationHeight
         }
@@ -1595,10 +1617,16 @@ struct SyncedLyricsScroller: View, Equatable {
         // during the settle window after), the blur comes
         // off entirely so the lines they're browsing stay
         // readable — the request.
-        let lit = isCurrent
-            || (focusIsCredits && line.index == referenceLineIndex)
+        let creditsHandover = focusIsCredits && line.index == referenceLineIndex
+        let lit = isCurrent || creditsHandover
         let blurRadius: CGFloat = (lit || interacting) ? 0 : min(1.5 + CGFloat(appearanceDistance - 1) * 0.5, 3.0)
-        let baseOpacity: Double = lit ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
+        // On the credits handover only the highlight
+        // clears: the last line keeps its size and
+        // sharpness (lit above) but its brightness
+        // drops to the passed-line level, so it no
+        // longer reads as highlighted once the
+        // credits take over.
+        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
         let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
         // The highlight FADES out instead of snapping
         // off: the
@@ -1628,7 +1656,7 @@ struct SyncedLyricsScroller: View, Equatable {
             // wrapping disagreeing with the sweep's
             // TextKit rows).
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName).enumerated()), id: \.offset) { _, row in
+                ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks).enumerated()), id: \.offset) { _, row in
                     weightedLyricText(row, size: CGFloat(fontSize), baseWeightName: weightName)
                         .foregroundStyle(Color.white)
                 }
@@ -1820,7 +1848,7 @@ private struct ActiveSweepLine: View {
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
         // visible stutter.
-        let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName)
+        let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
         let anchors = sweepAnchors()
         // The 60fps timeline only runs while the scene
         // is active: backgrounded or inactive, the
@@ -2179,7 +2207,7 @@ struct InterludeDotsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private var now: Double { clock.currentTime + timingOffset }
-    private var expandedTarget: Bool { now >= start && now < end }
+    private var expandedTarget: Bool { now >= start && now < finaleEnd }
 
     /// How open the slot is: the scroller's exit
     /// progress while it drives the collapse, else
@@ -2206,8 +2234,22 @@ struct InterludeDotsView: View {
         min(0.9, totalDuration / 2)
     }
 
+    /// The finale starts this much later than it
+    /// used to: the dots vanished and then there
+    /// was a gap before the next lyric arrived, so
+    /// the whole finale shifts later by this beat.
+    /// Its spacing and movement shape are exactly
+    /// as before — only the timing moves, and the
+    /// dots now finish vanishing just after the
+    /// next line starts instead of before it.
+    private var finaleDelay: Double { 0.15 }
+
     private var finaleStart: Double {
-        end - finaleWindow
+        end - finaleWindow + finaleDelay
+    }
+
+    private var finaleEnd: Double {
+        end + finaleDelay
     }
 
     /// The pulse cycle that divides the pre-finale span
@@ -2240,11 +2282,11 @@ struct InterludeDotsView: View {
     /// 0.7s to 0.9s to keep the shrink from being
     /// squeezed.
     private func scale(at now: Double) -> CGFloat {
-        // Past the end the dots are GONE and stay gone:
+        // Past the finale's end the dots are GONE and stay gone:
         // the cosine shrink curve is periodic, so an
         // unclamped p > 1 past `end` swelled the dots
         // back up for an instant after they vanished
-        if now >= end { return 0 }
+        if now >= finaleEnd { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
             let swellDur = finaleWindow * 0.5
@@ -2300,7 +2342,7 @@ struct InterludeDotsView: View {
     /// said it was fine); only its speed was ever adjusted.
     private func shrinkFactor(at now: Double) -> CGFloat {
         guard now < finaleStart else { return 1 }
-        let remaining = end - now
+        let remaining = finaleEnd - now
         guard remaining < 0.15 else { return 1 }
         let p = min(max(1 - remaining / 0.15, 0), 1)
         return CGFloat(1 - p * p)

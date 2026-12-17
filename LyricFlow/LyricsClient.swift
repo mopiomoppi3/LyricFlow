@@ -1,5 +1,6 @@
 import Foundation
 import Compression
+import CryptoKit
 
 /// Credit-block lines (作词 / 作曲 / 編曲 …) that providers prepend
 /// to lyrics. They are not sung lines, so they never display as
@@ -30,6 +31,38 @@ final class LyricsClient {
     static let shared = LyricsClient()
     private init() {}
 
+    /// Loaded lyrics kept in memory, keyed by track
+    /// and provider preference: closing the player
+    /// tears PlayerView down, and reopening it used
+    /// to fetch the same song's lyrics all over
+    /// again. With this, the reopened player shows
+    /// the already-loaded lyrics immediately.
+    private var resultCache: [String: LyricsResult] = [:]
+    private let resultCacheLock = NSLock()
+
+    private func cacheKey(for track: Track) -> String {
+        let preference = LyricsPrefsStore.shared.provider(for: track.videoId)
+            ?? UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "auto"
+        return track.videoId + "|" + preference
+    }
+
+    func cachedLyrics(for track: Track) -> LyricsResult? {
+        resultCacheLock.lock()
+        defer { resultCacheLock.unlock() }
+        return resultCache[cacheKey(for: track)]
+    }
+
+    /// Stores a result (or an updated copy, e.g. with
+    /// AI break positions filled in) in the cache.
+    func storeInCache(_ result: LyricsResult, for track: Track) {
+        resultCacheLock.lock()
+        // Keep the cache small: only recent songs
+        // matter for close/reopen.
+        if resultCache.count >= 30 { resultCache.removeAll() }
+        resultCache[cacheKey(for: track)] = result
+        resultCacheLock.unlock()
+    }
+
     private struct Candidate {
         let result: LyricsResult
         let score: Int
@@ -37,6 +70,7 @@ final class LyricsClient {
     }
 
     func fetchLyrics(for track: Track) async throws -> LyricsResult {
+        if let cached = cachedLyrics(for: track) { return cached }
         var result: LyricsResult
         do {
             result = try await fetchLyricsRaw(for: track)
@@ -63,7 +97,9 @@ final class LyricsClient {
         // The winning provider's own credit passes the
         // same sanity gate as the filled-in ones.
         result.composer = Self.sanitizedComposerName(result.composer)
-        return Self.strippingTitleHeader(result, track: track)
+        let final = Self.strippingTitleHeader(result, track: track)
+        storeInCache(final, for: track)
+        return final
     }
 
     /// Some providers bake a "Title (translation) - Artist
@@ -1738,5 +1774,212 @@ extension LyricsClient {
             default: break
             }
         }
+    }
+}
+
+/// AI lyric line-break positions from Gemini
+/// Flash-Lite (the request: a light model judging
+/// where long Japanese lines should fold). One
+/// request per song, asking for every long line at
+/// once; results are cached on disk keyed by track
+/// + a hash of the lyric text, so a song is only
+/// ever asked about once. No API key, a spent free
+/// quota, or any error simply yields no breaks and
+/// the built-in wrap rules decide, exactly as
+/// before. The model name is a Settings field so a
+/// renamed/retired model can be fixed without a
+/// rebuild.
+final class GeminiLineBreakClient {
+    static let shared = GeminiLineBreakClient()
+    private init() {}
+
+    private let lock = NSLock()
+    private var diskCache: [String: [String: [Int]]]?
+    private var inFlight: [String: Task<([Int: [Int]], Bool), Never>] = [:]
+    private var failureUntil: [String: Date] = [:]
+
+    private var cacheFileURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return docs.appendingPathComponent("gemini-line-breaks.json")
+    }
+
+    private func loadDiskCacheLocked() -> [String: [String: [Int]]] {
+        if let diskCache { return diskCache }
+        var loaded: [String: [String: [Int]]] = [:]
+        if let data = try? Data(contentsOf: cacheFileURL),
+           let decoded = try? JSONDecoder().decode([String: [String: [Int]]].self, from: data) {
+            loaded = decoded
+        }
+        diskCache = loaded
+        return loaded
+    }
+
+    private func saveDiskCacheLocked() {
+        guard let diskCache,
+              let data = try? JSONEncoder().encode(diskCache) else { return }
+        try? data.write(to: cacheFileURL, options: [.atomic])
+    }
+
+    private static func isLongJapanese(_ text: String) -> Bool {
+        guard text.count >= 14 else { return false }
+        return text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xFF66...0xFF9D:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// Break positions by line index, or empty when
+    /// unavailable for any reason (no key, quota,
+    /// network, unparsable answer).
+    func breaks(track: Track, lines: [LyricLine]) async -> [Int: [Int]] {
+        let apiKey = (UserDefaults.standard.string(forKey: AppSettings.geminiApiKeyKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else { return [:] }
+        let candidates: [(index: Int, text: String)] = lines
+            .filter { Self.isLongJapanese($0.text) }
+            .map { (index: $0.index, text: $0.text) }
+        guard !candidates.isEmpty else { return [:] }
+
+        let joined = lines.map(\.text).joined(separator: "\n")
+        let digest = SHA256.hash(data: Data(joined.utf8))
+        let hash = digest.map { String(format: "%02x", $0) }.joined()
+        let key = track.videoId + "|" + hash
+
+        lock.lock()
+        if let hit = loadDiskCacheLocked()[key] {
+            lock.unlock()
+            return Dictionary(uniqueKeysWithValues: hit.compactMap { k, v in
+                Int(k).map { ($0, v) }
+            })
+        }
+        if let until = failureUntil[key], until > Date() {
+            lock.unlock()
+            return [:]
+        }
+        if let task = inFlight[key] {
+            lock.unlock()
+            return await task.value.0
+        }
+        let modelSetting = (UserDefaults.standard.string(forKey: AppSettings.geminiModelKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = modelSetting.isEmpty ? AppSettings.geminiDefaultModel : modelSetting
+        // The request runs in its own task so closing
+        // the player mid-request does not cancel it:
+        // the answer still lands in the disk cache.
+        let task = Task.detached {
+            await Self.requestBreaks(apiKey: apiKey, model: model, candidates: candidates)
+        }
+        inFlight[key] = task
+        lock.unlock()
+
+        let (result, succeeded) = await task.value
+        lock.lock()
+        inFlight.removeValue(forKey: key)
+        if succeeded {
+            var cache = loadDiskCacheLocked()
+            if cache.count >= 1000 {
+                for oldKey in Array(cache.keys.prefix(500)) { cache.removeValue(forKey: oldKey) }
+            }
+            cache[key] = Dictionary(uniqueKeysWithValues: result.map { (String($0.key), $0.value) })
+            diskCache = cache
+            saveDiskCacheLocked()
+        } else {
+            // Do not hammer a spent quota or a broken
+            // key on every reopen; retry in 10 minutes.
+            failureUntil[key] = Date().addingTimeInterval(600)
+        }
+        lock.unlock()
+        return result
+    }
+
+    private static func requestBreaks(apiKey: String, model: String,
+                                      candidates: [(index: Int, text: String)]) async -> ([Int: [Int]], Bool) {
+        let listing = candidates.map { "\($0.index): \($0.text)" }.joined(separator: "\n")
+        let prompt = """
+        You choose line-break positions for Japanese song lyrics shown in rows of about 12 characters.
+        For each numbered line below, decide where it should fold so each row is a natural phrase.
+        Rules:
+        - A break position is the number of characters before the break, counting every character including spaces.
+        - Break at phrase boundaries. Never break immediately before a particle such as は, が, を, に, へ, と, も, の, で, て, から, まで, のに, けど.
+        - Both sides of a break must be at least 4 characters.
+        - One break for a line up to about 24 characters, two breaks only for longer lines.
+        - Omit a line entirely if it needs no break.
+        Answer with JSON only, in exactly this shape: {"breaks":{"3":[9],"7":[8,17]}}
+        Lines:
+        \(listing)
+        """
+        let encodedModel = model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? model
+        var components = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")
+        components?.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+        guard let url = components?.url else { return ([:], false) }
+        let body: [String: Any] = [
+            "contents": [["parts": [["text": prompt]]]],
+            "generationConfig": ["temperature": 0, "responseMimeType": "application/json"]
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return ([:], false) }
+
+        // Free-tier endpoints throw transient 500/503s;
+        // retry those a couple of times. A 429 (quota)
+        // or a 4xx (bad key/model) fails straight to
+        // the built-in rules.
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = bodyData
+            request.timeoutInterval = 20
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse else { continue }
+            if http.statusCode == 500 || http.statusCode == 503 { continue }
+            guard http.statusCode == 200 else {
+                AppLog.log("歌詞改行AI: HTTP \(http.statusCode) のため通常ルール")
+                return ([:], false)
+            }
+            guard let parsed = parseBreaks(data: data, candidates: candidates) else {
+                AppLog.log("歌詞改行AI: 応答を解釈できず通常ルール")
+                return ([:], false)
+            }
+            AppLog.log("歌詞改行AI: \(parsed.count)行分の改行位置を取得")
+            return (parsed, true)
+        }
+        AppLog.log("歌詞改行AI: 取得できず通常ルール")
+        return ([:], false)
+    }
+
+    private static func parseBreaks(data: Data, candidates: [(index: Int, text: String)]) -> [Int: [Int]]? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let responseCandidates = json["candidates"] as? [[String: Any]],
+              let content = responseCandidates.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else { return nil }
+        var text = parts.compactMap { $0["text"] as? String }.joined()
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```") {
+            text = text.replacingOccurrences(of: "```json", with: "")
+                .replacingOccurrences(of: "```", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        struct Answer: Decodable { var breaks: [String: [Int]] }
+        guard let answerData = text.data(using: .utf8),
+              let answer = try? JSONDecoder().decode(Answer.self, from: answerData) else { return nil }
+        let lengths = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text.count) })
+        var result: [Int: [Int]] = [:]
+        for (key, offsets) in answer.breaks {
+            guard let index = Int(key), let length = lengths[index] else { continue }
+            var valid: [Int] = []
+            for offset in offsets.sorted() where offset >= 3 && length - offset >= 3 {
+                if let last = valid.last, offset - last < 6 { continue }
+                valid.append(offset)
+            }
+            if !valid.isEmpty { result[index] = Array(valid.prefix(2)) }
+        }
+        return result
     }
 }
