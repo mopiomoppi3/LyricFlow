@@ -252,8 +252,8 @@ struct HomeView: View {
                             .minimumScaleFactor(0.85)
                             .foregroundStyle(.white)
                         Text(stats.totalPlays > 0
-                             ? "今年は\(ReplayView.formatDuration(stats.totalSeconds))聴いたよ"
-                             : "今年のあなたの音楽を振り返る")
+                             ? "今年は\(ReplayView.formatDuration(stats.totalSeconds))聴きました"
+                             : "今年のあなたの音楽を振り返ります")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.85))
                             .lineLimit(1)
@@ -1091,6 +1091,7 @@ struct ReplayStoryView: View {
     }
 
     @State private var pageIndex = 0
+    @State private var frozenPages: [Page]? = nil
     @State private var progress: Double = 0
     @State private var revealed = false
     @State private var displayedMinutes = 0
@@ -1115,7 +1116,13 @@ struct ReplayStoryView: View {
         return library.replayStats(from: start, to: Date().addingTimeInterval(1))
     }
 
+    /// Page list is frozen when the story opens so
+    /// the progress-bar segment count always matches
+    /// the pages actually navigable (2 in the empty
+    /// state: intro + empty), even if the listening
+    /// log changes while the story is open.
     private var pages: [Page] {
+        if let frozenPages { return frozenPages }
         let current = stats
         guard current.totalPlays > 0 else { return [.intro, .empty] }
         var result: [Page] = [.intro, .total, .days]
@@ -1169,6 +1176,7 @@ struct ReplayStoryView: View {
             }
         }
         .statusBarHidden(true)
+        .onAppear { if frozenPages == nil { frozenPages = pages } }
         .onDisappear { stopBGM() }
         .task { await preloadImages() }
         .task(id: pageIndex) { await runPage() }
@@ -1280,7 +1288,7 @@ struct ReplayStoryView: View {
             .padding(.top, 10)
             Spacer()
             HStack {
-                Text(pageIndex < pages.count - 1 ? "タップで次いくよ" : "おしまいだよ")
+                Text(pageIndex < pages.count - 1 ? "タップで次へ進みます" : "以上です")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(chrome.opacity(0.65))
                 Spacer()
@@ -1591,7 +1599,7 @@ struct ReplayStoryView: View {
 
     private func shareSheet(_ image: UIImage) -> some View {
         VStack(spacing: 18) {
-            Text("このページを共有するよ")
+            Text("このページを共有します")
                 .font(.headline)
             Image(uiImage: image)
                 .resizable()
@@ -1602,7 +1610,7 @@ struct ReplayStoryView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16)
                     .stroke(Color.black.opacity(0.08), lineWidth: 1))
             if saved {
-                Text("保存したよ")
+                Text("保存しました")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -1740,7 +1748,7 @@ struct ReplayStoryView: View {
             chip("LyricFlow Replay").modifier(reveal())
             Text("Replay'\(String(year % 100))").font(.system(size: 64, weight: .black)).foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.6).modifier(reveal(0.06))
-            Text("\(String(year))年、きみの音楽は\nこんな感じだったよ").font(.system(size: 30, weight: .heavy)).foregroundStyle(.white)
+            Text("\(String(year))年、あなたの音楽は\nこんな感じでした").font(.system(size: 30, weight: .heavy)).foregroundStyle(.white)
                 .modifier(reveal(0.14))
             ZStack {
                 ForEach(Array(stats.topSongs.prefix(3).enumerated()), id: \.element.id) { index, entry in
@@ -1752,34 +1760,34 @@ struct ReplayStoryView: View {
                 }
             }.frame(maxWidth: .infinity).frame(height: 190).padding(.top, 10)
             Spacer()
-            Text("歌詞と一緒に振り返るよ。準備いい？").font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.55))
+            Text("歌詞と一緒に振り返ります。準備はいいですか？").font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.55))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var totalPage: some View {
         VStack(alignment: .leading, spacing: 12) {
             chip("合計時間", dark: true).modifier(reveal())
-            Text("今年はこれだけ\n聴いてたよ").font(.system(size: 36, weight: .black)).foregroundStyle(.black).modifier(reveal(0.06))
+            Text("今年はこれだけ\n聴いていました").font(.system(size: 36, weight: .black)).foregroundStyle(.black).modifier(reveal(0.06))
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text("\(displayedMinutes)").font(.system(size: 104, weight: .black, design: .rounded)).foregroundStyle(.black)
                     .contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.45)
                 Text("分").font(.system(size: 36, weight: .black)).foregroundStyle(.black)
             }.modifier(reveal(0.14))
-            Text("だいたい\(ReplayView.formatDuration(stats.totalSeconds))だよ").font(.title2.weight(.heavy)).foregroundStyle(.black).modifier(reveal(0.3))
+            Text("およそ\(ReplayView.formatDuration(stats.totalSeconds))です").font(.title2.weight(.heavy)).foregroundStyle(.black).modifier(reveal(0.3))
             HStack(spacing: 10) {
                 chip("\(stats.totalPlays)回再生", dark: true)
                 chip("\(stats.songCount)曲", dark: true)
                 chip("\(stats.artistCount)組", dark: true)
             }.modifier(reveal(0.42))
             Spacer()
-            Text(stats.totalSeconds > 36000 ? "かなり聴いてるね！" : "ここからもっと増えそうだね").font(.headline.weight(.bold)).foregroundStyle(Color.black.opacity(0.75)).modifier(reveal(0.52))
+            Text(stats.totalSeconds > 36000 ? "かなり聴いていますね！" : "ここからもっと増えそうです").font(.headline.weight(.bold)).foregroundStyle(Color.black.opacity(0.75)).modifier(reveal(0.52))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var daysPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             chip("聴いた日").modifier(reveal())
-            Text("\(stats.listeningDays)日も\n音楽と一緒だったよ").font(.system(size: 40, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
+            Text("\(stats.listeningDays)日も\n音楽と一緒でした").font(.system(size: 40, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 7), alignment: .leading, spacing: 8) {
                 ForEach(0..<min(max(stats.listeningDays, 1), 70), id: \.self) { i in
                     Circle().fill(i % 5 == 0 ? Color.mint : Color.white.opacity(0.85)).frame(width: 22, height: 22)
@@ -1798,7 +1806,7 @@ struct ReplayStoryView: View {
                 }.padding(16).background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
             }.modifier(reveal(0.4))
             Spacer()
-            Text(stats.longestStreak >= 7 ? "連続で聴いてた時期、あったね！" : "思い出したときに聴く感じだね").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.5))
+            Text(stats.longestStreak >= 7 ? "連続で聴いていた時期がありましたね！" : "思い出したときに聴く感じですね").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.5))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1809,7 +1817,7 @@ struct ReplayStoryView: View {
             if let top = stats.topArtists.first {
                 artwork(top, size: 190, radius: 22).shadow(color: .black.opacity(0.55), radius: 20, y: 10).modifier(reveal(0.1))
                 Text(top.title).font(.system(size: 44, weight: .black)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.55).modifier(reveal(0.22))
-                Text("\(ReplayView.formatDuration(top.seconds))・\(top.plays)回だよ。\(stats.artistCount)組の中でダントツだったね")
+                Text("\(ReplayView.formatDuration(top.seconds))・\(top.plays)回です。\(stats.artistCount)組の中でダントツでした")
                     .font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.92)).modifier(reveal(0.34))
                 if stats.topArtists.count > 1 {
                     HStack(spacing: 8) { ForEach(Array(stats.topArtists.dropFirst().prefix(3)), id: \.id) { chip($0.title, dark: true) } }.modifier(reveal(0.46))
@@ -1821,7 +1829,7 @@ struct ReplayStoryView: View {
     private var songsPage: some View {
         VStack(alignment: .leading, spacing: 14) {
             chip("よく聴いた曲", dark: true).modifier(reveal())
-            Text("今年のベスト5だよ").font(.system(size: 34, weight: .black)).foregroundStyle(.black).modifier(reveal(0.05))
+            Text("今年のベスト5です").font(.system(size: 34, weight: .black)).foregroundStyle(.black).modifier(reveal(0.05))
             ForEach(Array(stats.topSongs.prefix(5).enumerated()), id: \.element.id) { index, entry in
                 HStack(spacing: 12) {
                     Text("\(index + 1)").font(.system(size: index == 0 ? 40 : 28, weight: .black, design: .rounded))
@@ -1844,14 +1852,14 @@ struct ReplayStoryView: View {
     private var albumsPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             chip("よく聴いたアルバム").modifier(reveal())
-            Text("ジャケット棚、\nこんな感じだよ").font(.system(size: 38, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
+            Text("ジャケット棚は、\nこんな感じです").font(.system(size: 38, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
             if let top = stats.topAlbums.first {
                 HStack(alignment: .bottom, spacing: 14) {
                     artwork(top, size: 196, radius: 16).shadow(color: .black.opacity(0.5), radius: 18, y: 10)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("1位").font(.caption.weight(.black)).foregroundStyle(Color.orange)
                         Text(top.title).font(.title2.weight(.black)).foregroundStyle(.white).lineLimit(3)
-                        Text("\(top.plays)回聴いたよ").font(.subheadline.weight(.bold)).foregroundStyle(Color.white.opacity(0.8))
+                        Text("\(top.plays)回聴きました").font(.subheadline.weight(.bold)).foregroundStyle(Color.white.opacity(0.8))
                     }
                 }.modifier(reveal(0.16))
             }
@@ -1871,10 +1879,10 @@ struct ReplayStoryView: View {
         let repeatHeavy = stats.songCount > 0 && Double(stats.totalPlays) / Double(max(stats.songCount, 1)) >= 3
         let artistHeavy = stats.artistCount > 0 && (stats.topArtists.first?.seconds ?? 0) > stats.totalSeconds * 0.4
         return VStack(alignment: .leading, spacing: 16) {
-            chip("きみの聴き方").modifier(reveal())
+            chip("あなたの聴き方").modifier(reveal())
             Text(artistHeavy ? "推し集中タイプ" : (repeatHeavy ? "リピート職人タイプ" : "いろいろ開拓タイプ"))
                 .font(.system(size: 42, weight: .black)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).modifier(reveal(0.08))
-            Text(artistHeavy ? "好きなアーティストをとことん聴く感じだね" : (repeatHeavy ? "気に入った曲、何回も聴いちゃうタイプだね" : "新しい曲にもどんどん行くタイプだね"))
+            Text(artistHeavy ? "好きなアーティストをとことん聴く感じですね" : (repeatHeavy ? "気に入った曲を何回も聴くタイプですね" : "新しい曲にもどんどん行くタイプですね"))
                 .font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.92)).modifier(reveal(0.2))
             VStack(spacing: 12) {
                 moodBar(label: "リピート度", value: min(1, Double(stats.totalPlays) / Double(max(stats.songCount, 1)) / 5))
@@ -1904,8 +1912,8 @@ struct ReplayStoryView: View {
 
     private var peakPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            chip("いちばん聴いてた時間").modifier(reveal())
-            Text("\(stats.peakHour)時ごろが\nピークだったよ").font(.system(size: 40, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
+            chip("いちばん聴いていた時間").modifier(reveal())
+            Text("\(stats.peakHour)時ごろが\nピークでした").font(.system(size: 40, weight: .black)).foregroundStyle(.white).modifier(reveal(0.06))
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(0..<24, id: \.self) { hour in
                     let maxV = max(stats.hourSeconds.max() ?? 1, 1)
@@ -1921,17 +1929,17 @@ struct ReplayStoryView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("いちばん聴いた日").font(.caption.weight(.black)).foregroundStyle(Color.yellow)
                     Text(day, format: .dateTime.month().day().weekday()).font(.title2.weight(.black)).foregroundStyle(.white)
-                    Text("\(ReplayView.formatDuration(stats.peakDaySeconds))聴いてたよ").font(.headline).foregroundStyle(Color.white.opacity(0.85))
+                    Text("\(ReplayView.formatDuration(stats.peakDaySeconds))聴いていました").font(.headline).foregroundStyle(Color.white.opacity(0.85))
                 }.padding(16).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18)).modifier(reveal(0.42))
             }
             Spacer()
-            Text(stats.peakHour >= 22 || stats.peakHour < 5 ? "夜型だね！" : "昼の音楽タイムだね").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.52))
+            Text(stats.peakHour >= 22 || stats.peakHour < 5 ? "夜型ですね！" : "昼の音楽タイムですね").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.52))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var summaryPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(String(year))年まとめだよ").font(.system(size: 34, weight: .black)).foregroundStyle(.white).modifier(reveal())
+            Text("\(String(year))年のまとめです").font(.system(size: 34, weight: .black)).foregroundStyle(.white).modifier(reveal())
             VStack(alignment: .leading, spacing: 0) {
                 if let top = stats.topArtists.first {
                     HStack(spacing: 14) {
@@ -1953,7 +1961,7 @@ struct ReplayStoryView: View {
             }.padding(20).background(Color.white, in: RoundedRectangle(cornerRadius: 22))
             .rotationEffect(.degrees(-1)).shadow(color: .black.opacity(0.45), radius: 18, y: 10).modifier(reveal(0.14))
             Spacer()
-            Text("右下のボタンで共有できるよ。来年もいい曲に出会おうね！").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.92)).modifier(reveal(0.4))
+            Text("右下のボタンで共有できます。来年もいい曲に出会えますように！").font(.headline.weight(.bold)).foregroundStyle(Color.white.opacity(0.92)).modifier(reveal(0.4))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1968,8 +1976,8 @@ struct ReplayStoryView: View {
     private var emptyPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
-            Text("まだ記録が\nないよ").font(.system(size: 44, weight: .black)).foregroundStyle(.white).modifier(reveal())
-            Text("曲を30秒以上聴くと記録されるよ。たくさん聴いて、また開いてみてね").font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.88)).modifier(reveal(0.12))
+            Text("まだ記録が\nありません").font(.system(size: 44, weight: .black)).foregroundStyle(.white).modifier(reveal())
+            Text("曲を30秒以上聴くと記録されます。たくさん聴いて、また開いてみてください").font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.88)).modifier(reveal(0.12))
             Spacer()
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

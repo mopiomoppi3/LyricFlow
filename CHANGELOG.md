@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.19
+
+- Replay copy is now polite です/ます throughout the story, share sheet and home card (the casual だよ tone was the wrong direction). The story page list is frozen when it opens so the progress-bar segment count always matches the navigable pages (two segments in the empty state: intro and empty).
+- リプレイの文言をストーリー・共有シート・ホームカードまで全部、敬語（です・ます）に直した（だよ口調は逆だった）。ストーリーのページ一覧は開いた時点で固定し、プログレスバーの本数が実際に進めるページ数と常に一致するようにした（記録がない場合はイントロと空ページの2本）。
+
 ## v16.18
 
 - Build fix: the app-icon preview in Settings applied `.resizable()` after `.id()`, which erased the Image type; modifiers reordered.
