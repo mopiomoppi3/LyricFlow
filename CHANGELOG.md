@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.26
+
+- PetitLyrics line-sync lyrics no longer vanish when the timings carry one extra trailing empty line (an end marker after the last sung line): 一生片想い / ガラクタ has 35 timings for 34 text lines, and the strict count check discarded the whole result, showing "No lyrics" even though PetitLyrics has the song. Only that trailing difference is reconciled now, and if timings ever cannot be zipped onto the words, the words are shown unsynced instead of nothing.
+- プチリリの行同期歌詞が、時刻に末尾の空行分（最後の行のあとの終了マーカー）が1つ多いだけで全部消えてしまうのを修正。一生片想い／ガラクタは本文34行に対して時刻が35個あり、行数の厳密一致チェックで結果ごと捨てられて「No lyrics」になっていた。末尾の差だけを吸収するようにし、時刻を本文に合わせられない場合も、歌詞なしではなく同期なしで本文を表示する。
+
 ## v16.25
 
 - Replay header split: the story header now reads Replay'26 at the top left and LyricFlow at the top right (next to the close button), instead of "LyricFlow Replay 2026" on the left alone. The two-digit year follows the current year.

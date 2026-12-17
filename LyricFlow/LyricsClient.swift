@@ -1528,20 +1528,42 @@ extension LyricsClient {
                   let text = String(data: textRaw, encoding: .utf8) else { return nil }
             var textLines = text.replacingOccurrences(of: "\r\n", with: "\n")
                 .components(separatedBy: "\n")
-            while let last = textLines.last,
+            var alignedTimings = timings
+            // Some tracks carry one extra timing for a
+            // trailing empty line (an end marker after the
+            // last sung line: 一生片想い / ガラクタ has 35
+            // timings for 34 text lines). Reconcile only
+            // that trailing difference; a mismatch anywhere
+            // else would attribute every later line to the
+            // wrong moment.
+            while textLines.count > alignedTimings.count,
+                  let last = textLines.last,
                   last.trimmingCharacters(in: .whitespaces).isEmpty {
                 textLines.removeLast()
             }
-            // A count mismatch would attribute every later
-            // line to the wrong moment; refuse instead.
-            guard textLines.count == timings.count else {
-                AppLog.log("歌詞: プチリリ 行数不一致 \(timings.count)/\(textLines.count)")
-                return nil
+            if alignedTimings.count == textLines.count + 1 {
+                alignedTimings.removeLast()
             }
-            let lines = zip(timings, textLines).enumerated().map { index, pair in
-                LyricLine(index: index, time: pair.0,
-                          text: pair.1.trimmingCharacters(in: .whitespaces))
+            guard textLines.count == alignedTimings.count else {
+                // The words are still real even when the
+                // timings cannot be zipped onto them; show
+                // them unsynced instead of no lyrics.
+                AppLog.log("歌詞: プチリリ 行数不一致 \(timings.count)/\(textLines.count) 同期なしで表示")
+                let plain = textLines
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                guard !plain.isEmpty else { return nil }
+                return LyricsResult(provider: "プチリリ", syncedLines: nil,
+                                    plainLines: plain, composer: composer)
             }
+            var lines: [LyricLine] = []
+            for (time, rawLine) in zip(alignedTimings, textLines) {
+                let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty else { continue }
+                lines.append(LyricLine(index: lines.count, time: time,
+                                       text: trimmed))
+            }
+            guard !lines.isEmpty else { return nil }
             AppLog.log("歌詞: プチリリ 行同期 \(lines.count)行")
             return LyricsResult(provider: "プチリリ", syncedLines: lines,
                                 plainLines: nil, composer: composer)
