@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.30
+
+- Home tab icon now uses the official glyph, supplied as the HomeIcon template image (the symbol itself is private, so it cannot be referenced by name). It is trimmed of any transparent margin and drawn at the same 23pt glyph height as the other tab icons, in both the native and legacy tab bars; the previous hand-drawn vector house remains only as a fallback if the asset is missing.
+- ホームタブのアイコンを公式の形にした。シンボル自体はプライベートで名前では参照できないため、HomeIconのテンプレート画像として組み込んでいる。透明な余白は切り取り、他のタブアイコンと同じ23ptの高さで描く（ネイティブ／レガシー両方のタブバー）。以前の手描きベクターの家は、アセットが無い場合のフォールバックとしてだけ残した。
+
 ## v16.29
 
 - Interlude dots finale timing: the last contraction now completes and the dots are fully gone a beat before the next lyric arrives. It used to run 0.15s late, so the lyric came in while the dots were still shrinking. The finale's spacing and movement shape are unchanged — only its timing shifted earlier. The normal (pre-finale) pulse contraction is also slower, on a roughly six-second cycle instead of ~4.2 seconds.

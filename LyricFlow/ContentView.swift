@@ -39,15 +39,8 @@ enum AppTab: Int, CaseIterable {
 }
 
 
-/// The home glyph one specced :
-/// house.fill's silhouette with the door punched
-/// through the bottom, no separate roof elements,
-/// and every corner rounded — their reading of the
-/// reference icon. SF Symbols cannot be edited, so
-/// it is drawn as a vector path (proportions
-/// measured from the reference) and rendered once
-/// to a template image; it stays crisp at any size,
-/// unlike the traced PNG rejected earlier.
+/// Tab glyphs rendered once to template images at a
+/// shared size, so the native tab bar lines them up.
 enum TabGlyphs {
     static func symbol(_ name: String) -> UIImage {
         let config = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
@@ -69,7 +62,40 @@ enum TabGlyphs {
         return image.withRenderingMode(.alwaysTemplate)
     }
 
+    /// The official home glyph is a private symbol, so
+    /// it ships as the HomeIcon template asset instead.
+    /// It is trimmed of any transparent margin and drawn
+    /// at the same 23pt glyph height as the other tab
+    /// symbols (in their 31x25 canvas) so the row lines
+    /// up. The vector path below stays as a fallback if
+    /// the asset ever goes missing.
     static let home: UIImage = {
+        guard let asset = UIImage(named: "HomeIcon"),
+              let cgImage = asset.cgImage else {
+            return vectorHome
+        }
+        let glyph = trimmed(cgImage) ?? cgImage
+        let size = CGSize(width: 31, height: 25)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            let aspect = CGFloat(glyph.width) / CGFloat(glyph.height)
+            var height: CGFloat = 23
+            var width = height * aspect
+            if width > 27 {
+                width = 27
+                height = width / aspect
+            }
+            let rect = CGRect(x: (size.width - width) / 2,
+                              y: (size.height - height) / 2,
+                              width: width, height: height)
+            UIImage(cgImage: glyph).draw(in: rect)
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }()
+
+    private static var vectorHome: UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 8
         let size = CGSize(width: 25, height: 25)
@@ -79,7 +105,44 @@ enum TabGlyphs {
             housePath(in: CGRect(x: 1, y: 1, width: 23, height: 23)).fill()
         }
         return image.withRenderingMode(.alwaysTemplate)
-    }()
+    }
+
+    /// Crops a template glyph to its non-transparent
+    /// bounds, so padding baked into the asset does not
+    /// shrink it next to the other tab icons.
+    private static func trimmed(_ image: CGImage) -> CGImage? {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where pixels[(y * width + x) * 4 + 3] > 10 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        // CGContext rows run bottom-up relative to the
+        // image, so flip the vertical bounds back.
+        let crop = CGRect(x: minX,
+                          y: height - 1 - maxY,
+                          width: maxX - minX + 1,
+                          height: maxY - minY + 1)
+        return image.cropping(to: crop)
+    }
 
     /// The house outline in a 100x100 unit space,
     /// traced clockwise from the bottom-left corner:
@@ -511,7 +574,7 @@ struct FloatingTabBar: View {
                             Image(uiImage: TabGlyphs.home)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: 22, height: 22)
+                                .frame(width: 27.3, height: 22)
                         } else {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 20))
