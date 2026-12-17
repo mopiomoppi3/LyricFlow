@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @State private var settingsSearch = ""
+    @State private var iconRefresh = 0
     @AppStorage("separateSearchTab") private var separateSearchTab = true
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
@@ -124,6 +125,19 @@ struct SettingsView: View {
                     Text("ライト").tag("light")
                     Text("ダーク").tag("dark")
                 }
+                NavigationLink {
+                    AppIconPickerView()
+                } label: {
+                    HStack {
+                        Text("アプリアイコン")
+                        Spacer()
+                        Image("IconPreview-\(AppIconChoice.currentPreviewName)")
+                            .id(iconRefresh)
+                            .resizable()
+                            .frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                }
             } header: {
                 Text("見た目")
             } footer: {
@@ -132,6 +146,7 @@ struct SettingsView: View {
         }
         .navigationTitle("見た目")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { iconRefresh += 1 }
 
     }
 
@@ -461,7 +476,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.18), in: Capsule())
                     VStack(spacing: 0) {
-                        if matches("見た目 アクセントカラー 外観") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観") { settingsPage1 } }
+                        if matches("見た目 アクセントカラー 外観 アイコン") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
@@ -1112,6 +1127,107 @@ private struct GlassCapsuleModifier: ViewModifier {
             content.glassEffect(.regular, in: Capsule())
         } else {
             content.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+}
+
+/// One selectable app icon. `alternateName` is the asset
+/// catalog appiconset name passed to setAlternateIconName
+/// (nil restores the primary AppIcon, which carries the
+/// light/dark appearances).
+struct AppIconChoice: Identifiable {
+    let alternateName: String?
+    let previewName: String
+    let label: String
+    var id: String { previewName }
+
+    static let all: [AppIconChoice] = [
+        .init(alternateName: nil, previewName: "Default", label: "デフォルト"),
+        .init(alternateName: "AppIcon-Pink", previewName: "Pink", label: "ピンク"),
+        .init(alternateName: "AppIcon-Orange", previewName: "Orange", label: "オレンジ"),
+        .init(alternateName: "AppIcon-Yellow", previewName: "Yellow", label: "イエロー"),
+        .init(alternateName: "AppIcon-Emerald", previewName: "Emerald", label: "エメラルド"),
+        .init(alternateName: "AppIcon-LightBlue", previewName: "LightBlue", label: "ライトブルー"),
+        .init(alternateName: "AppIcon-Purple", previewName: "Purple", label: "パープル"),
+        .init(alternateName: "AppIcon-PurpleDark", previewName: "PurpleDark", label: "パープルダーク"),
+        .init(alternateName: "AppIcon-Blue", previewName: "Blue", label: "ブルー"),
+        .init(alternateName: "AppIcon-Black", previewName: "Black", label: "ブラック"),
+        .init(alternateName: "AppIcon-BrownWhite", previewName: "BrownWhite", label: "ブラウン×ホワイト"),
+        .init(alternateName: "AppIcon-OrangeWhite", previewName: "OrangeWhite", label: "オレンジ×ホワイト"),
+        .init(alternateName: "AppIcon-SkyBlueWhite", previewName: "SkyBlueWhite", label: "スカイブルー×ホワイト"),
+        .init(alternateName: "AppIcon-PurpleLight", previewName: "PurpleLight", label: "パープルライト"),
+    ]
+
+    static var currentPreviewName: String {
+        let current = UIApplication.shared.alternateIconName
+        return all.first { $0.alternateName == current }?.previewName ?? "Default"
+    }
+}
+
+struct AppIconPickerView: View {
+    @State private var currentName: String? = UIApplication.shared.alternateIconName
+    @State private var errorText: String?
+
+    private let columns = [GridItem(.adaptive(minimum: 76), spacing: 16)]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 20) {
+                ForEach(AppIconChoice.all) { choice in
+                    Button {
+                        select(choice)
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image("IconPreview-\(choice.previewName)")
+                                .resizable()
+                                .frame(width: 64, height: 64)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14)
+                                        .stroke(Color.accentColor, lineWidth: currentName == choice.alternateName ? 3 : 0)
+                                )
+                                .overlay(alignment: .bottomTrailing) {
+                                    if currentName == choice.alternateName {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                            .background(Circle().fill(Color(.systemBackground)))
+                                            .offset(x: 6, y: 6)
+                                    }
+                                }
+                            Text(choice.label)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(20)
+            if let errorText {
+                Text(errorText)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 20)
+            }
+        }
+        .navigationTitle("アプリアイコン")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func select(_ choice: AppIconChoice) {
+        guard currentName != choice.alternateName else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        UIApplication.shared.setAlternateIconName(choice.alternateName) { error in
+            DispatchQueue.main.async {
+                if let error {
+                    errorText = "アイコンを変更できませんでした: \(error.localizedDescription)"
+                } else {
+                    errorText = nil
+                    currentName = choice.alternateName
+                }
+            }
         }
     }
 }

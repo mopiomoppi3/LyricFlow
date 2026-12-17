@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.17
+
+- Custom app icons: Settings > Appearance > App Icon now offers 13 colour variants (Pink, Orange, Yellow, Emerald, Light Blue, Purple, Purple Dark, Blue, Black, Brown/Orange/Sky Blue on white, Purple Light) with previews, applied via alternate app icons. The default icon was also redrawn (light and dark).
+- カスタムアイコン追加。設定＞見た目＞アプリアイコンから13色（ピンク、オレンジ、イエロー、エメラルド、ライトブルー、パープル、パープルダーク、ブルー、ブラック、ブラウン／オレンジ／スカイブルー×ホワイト、パープルライト）をプレビュー付きで選んで変更できる。デフォルトのアイコンも作り替えた（ライト／ダーク）。
+
 ## v16.16
 
 - Gemini AI line breaks fixed: the AI rows are now final and are never re-wrapped by the built-in rules (that overlap stranded a one-character row, splitting キラキラ). Suggested breaks are validated before use — every row must be 5-12 characters, rows must be balanced, repeated katakana words must stay whole, and each AI row must already fit the lyric width — otherwise the whole suggestion is discarded and the built-in wrapping decides. The prompt now states these constraints with good/bad examples, and the break cache was versioned so previously cached bad breaks are discarded.
