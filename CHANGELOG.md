@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.13
+
+- New app icon (light and dark variants; dark follows the iOS 18 dark icon appearance).
+- アプリアイコンを新しくした（ライト／ダークの2種。ダークはiOS 18のダークアイコン表示に対応）。
+
 ## v16.12
 
 - Repeat-one rebuilt: the end is now also detected from the playback clock near the track's end (some streams never post the end notification and just sit paused), and restarting seeks the same player item back to zero instead of resolving and downloading the track again.
