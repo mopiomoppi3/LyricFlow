@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.11
+
+- Replay share sheet: the popup is now a compact height instead of full-screen, and the card preview shows on the first open (the sheet now presents only after the image has rendered).
+- リプレイの共有ポップアップを全画面ではなくコンパクトな高さにし、カードのプレビューが初回から表示されるようにした（画像の描画が終わってからシートを表示する）。
+
 ## v16.10
 
 - Replay story BGM: the year's top song plays quietly on a separate player (main queue and play log untouched; main playback pauses and resumes). Fixed progress bars still animating after skipping a page. Story text is now in a polite tone, and rounded font is kept only for the big minutes number.

@@ -1092,8 +1092,8 @@ struct ReplayStoryView: View {
     @State private var displayedMinutes = 0
     @State private var images: [String: UIImage] = [:]
     @State private var baseColor = Color(red: 0.16, green: 0.12, blue: 0.42)
-    @State private var shareImage: UIImage?
-    @State private var showShareSheet = false
+    @State private var shareItem: ReplayShareItem?
+    @State private var forceRevealForShare = false
     @State private var showActivity = false
     @State private var saved = false
     @State private var bgmPlayer: AVPlayer?
@@ -1166,12 +1166,17 @@ struct ReplayStoryView: View {
         .onDisappear { stopBGM() }
         .task { await preloadImages() }
         .task(id: pageIndex) { await runPage() }
-        .sheet(isPresented: $showShareSheet) { shareSheet }
+        .sheet(item: $shareItem) { item in shareSheet(item.image) }
     }
 
     // MARK: Chrome
 
     private var background: some View {
+        backgroundContent
+            .ignoresSafeArea()
+    }
+
+    private var backgroundContent: some View {
         ZStack {
             LinearGradient(
                 colors: [baseColor,
@@ -1190,7 +1195,6 @@ struct ReplayStoryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .offset(x: 40, y: 120)
         }
-        .ignoresSafeArea()
     }
 
     private var controls: some View {
@@ -1288,7 +1292,7 @@ struct ReplayStoryView: View {
         while waited < pageDuration {
             try? await Task.sleep(nanoseconds: 50_000_000)
             guard !Task.isCancelled, pageIndex == current else { return }
-            if !showShareSheet && !showActivity {
+            if shareItem == nil && !showActivity {
                 waited += 0.05
                 progress = min(1, waited / pageDuration)
             }
@@ -1409,10 +1413,35 @@ struct ReplayStoryView: View {
 
     private func shareCurrentPage() {
         ReplayHaptics.impact(.medium, intensity: 0.9)
+        // Render fully BEFORE presenting: the sheet is
+        // bound to the finished item, so the preview is
+        // there on the first open, not only the second.
+        if let image = renderShareCard() {
+            presentShare(image)
+        } else {
+            // One retry on the next runloop turn in case
+            // artwork/layout was not ready to render yet.
+            DispatchQueue.main.async {
+                if let image = self.renderShareCard() {
+                    self.presentShare(image)
+                }
+            }
+        }
+    }
+
+    private func presentShare(_ image: UIImage) {
+        saved = false
+        ReplayHaptics.selection()
+        shareItem = ReplayShareItem(image: image)
+    }
+
+    private func renderShareCard() -> UIImage? {
         revealed = true
         displayedMinutes = Int(stats.totalSeconds) / 60
+        forceRevealForShare = true
+        defer { forceRevealForShare = false }
         let card = ZStack {
-            background
+            backgroundContent
             pageContent(page)
                 .padding(30)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1427,26 +1456,23 @@ struct ReplayStoryView: View {
         .frame(width: 360, height: 640)
         .clipped()
         let renderer = ImageRenderer(content: card)
+        renderer.proposedSize = ProposedViewSize(width: 360, height: 640)
         renderer.scale = 3
-        shareImage = renderer.uiImage
-        saved = false
-        if shareImage != nil {
-            ReplayHaptics.selection()
-            showShareSheet = true
-        }
+        return renderer.uiImage
     }
 
-    private var shareSheet: some View {
+    private func shareSheet(_ image: UIImage) -> some View {
         VStack(spacing: 18) {
             Text("このページを共有")
                 .font(.headline)
-            if let shareImage {
-                Image(uiImage: shareImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 400)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-            }
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 191, height: 340)
+                .background(Color(red: 0.10, green: 0.08, blue: 0.30))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16)
+                    .stroke(Color.black.opacity(0.08), lineWidth: 1))
             if saved {
                 Text("保存しました")
                     .font(.subheadline.weight(.semibold))
@@ -1454,11 +1480,9 @@ struct ReplayStoryView: View {
             }
             HStack(spacing: 14) {
                 Button {
-                    if let shareImage {
-                        UIImageWriteToSavedPhotosAlbum(shareImage, nil, nil, nil)
-                        saved = true
-                        ReplayHaptics.success()
-                    }
+                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                    saved = true
+                    ReplayHaptics.success()
                 } label: {
                     Label("保存", systemImage: "square.and.arrow.down")
                         .font(.body.weight(.semibold))
@@ -1482,11 +1506,10 @@ struct ReplayStoryView: View {
             }
         }
         .padding(22)
-        .presentationDetents([.large])
+        .presentationDetents([.height(500)])
+        .presentationDragIndicator(.visible)
         .sheet(isPresented: $showActivity) {
-            if let shareImage {
-                ReplayActivityView(items: [shareImage])
-            }
+            ReplayActivityView(items: [image])
         }
     }
 
@@ -1571,7 +1594,7 @@ struct ReplayStoryView: View {
     }
 
     private func reveal(_ delay: Double = 0) -> some ViewModifier {
-        ReplayRevealModifier(revealed: revealed, delay: delay)
+        ReplayRevealModifier(revealed: revealed || forceRevealForShare, delay: forceRevealForShare ? 0 : delay)
     }
 
     private var introPage: some View {
@@ -1784,6 +1807,14 @@ private struct ReplayRevealModifier: ViewModifier {
             .offset(y: revealed ? 0 : 22)
             .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(delay), value: revealed)
     }
+}
+
+/// A rendered share card. Presenting the sheet by
+/// item guarantees the image exists before the sheet
+/// appears, so the preview shows on first open.
+private struct ReplayShareItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 private struct ReplayActivityView: UIViewControllerRepresentable {
