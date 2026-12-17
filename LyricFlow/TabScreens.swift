@@ -1237,12 +1237,26 @@ struct ReplayStoryView: View {
             // Cream paper, black ink, one red accent:
             // a flat poster palette instead of the
             // purple/blue gradient every AI mockup uses.
-            ZStack {
-                Color(red:0.96,green:0.91,blue:0.82)
-                Circle().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:300,height:300).offset(x:170,y:-280)
-                Circle().stroke(Color.black,lineWidth:22).frame(width:340,height:340).offset(x:-190,y:320)
-                VStack(alignment:.leading,spacing:10){ ForEach([210,140,180,96],id:\.self){w in Capsule().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:CGFloat(w),height:11)} }
-                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing).offset(x:50,y:-90)
+            // Decorations are positioned by height
+            // fraction, not centre offsets: the ring
+            // and red bars used to sit in the bottom
+            // text band, striking through the closing
+            // line. The ring now peeks out from behind
+            // the collage on the left and the bars sit
+            // in the gap between collage and text on
+            // the right, clear of the text, the tap
+            // caption and the share button at both
+            // full-screen and share-card sizes.
+            GeometryReader { geo in
+                ZStack {
+                    Color(red:0.96,green:0.91,blue:0.82)
+                    Circle().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:300,height:300).offset(x:170,y:-280)
+                    Circle().stroke(Color.black,lineWidth:22).frame(width:340,height:340)
+                        .position(x:-geo.size.width * 0.18,y:geo.size.height * 0.60)
+                    VStack(alignment:.leading,spacing:10){ ForEach([210,140,180,96],id:\.self){w in Capsule().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:CGFloat(w),height:11)} }
+                        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
+                        .offset(x:50,y:geo.size.height * 0.72)
+                }
             }
         case .total:
             ZStack {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.28
+
+- Replay intro page: the closing line no longer has the background's black ring and red bars striking through it. The decorations keep the same cream/black/red poster design but moved out of the bottom text band: the ring peeks out from behind the artwork collage on the left and the red bars sit in the gap between the collage and the text on the right. Positions are height fractions, so they stay clear of the text, tap caption and share button at both full-screen and share-card sizes.
+- リプレイの最初のページで、下の文章に背景の黒い輪と赤いバーが重なって文字を横切っていたのを修正。クリーム地・黒・赤のポスター風デザインはそのまま、装飾を下部の文字の帯から外した。黒い輪はジャケ写コラージュの左から覗く位置に、赤いバーはコラージュと文章の間の右側に移動。位置は画面の高さに対する割合で決めるので、全画面でも共有カードでも文字・タップ案内・共有ボタンに重ならない。
+
 ## v16.27
 
 - Replay pages 2 and 4 (total time, top artist) no longer overflow the right edge: the story layout was never pinned to the screen size, so oversized background shapes (the total page's 420pt ring, the top artist's full-bleed jacket) widened the whole layout past the screen, cutting off the artist name, subtitle and the close/share buttons. The story is now fixed to the GeometryReader size and clipped, so text scales/wraps within the screen width. The close button moved above the progress bars (top right), with the Replay'26 / LyricFlow header below the bars. Page 3 (listening days) background changed from the teal gradient with a blurred mint blob to a flat cobalt poster with a cream ring and yellow stripes, and its dot accent is yellow to match.
