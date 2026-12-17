@@ -186,9 +186,9 @@ struct PlayerView: View {
                                 } label: {
                                     Image(systemName: "translate")
                                         .font(.system(size: 18, weight: .medium))
-                                        .foregroundStyle(showTranslation ? Color.white : Color.black.opacity(0.7))
+                                        .foregroundStyle(showTranslation ? Color.black.opacity(0.7) : Color.white)
                                         .frame(width: 40, height: 40)
-                                        .background(showTranslation ? Color.white.opacity(0.35) : Color.white.opacity(0.55), in: Circle())
+                                        .background(showTranslation ? Color.white.opacity(0.55) : Color.white.opacity(0.35), in: Circle())
                                 }
                                 .offset(x: 12, y: -46)
                             }

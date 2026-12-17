@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.23
+
+- Translation button colours swapped: the on/off colours were reversed compared with the lyrics button (off showed the pale disc with a dark glyph, like the lyrics button's active state). On is now the dark glyph on the paler disc and off is the white glyph on the fainter disc, matching the lyrics button's direction.
+- 翻訳ボタンの色の替え方が歌詞ボタンと逆だったのを修正。オフのときに薄い円＋濃いアイコンで、歌詞ボタンのオン状態みたいに見えていた。オンで濃いアイコン＋薄い円、オフで白いアイコン＋淡い円にして、歌詞ボタンと同じ向きにした。
+
 ## v16.22
 
 - Song duration no longer shows half the real length (Yes! 東京, 3:40, showed -1:49): when the track's list metadata was missing, the AVPlayerItem length was halved on the assumption of a doubled HE-AAC report. The player response's own length for the video actually playing (videoDetails.lengthSeconds, falling back to the format's approxDurationMs) is now carried through and wins, the item length is taken as-is only as a last resort (a near-double of a known length is still ignored as the doubled report), and playback running past the shown duration extends it.
