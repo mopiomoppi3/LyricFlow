@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.34
+
+- Replay header text is a little larger: Replay'26 (top left) and LyricFlow (top right) went from caption size to 14pt bold.
+- リプレイのヘッダー文字を少し大きくした。左上の「Replay'26」と右上の「LyricFlow」をcaptionサイズから14ptの太字に変更。
+- Replay intro poster background restored: cream paper with the red circle, black ring and red bars is back, as the user preferred it over the plain cream. This time the shapes are confined to text-free bands — the ring only arcs through the top-left corner, the red circle only fills the top-right corner above the headline, and the red bars sit on the right in the empty gap between the artwork collage and the closing line — so no part of the pattern crosses any text at full-screen or share-card size.
+- リプレイ最初のページのポスター風背景を復活。クリーム地に赤い円・黒い輪・赤いバーのデザインが無地よりいいとのことで戻した。今度は装飾を文字のない場所だけに置き、黒い輪は左上隅、赤い円は見出しより上の右上隅、赤いバーはジャケ写コラージュと下の文章の間の右側の空きに配置。全画面でも共有カードでも模様が文字を横切らない。
+- Replay BGM could fail to start at all: the page timer and BGM switch checked the environment scenePhase from a captured view copy, where that value is frozen at capture time, so a switch that began while the phase read inactive waited forever and the BGM never played (and the main player had already been paused for the story). The phase is now mirrored into @State, which the async loops read live; the same-song page change also plays explicitly instead of only fading, so a missed resume cannot leave it silent.
+- リプレイのBGMが始まらないことがあったのを修正。ページタイマーとBGM切り替えが、コピーされたViewに固定されたscenePhaseを見ていたため、inactiveの状態で始まった切り替えが待ち続けてBGMが鳴らなかった（メイン再生は止めた後だった）。scenePhaseを@Stateに写して非同期処理が現在の値を読むようにし、同じ曲のページ切り替えでも音量フェードだけでなく再生も明示するようにした。
+
 ## v16.33
 
 - Replay listening-type headline now breaks before タイプ (推し集中／リピート職人／いろいろ開拓 on the first line, タイプ on the second), instead of wrapping mid-word as タ／イプ.

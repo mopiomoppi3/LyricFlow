@@ -1108,6 +1108,15 @@ struct ReplayStoryView: View {
     @State private var bgmGeneration = 0
     @State private var bgmStreamCache: [String: URL] = [:]
     @State private var resumeMainPlayback = false
+    // Live mirror of scenePhase for the async loops.
+    // The @Environment value in a captured view copy
+    // is frozen at capture time, so runPage /
+    // switchBGM checking scenePhase directly could
+    // wait forever on a stale .inactive (BGM never
+    // started) or never pause on a stale .active.
+    // @State storage is shared across copies, so
+    // this always reads current.
+    @State private var isActive = true
 
     private let pageDuration: Double = 8.5
 
@@ -1204,7 +1213,11 @@ struct ReplayStoryView: View {
         // bottom of the screen.
         .ignoresSafeArea()
         .statusBarHidden(true)
-        .onAppear { if frozenStats == nil { frozenStats = stats }; if frozenPages == nil { frozenPages = pages } }
+        .onAppear {
+            if frozenStats == nil { frozenStats = stats }
+            if frozenPages == nil { frozenPages = pages }
+            isActive = scenePhase == .active
+        }
         .onDisappear { stopBGM() }
         .onChange(of: scenePhase) { _, phase in
             // Background audio keeps the app alive, so
@@ -1213,6 +1226,9 @@ struct ReplayStoryView: View {
             // Pause the BGM here; runPage's timer only
             // counts time while active, and both resume
             // from where they stopped on return.
+            // isActive mirrors the phase into @State so
+            // the async loops read it live (see above).
+            isActive = phase == .active
             if phase == .active {
                 bgmPlayer?.play()
             } else {
@@ -1244,15 +1260,43 @@ struct ReplayStoryView: View {
     private func backgroundContent(for page: Page) -> some View {
         switch page {
         case .intro:
-            // Plain cream paper, black ink. The red
-            // circle, black ring and red bars are gone
-            // entirely: wherever they were moved, some
-            // part of the pattern still crossed the
-            // text (the ring through こんな感じでした,
-            // a bar through 準備はいいですか) and made
-            // it hard to read. The artwork collage
-            // carries the colour on this page.
-            Color(red:0.96,green:0.91,blue:0.82)
+            // Cream paper, black ink, red poster
+            // shapes — restored at the user's request,
+            // but confined to bands with no text:
+            // the black ring only arcs through the
+            // top-left corner (clear of the header,
+            // progress bars and chip), the red circle
+            // only fills the top-right corner (its
+            // lowest point stays above the Replay'26
+            // headline), and the red bars sit on the
+            // right in the empty gap between the
+            // artwork collage and the closing line,
+            // ending well above that text and the
+            // share button. Bar position is a height
+            // fraction so the gap holds at both
+            // full-screen and share-card sizes.
+            GeometryReader { geo in
+                ZStack {
+                    Color(red:0.96,green:0.91,blue:0.82)
+                    Circle()
+                        .fill(Color(red:0.85,green:0.16,blue:0.12))
+                        .frame(width:380,height:380)
+                        .position(x:geo.size.width+70,y:-90)
+                    Circle()
+                        .stroke(Color.black,lineWidth:24)
+                        .frame(width:370,height:370)
+                        .position(x:-95,y:-125)
+                    VStack(alignment:.leading,spacing:10){
+                        ForEach([150,110,170],id:\.self){w in
+                            Capsule().fill(Color(red:0.85,green:0.16,blue:0.12))
+                                .frame(width:CGFloat(w),height:11)
+                        }
+                    }
+                    .position(x:geo.size.width-55,y:geo.size.height*0.74+26)
+                }
+                .frame(width:geo.size.width,height:geo.size.height)
+                .clipped()
+            }
         case .total:
             ZStack {
                 Color(red:1.0,green:0.82,blue:0.10)
@@ -1327,11 +1371,11 @@ struct ReplayStoryView: View {
                                pageIndex: pageIndex, chrome: chrome)
             HStack {
                 Text("Replay'\(String(format: "%02d", year % 100))")
-                    .font(.caption.weight(.bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(chrome.opacity(0.85))
                 Spacer()
                 Text("LyricFlow")
-                    .font(.caption.weight(.bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(chrome.opacity(0.85))
             }
             .padding(.top, 2)
@@ -1394,7 +1438,7 @@ struct ReplayStoryView: View {
         while waited < pageDuration {
             try? await Task.sleep(nanoseconds: 50_000_000)
             guard !Task.isCancelled, pageIndex == current else { return }
-            if shareItem == nil && !showActivity && scenePhase == .active {
+            if shareItem == nil && !showActivity && isActive {
                 waited += 0.05
                 progressModel.progress = min(1, waited / pageDuration)
             }
@@ -1525,7 +1569,7 @@ struct ReplayStoryView: View {
             // Hold the switch (including the ranking
             // page's song run-up) while backgrounded;
             // it picks up again on return.
-            while scenePhase != .active {
+            while !isActive {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard generation == bgmGeneration else { return }
             }
@@ -1552,12 +1596,16 @@ struct ReplayStoryView: View {
                 // If the app left the foreground during
                 // the fetch/seek, stay paused; the
                 // scenePhase handler resumes on return.
-                if scenePhase == .active { bgm.play() }
+                if isActive { bgm.play() }
                 await fadeBGM(bgm, to: 0.35, generation: generation)
             } else if let bgm = bgmPlayer {
                 // Same song as the previous page:
                 // keep it playing, just restore level
-                // in case a fade was interrupted.
+                // in case a fade was interrupted. Play
+                // explicitly too: if an earlier pause
+                // (backgrounding, a missed resume) left
+                // it stopped, fading alone stays silent.
+                if isActive { bgm.play() }
                 await fadeBGM(bgm, to: 0.35, generation: generation)
             }
             // On the ranking page, move up to the
