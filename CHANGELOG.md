@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.20
+
+- Replay overflow and smoothness fix: the top-artist page's full-bleed artwork was expanding the layout past the screen width, cutting off the artist name, subtitle and the close/share buttons; the background is now framed and clipped, controls get 22pt side padding, and every story page's titles, subtitles, chips and rows scale or wrap to fit. Animations are smoother: stats are frozen when the story opens instead of re-aggregating the play log on every render, the progress timer only re-renders the bars, heavy background blurs are reduced, and page changes crossfade.
+- リプレイのはみ出しとカクつきを修正。トップアーティストページの全画面ジャケ写がレイアウトを画面幅より広げていて、アーティスト名・説明文・閉じる／共有ボタンが右で切れていた。背景を枠内に収めてクリップし、操作ボタンに左右22ptの余白を付け、全ページの見出し・説明・チップ・行が幅に収まるよう縮小・折り返しするようにした。アニメーションも滑らかにし、統計は開いた時点で固定して毎描画の再集計をやめ、プログレスのタイマーはバーだけを再描画し、重い背景ぼかしを弱め、ページ切替はクロスフェードにした。
+
 ## v16.19
 
 - Replay copy is now polite です/ます throughout the story, share sheet and home card (the casual だよ tone was the wrong direction). The story page list is frozen when it opens so the progress-bar segment count always matches the navigable pages (two segments in the empty state: intro and empty).
