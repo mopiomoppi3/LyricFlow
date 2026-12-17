@@ -1085,6 +1085,7 @@ struct ReplayStoryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private enum Page {
         case intro, total, days, topArtist, topSongs, topAlbums, mood, peak, summary, empty
@@ -1108,7 +1109,7 @@ struct ReplayStoryView: View {
     @State private var bgmStreamCache: [String: URL] = [:]
     @State private var resumeMainPlayback = false
 
-    private let pageDuration: Double = 5.5
+    private let pageDuration: Double = 8.5
 
     private var year: Int { Calendar.current.component(.year, from: Date()) }
 
@@ -1185,6 +1186,19 @@ struct ReplayStoryView: View {
         .statusBarHidden(true)
         .onAppear { if frozenStats == nil { frozenStats = stats }; if frozenPages == nil { frozenPages = pages } }
         .onDisappear { stopBGM() }
+        .onChange(of: scenePhase) { _, phase in
+            // Background audio keeps the app alive, so
+            // without this the story kept advancing and
+            // the BGM kept playing after leaving the app.
+            // Pause the BGM here; runPage's timer only
+            // counts time while active, and both resume
+            // from where they stopped on return.
+            if phase == .active {
+                bgmPlayer?.play()
+            } else {
+                bgmPlayer?.pause()
+            }
+        }
         .task { await preloadImages() }
         .task(id: pageIndex) { await runPage() }
         .sheet(item: $shareItem) { item in shareSheet(item.image) }
@@ -1192,7 +1206,7 @@ struct ReplayStoryView: View {
 
     // MARK: Chrome
 
-    private var isLightPage: Bool { page == .total || page == .topSongs }
+    private var isLightPage: Bool { page == .intro || page == .total || page == .topSongs }
     private var chrome: Color { isLightPage ? .black : .white }
 
     private var background: some View {
@@ -1211,11 +1225,14 @@ struct ReplayStoryView: View {
     private func backgroundContent(for page: Page) -> some View {
         switch page {
         case .intro:
+            // Cream paper, black ink, one red accent:
+            // a flat poster palette instead of the
+            // purple/blue gradient every AI mockup uses.
             ZStack {
-                LinearGradient(colors: [Color(red:0.13,green:0.05,blue:0.38), Color(red:0.45,green:0.08,blue:0.55), Color(red:0.02,green:0.35,blue:0.42)], startPoint:.topLeading, endPoint:.bottomTrailing)
-                Circle().fill(Color.pink.opacity(0.45)).frame(width:340,height:340).blur(radius:36).offset(x:150,y:-260)
-                Circle().fill(Color.cyan.opacity(0.35)).frame(width:300,height:300).blur(radius:40).offset(x:-160,y:300)
-                VStack(alignment:.leading,spacing:10){ ForEach([210,140,180,96],id:\.self){w in Capsule().fill(Color.white.opacity(0.12)).frame(width:CGFloat(w),height:11)} }
+                Color(red:0.96,green:0.91,blue:0.82)
+                Circle().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:300,height:300).offset(x:170,y:-280)
+                Circle().stroke(Color.black,lineWidth:22).frame(width:340,height:340).offset(x:-190,y:320)
+                VStack(alignment:.leading,spacing:10){ ForEach([210,140,180,96],id:\.self){w in Capsule().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:CGFloat(w),height:11)} }
                     .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing).offset(x:50,y:-90)
             }
         case .total:
@@ -1337,14 +1354,16 @@ struct ReplayStoryView: View {
         Task { await revealHaptics(for: page) }
         Task { await switchBGM(for: page) }
         // Step the current page's bar explicitly,
-        // pausing while the share sheet is up.
+        // pausing while the share sheet is up or the
+        // app is not active (background / app switcher),
+        // so closing the app does not advance the story.
         // Completed bars stay full and future bars
         // empty via fill(for:); only this page moves.
         var waited = 0.2
         while waited < pageDuration {
             try? await Task.sleep(nanoseconds: 50_000_000)
             guard !Task.isCancelled, pageIndex == current else { return }
-            if shareItem == nil && !showActivity {
+            if shareItem == nil && !showActivity && scenePhase == .active {
                 waited += 0.05
                 progressModel.progress = min(1, waited / pageDuration)
             }
@@ -1472,6 +1491,13 @@ struct ReplayStoryView: View {
             player.pause()
         }
         for (index, videoId) in videoIds.enumerated() {
+            // Hold the switch (including the ranking
+            // page's song run-up) while backgrounded;
+            // it picks up again on return.
+            while scenePhase != .active {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard generation == bgmGeneration else { return }
+            }
             guard generation == bgmGeneration else { return }
             if videoId != bgmVideoId || bgmPlayer == nil {
                 await fadeOutBGM(generation: generation)
@@ -1492,7 +1518,10 @@ struct ReplayStoryView: View {
                 await bgm.seek(to: CMTime(seconds: 20, preferredTimescale: 600),
                                toleranceBefore: .zero, toleranceAfter: .zero)
                 guard generation == bgmGeneration, bgmPlayer === bgm else { return }
-                bgm.play()
+                // If the app left the foreground during
+                // the fetch/seek, stay paused; the
+                // scenePhase handler resumes on return.
+                if scenePhase == .active { bgm.play() }
                 await fadeBGM(bgm, to: 0.35, generation: generation)
             } else if let bgm = bgmPlayer {
                 // Same song as the previous page:
@@ -1581,7 +1610,7 @@ struct ReplayStoryView: View {
                 Spacer()
                 Text("LyricFlow Replay \(String(year))")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.white.opacity(0.75))
+                    .foregroundStyle(isLightPage ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
                     .padding(.bottom, 20)
             }
         }
@@ -1741,10 +1770,10 @@ struct ReplayStoryView: View {
 
     private var introPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            chip("LyricFlow Replay").modifier(reveal())
-            Text("Replay'\(String(year % 100))").font(.system(size: 64, weight: .black)).foregroundStyle(.white)
+            chip("LyricFlow Replay", dark: true).modifier(reveal())
+            Text("Replay'\(String(year % 100))").font(.system(size: 64, weight: .black)).foregroundStyle(.black)
                 .lineLimit(1).minimumScaleFactor(0.6).modifier(reveal(0.06))
-            Text("\(String(year))年、あなたの音楽は\nこんな感じでした").font(.system(size: 30, weight: .heavy)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+            Text("\(String(year))年、あなたの音楽は\nこんな感じでした").font(.system(size: 30, weight: .heavy)).foregroundStyle(.black).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                 .modifier(reveal(0.14))
             ZStack {
                 ForEach(Array(stats.topSongs.prefix(3).enumerated()), id: \.element.id) { index, entry in
@@ -1756,7 +1785,7 @@ struct ReplayStoryView: View {
                 }
             }.frame(maxWidth: .infinity).frame(height: 190).padding(.top, 10)
             Spacer()
-            Text("歌詞と一緒に振り返ります。準備はいいですか？").font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true).foregroundStyle(Color.white.opacity(0.9)).modifier(reveal(0.55))
+            Text("歌詞と一緒に振り返ります。準備はいいですか？").font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true).foregroundStyle(Color.black.opacity(0.85)).modifier(reveal(0.55))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 

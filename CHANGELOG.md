@@ -1,5 +1,13 @@
 # Changelog
 
+## v16.21
+
+- Replay intro page recoloured: the purple/blue gradient (the palette every AI mockup reaches for) is gone, replaced with a flat cream-paper, black-ink and red-accent poster look; layout, collage and copy unchanged. Each story page now stays for 8.5 seconds instead of 5.5. Chrome and the share-card footer switch to black on the light page.
+- リプレイの各ページの表示時間を5.5秒から8.5秒に延ばした。
+- リプレイの最初のページの色を変更。AIが使いがちな紫〜青のグラデーションをやめ、クリーム色の紙地に黒文字と赤のアクセントというフラットなポスター風にした。レイアウト、コラージュ、文言はそのまま。明るいページに合わせて操作ボタンと共有カードのフッターも黒にした。
+- Replay now pauses when the app leaves the foreground: background audio kept the app alive, so the story kept auto-advancing and the BGM kept playing after closing the app. The page timer only counts active time and the BGM pauses, both resuming from where they stopped on return.
+- アプリを閉じてもリプレイが勝手に進まないようにした。バックグラウンド再生でアプリが生き続けていて、ページの自動進行とBGMが止まらなかったため、画面を離れている間はタイマーとBGMを一時停止し、戻ったら続きから再開する。
+
 ## v16.20
 
 - Replay overflow and smoothness fix: the top-artist page's full-bleed artwork was expanding the layout past the screen width, cutting off the artist name, subtitle and the close/share buttons; the background is now framed and clipped, controls get 22pt side padding, and every story page's titles, subtitles, chips and rows scale or wrap to fit. Animations are smoother: stats are frozen when the story opens instead of re-aggregating the play log on every render, the progress timer only re-renders the bars, heavy background blurs are reduced, and page changes crossfade.
