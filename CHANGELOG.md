@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.7
+
+- PetitLyrics synced lyrics implemented (line-sync, word-sync when served); smaller top-song title and artist text on the artist page.
+- プチリリの同期歌詞を実装（行同期、文字同期が返る曲は文字同期）。アーティストページのトップソングの曲名とアーティスト名を小さくした。
+
 ## v16.6
 
 - Require an artist match for LRCLIB lyrics when the artist name is non-ASCII, so a same-title song with the same duration is not adopted.

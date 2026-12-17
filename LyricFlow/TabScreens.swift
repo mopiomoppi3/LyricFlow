@@ -2413,11 +2413,11 @@ struct ArtistPageView: View {
             artwork(track.thumbnailURL, size: 44, radius: 6)
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
-                    .font(.system(size: 17))
+                    .font(.system(size: 15))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(track.displayArtist)
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
             }

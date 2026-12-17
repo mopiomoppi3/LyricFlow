@@ -1459,14 +1459,284 @@ extension LyricsClient {
 
 
 extension LyricsClient {
+    /// PetitLyrics (プチリリ) app API: one form POST to
+    /// p0.petitlyrics.com returns XML songs with a base64
+    /// lyricsData payload. Asking for lyricsType 3 returns
+    /// the best tier the track has: 3 = WSY word-sync XML,
+    /// 2 = LSY line-sync binary (timings only; the words
+    /// come from a second lyricsType 1 request pinned to
+    /// the same lyricsId), 1 = plain text. Verified live
+    /// 2026-12-17 with 変な人「Puzzle」 (lyricsId 4035368,
+    /// tier 2: 50 timings zipping exactly onto 50 text
+    /// lines). Shape follows public open-source clients
+    /// (canticle's petitlyrics package).
     func petitLyrics(track: Track) async -> LyricsResult? {
-        var comps = URLComponents(string: "https://petitlyrics.com/search_lyrics")!
-        comps.queryItems = [URLQueryItem(name: "title", value: track.title), URLQueryItem(name: "artist", value: track.artist)]
-        guard let url = comps.url,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let html = String(data: data, encoding: .utf8),
-              html.contains("lyrics") else { return nil }
-        AppLog.log("歌詞: プチリリ HTML取得")
-        return nil
+        guard let songs = await petitRequest(track: track, tier: 3),
+              let song = petitSelect(songs, track: track),
+              let raw = Data(base64Encoded: song.lyricsData,
+                             options: .ignoreUnknownCharacters) else { return nil }
+        let composer = song.composer.isEmpty ? nil : song.composer
+        if petitIsWordSync(raw) {
+            guard let lines = petitParseWSY(raw), !lines.isEmpty else { return nil }
+            AppLog.log("歌詞: プチリリ 文字同期 \(lines.count)行")
+            return LyricsResult(provider: "プチリリ", syncedLines: lines,
+                                plainLines: nil, composer: composer)
+        }
+        if petitIsLineSync(raw) {
+            guard let timings = petitDecodeLSYTimings(raw),
+                  let textSongs = await petitRequest(track: track, tier: 1, lyricsId: song.lyricsId),
+                  let textSong = textSongs.first(where: { $0.lyricsId == song.lyricsId }),
+                  let textRaw = Data(base64Encoded: textSong.lyricsData,
+                                     options: .ignoreUnknownCharacters),
+                  !petitIsWordSync(textRaw), !petitIsLineSync(textRaw),
+                  let text = String(data: textRaw, encoding: .utf8) else { return nil }
+            var textLines = text.replacingOccurrences(of: "\r\n", with: "\n")
+                .components(separatedBy: "\n")
+            while let last = textLines.last,
+                  last.trimmingCharacters(in: .whitespaces).isEmpty {
+                textLines.removeLast()
+            }
+            // A count mismatch would attribute every later
+            // line to the wrong moment; refuse instead.
+            guard textLines.count == timings.count else {
+                AppLog.log("歌詞: プチリリ 行数不一致 \(timings.count)/\(textLines.count)")
+                return nil
+            }
+            let lines = zip(timings, textLines).enumerated().map { index, pair in
+                LyricLine(index: index, time: pair.0,
+                          text: pair.1.trimmingCharacters(in: .whitespaces))
+            }
+            AppLog.log("歌詞: プチリリ 行同期 \(lines.count)行")
+            return LyricsResult(provider: "プチリリ", syncedLines: lines,
+                                plainLines: nil, composer: composer)
+        }
+        guard let text = String(data: raw, encoding: .utf8) else { return nil }
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        AppLog.log("歌詞: プチリリ 同期なし \(lines.count)行")
+        return LyricsResult(provider: "プチリリ", syncedLines: nil,
+                            plainLines: lines, composer: composer)
+    }
+
+    private struct PetitSong {
+        var lyricsId = ""
+        var title = ""
+        var artist = ""
+        var composer = ""
+        var durationMS = 0
+        var lyricsType = 0
+        var lyricsData = ""
+    }
+
+    private func petitRequest(track: Track, tier: Int, lyricsId: String? = nil) async -> [PetitSong]? {
+        let artist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        var request = URLRequest(
+            url: URL(string: "https://p0.petitlyrics.com/api/GetPetitLyricsData.php")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded",
+                         forHTTPHeaderField: "Content-Type")
+        // The service refuses known automation user agents.
+        request.setValue("LyricFlow/1.0", forHTTPHeaderField: "User-Agent")
+        var fields = [("clientAppId", "p1110417"), ("terminalType", "10"),
+                      ("lyricsType", String(tier)), ("key_title", track.title),
+                      ("key_artist", artist), ("key_album", "")]
+        if let lyricsId { fields.append(("key_lyricsId", lyricsId)) }
+        request.httpBody = fields.map { name, value in
+            "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value)"
+        }.joined(separator: "&").data(using: .utf8)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let parser = PetitResponseParser()
+        let xml = XMLParser(data: data)
+        xml.delegate = parser
+        guard xml.parse(), !parser.songs.isEmpty else { return nil }
+        return parser.songs
+    }
+
+    /// Title and artist must both match after normalisation
+    /// (a same-title song by someone else is never adopted);
+    /// duration agreement then picks between versions.
+    private func petitSelect(_ songs: [PetitSong], track: Track) -> PetitSong? {
+        let wantedTitle = Self.normalizedForMatch(track.title)
+        let wantedArtists = [track.displayArtist, track.artist]
+            .map { Self.normalizedForMatch($0) }
+            .filter { $0.count >= 2 }
+        func matches(_ a: String, _ b: String) -> Bool {
+            !a.isEmpty && !b.isEmpty && (a == b || a.contains(b) || b.contains(a))
+        }
+        var best: PetitSong?
+        var bestScore = -1
+        for song in songs where !song.lyricsData.isEmpty {
+            guard matches(Self.normalizedForMatch(song.title), wantedTitle) else { continue }
+            let candidateArtist = Self.normalizedForMatch(song.artist)
+            guard wantedArtists.contains(where: { matches(candidateArtist, $0) }) else { continue }
+            var score = song.lyricsType
+            if track.durationSeconds > 0, song.durationMS > 0 {
+                let delta = abs(track.durationSeconds - song.durationMS / 1000)
+                if delta > 15 { continue }
+                if delta <= 3 { score += 10 } else if delta <= 8 { score += 5 }
+            }
+            if score > bestScore { best = song; bestScore = score }
+        }
+        return best
+    }
+
+    private func petitIsWordSync(_ raw: Data) -> Bool {
+        guard let text = String(data: raw, encoding: .utf8) else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}"))
+        return trimmed.hasPrefix("<wsy")
+    }
+
+    private func petitIsLineSync(_ raw: Data) -> Bool {
+        raw.contains(0) || String(data: raw, encoding: .utf8) == nil
+    }
+
+    /// LSY tier-2 timings: u16 LE centiseconds at 0xcc,
+    /// XOR-masked with the protection id at 0x1a (permuted
+    /// once when the flag at 0x19 is set), rolling over
+    /// every 65536 centiseconds. Returns seconds.
+    private func petitDecodeLSYTimings(_ raw: Data) -> [Double]? {
+        let bytes = [UInt8](raw)
+        func u16(_ offset: Int) -> Int {
+            Int(bytes[offset]) | Int(bytes[offset + 1]) << 8
+        }
+        guard bytes.count >= 0xcc else { return nil }
+        let count = Int(bytes[0x38]) | Int(bytes[0x39]) << 8
+            | Int(bytes[0x3a]) << 16 | Int(bytes[0x3b]) << 24
+        guard count > 0, count <= 10000, bytes.count >= 0xcc + 2 * count else { return nil }
+        let lineLength = u16(0x42)
+        if lineLength > 0, bytes.count != 0xcc + 2 * count + lineLength * count {
+            return nil
+        }
+        var key = u16(0x1a)
+        if bytes[0x19] != 0 {
+            key = (key & 0x0003) | (key & 0x000c) << 2 | (key & 0x0030) >> 2
+                | (key & 0x00c0) << 2 | (key & 0x0300) >> 2 | (key & 0x0c00) << 2
+                | (key & 0x3000) >> 2 | (key & 0xc000)
+        }
+        var times: [Double] = []
+        var wraps = 0
+        var previous = 0
+        for i in 0..<count {
+            let centiseconds = u16(0xcc + 2 * i) ^ key
+            if i > 0, centiseconds < previous { wraps += 1 }
+            previous = centiseconds
+            times.append(Double(centiseconds + wraps * 65536) / 100)
+        }
+        return times
+    }
+
+    /// WSY tier-3: <line> elements with <linestring> and
+    /// per-word <starttime>/<endtime> in milliseconds.
+    private func petitParseWSY(_ raw: Data) -> [LyricLine]? {
+        let parser = PetitWSYParser()
+        let xml = XMLParser(data: raw)
+        xml.delegate = parser
+        guard xml.parse() else { return nil }
+        var lines: [LyricLine] = []
+        for entry in parser.lines where !entry.words.isEmpty {
+            let text = entry.text.trimmingCharacters(in: .whitespaces)
+            let joined = entry.words.map(\.text).joined()
+                .trimmingCharacters(in: .whitespaces)
+            let syllables = entry.words.map { word in
+                LyricSyllable(time: Double(max(word.start, 0)) / 1000,
+                              duration: Double(max(word.end - word.start, 0)) / 1000,
+                              text: word.text)
+            }
+            lines.append(LyricLine(
+                index: lines.count,
+                time: Double(max(entry.words[0].start, 0)) / 1000,
+                text: text.isEmpty ? joined : text,
+                syllables: syllables))
+        }
+        lines.sort { $0.time < $1.time }
+        for i in lines.indices { lines[i].index = i }
+        return lines
+    }
+
+    private final class PetitResponseParser: NSObject, XMLParserDelegate {
+        var songs: [PetitSong] = []
+        private var current: PetitSong?
+        private var element = ""
+        private var buffer = ""
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?,
+                    attributes attributeDict: [String: String] = [:]) {
+            element = elementName
+            buffer = ""
+            if elementName == "song" { current = PetitSong() }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            buffer += string
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?) {
+            guard var song = current else { return }
+            let value = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch elementName {
+            case "lyricsId": song.lyricsId = value
+            case "title": song.title = value
+            case "artist": song.artist = value
+            case "composer": song.composer = value
+            case "duration": song.durationMS = Int(value) ?? 0
+            case "lyricsType": song.lyricsType = Int(value) ?? 0
+            case "lyricsData": song.lyricsData = value
+            case "song":
+                songs.append(song)
+                current = nil
+                return
+            default: break
+            }
+            current = song
+        }
+    }
+
+    private final class PetitWSYParser: NSObject, XMLParserDelegate {
+        struct Word { var start = 0; var end = 0; var text = "" }
+        struct Line { var text = ""; var words: [Word] = [] }
+        var lines: [Line] = []
+        private var line: Line?
+        private var word: Word?
+        private var element = ""
+        private var buffer = ""
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?,
+                    attributes attributeDict: [String: String] = [:]) {
+            element = elementName
+            buffer = ""
+            if elementName == "line" { line = Line() }
+            if elementName == "word" { word = Word() }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            buffer += string
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?) {
+            switch elementName {
+            case "linestring": line?.text = buffer
+            case "starttime":
+                word?.start = Int(buffer.trimmingCharacters(in: .whitespaces)) ?? 0
+            case "endtime":
+                word?.end = Int(buffer.trimmingCharacters(in: .whitespaces)) ?? 0
+            case "wordstring": word?.text = buffer
+            case "word":
+                if let word { line?.words.append(word) }
+                word = nil
+            case "line":
+                if let line { lines.append(line) }
+                line = nil
+            default: break
+            }
+        }
     }
 }
