@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.15
+
+- Replay redesigned: nine pages, each with its own layout and colours (intro collage, yellow total-minutes page, listening-days calendar with streak, full-bleed top artist, white best-5 chart, album shelf, listening-type page, peak-hour chart with most-played day, receipt-style summary), casual copy throughout, per-page BGM, progress and share kept.
+- リプレイを再デザイン。9ページそれぞれ違うレイアウトと色にした（イントロのコラージュ、黄色の合計時間ページ、聴いた日のカレンダーと連続記録、全画面のトップアーティスト、白地のベスト5、アルバム棚、聴き方タイプ、ピーク時間帯のグラフといちばん聴いた日、レシート風まとめ）。文言はだよ口調にし、ページごとのBGM・プログレス・共有はそのまま。
+
 ## v16.14
 
 - Home Replay card: "Replay'26" now stays on one line and the listening-time subtitle is shown in full instead of truncating.

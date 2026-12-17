@@ -271,6 +271,12 @@ struct ReplayStats {
     var topSongs: [ReplayEntry] = []
     var topArtists: [ReplayEntry] = []
     var topAlbums: [ReplayEntry] = []
+    var listeningDays: Int = 0
+    var longestStreak: Int = 0
+    var peakDay: Date? = nil
+    var peakDaySeconds: Double = 0
+    var hourSeconds: [Double] = Array(repeating: 0, count: 24)
+    var peakHour: Int = 0
 }
 
 final class LibraryStore: ObservableObject {
@@ -409,6 +415,25 @@ final class LibraryStore: ObservableObject {
                                          subtitle: { _ in "" }).prefix(10))
         stats.topAlbums = Array(entries(key: { $0.album }, title: { $0.album },
                                         subtitle: { $0.artist }).prefix(10))
+        let cal = Calendar.current
+        let days = Set(plays.map { cal.startOfDay(for: $0.date) }).sorted()
+        stats.listeningDays = days.count
+        var streak = 0, best = 0
+        var prev: Date? = nil
+        for day in days {
+            if let prev, cal.dateComponents([.day], from: prev, to: day).day == 1 { streak += 1 } else { streak = 1 }
+            best = max(best, streak); prev = day
+        }
+        stats.longestStreak = best
+        var byDay: [Date: Double] = [:]
+        for r in records {
+            byDay[cal.startOfDay(for: r.date), default: 0] += r.seconds
+            stats.hourSeconds[cal.component(.hour, from: r.date)] += r.seconds
+        }
+        if let peak = byDay.max(by: { $0.value < $1.value }) {
+            stats.peakDay = peak.key; stats.peakDaySeconds = peak.value
+        }
+        stats.peakHour = stats.hourSeconds.enumerated().max(by: { $0.element < $1.element })?.offset ?? 0
         return stats
     }
 
