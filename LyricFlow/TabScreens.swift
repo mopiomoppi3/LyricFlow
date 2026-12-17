@@ -1150,7 +1150,7 @@ struct ReplayStoryView: View {
                         .id(pageIndex)
                         .transition(.opacity)
                         .padding(.horizontal, 26)
-                        .padding(.top, 76)
+                        .padding(.top, 122)
                         .padding(.bottom, 96)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -1181,6 +1181,15 @@ struct ReplayStoryView: View {
                 )
                 controls
             }
+            // Pin to the screen size: without a fixed
+            // frame the children get an unspecified
+            // proposal, so oversized background shapes
+            // (the total page's 420pt ring, the top
+            // artist's scaledToFill jacket) widened the
+            // whole layout past the screen and pushed
+            // text and buttons off the right edge.
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
             .animation(.easeInOut(duration: 0.28), value: pageIndex)
         }
         .statusBarHidden(true)
@@ -1242,9 +1251,14 @@ struct ReplayStoryView: View {
                 Circle().stroke(Color.black.opacity(0.18),lineWidth:26).frame(width:420,height:420).offset(x:190,y:-300)
             }
         case .days:
+            // Flat cobalt poster with a cream ring and
+            // yellow stripes, instead of the teal
+            // gradient with a blurred mint blob.
             ZStack {
-                LinearGradient(colors:[Color(red:0.0,green:0.42,blue:0.36),Color(red:0.02,green:0.16,blue:0.22)],startPoint:.top,endPoint:.bottom)
-                Circle().fill(Color.mint.opacity(0.35)).frame(width:320,height:320).blur(radius:36).offset(x:-170,y:-280)
+                Color(red:0.04,green:0.24,blue:0.78)
+                Circle().stroke(Color(red:0.96,green:0.91,blue:0.82),lineWidth:20).frame(width:340,height:340).offset(x:180,y:-300)
+                VStack(alignment:.leading,spacing:10){ ForEach([230,150,190],id:\.self){w in Capsule().fill(Color(red:1.0,green:0.82,blue:0.10)).frame(width:CGFloat(w),height:11)} }
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomLeading).offset(x:-40,y:-110)
             }
         case .topArtist:
             ZStack {
@@ -1283,17 +1297,11 @@ struct ReplayStoryView: View {
     }
 
     private var controls: some View {
-        VStack {
-            ReplayProgressBars(model: progressModel, count: pages.count,
-                               pageIndex: pageIndex, chrome: chrome)
+        VStack(spacing: 8) {
+            // Close button sits above the progress
+            // bars, at the top right.
             HStack {
-                Text("Replay'\(String(format: "%02d", year % 100))")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(chrome.opacity(0.85))
                 Spacer()
-                Text("LyricFlow")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(chrome.opacity(0.85))
                 Button {
                     close()
                 } label: {
@@ -1306,7 +1314,18 @@ struct ReplayStoryView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.top, 10)
+            ReplayProgressBars(model: progressModel, count: pages.count,
+                               pageIndex: pageIndex, chrome: chrome)
+            HStack {
+                Text("Replay'\(String(format: "%02d", year % 100))")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(chrome.opacity(0.85))
+                Spacer()
+                Text("LyricFlow")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(chrome.opacity(0.85))
+            }
+            .padding(.top, 2)
             Spacer()
             HStack {
                 Text(pageIndex < pages.count - 1 ? "タップで次へ進みます" : "以上です")
@@ -1818,7 +1837,7 @@ struct ReplayStoryView: View {
             Text("\(stats.listeningDays)日も\n音楽と一緒でした").font(.system(size: 40, weight: .black)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.65).fixedSize(horizontal: false, vertical: true).modifier(reveal(0.06))
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 7), alignment: .leading, spacing: 8) {
                 ForEach(0..<min(max(stats.listeningDays, 1), 70), id: \.self) { i in
-                    Circle().fill(i % 5 == 0 ? Color.mint : Color.white.opacity(0.85)).frame(width: 22, height: 22)
+                    Circle().fill(i % 5 == 0 ? Color(red:1.0,green:0.82,blue:0.10) : Color.white.opacity(0.85)).frame(width: 22, height: 22)
                 }
             }.modifier(reveal(0.15))
             HStack(spacing: 12) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.27
+
+- Replay pages 2 and 4 (total time, top artist) no longer overflow the right edge: the story layout was never pinned to the screen size, so oversized background shapes (the total page's 420pt ring, the top artist's full-bleed jacket) widened the whole layout past the screen, cutting off the artist name, subtitle and the close/share buttons. The story is now fixed to the GeometryReader size and clipped, so text scales/wraps within the screen width. The close button moved above the progress bars (top right), with the Replay'26 / LyricFlow header below the bars. Page 3 (listening days) background changed from the teal gradient with a blurred mint blob to a flat cobalt poster with a cream ring and yellow stripes, and its dot accent is yellow to match.
+- リプレイの2ページ目（合計時間）と4ページ目（トップアーティスト）が右にはみ出すのを根本修正。ストーリーのレイアウトが画面サイズに固定されておらず、背景の大きな図形（合計時間ページの420ptの輪、トップアーティストの全画面ジャケ写）が全体の幅を画面より広げて、アーティスト名・説明文・閉じる／共有ボタンが右で切れていた。画面サイズに固定してクリップし、文字が画面幅の中で縮小・折り返しするようにした。閉じるボタンはプログレスバーの上（右上）に移動し、Replay'26／LyricFlowのヘッダーはバーの下にした。3ページ目（聴いた日）の背景は、緑のグラデーション＋ぼかしたミント色の円をやめ、コバルトブルーのフラットな地にクリーム色の輪と黄色のストライプに変更し、ドットのアクセントも黄色に合わせた。
+
 ## v16.26
 
 - PetitLyrics line-sync lyrics no longer vanish when the timings carry one extra trailing empty line (an end marker after the last sung line): 一生片想い / ガラクタ has 35 timings for 34 text lines, and the strict count check discarded the whole result, showing "No lyrics" even though PetitLyrics has the song. Only that trailing difference is reconciled now, and if timings ever cannot be zipped onto the words, the words are shown unsynced instead of nothing.
