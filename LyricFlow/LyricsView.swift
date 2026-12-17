@@ -691,12 +691,95 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
     return rows.isEmpty ? nil : rows
 }
 
+/// The user's space-break rule (2026-12-17): in a
+/// Japanese lyric line, a space (half- or full-width)
+/// with four or more characters after it is a line
+/// break — the row folds at that space and the space
+/// itself is dropped. Returns the first such break as
+/// the text before and after the space run, with their
+/// character offsets so syllable data can be sliced to
+/// match. Characters after the space are counted
+/// without whitespace, so further spaces do not pad
+/// the count. Nil when the line has no Japanese
+/// (kana or kanji) or no qualifying space.
+private func japaneseSpaceBreak(text: String) -> (before: String, after: String, beforeCount: Int, afterStart: Int)? {
+    let hasJapanese = text.unicodeScalars.contains { scalar in
+        switch scalar.value {
+        case 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xFF66...0xFF9D:
+            return true
+        default:
+            return false
+        }
+    }
+    guard hasJapanese else { return nil }
+    let chars = Array(text)
+    var i = 0
+    while i < chars.count {
+        guard chars[i] == " " || chars[i] == "　" else {
+            i += 1
+            continue
+        }
+        var j = i
+        while j < chars.count, chars[j] == " " || chars[j] == "　" {
+            j += 1
+        }
+        let before = String(chars[0..<i])
+        let after = String(chars[j..<chars.count])
+        if before.contains(where: { !$0.isWhitespace }),
+           after.filter({ !$0.isWhitespace }).count >= 4 {
+            return (before, after, i, j)
+        }
+        i = j
+    }
+    return nil
+}
+
+/// The syllables covering a character range of the
+/// line, for wrapping one side of a space break with
+/// its phrase data intact. A syllable straddling the
+/// break is clipped to the part inside the range.
+/// Nil when there is no syllable data or it does not
+/// tile the line text exactly.
+private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range: Range<Int>) -> [LyricSyllable]? {
+    guard let syllables, syllables.map({ $0.text }).joined() == text else { return nil }
+    var result: [LyricSyllable] = []
+    var offset = 0
+    for syllable in syllables {
+        let chars = Array(syllable.text)
+        let start = offset
+        let end = offset + chars.count
+        offset = end
+        let lo = max(start, range.lowerBound)
+        let hi = min(end, range.upperBound)
+        guard lo < hi else { continue }
+        var piece = syllable
+        piece.text = String(chars[(lo - start)..<(hi - start)])
+        result.append(piece)
+    }
+    return result.isEmpty ? nil : result
+}
+
 /// A lyric line's wrapped rows. With syllable data the
 /// rows break at phrase boundaries (see phraseSegments);
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
+    // Space-break rule first (see japaneseSpaceBreak):
+    // each side then wraps normally on its own, so a
+    // side that is still too wide folds as usual and a
+    // further qualifying space in it breaks again.
+    if let split = japaneseSpaceBreak(text: text) {
+        let beforeRows = wrappedRows(
+            text: split.before,
+            syllables: slicedSyllables(syllables, text: text, range: 0..<split.beforeCount),
+            maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
+        let afterRows = wrappedRows(
+            text: split.after,
+            syllables: slicedSyllables(syllables, text: text, range: split.afterStart..<text.count),
+            maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
+        return beforeRows + afterRows
+    }
     // The single-font fallback helpers keep the
     // line-level weight (the whole line at the bumped
     // weight when English-dominant, as before); the
@@ -2082,6 +2165,17 @@ struct InterludeDotsView: View {
     var timingOffset: Double = 0
 
     @State private var expanded: Bool = false
+    /// Wall-clock anchor for the pre-finale pulse: the
+    /// pulse time free-runs from this anchor at display
+    /// rate instead of sampling the player's clock each
+    /// frame, whose delivered values advance in coarse
+    /// steps — at the pulse's slow contraction speed
+    /// each step showed as a visible judder (the report:
+    /// every contraction but the last is choppy; the
+    /// finale moves fast enough to mask the steps, and
+    /// it keeps reading the raw live time untouched).
+    @State private var pulseAnchorPlayback: Double? = nil
+    @State private var pulseAnchorWall: Date? = nil
     @Environment(\.scenePhase) private var scenePhase
 
     private var now: Double { clock.currentTime + timingOffset }
@@ -2236,6 +2330,26 @@ struct InterludeDotsView: View {
         return 8 * s + (now >= finaleStart ? 0 : max(s - 1, 0) * 8) + finaleExtra
     }
 
+    /// The time the dots are drawn at. Before the finale
+    /// (and while playing) it is interpolated from the
+    /// wall-clock anchor, so the slow pulse contraction
+    /// advances evenly every frame; it never crosses
+    /// into the finale early. Inside the finale, or
+    /// while paused, the raw live time is used exactly
+    /// as before — the finale's movement is unchanged.
+    private func displayNow(live: Double, wall: Date) -> Double {
+        guard live < finaleStart, player.isPlaying,
+              let anchorPlayback = pulseAnchorPlayback,
+              let anchorWall = pulseAnchorWall else { return live }
+        let predicted = anchorPlayback + wall.timeIntervalSince(anchorWall)
+        return min(predicted, finaleStart)
+    }
+
+    private func reanchorPulse() {
+        pulseAnchorPlayback = player.livePlaybackTime() + timingOffset
+        pulseAnchorWall = Date()
+    }
+
     private func dotsRow(at liveNow: Double) -> some View {
         // Anchor on the centre the row has at maximum
         // swell (scale 1.6): as the dots grow and shrink
@@ -2245,11 +2359,31 @@ struct InterludeDotsView: View {
         let middleOffset: CGFloat = 8 - dotSpacing(at: liveNow)
         return HStack(spacing: dotSpacing(at: liveNow)) {
             ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 11, height: 11)
-                    .scaleEffect(dotScale(at: liveNow))
-                    .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                if liveNow >= finaleStart {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 11, height: 11)
+                        .scaleEffect(dotScale(at: liveNow))
+                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                } else {
+                    // Pre-finale only: draw the dot from a
+                    // 4x source scaled down, so the slow
+                    // contraction's edge antialiases evenly
+                    // instead of stepping pixel by pixel.
+                    // Same 11pt layout slot and same scale,
+                    // so geometry (and the middle dot's
+                    // centre) is identical; at the finale
+                    // boundary both paths draw an 11pt dot.
+                    Color.clear
+                        .frame(width: 11, height: 11)
+                        .overlay {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 44, height: 44)
+                                .scaleEffect(dotScale(at: liveNow) * 11 / 44)
+                        }
+                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                }
             }
         }
         .offset(x: middleOffset)
@@ -2271,8 +2405,8 @@ struct InterludeDotsView: View {
         // optimisation).
         Group {
             if scenePhase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-                    dotsRow(at: player.livePlaybackTime() + timingOffset)
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                    dotsRow(at: displayNow(live: player.livePlaybackTime() + timingOffset, wall: context.date))
                 }
             } else {
                 dotsRow(at: player.livePlaybackTime() + timingOffset)
@@ -2287,6 +2421,28 @@ struct InterludeDotsView: View {
         // visible rather than cut off.
         .onAppear {
             expanded = expandedTarget
+            reanchorPulse()
+        }
+        .onChange(of: player.isPlaying) { _, _ in
+            reanchorPulse()
+        }
+        .onChange(of: end) { _, _ in
+            reanchorPulse()
+        }
+        .onChange(of: clock.currentTime) { _, _ in
+            // A seek (or a long stall) puts the free-running
+            // pulse time far from the real position: snap
+            // the anchor back. Small drift is left alone —
+            // correcting it would reintroduce the steps.
+            guard let anchorPlayback = pulseAnchorPlayback,
+                  let anchorWall = pulseAnchorWall else {
+                reanchorPulse()
+                return
+            }
+            let predicted = anchorPlayback + Date().timeIntervalSince(anchorWall)
+            if abs(predicted - (player.livePlaybackTime() + timingOffset)) > 0.3 {
+                reanchorPulse()
+            }
         }
         .onChange(of: expandedTarget) { _, target in
             if collapseProgress != nil {

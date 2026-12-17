@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.8
+
+- Japanese lyric lines now break at a space when four or more characters follow it. Smoother interlude-dot contraction before the finale (finale unchanged).
+- 日本語の歌詞で、空白のあとに4文字以上あるときはその空白で改行するようにした。最後の収縮以外の3点ドットの収縮を滑らかにした（最後の収縮はそのまま）。
+
 ## v16.7
 
 - PetitLyrics synced lyrics implemented (line-sync, word-sync when served); smaller top-song title and artist text on the artist page.
