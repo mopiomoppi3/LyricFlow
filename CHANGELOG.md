@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.12
+
+- Repeat-one rebuilt: the end is now also detected from the playback clock near the track's end (some streams never post the end notification and just sit paused), and restarting seeks the same player item back to zero instead of resolving and downloading the track again.
+- リピート（1曲）を再構築。曲の終わり付近を再生クロックでも検知するようにし（終了通知が来ず末尾で止まるストリームがあるため）、再開は曲を取り直さず同じアイテムを先頭へシークする形にした。
+
 ## v16.11
 
 - Replay share sheet: the popup is now a compact height instead of full-screen, and the card preview shows on the first open (the sheet now presents only after the image has rendered).

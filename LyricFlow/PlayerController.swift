@@ -250,6 +250,9 @@ final class PlayerController: ObservableObject {
         return track.thumbnailURL
     }
     private var endObserver: NSObjectProtocol?
+    /// Guards repeat-one against the end notification
+    /// and the near-end clock check firing together.
+    private var lastRepeatRestartAt: Date?
     private weak var library: LibraryStore?
     // Listening-log accumulation for Replay: heard
     // seconds are batched and flushed to the library
@@ -298,6 +301,7 @@ final class PlayerController: ObservableObject {
                 self.updateAudioLevel()
                 self.updateCrossfade()
                 self.accumulateListenedTime(currentSeconds: time.seconds)
+                self.checkRepeatOneNearEnd(currentSeconds: time.seconds)
             }
         }
     }
@@ -462,13 +466,54 @@ final class PlayerController: ObservableObject {
     /// repeat-all, or hands over to the automix when
     /// autoplay is on. With all of those off, playback
     /// simply stops.
+    /// Repeat-one, checked from the clock as well as
+    /// the end notification: some streams never post
+    /// AVPlayerItemDidPlayToEndTime (the item just sits
+    /// at its end, paused), which is how repeat-one
+    /// kept failing. Restarting seeks the SAME item to
+    /// zero instead of resolving/downloading the track
+    /// again, so there is no network step to fail.
+    private func checkRepeatOneNearEnd(currentSeconds: Double) {
+        guard repeatMode == .one, duration > 10,
+              player.currentItem != nil,
+              currentSeconds.isFinite,
+              currentSeconds >= duration - 0.4 else { return }
+        restartForRepeatOne()
+    }
+
+    private func restartForRepeatOne() {
+        if let last = lastRepeatRestartAt, Date().timeIntervalSince(last) < 3 { return }
+        lastRepeatRestartAt = Date()
+        flushListenedTime()
+        lastTickSeconds = nil
+        if let currentTrack { library?.recordPlay(currentTrack) }
+        guard player.currentItem != nil else {
+            if let currentTrack { Task { await start(track: currentTrack, forceRestart: true) } }
+            return
+        }
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                guard let self else { return }
+                if finished {
+                    self.clock.update(0)
+                    self.player.play()
+                    self.isPlaying = true
+                    self.updateNowPlayingInfo()
+                } else if let track = self.currentTrack {
+                    await self.start(track: track, forceRestart: true)
+                }
+            }
+        }
+        // Play immediately too: a paused-at-end item
+        // sometimes reports the seek finished only
+        // after playback resumes.
+        player.play()
+        isPlaying = true
+    }
+
     private func handleTrackEnd() {
         if repeatMode == .one {
-            flushListenedTime()
-            if let currentTrack { library?.recordPlay(currentTrack) }
-            if let currentTrack {
-                Task { await start(track: currentTrack, forceRestart: true) }
-            }
+            restartForRepeatOne()
             return
         }
         if crossfadeEnabled { fadeInPending = true }
