@@ -766,24 +766,40 @@ private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range:
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     // AI break positions (Gemini, when configured):
-    // fold at the first suggested character offset,
-    // but only when the line actually needs to wrap
-    // at this width — a line that fits stays one row.
-    // Each side then wraps normally (further AI
-    // breaks and the space rule still apply inside).
-    if let aiBreak = aiBreaks.first(where: { $0 >= 2 && text.count - $0 >= 2 }) {
+    // the AI rows are FINAL — they are never fed back
+    // through the rule wrapping. That overlap was the
+    // bug behind the one-character orphan row
+    // (メリーゴーランドみたい / キ / ラキラ光って):
+    // the AI chose a break, then the old wrapping
+    // re-wrapped the too-wide side and stranded a
+    // single character. So an AI break set is used
+    // only when the line needs to wrap at this width
+    // AND every AI row already fits that width and is
+    // at least 3 characters; otherwise the whole set
+    // is ignored and the rule wrapping decides alone.
+    if !aiBreaks.isEmpty {
         let font = lyricUIFont(fontSize: fontSize, weightName: lyricWeightName(for: text, base: weightName))
         let effectiveWidth = max(maxWidth - 6, 1)
         let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
         if textWidth > effectiveWidth {
             let chars = Array(text)
-            let before = String(chars[0..<aiBreak]).trimmingCharacters(in: .whitespaces)
-            let after = String(chars[aiBreak..<chars.count]).trimmingCharacters(in: .whitespaces)
-            if !before.isEmpty, !after.isEmpty {
-                let rest = aiBreaks.filter { $0 > aiBreak }.map { $0 - aiBreak }
-                return wrappedRows(text: before, syllables: slicedSyllables(syllables, text: text, range: 0..<aiBreak), maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
-                    + wrappedRows(text: after, syllables: slicedSyllables(syllables, text: text, range: aiBreak..<text.count), maxWidth: maxWidth, fontSize: fontSize, weightName: weightName, aiBreaks: rest)
+            let offsets = Array(Set(aiBreaks)).sorted()
+            var rows: [String] = []
+            var valid = offsets.allSatisfy { $0 > 0 && $0 < chars.count }
+            if valid {
+                let bounds = [0] + offsets + [chars.count]
+                for i in 0..<(bounds.count - 1) {
+                    let row = String(chars[bounds[i]..<bounds[i + 1]])
+                        .trimmingCharacters(in: .whitespaces)
+                    let rowWidth = (row as NSString).size(withAttributes: [.font: font]).width
+                    if row.filter({ !$0.isWhitespace }).count < 3 || rowWidth > effectiveWidth {
+                        valid = false
+                        break
+                    }
+                    rows.append(row)
+                }
             }
+            if valid, rows.count > 1 { return rows }
         }
     }
     // Space-break rule first (see japaneseSpaceBreak):

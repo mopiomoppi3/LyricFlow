@@ -1801,7 +1801,7 @@ final class GeminiLineBreakClient {
     private var cacheFileURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return docs.appendingPathComponent("gemini-line-breaks.json")
+        return docs.appendingPathComponent("gemini-line-breaks-v2.json")
     }
 
     private func loadDiskCacheLocked() -> [String: [String: [Int]]] {
@@ -1848,13 +1848,16 @@ final class GeminiLineBreakClient {
         let joined = lines.map(\.text).joined(separator: "\n")
         let digest = SHA256.hash(data: Data(joined.utf8))
         let hash = digest.map { String(format: "%02x", $0) }.joined()
-        let key = track.videoId + "|" + hash
+        let key = "v2|" + track.videoId + "|" + hash
 
         lock.lock()
         if let hit = loadDiskCacheLocked()[key] {
             lock.unlock()
+            let texts = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text) })
             return Dictionary(uniqueKeysWithValues: hit.compactMap { k, v in
-                Int(k).map { ($0, v) }
+                guard let index = Int(k), let text = texts[index] else { return nil }
+                let valid = Self.validatedBreaks(text: text, offsets: v)
+                return valid.isEmpty ? nil : (index, valid)
             })
         }
         if let until = failureUntil[key], until > Date() {
@@ -1901,14 +1904,20 @@ final class GeminiLineBreakClient {
                                       candidates: [(index: Int, text: String)]) async -> ([Int: [Int]], Bool) {
         let listing = candidates.map { "\($0.index): \($0.text)" }.joined(separator: "\n")
         let prompt = """
-        You choose line-break positions for Japanese song lyrics shown in rows of about 12 characters.
-        For each numbered line below, decide where it should fold so each row is a natural phrase.
-        Rules:
+        You choose line-break positions for Japanese song lyrics shown in rows of about 11 characters.
+        For each numbered line below, decide where it should fold so every row is a natural, balanced phrase.
+        Hard rules (a break violating any of these is discarded):
         - A break position is the number of characters before the break, counting every character including spaces.
+        - Every resulting row must be 5 to 12 characters. Never make a row of 1-4 characters.
+        - Rows must be balanced: the longest row may be at most 1.8x the shortest row. For a 19-character line break near 9-10, not at 12-13.
         - Break at phrase boundaries. Never break immediately before a particle such as は, が, を, に, へ, と, も, の, で, て, から, まで, のに, けど.
-        - Both sides of a break must be at least 4 characters.
+        - Never split a word, and never split a repeated katakana word: キラキラ, ドキドキ, ワクワク must stay whole in one row.
         - One break for a line up to about 24 characters, two breaks only for longer lines.
-        - Omit a line entirely if it needs no break.
+        - Omit a line entirely if no break satisfies every rule.
+        Examples:
+        - Good: メリーゴーランドみたいに / キラキラ光って (break after に, repeated word intact, rows 12 and 7)
+        - Bad: メリーゴーランドみたいにキ / ラキラ光って (splits キラキラ)
+        - Bad: any break leaving a 1-2 character row such as キ on its own.
         Answer with JSON only, in exactly this shape: {"breaks":{"3":[9],"7":[8,17]}}
         Lines:
         \(listing)
@@ -1954,6 +1963,64 @@ final class GeminiLineBreakClient {
         return ([:], false)
     }
 
+
+    /// The model does not always obey the prompt
+    /// (it produced a one-character row by splitting
+    /// キラキラ), so every suggested break set is
+    /// checked here and rejected wholesale — falling
+    /// back to the built-in wrap rules — unless each
+    /// resulting row is 5...12 characters, rows are
+    /// balanced, and no repeated katakana word is
+    /// split. Rejecting the whole set matters: keeping
+    /// one break of a bad pair can orphan a character
+    /// when that side then wraps again.
+    static func validatedBreaks(text: String, offsets: [Int]) -> [Int] {
+        let chars = Array(text)
+        let sorted = Array(Set(offsets)).sorted()
+        guard !sorted.isEmpty, sorted.count <= 2 else { return [] }
+        let bounds = [0] + sorted + [chars.count]
+        var segments: [Int] = []
+        for i in 0..<(bounds.count - 1) {
+            let segment = chars[bounds[i]..<bounds[i + 1]]
+                .filter { !$0.isWhitespace }.count
+            guard (5...12).contains(segment) else { return [] }
+            segments.append(segment)
+        }
+        if let lo = segments.min(), let hi = segments.max(),
+           Double(hi) > Double(lo) * 1.8 { return [] }
+        for offset in sorted {
+            guard offset > 0, offset < chars.count else { return [] }
+            if splitsRepeatedKatakana(chars: chars, at: offset) { return [] }
+        }
+        return sorted
+    }
+
+    private static func isKatakana(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy {
+            (0x30A0...0x30FF).contains($0.value) || (0x31F0...0x31FF).contains($0.value)
+        }
+    }
+
+    /// True when the break falls inside a katakana run
+    /// built from a repeated 2- or 3-character unit
+    /// (キラキラ, ドキドキ, …), i.e. it would cut the
+    /// repeated word apart.
+    private static func splitsRepeatedKatakana(chars: [Character], at offset: Int) -> Bool {
+        guard isKatakana(chars[offset - 1]), isKatakana(chars[offset]) else { return false }
+        var start = offset - 1
+        while start > 0, isKatakana(chars[start - 1]) { start -= 1 }
+        var end = offset
+        while end + 1 < chars.count, isKatakana(chars[end + 1]) { end += 1 }
+        let run = Array(chars[start...end])
+        for period in [2, 3] where run.count >= period * 2 {
+            let unit = Array(run[0..<period])
+            var repeated = true
+            for i in run.indices where run[i] != unit[i % period] { repeated = false; break }
+            if repeated { return true }
+        }
+        return false
+    }
+
     private static func parseBreaks(data: Data, candidates: [(index: Int, text: String)]) -> [Int: [Int]]? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let responseCandidates = json["candidates"] as? [[String: Any]],
@@ -1969,16 +2036,12 @@ final class GeminiLineBreakClient {
         struct Answer: Decodable { var breaks: [String: [Int]] }
         guard let answerData = text.data(using: .utf8),
               let answer = try? JSONDecoder().decode(Answer.self, from: answerData) else { return nil }
-        let lengths = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text.count) })
+        let texts = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text) })
         var result: [Int: [Int]] = [:]
         for (key, offsets) in answer.breaks {
-            guard let index = Int(key), let length = lengths[index] else { continue }
-            var valid: [Int] = []
-            for offset in offsets.sorted() where offset >= 3 && length - offset >= 3 {
-                if let last = valid.last, offset - last < 6 { continue }
-                valid.append(offset)
-            }
-            if !valid.isEmpty { result[index] = Array(valid.prefix(2)) }
+            guard let index = Int(key), let text = texts[index] else { continue }
+            let valid = validatedBreaks(text: text, offsets: offsets)
+            if !valid.isEmpty { result[index] = valid }
         }
         return result
     }

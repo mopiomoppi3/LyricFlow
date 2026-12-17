@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.16
+
+- Gemini AI line breaks fixed: the AI rows are now final and are never re-wrapped by the built-in rules (that overlap stranded a one-character row, splitting キラキラ). Suggested breaks are validated before use — every row must be 5-12 characters, rows must be balanced, repeated katakana words must stay whole, and each AI row must already fit the lyric width — otherwise the whole suggestion is discarded and the built-in wrapping decides. The prompt now states these constraints with good/bad examples, and the break cache was versioned so previously cached bad breaks are discarded.
+- Geminiの改行AIを修正。AIの行は最終形として扱い、通常の改行ルールで再び折り返さないようにした（この重なりで「キラキラ」が割れて1文字だけの行ができていた）。提案された改行は使う前に検証し、各行が5〜12文字でバランスが取れ、繰り返しのカタカナ語が割れず、各行が歌詞の幅に収まる場合だけ採用する。そうでなければ提案全体を捨てて通常ルールで決める。プロンプトにも制約と良い例・悪い例を明記し、改行キャッシュのバージョンを上げて以前の悪いキャッシュを破棄した。
+
 ## v16.15
 
 - Replay redesigned: nine pages, each with its own layout and colours (intro collage, yellow total-minutes page, listening-days calendar with streak, full-bleed top artist, white best-5 chart, album shelf, listening-type page, peak-hour chart with most-played day, receipt-style summary), casual copy throughout, per-page BGM, progress and share kept.
