@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.24
+
+- Replay best-5 rows: song titles and artists no longer truncate early (カリス…, Supermar…) despite empty space beside them. The title column was sizing to the play-count bar's fixed width and the spacer was winning the remaining width; the column now takes the full remaining width with layout priority, and the play count is fixed-size so it never wraps (12回).
+- リプレイのベスト5で、横に空きがあるのに曲名やアーティスト名が途中で「…」になるのを修正。曲名の列が再生回数バーの固定幅に合わせて縮み、残りの幅をスペーサーが取っていた。列が残りの幅を全部使うようにし、回数表示は固定サイズにして折り返さないようにした。
+
 ## v16.23
 
 - Translation button colours swapped: the on/off colours were reversed compared with the lyrics button (off showed the pale disc with a dark glyph, like the lyrics button's active state). On is now the dark glyph on the paler disc and off is the white glyph on the fainter disc, matching the lyrics button's direction.

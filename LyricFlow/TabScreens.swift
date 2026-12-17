@@ -1860,12 +1860,11 @@ struct ReplayStoryView: View {
                         .foregroundStyle(index == 0 ? Color.red : Color.black.opacity(0.45)).frame(width: 36)
                     artwork(entry, size: index == 0 ? 72 : 54, radius: 10)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.title).font(index == 0 ? .title3.weight(.black) : .headline).foregroundStyle(.black).lineLimit(1).minimumScaleFactor(0.75)
-                        if !entry.subtitle.isEmpty { Text(entry.subtitle).font(.subheadline).foregroundStyle(Color.black.opacity(0.55)).lineLimit(1).minimumScaleFactor(0.75) }
+                        Text(entry.title).font(index == 0 ? .title3.weight(.black) : .headline).foregroundStyle(.black).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity, alignment: .leading)
+                        if !entry.subtitle.isEmpty { Text(entry.subtitle).font(.subheadline).foregroundStyle(Color.black.opacity(0.55)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity, alignment: .leading) }
                         Capsule().fill(Color.black.opacity(0.85)).frame(width: CGFloat(40 + entry.plays * 8 > 150 ? 150 : 40 + entry.plays * 8), height: 5)
-                    }
-                    Spacer()
-                    Text("\(entry.plays)回").font(.subheadline.weight(.black)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                    }.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+                    Text("\(entry.plays)回").font(.subheadline.weight(.black)).foregroundStyle(.black).lineLimit(1).fixedSize(horizontal: true, vertical: false).layoutPriority(2)
                 }.padding(10).background(index == 0 ? Color.yellow.opacity(0.55) : Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
                 .modifier(reveal(0.12 + Double(index) * 0.13))
             }
