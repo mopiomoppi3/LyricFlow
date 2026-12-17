@@ -13,6 +13,40 @@ struct ResolvedStream {
     let mimeType: String?
     let isHLS: Bool
     let loudnessDb: Double?
+    /// The length of the video actually being played
+    /// (videoDetails.lengthSeconds in the player
+    /// response), in seconds; 0 when the response
+    /// carried none. This is the ground truth for
+    /// the seek bar: the track's list metadata can
+    /// be missing or belong to a different version
+    /// (an MV track substituted with its album audio,
+    /// a Premium substitute), and AVPlayerItem can
+    /// report double or half the real length for
+    /// HE-AAC streams (the report: Yes! 東京, 3:40,
+    /// showed -1:49 — the item length halved).
+    let lengthSeconds: Double
+
+    static func lengthSeconds(from json: [String: Any]) -> Double {
+        let details = json["videoDetails"] as? [String: Any]
+        if let text = details?["lengthSeconds"] as? String,
+           let value = Double(text), value > 0 {
+            return value
+        }
+        if let value = (details?["lengthSeconds"] as? NSNumber)?.doubleValue, value > 0 {
+            return value
+        }
+        // Fall back to the chosen format's own
+        // approxDurationMs, the longest offered.
+        let streaming = json["streamingData"] as? [String: Any]
+        var formats: [[String: Any]] = []
+        if let f = streaming?["formats"] as? [[String: Any]] { formats += f }
+        if let f = streaming?["adaptiveFormats"] as? [[String: Any]] { formats += f }
+        let longest = formats.compactMap { format -> Double? in
+            if let text = format["approxDurationMs"] as? String { return Double(text) }
+            return (format["approxDurationMs"] as? NSNumber)?.doubleValue
+        }.max() ?? 0
+        return longest > 0 ? longest / 1000 : 0
+    }
 
     /// YouTube's own loudness-normalisation value for the
     /// track (playerConfig.audioConfig.loudnessDb): the gain
@@ -626,7 +660,7 @@ final class InnertubeClient {
                         components.queryItems = items
                         if let withToken = components.url { finalURL = withToken }
                     }
-                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json))
+                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json), lengthSeconds: ResolvedStream.lengthSeconds(from: json))
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
@@ -729,7 +763,7 @@ final class InnertubeClient {
         }
         if let picked = pickStream(from: json) {
             lastVisionOSNote = "visionOS: OK"
-            return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json))
+            return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json), lengthSeconds: ResolvedStream.lengthSeconds(from: json))
         }
         lastVisionOSNote = "visionOS: OK but no direct audio/mp4 URL - \(responseShapeNote(json))"
         return nil

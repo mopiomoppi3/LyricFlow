@@ -2409,45 +2409,61 @@ struct InterludeDotsView: View {
     }
 
     private func dotsRow(at liveNow: Double) -> some View {
-        // Anchor on the centre the row has at maximum
-        // swell (scale 1.6): as the dots grow and shrink
-        // the row shifts so that centre never moves.
-        // Anchor on the middle dot's centre at rest.
-        let s = dotScale(at: liveNow)
-        let middleOffset: CGFloat = 8 - dotSpacing(at: liveNow)
-        return HStack(spacing: dotSpacing(at: liveNow)) {
-            ForEach(0..<3, id: \.self) { i in
-                if liveNow >= finaleStart {
+        if liveNow >= finaleStart {
+            // Finale: exactly the original layout and
+            // movement (protected — spacing, scale and
+            // the middle dot's centre unchanged).
+            let s = dotScale(at: liveNow)
+            let middleOffset: CGFloat = 8 - dotSpacing(at: liveNow)
+            return AnyView(HStack(spacing: dotSpacing(at: liveNow)) {
+                ForEach(0..<3, id: \.self) { i in
                     Circle()
                         .fill(Color.white)
                         .frame(width: 11, height: 11)
                         .scaleEffect(dotScale(at: liveNow))
                         .opacity(0.35 + 0.65 * lit(i, at: liveNow))
-                } else {
-                    // Pre-finale only: draw the dot from a
-                    // 4x source scaled down, so the slow
-                    // contraction's edge antialiases evenly
-                    // instead of stepping pixel by pixel.
-                    // Same 11pt layout slot and same scale,
-                    // so geometry (and the middle dot's
-                    // centre) is identical; at the finale
-                    // boundary both paths draw an 11pt dot.
-                    Color.clear
-                        .frame(width: 11, height: 11)
-                        .overlay {
-                            Circle()
-                                .fill(Color.white)
-                                .frame(width: 44, height: 44)
-                                .scaleEffect(dotScale(at: liveNow) * 11 / 44)
-                        }
-                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
                 }
             }
+            .offset(x: middleOffset)
+            .animation(nil, value: s)
+            .padding(.leading, 12)
+            .frame(maxWidth: .infinity, alignment: .leading))
         }
-        .offset(x: middleOffset)
-        .animation(nil, value: s)
-        .padding(.leading, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Pre-finale: the same geometry (middle dot
+        // centre fixed, gaps breathing with the scale)
+        // drawn with transforms only, in a fixed-size
+        // slot. The old HStack re-ran layout every
+        // frame — spacing and offset are layout values,
+        // and at the contraction's slow speed each
+        // layout step landed on a whole point, so the
+        // shrink juddered (the report, again). Scale
+        // and offset are render transforms: they move
+        // sub-pixel and stay smooth. At the finale
+        // boundary the pulse is back at rest (scale 1,
+        // spacing 8), so both paths draw identical
+        // geometry and the hand-over is invisible.
+        let s = dotScale(at: liveNow)
+        let spacingNow = dotSpacing(at: liveNow)
+        // Centres matching the HStack geometry:
+        // middle fixed, sides breathing outward.
+        let centres: [CGFloat] = [25.5 - spacingNow, 36.5, 47.5 + spacingNow]
+        return AnyView(Color.clear
+            .frame(height: 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 11, height: 11)
+                            .scaleEffect(s)
+                            .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                            .offset(x: centres[i] - 5.5)
+                    }
+                }
+                .frame(width: 80, height: 11, alignment: .leading)
+            }
+            .transaction { $0.animation = nil })
     }
 
     var body: some View {
@@ -2462,8 +2478,8 @@ struct InterludeDotsView: View {
         // render one static frame (background
         // optimisation).
         Group {
-            if scenePhase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+            if scenePhase == .active, now >= start - 0.5, now <= finaleEnd + 0.5 {
+                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { context in
                     dotsRow(at: displayNow(live: player.livePlaybackTime() + timingOffset, wall: context.date))
                 }
             } else {

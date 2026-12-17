@@ -107,7 +107,7 @@ struct PlayerView: View {
                                 }
                             } else {
                                 let layout = artworkLayout(geo: geo)
-                                VStack(spacing: 0) {
+                                VStack(alignment: .center, spacing: 0) {
                                     Spacer().frame(height: 8)
                                     // A clear placeholder: the
                                     // artwork itself is the
@@ -121,6 +121,7 @@ struct PlayerView: View {
                                     titleBlock(track: track)
                                     Spacer().frame(height: layout.gapBottom)
                                 }
+                                .frame(maxWidth: .infinity)
                                 .gesture(dismissDrag)
                             }
                             }
@@ -526,6 +527,18 @@ struct PlayerView: View {
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
         .padding(.leading, inset)
         .padding(.top, 8)
+        // Span the whole region width so the leading
+        // inset is measured from the region's real
+        // leading edge: as a shrink-wrapped child of
+        // the top-leading ZStack, the artwork's
+        // position depended on the widest sibling,
+        // and it sat shifted left of centre (the
+        // report). With the container spanning the
+        // region, inset = (regionWidth - bigSize) / 2
+        // centres the big artwork exactly, and the
+        // small header artwork keeps that same
+        // corner.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
             // Tapping the small artwork returns to the

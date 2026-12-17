@@ -222,6 +222,10 @@ final class PlayerController: ObservableObject {
     private var usedDownloadFallback = false
     private var streamRetryCount = 0
     private var pendingRemoteURL: URL?
+    /// Length of the stream actually playing, from
+    /// the player response (see ResolvedStream).
+    /// 0 until a stream resolves.
+    private var streamLengthSeconds: Double = 0
     private var pendingMediaUA: String?
     private var artworkImage: UIImage?
     /// A small copy of the artwork for the player's
@@ -278,20 +282,37 @@ final class PlayerController: ObservableObject {
                 // controller: republish only on a real
                 // change, so the controller's observers
                 // are not churned twenty times a second.
-                // The track's own duration wins: downloaded
-                // direct streams can report a doubled item
-                // duration.
+                // The longest reliable duration wins.
+                // The player response's length for the
+                // video actually playing is ground
+                // truth; the track's list metadata can
+                // be missing or describe another
+                // version (MV vs album audio). The
+                // AVPlayerItem length is only a last
+                // resort and is taken as-is: halving it
+                // on the assumption of a doubled
+                // HE-AAC report is what made a 3:40
+                // song show -1:49. An item length near
+                // double a known length is the doubled
+                // report and is ignored; playback
+                // running past the shown duration
+                // extends it, so the bar never ends
+                // before the song does.
                 let trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
-                if trackDuration > 0 {
-                    if abs(trackDuration - self.duration) > 0.5 {
-                        self.duration = trackDuration
+                var best = max(self.streamLengthSeconds, trackDuration)
+                if let itemDuration = self.player.currentItem?.duration.seconds,
+                   itemDuration.isFinite, itemDuration > 0 {
+                    let doubledReport = best > 0 && abs(itemDuration - best * 2) < best * 0.1
+                    if !doubledReport {
+                        best = max(best, itemDuration)
                     }
-                } else if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
-                    // No metadata: HE-AAC/SBR may report double.
-                    let corrected = itemDuration / 2
-                    if abs(corrected - self.duration) > 0.5 {
-                        self.duration = corrected
-                    }
+                }
+                let live = time.seconds.isFinite ? time.seconds : 0
+                if live > best, live < best + 600 {
+                    best = live
+                }
+                if best > 0, abs(best - self.duration) > 0.5 {
+                    self.duration = best
                 }
                 let playingNow = self.player.timeControlStatus == .playing
                 if playingNow != self.isPlaying {
@@ -647,6 +668,7 @@ final class PlayerController: ObservableObject {
         dominantColor = .black
         usedDownloadFallback = false
         pendingRemoteURL = nil
+        streamLengthSeconds = 0
         pendingMediaUA = nil
         // Artwork (and with it the player's background colour) loads
         // independently of the stream, so the player never sits on black
@@ -674,6 +696,13 @@ final class PlayerController: ObservableObject {
                 resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
             }
             currentLoudnessDb = resolved.loudnessDb
+            if resolved.lengthSeconds > 0 {
+                streamLengthSeconds = resolved.lengthSeconds
+                if abs(resolved.lengthSeconds - duration) > 0.5 {
+                    AppLog.log("曲長: ストリーム実長 \(Int(resolved.lengthSeconds))s (メタデータ \(track.durationSeconds)s)")
+                    duration = resolved.lengthSeconds
+                }
+            }
             pendingRemoteURL = resolved.url
             pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel)
             // Download-first with the minting client's user agent:

@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.22
+
+- Song duration no longer shows half the real length (Yes! 東京, 3:40, showed -1:49): when the track's list metadata was missing, the AVPlayerItem length was halved on the assumption of a doubled HE-AAC report. The player response's own length for the video actually playing (videoDetails.lengthSeconds, falling back to the format's approxDurationMs) is now carried through and wins, the item length is taken as-is only as a last resort (a near-double of a known length is still ignored as the doubled report), and playback running past the shown duration extends it.
+- 曲の長さが実際の半分になるバグを修正（Yes! 東京は3:40なのに-1:49と表示されていた）。曲一覧のメタデータがないとき、再生アイテムの長さを「倍に報告されているはず」と半分にしていたのが原因。実際に再生している動画の長さをプレイヤーレスポンスから取得して優先し、アイテムの長さは最後の手段としてそのまま使う（既知の長さのほぼ倍のときだけ倍報告として無視）。再生が表示の長さを超えたら表示も延びる。
+- Interlude dots: the pre-finale contraction is drawn with render transforms in a fixed slot instead of re-running HStack layout every frame, whose whole-point steps made the slow shrink judder; the timeline also only runs while a dots window is live. The finale contraction's spacing and movement are untouched, and both paths draw identical geometry at the hand-over.
+- 間奏の3点ドット、最後の大きな収縮より前の収縮がカクカクするのを修正。毎フレームレイアウトを計算し直す形をやめ、固定枠の中で変形だけで描くようにした。最後の収縮の間隔と動きはそのまま。
+- Player artwork centred: the artwork view now spans the region width so its inset is measured from the region's real leading edge instead of depending on the widest sibling in the top-leading stack, which left it shifted left of centre; the small lyrics-header artwork keeps the same corner.
+- プレイヤーのジャケ写が左に寄っていたのを中央に直した。歌詞モードの小さいジャケ写の位置はそのまま。
+
 ## v16.21
 
 - Replay intro page recoloured: the purple/blue gradient (the palette every AI mockup reaches for) is gone, replaced with a flat cream-paper, black-ink and red-accent poster look; layout, collage and copy unchanged. Each story page now stays for 8.5 seconds instead of 5.5. Chrome and the share-card footer switch to black on the light page.
