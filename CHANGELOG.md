@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.31
+
+- Replay story layout pinned for real: background, page content and controls now each report exactly the screen size. Oversized background shapes (the total page's ring, the top artist's full-bleed jacket) were still widening the layout past the screen despite the outer frame, so page text slid left (the top-artist page worst) and the close/share buttons and progress bars landed in a different place on every page. All pages now share one identical controls position, and the share card gets the same exact-frame treatment.
+- The story is edge to edge: the white bands at the top and bottom are gone (the layout now ignores the safe area, with the controls padded clear of the island and home indicator).
+- Replay intro page: the background pattern is removed entirely — plain cream paper. The red circle, black ring and red bars kept crossing the text wherever they were moved (the ring through こんな感じでした, a bar through 準備はいいですか) and made it hard to read; the artwork collage carries the colour.
+- リプレイのレイアウトを本当に固定した。背景・ページ本文・ボタン類がそれぞれ画面サイズちょうどを報告するようにした。合計時間ページの輪やトップアーティストの全画面ジャケ写など大きな背景図形が、外側の枠があってもレイアウト幅を画面より広げていて、本文が左にずれ（トップアーティストが一番ひどかった）、閉じる／共有ボタンやプログレスバーの位置がページごとに変わっていた。全ページでボタン類の位置が同じになり、共有カードも同じ固定にした。
+- 上下の白い空白を無くして画面いっぱいに表示するようにした（セーフエリアを無視し、ボタン類は島とホームインジケータに被らない余白にした）。
+- リプレイ最初のページの背景の模様を全部外して、クリーム色の無地にした。赤い円・黒い輪・赤いバーはどこへ移しても文字に重なって（輪が「こんな感じでした」、バーが「準備はいいですか」を横切っていた）読みづらかったため。色はジャケ写コラージュが担う。
+
 ## v16.30
 
 - Home tab icon now uses the official glyph, supplied as the HomeIcon template image (the symbol itself is private, so it cannot be referenced by name). It is trimmed of any transparent margin and drawn at the same 23pt glyph height as the other tab icons, in both the native and legacy tab bars; the previous hand-drawn vector house remains only as a fallback if the asset is missing.

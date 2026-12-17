@@ -1143,19 +1143,36 @@ struct ReplayStoryView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                ZStack {
-                    background
-                    pageContent(page)
-                        .id(pageIndex)
-                        .transition(.opacity)
-                        .padding(.horizontal, 26)
-                        .padding(.top, 122)
-                        .padding(.bottom, 96)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .contentShape(Rectangle())
-                .gesture(
+            // Every layer reports exactly the screen
+            // size. A plain .frame on the outer ZStack
+            // was not enough: oversized background
+            // shapes (the total page's 420pt ring, the
+            // top artist's scaledToFill jacket) still
+            // reported a wider layout size, so the
+            // ZStack grew past the screen and centred
+            // itself — page text slid left and the
+            // controls landed in a different place on
+            // every page. Exact frames on background,
+            // page and controls keep all three pinned
+            // to the same rectangle on every page.
+            ZStack(alignment: .topLeading) {
+                background
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                pageContent(page)
+                    .id(pageIndex)
+                    .transition(.opacity)
+                    .padding(.horizontal, 26)
+                    .padding(.top, 122)
+                    .padding(.bottom, 96)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                controls
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(
                 SpatialTapGesture()
                     .onEnded { value in
                         if value.location.x < geo.size.width * 0.32 {
@@ -1178,20 +1195,14 @@ struct ReplayStoryView: View {
                             close()
                         }
                     }
-                )
-                controls
-            }
-            // Pin to the screen size: without a fixed
-            // frame the children get an unspecified
-            // proposal, so oversized background shapes
-            // (the total page's 420pt ring, the top
-            // artist's scaledToFill jacket) widened the
-            // whole layout past the screen and pushed
-            // text and buttons off the right edge.
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
+            )
             .animation(.easeInOut(duration: 0.28), value: pageIndex)
         }
+        // Edge to edge: without this the reader is
+        // inset by the safe area and the clipped
+        // story left white bands at the top and
+        // bottom of the screen.
+        .ignoresSafeArea()
         .statusBarHidden(true)
         .onAppear { if frozenStats == nil { frozenStats = stats }; if frozenPages == nil { frozenPages = pages } }
         .onDisappear { stopBGM() }
@@ -1226,7 +1237,6 @@ struct ReplayStoryView: View {
         backgroundContent(for: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .ignoresSafeArea()
             .animation(.easeInOut(duration: 0.35), value: pageIndex)
     }
 
@@ -1234,30 +1244,15 @@ struct ReplayStoryView: View {
     private func backgroundContent(for page: Page) -> some View {
         switch page {
         case .intro:
-            // Cream paper, black ink, one red accent:
-            // a flat poster palette instead of the
-            // purple/blue gradient every AI mockup uses.
-            // Decorations are positioned by height
-            // fraction, not centre offsets: the ring
-            // and red bars used to sit in the bottom
-            // text band, striking through the closing
-            // line. The ring now peeks out from behind
-            // the collage on the left and the bars sit
-            // in the gap between collage and text on
-            // the right, clear of the text, the tap
-            // caption and the share button at both
-            // full-screen and share-card sizes.
-            GeometryReader { geo in
-                ZStack {
-                    Color(red:0.96,green:0.91,blue:0.82)
-                    Circle().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:300,height:300).offset(x:170,y:-280)
-                    Circle().stroke(Color.black,lineWidth:22).frame(width:340,height:340)
-                        .position(x:-geo.size.width * 0.18,y:geo.size.height * 0.60)
-                    VStack(alignment:.leading,spacing:10){ ForEach([210,140,180,96],id:\.self){w in Capsule().fill(Color(red:0.85,green:0.16,blue:0.12)).frame(width:CGFloat(w),height:11)} }
-                        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
-                        .offset(x:50,y:geo.size.height * 0.72)
-                }
-            }
+            // Plain cream paper, black ink. The red
+            // circle, black ring and red bars are gone
+            // entirely: wherever they were moved, some
+            // part of the pattern still crossed the
+            // text (the ring through こんな感じでした,
+            // a bar through 準備はいいですか) and made
+            // it hard to read. The artwork collage
+            // carries the colour on this page.
+            Color(red:0.96,green:0.91,blue:0.82)
         case .total:
             ZStack {
                 Color(red:1.0,green:0.82,blue:0.10)
@@ -1360,8 +1355,8 @@ struct ReplayStoryView: View {
             }
         }
         .padding(.horizontal, 22)
-        .padding(.top, 14)
-        .padding(.bottom, 24)
+        .padding(.top, 18)
+        .padding(.bottom, 30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -1637,11 +1632,17 @@ struct ReplayStoryView: View {
         displayedMinutes = Int(stats.totalSeconds) / 60
         forceRevealForShare = true
         defer { forceRevealForShare = false }
-        let card = ZStack {
+        let card = ZStack(alignment: .topLeading) {
+            // Exact frames, same as the story: an
+            // oversized background shape otherwise
+            // widens the card layout and shifts the
+            // page text left in the rendered image.
             backgroundContent(for: page)
+                .frame(width: 360, height: 640)
+                .clipped()
             pageContent(page)
                 .padding(30)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: 360, height: 640, alignment: .topLeading)
             VStack {
                 Spacer()
                 Text("LyricFlow Replay \(String(year))")
@@ -1649,6 +1650,7 @@ struct ReplayStoryView: View {
                     .foregroundStyle(isLightPage ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
                     .padding(.bottom, 20)
             }
+            .frame(width: 360, height: 640)
         }
         .frame(width: 360, height: 640)
         .clipped()
