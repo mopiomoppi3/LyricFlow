@@ -1941,7 +1941,7 @@ struct ReplayStoryView: View {
         let artistHeavy = stats.artistCount > 0 && (stats.topArtists.first?.seconds ?? 0) > stats.totalSeconds * 0.4
         return VStack(alignment: .leading, spacing: 16) {
             chip("あなたの聴き方").modifier(reveal())
-            Text(artistHeavy ? "推し集中タイプ" : (repeatHeavy ? "リピート職人タイプ" : "いろいろ開拓タイプ"))
+            Text(artistHeavy ? "推し集中\nタイプ" : (repeatHeavy ? "リピート職人\nタイプ" : "いろいろ開拓\nタイプ"))
                 .font(.system(size: 42, weight: .black)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).modifier(reveal(0.08))
             Text(artistHeavy ? "好きなアーティストをとことん聴く感じですね" : (repeatHeavy ? "気に入った曲を何回も聴くタイプですね" : "新しい曲にもどんどん行くタイプですね"))
                 .font(.title3.weight(.bold)).foregroundStyle(Color.white.opacity(0.92)).lineLimit(3).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true).modifier(reveal(0.2))

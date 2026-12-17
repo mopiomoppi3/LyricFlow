@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.33
+
+- Replay listening-type headline now breaks before タイプ (推し集中／リピート職人／いろいろ開拓 on the first line, タイプ on the second), instead of wrapping mid-word as タ／イプ.
+- リプレイの聴き方ページの見出しを「タイプ」の前で改行するようにした（推し集中／リピート職人／いろいろ開拓が1行目、タイプが2行目）。タ／イプと単語の途中で切れていたのを修正。
+
 ## v16.32
 
 - Radio tab no longer sits blank white under its title. YouTube Music's official mixes no longer carry ミックス in their titles (EDM ワークアウト, ジャズ フォーカス, J-Pop ドライブ), and エネルギーミックス as a featured-playlist search returns nothing at all, so filtering results to titles containing both the category and ミックス dropped every playlist. Categories now search the plain category word and keep the official YouTube Music playlists that come back (chart playlists excluded); Your Mixes still only appears when personal mixes actually come back. Verified against the live search: every category now returns 8–10 official playlists.
