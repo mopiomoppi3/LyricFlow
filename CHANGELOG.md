@@ -1,5 +1,12 @@
 # Changelog
 
+## v16.32
+
+- Radio tab no longer sits blank white under its title. YouTube Music's official mixes no longer carry ミックス in their titles (EDM ワークアウト, ジャズ フォーカス, J-Pop ドライブ), and エネルギーミックス as a featured-playlist search returns nothing at all, so filtering results to titles containing both the category and ミックス dropped every playlist. Categories now search the plain category word and keep the official YouTube Music playlists that come back (chart playlists excluded); Your Mixes still only appears when personal mixes actually come back. Verified against the live search: every category now returns 8–10 official playlists.
+- The tab also shows its state now: a loading row while the sections fetch (in parallel instead of six sequential searches), and if nothing loads, the reason plus a もう一度読み込む retry button (pull to refresh works too) instead of an empty white screen. A failed request is no longer indistinguishable from an empty result.
+- ラジオタブがタイトルだけの真っ白になっていたのを修正。公式ミックスの名前から「ミックス」が消えていて（EDM ワークアウト、ジャズ フォーカス、J-Pop ドライブなど）、「エネルギーミックス」の公式プレイリスト検索は結果ゼロだったため、カテゴリ名と「ミックス」の両方を含むタイトルだけに絞る処理で全部落ちていた。カテゴリ名だけで検索して、返ってきた公式プレイリストをそのまま出すようにした（チャートのプレイリストは除外）。Your Mixesは個人ミックスが実際に返ってきたときだけ表示。実APIで確認済みで、全カテゴリ8〜10件返る。
+- 状態表示も追加。読み込み中は表示を出し（6件の逐次検索を並行取得に変更）、何も読み込めなかったときは理由と「もう一度読み込む」ボタンを出す（引っ張って更新も可）。取得失敗と結果ゼロが区別できない作りも直した。
+
 ## v16.31
 
 - Replay story layout pinned for real: background, page content and controls now each report exactly the screen size. Oversized background shapes (the total page's ring, the top artist's full-bleed jacket) were still widening the layout past the screen despite the outer frame, so page text slid left (the top-artist page worst) and the close/share buttons and progress bars landed in a different place on every page. All pages now share one identical controls position, and the share card gets the same exact-frame treatment.

@@ -3886,7 +3886,7 @@ struct GenrePageView: View {
         .navigationTitle(category.label)
         .navigationBarTitleDisplayMode(.large)
         .task {
-            playlists = await InnertubeClient.shared.genrePlaylists(query: category.query, tokens: category.tokens)
+            playlists = (try? await InnertubeClient.shared.genrePlaylists(query: category.query, tokens: category.tokens)) ?? []
             // The top 曲 section shows the genre's famous /
             // currently-trending songs (the
             // request): the tracks of the genre's top
@@ -4844,11 +4844,53 @@ struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @State private var sections: [(String, [ReleaseItem])] = []
-    private let queries = ["ワークアウトミックス", "エネルギーミックス", "チルミックス", "ドライブミックス", "フォーカスミックス"]
+    @State private var isLoading = true
+    @State private var loadError: String?
+    @State private var loadAttempt = 0
+    // Section title, search query. The query is the plain
+    // category word, not "…ミックス": YouTube Music's
+    // official mixes no longer carry ミックス in their
+    // titles (EDM ワークアウト, ジャズ フォーカス,
+    // J-Pop ドライブ…), and エネルギーミックス as a
+    // featured-playlist search returns nothing at all.
+    // Filtering the results to titles containing both the
+    // category and ミックス therefore dropped every
+    // single playlist and left the tab blank white.
+    private let categories: [(String, String)] = [
+        ("ワークアウトミックス", "ワークアウト"),
+        ("エネルギーミックス", "エネルギー"),
+        ("チルミックス", "チル"),
+        ("ドライブミックス", "ドライブ"),
+        ("フォーカスミックス", "フォーカス")
+    ]
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 Text("ラジオ").font(.largeTitle.weight(.bold)).foregroundStyle(.primary)
+                if isLoading && sections.isEmpty {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("ミックスを読み込んでいます")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 24)
+                } else if sections.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(loadError == nil ? "ミックスが見つかりませんでした" : "ミックスを読み込めませんでした")
+                            .font(.headline)
+                        if let loadError {
+                            Text(loadError)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("もう一度読み込む") {
+                            loadAttempt += 1
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding(.top, 24)
+                }
                 ForEach(sections, id: \.0) { section in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(section.0).font(.title3.bold())
@@ -4887,21 +4929,69 @@ struct RadioView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task {
-            var loaded: [(String, [ReleaseItem])] = []
-            let mine = await InnertubeClient.shared.genrePlaylists(query: "マイ ミックス", tokens: [])
-            let myFiltered = mine.filter { $0.title.contains("マイ") && $0.title.contains("ミックス") }
-            if !myFiltered.isEmpty { loaded.append(("Your Mixes", myFiltered)) }
-            for query in queries {
-                let base = query.replacingOccurrences(of: "ミックス", with: "")
-                let items = await InnertubeClient.shared.genrePlaylists(query: query, tokens: [])
-                let filtered = items.filter {
-                    let t = $0.title.replacingOccurrences(of: " ", with: "")
-                    return t.contains(base) && t.contains("ミックス")
-                }
-                if !filtered.isEmpty { loaded.append((query, filtered)) }
-            }
-            sections = loaded
+        .refreshable {
+            loadAttempt += 1
         }
+        .task(id: loadAttempt) {
+            await load()
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        loadError = nil
+        // Fetch every section in parallel: six sequential
+        // searches left the tab blank for as long as the
+        // slowest chain took, with no loading state.
+        // Index 0 is Your Mixes, then the categories in
+        // order, so the sections keep their order whatever
+        // finishes first.
+        let queries = ["マイ ミックス"] + categories.map { $0.1 }
+        var results: [Int: [ReleaseItem]] = [:]
+        var firstError: String?
+        await withTaskGroup(of: (Int, Result<[ReleaseItem], Error>).self) { group in
+            for (index, query) in queries.enumerated() {
+                group.addTask {
+                    do {
+                        return (index, .success(try await InnertubeClient.shared.genrePlaylists(query: query, tokens: [])))
+                    } catch {
+                        return (index, .failure(error))
+                    }
+                }
+            }
+            for await (index, result) in group {
+                switch result {
+                case .success(let items):
+                    results[index] = items
+                case .failure(let error):
+                    if firstError == nil {
+                        firstError = error.localizedDescription
+                    }
+                }
+            }
+        }
+        if Task.isCancelled { return }
+        var loaded: [(String, [ReleaseItem])] = []
+        // Your Mixes only when the account actually gets
+        // personal mixes back; never substitute other
+        // people's playlists or chart playlists for them.
+        let mine = (results[0] ?? []).filter {
+            $0.title.contains("マイ") && $0.title.contains("ミックス")
+        }
+        if !mine.isEmpty { loaded.append(("Your Mixes", mine)) }
+        for (offset, category) in categories.enumerated() {
+            // Official YouTube Music playlists only; the
+            // chart playlists (YouTube チャート) that the
+            // featured search mixes in are not mixes.
+            let items = (results[offset + 1] ?? []).filter {
+                $0.subtitle.contains("YouTube Music")
+            }
+            if !items.isEmpty { loaded.append((category.0, items)) }
+        }
+        sections = loaded
+        // An error only surfaces when nothing loaded at
+        // all; a partial result is shown as-is.
+        loadError = loaded.isEmpty ? firstError : nil
+        isLoading = false
     }
 }

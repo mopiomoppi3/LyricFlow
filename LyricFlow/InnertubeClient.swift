@@ -1183,11 +1183,15 @@ final class InnertubeClient {
     /// Official playlists for a genre (the featured-playlist
     /// search): browse id, title, byline and artwork for
     /// each — the genre page's おすすめの再生リスト row.
-    func genrePlaylists(query: String, tokens: [String]) async -> [ReleaseItem] {
+    func genrePlaylists(query: String, tokens: [String]) async throws -> [ReleaseItem] {
         var body = webRemixContext()
         body["query"] = query
         body["params"] = "EgWKAQI4AWoKEAoQAxAEEAUQCg==" // featured (official) playlists
-        guard let json = try? await post(path: "search", body: body) else { return [] }
+        // Throw instead of returning []: a failed request
+        // and a genuinely empty result used to look the
+        // same, so the radio tab sat blank white with no
+        // error and no way to retry.
+        let json = try await post(path: "search", body: body)
         var renderers: [[String: Any]] = []
         collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
         var items: [ReleaseItem] = []
