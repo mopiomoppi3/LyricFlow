@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.10
+
+- Replay story BGM: the year's top song plays quietly on a separate player (main queue and play log untouched; main playback pauses and resumes). Fixed progress bars still animating after skipping a page. Story text is now in a polite tone, and rounded font is kept only for the big minutes number.
+- リプレイのストーリーにBGMを追加。今年一番聴いた曲を別のプレイヤーで小さく再生する（メインのキューと再生記録には影響なし。再生中だった曲は一時停止して閉じると再開）。ページを飛ばしたあと前のプログレスバーが動き続ける問題を修正。ストーリーの文言を丁寧な言い方にし、丸みのあるフォントは大きな分数の数字だけにした。
+
 ## v16.9
 
 - LyricFlow Replay: a large Replay card in the home pickup section opens a full-screen yearly story (intro, total listening time, top artist, top songs, top albums, summary) with progress bars, tap/swipe navigation, plenty of haptics, and a share button that renders the current page as a card image to save or share. Lyrics background: highly saturated artwork colours of any hue are soft-capped and lyrics mode sits slightly darker, without desaturating less saturated colours. When the highlight moves to the composer credits, the last lyric line's highlight clears (size and sharpness unchanged). The interlude dots' finale contraction starts slightly later so there is no gap before the next lyric (spacing and movement unchanged). Optional Gemini Flash-Lite AI line breaks for long Japanese lyric lines (API key and model name in Settings, one request per song, cached on disk, built-in rules when unavailable). Lyrics stay loaded when the player is closed and reopened. Search genre cards take their background colour from the genre playlist's artwork, cached until the artwork changes.

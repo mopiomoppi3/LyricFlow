@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CoreImage
+import AVFoundation
 
 // MARK: - Home tab
 
@@ -1072,11 +1073,13 @@ enum ReplayHaptics {
 /// image. LyricFlow's own naming and colours —
 /// artwork-derived indigo/teal gradients with
 /// lyric-line bars — rather than a copy of another
-/// app's Replay. No BGM: starting the top song
-/// would replace the current queue and log a play,
-/// so playback is left untouched.
+/// app's Replay. BGM is the top song on a separate
+/// AVPlayer at low volume, so the main queue and
+/// play log are untouched; main playback pauses
+/// while the story is open and resumes after.
 struct ReplayStoryView: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
 
     private enum Page {
@@ -1093,6 +1096,8 @@ struct ReplayStoryView: View {
     @State private var showShareSheet = false
     @State private var showActivity = false
     @State private var saved = false
+    @State private var bgmPlayer: AVPlayer?
+    @State private var resumeMainPlayback = false
 
     private let pageDuration: Double = 5.5
 
@@ -1157,6 +1162,8 @@ struct ReplayStoryView: View {
             }
         }
         .statusBarHidden(true)
+        .task { await startBGM() }
+        .onDisappear { stopBGM() }
         .task { await preloadImages() }
         .task(id: pageIndex) { await runPage() }
         .sheet(isPresented: $showShareSheet) { shareSheet }
@@ -1222,7 +1229,7 @@ struct ReplayStoryView: View {
             .padding(.top, 10)
             Spacer()
             HStack {
-                Text(pageIndex < pages.count - 1 ? "タップで次へ" : "最後のページ")
+                Text(pageIndex < pages.count - 1 ? "タップして次へ" : "最後のページです")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Color.white.opacity(0.65))
                 Spacer()
@@ -1253,11 +1260,17 @@ struct ReplayStoryView: View {
     // MARK: Navigation and timing
 
     private func runPage() async {
-        progress = 0
+        // Reset without animation: an animated
+        // progress value kept interpolating after a
+        // skip, so the previous page's bar looked
+        // like it was still moving. Progress is now
+        // stepped by the timer below, never animated.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { progress = 0 }
         revealed = false
         displayedMinutes = 0
         let current = pageIndex
-        withAnimation(.linear(duration: pageDuration)) { progress = 1 }
         try? await Task.sleep(nanoseconds: 180_000_000)
         guard !Task.isCancelled, pageIndex == current else { return }
         withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) { revealed = true }
@@ -1266,16 +1279,22 @@ struct ReplayStoryView: View {
                 displayedMinutes = Int(stats.totalSeconds) / 60
             }
         }
-        await revealHaptics(for: page)
-        // Wait out the rest of the page, pausing while
-        // the share sheet is up.
+        Task { await revealHaptics(for: page) }
+        // Step the current page's bar explicitly,
+        // pausing while the share sheet is up.
+        // Completed bars stay full and future bars
+        // empty via fill(for:); only this page moves.
         var waited = 0.2
         while waited < pageDuration {
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            try? await Task.sleep(nanoseconds: 50_000_000)
             guard !Task.isCancelled, pageIndex == current else { return }
-            if !showShareSheet && !showActivity { waited += 0.2 }
+            if !showShareSheet && !showActivity {
+                waited += 0.05
+                progress = min(1, waited / pageDuration)
+            }
         }
         guard pageIndex == current else { return }
+        progress = 1
         advance(auto: true)
     }
 
@@ -1322,6 +1341,7 @@ struct ReplayStoryView: View {
         }
         ReplayHaptics.impact(.light, intensity: 0.55 + CGFloat(pageIndex) * 0.09)
         revealed = false
+        progress = 0
         pageIndex += 1
     }
 
@@ -1332,12 +1352,57 @@ struct ReplayStoryView: View {
         }
         ReplayHaptics.impact(.soft, intensity: 0.75)
         revealed = false
+        progress = 0
         pageIndex -= 1
     }
 
     private func close() {
         ReplayHaptics.impact(.soft, intensity: 0.8)
+        stopBGM()
         dismiss()
+    }
+
+    // MARK: BGM
+
+    /// Plays the year's top song quietly on its own
+    /// AVPlayer. The main player's queue, position
+    /// and play log are untouched; if music was
+    /// playing it pauses for the story and resumes
+    /// on close.
+    private func startBGM() async {
+        guard bgmPlayer == nil,
+              let videoId = stats.topSongs.first?.record.videoId,
+              !videoId.isEmpty else { return }
+        if player.isPlaying {
+            resumeMainPlayback = true
+            player.pause()
+        }
+        guard let stream = try? await InnertubeClient.shared.streamURL(videoId: videoId),
+              !Task.isCancelled else { return }
+        let item = AVPlayerItem(url: stream.url)
+        let bgm = AVPlayer(playerItem: item)
+        bgm.volume = 0
+        bgmPlayer = bgm
+        // Start a little in, past most intros.
+        await bgm.seek(to: CMTime(seconds: 20, preferredTimescale: 600),
+                       toleranceBefore: .zero, toleranceAfter: .zero)
+        bgm.play()
+        // Fade in to a low BGM level.
+        for step in 1...10 {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard bgmPlayer === bgm else { return }
+            bgm.volume = Float(step) * 0.035
+        }
+    }
+
+    private func stopBGM() {
+        bgmPlayer?.pause()
+        bgmPlayer?.replaceCurrentItem(with: nil)
+        bgmPlayer = nil
+        if resumeMainPlayback {
+            resumeMainPlayback = false
+            player.play()
+        }
     }
 
     // MARK: Share
@@ -1383,7 +1448,7 @@ struct ReplayStoryView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
             }
             if saved {
-                Text("保存したよ")
+                Text("保存しました")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -1517,7 +1582,7 @@ struct ReplayStoryView: View {
                 .foregroundStyle(Color.white.opacity(0.8))
                 .modifier(reveal())
             Text("\(String(year))年の\nあなたの音楽")
-                .font(.system(size: 46, weight: .heavy, design: .rounded))
+                .font(.system(size: 46, weight: .heavy))
                 .foregroundStyle(.white)
                 .modifier(reveal(0.08))
             HStack(spacing: -18) {
@@ -1529,7 +1594,7 @@ struct ReplayStoryView: View {
                 }
             }
             .padding(.top, 8)
-            Text("歌詞と一緒に振り返ろう")
+            Text("歌詞と一緒に振り返りましょう")
                 .font(.title3.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.85))
                 .modifier(reveal(0.45))
@@ -1553,11 +1618,11 @@ struct ReplayStoryView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text("分")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.85))
             }
             .modifier(reveal(0.08))
-            Text("だいたい\(ReplayView.formatDuration(stats.totalSeconds))。\(stats.totalPlays)回再生して、\(stats.songCount)曲に出会ったよ。")
+            Text("合計で約\(ReplayView.formatDuration(stats.totalSeconds))です。\(stats.totalPlays)回再生し、\(stats.songCount)曲を聴きました。")
                 .font(.title3.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.85))
                 .modifier(reveal(0.3))
@@ -1578,12 +1643,12 @@ struct ReplayStoryView: View {
                     .shadow(color: .black.opacity(0.45), radius: 18, x: 0, y: 10)
                     .modifier(reveal(0.1))
                 Text(top.title)
-                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .font(.system(size: 38, weight: .heavy))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
                     .modifier(reveal(0.22))
-                Text("\(ReplayView.formatDuration(top.seconds))・\(top.plays)回再生。聴いた\(stats.artistCount)組の中で一番だよ。")
+                Text("\(ReplayView.formatDuration(top.seconds))・\(top.plays)回再生しました。聴いた\(stats.artistCount)組の中で最も多く聴いたアーティストです。")
                     .font(.title3.weight(.medium))
                     .foregroundStyle(Color.white.opacity(0.85))
                     .modifier(reveal(0.34))
@@ -1596,7 +1661,7 @@ struct ReplayStoryView: View {
     private func listPage(title: String, entries: [ReplayEntry]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title)
-                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .font(.system(size: 32, weight: .heavy))
                 .foregroundStyle(.white)
                 .modifier(reveal())
             VStack(spacing: 14) {
@@ -1636,7 +1701,7 @@ struct ReplayStoryView: View {
     private var summaryPage: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("\(String(year))年まとめ")
-                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .font(.system(size: 34, weight: .heavy))
                 .foregroundStyle(.white)
                 .modifier(reveal())
             if let top = stats.topArtists.first {
@@ -1694,11 +1759,11 @@ struct ReplayStoryView: View {
     private var emptyPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
-            Text("まだ記録がないよ")
-                .font(.system(size: 36, weight: .heavy, design: .rounded))
+            Text("まだ記録がありません")
+                .font(.system(size: 36, weight: .heavy))
                 .foregroundStyle(.white)
                 .modifier(reveal())
-            Text("曲を30秒以上聴くと記録されるよ。たくさん聴いて、また開いてみて。")
+            Text("曲を30秒以上再生すると記録されます。たくさん聴いて、また開いてみてください。")
                 .font(.title3.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.85))
                 .modifier(reveal(0.12))
