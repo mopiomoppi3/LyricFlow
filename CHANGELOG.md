@@ -1,5 +1,12 @@
 # Changelog
 
+## v16.14
+
+- Home Replay card: "Replay'26" now stays on one line and the listening-time subtitle is shown in full instead of truncating.
+- ホームのReplayカードで「Replay'26」が改行されず、聴いた時間のサブタイトルも省略されずに全部表示されるようにした。
+- Replay story BGM now changes per page: the top artist's most-played song on their page, a run up the ranking (#5 to #1) on the top-songs page, a song from the top album, and the top song elsewhere, crossfading on the separate player.
+- リプレイのBGMがページごとに変わるようにした。トップアーティストのページではそのアーティストの一番聴いた曲、トップソングのページでは5位から1位へ順に、トップアルバムのページではそのアルバムの曲、それ以外では1位の曲を、別プレイヤーでクロスフェードしながら再生する。
+
 ## v16.13
 
 - New app icon (light and dark variants; dark follows the iOS 18 dark icon appearance).

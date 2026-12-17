@@ -241,22 +241,26 @@ struct HomeView: View {
                     }
                 }
                 .offset(x: 132, y: 34)
-                HStack(alignment: .center, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("LyricFlow Replay")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(Color.white.opacity(0.75))
                         Text("Replay'\(String(format: "%02d", year % 100))")
-                            .font(.system(size: 38, weight: .heavy, design: .rounded))
+                            .font(.system(size: 33, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .foregroundStyle(.white)
                         Text(stats.totalPlays > 0
                              ? "今年は\(ReplayView.formatDuration(stats.totalSeconds))聴いたよ"
                              : "今年のあなたの音楽を振り返る")
-                            .font(.subheadline.weight(.medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.85))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
                     if let top = stats.topArtists.first ?? stats.topSongs.first,
                        !top.thumbnailURLString.isEmpty,
                        let url = URL(string: top.thumbnailURLString) {
@@ -267,7 +271,7 @@ struct HomeView: View {
                                 Color.white.opacity(0.15)
                             }
                         }
-                        .frame(width: 92, height: 92)
+                        .frame(width: 84, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .rotationEffect(.degrees(5))
                         .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 5)
@@ -1073,8 +1077,8 @@ enum ReplayHaptics {
 /// image. LyricFlow's own naming and colours —
 /// artwork-derived indigo/teal gradients with
 /// lyric-line bars — rather than a copy of another
-/// app's Replay. BGM is the top song on a separate
-/// AVPlayer at low volume, so the main queue and
+/// app's Replay. BGM changes per page on a
+/// separate AVPlayer at low volume, so the main queue and
 /// play log are untouched; main playback pauses
 /// while the story is open and resumes after.
 struct ReplayStoryView: View {
@@ -1097,6 +1101,9 @@ struct ReplayStoryView: View {
     @State private var showActivity = false
     @State private var saved = false
     @State private var bgmPlayer: AVPlayer?
+    @State private var bgmVideoId: String?
+    @State private var bgmGeneration = 0
+    @State private var bgmStreamCache: [String: URL] = [:]
     @State private var resumeMainPlayback = false
 
     private let pageDuration: Double = 5.5
@@ -1162,7 +1169,6 @@ struct ReplayStoryView: View {
             }
         }
         .statusBarHidden(true)
-        .task { await startBGM() }
         .onDisappear { stopBGM() }
         .task { await preloadImages() }
         .task(id: pageIndex) { await runPage() }
@@ -1284,6 +1290,7 @@ struct ReplayStoryView: View {
             }
         }
         Task { await revealHaptics(for: page) }
+        Task { await switchBGM(for: page) }
         // Step the current page's bar explicitly,
         // pausing while the share sheet is up.
         // Completed bars stay full and future bars
@@ -1368,41 +1375,115 @@ struct ReplayStoryView: View {
 
     // MARK: BGM
 
-    /// Plays the year's top song quietly on its own
-    /// AVPlayer. The main player's queue, position
-    /// and play log are untouched; if music was
-    /// playing it pauses for the story and resumes
-    /// on close.
-    private func startBGM() async {
-        guard bgmPlayer == nil,
-              let videoId = stats.topSongs.first?.record.videoId,
-              !videoId.isEmpty else { return }
+    /// Which song(s) back each page: the top song
+    /// for intro / total / summary, the top artist's
+    /// most-played song on their page, a song from
+    /// the top album on the albums page, and on the
+    /// top-songs page a quick run up the ranking
+    /// (#5 to #1, landing on #1).
+    private func bgmVideoIds(for page: Page) -> [String] {
+        let current = stats
+        func id(_ entry: ReplayEntry?) -> String? {
+            guard let videoId = entry?.record.videoId, !videoId.isEmpty else { return nil }
+            return videoId
+        }
+        switch page {
+        case .intro, .total, .summary:
+            return [id(current.topSongs.first)].compactMap { $0 }
+        case .topArtist:
+            let artist = current.topArtists.first
+            let song = current.topSongs.first { $0.subtitle == artist?.title } ?? artist
+            return [id(song)].compactMap { $0 }
+        case .topSongs:
+            return current.topSongs.prefix(5).reversed().compactMap { id($0) }
+        case .topAlbums:
+            let album = current.topAlbums.first
+            let song = current.topSongs.first { $0.record.album == album?.title } ?? album
+            return [id(song)].compactMap { $0 }
+        case .empty:
+            return []
+        }
+    }
+
+    /// Crossfades the separate BGM player to the
+    /// page's song. The main player's queue,
+    /// position and play log are untouched; if music
+    /// was playing it pauses for the story and
+    /// resumes on close. A generation counter drops
+    /// stale switches when pages change quickly.
+    private func switchBGM(for page: Page) async {
+        bgmGeneration += 1
+        let generation = bgmGeneration
+        let videoIds = bgmVideoIds(for: page)
+        guard !videoIds.isEmpty else { return }
         if player.isPlaying {
             resumeMainPlayback = true
             player.pause()
         }
-        guard let stream = try? await InnertubeClient.shared.streamURL(videoId: videoId),
-              !Task.isCancelled else { return }
-        let item = AVPlayerItem(url: stream.url)
-        let bgm = AVPlayer(playerItem: item)
-        bgm.volume = 0
-        bgmPlayer = bgm
-        // Start a little in, past most intros.
-        await bgm.seek(to: CMTime(seconds: 20, preferredTimescale: 600),
-                       toleranceBefore: .zero, toleranceAfter: .zero)
-        bgm.play()
-        // Fade in to a low BGM level.
-        for step in 1...10 {
-            try? await Task.sleep(nanoseconds: 120_000_000)
-            guard bgmPlayer === bgm else { return }
-            bgm.volume = Float(step) * 0.035
+        for (index, videoId) in videoIds.enumerated() {
+            guard generation == bgmGeneration else { return }
+            if videoId != bgmVideoId || bgmPlayer == nil {
+                await fadeOutBGM(generation: generation)
+                guard generation == bgmGeneration else { return }
+                let url: URL?
+                if let cached = bgmStreamCache[videoId] {
+                    url = cached
+                } else {
+                    url = (try? await InnertubeClient.shared.streamURL(videoId: videoId))?.url
+                    if let url { bgmStreamCache[videoId] = url }
+                }
+                guard generation == bgmGeneration, let url else { return }
+                let bgm = AVPlayer(playerItem: AVPlayerItem(url: url))
+                bgm.volume = 0
+                bgmPlayer = bgm
+                bgmVideoId = videoId
+                // Start a little in, past most intros.
+                await bgm.seek(to: CMTime(seconds: 20, preferredTimescale: 600),
+                               toleranceBefore: .zero, toleranceAfter: .zero)
+                guard generation == bgmGeneration, bgmPlayer === bgm else { return }
+                bgm.play()
+                await fadeBGM(bgm, to: 0.35, generation: generation)
+            } else if let bgm = bgmPlayer {
+                // Same song as the previous page:
+                // keep it playing, just restore level
+                // in case a fade was interrupted.
+                await fadeBGM(bgm, to: 0.35, generation: generation)
+            }
+            // On the ranking page, move up to the
+            // next song shortly; the last one stays.
+            if index < videoIds.count - 1 {
+                try? await Task.sleep(nanoseconds: 850_000_000)
+            }
+        }
+    }
+
+    private func fadeBGM(_ bgm: AVPlayer, to target: Float, generation: Int) async {
+        let start = bgm.volume
+        for step in 1...6 {
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            guard generation == bgmGeneration, bgmPlayer === bgm else { return }
+            bgm.volume = start + (target - start) * Float(step) / 6
+        }
+    }
+
+    private func fadeOutBGM(generation: Int) async {
+        guard let old = bgmPlayer else { return }
+        await fadeBGM(old, to: 0, generation: generation)
+        guard generation == bgmGeneration else { return }
+        old.pause()
+        old.replaceCurrentItem(with: nil)
+        if bgmPlayer === old {
+            bgmPlayer = nil
+            bgmVideoId = nil
         }
     }
 
     private func stopBGM() {
+        bgmGeneration += 1
         bgmPlayer?.pause()
         bgmPlayer?.replaceCurrentItem(with: nil)
         bgmPlayer = nil
+        bgmVideoId = nil
         if resumeMainPlayback {
             resumeMainPlayback = false
             player.play()
