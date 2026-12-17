@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.25
+
+- Replay header split: the story header now reads Replay'26 at the top left and LyricFlow at the top right (next to the close button), instead of "LyricFlow Replay 2026" on the left alone. The two-digit year follows the current year.
+- リプレイのヘッダーを分けた。左上に「Replay'26」、右上（閉じるボタンの横）に「LyricFlow」と出し、左だけの「LyricFlow Replay 2026」をやめた。2桁の年は現在の年に追随する。
+
 ## v16.24
 
 - Replay best-5 rows: song titles and artists no longer truncate early (カリス…, Supermar…) despite empty space beside them. The title column was sizing to the play-count bar's fixed width and the spacer was winning the remaining width; the column now takes the full remaining width with layout priority, and the play count is fixed-size so it never wraps (12回).

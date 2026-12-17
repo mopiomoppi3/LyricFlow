@@ -1287,10 +1287,13 @@ struct ReplayStoryView: View {
             ReplayProgressBars(model: progressModel, count: pages.count,
                                pageIndex: pageIndex, chrome: chrome)
             HStack {
-                Text("LyricFlow Replay \(String(year))")
+                Text("Replay'\(String(format: "%02d", year % 100))")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(chrome.opacity(0.85))
                 Spacer()
+                Text("LyricFlow")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(chrome.opacity(0.85))
                 Button {
                     close()
                 } label: {
