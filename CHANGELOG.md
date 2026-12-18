@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.52
+
+- Sing reliability: separation sometimes did nothing. The lag/gain calibration was locked from the first separated chunk even when that chunk was an instrumental intro with almost no vocal to correlate against, leaving the whole song (and its cached stem) misaligned so subtraction never cancelled and the fallback never applied. Calibration now requires a real correlation with the mix; chunks separated before that are held (the simple mode covers the playhead meanwhile) and written once calibrated, and old stem caches are invalidated. Cached stems are also validated against the playing file's length and rejected if silent, cache/audio writes are atomic, and a leftover partial audio file is re-downloaded. Status updates from the engine are applied in order, a seek retries a failed separation, model download/compile is serialised per model so Settings and separation cannot delete each other's package, chunk writes no longer starve the audio tap, and the audio tap (EQ + Sing) is retried until the item's audio track loads instead of being silently absent for the song.
+- Singがたまに効かない問題を修正。ずれ・音量の校正を、ボーカルのほぼないイントロのチャンクで固定してしまうことがあり、その曲全体（キャッシュ含む）がずれたままになって引き算が効かず、簡易モードにも入らなかった。校正は元の曲と実際に相関が取れたときだけ確定し、それまでに分離した分は保留して（その間は簡易モード）校正後に書き込む。古いステムキャッシュは無効化した。キャッシュは再生中ファイルの長さと照合し、無音なら破棄する。キャッシュと音声ファイルの書き込みはアトミックにし、途中までしかない音声ファイルは落とし直す。エンジンからの状態通知は順序どおり適用し、シークで失敗した分離を再試行する。モデルのダウンロード・コンパイルはモデルごとに直列化して設定画面と競合しないようにし、チャンク書き込みで再生タップを止めないようにした。EQとSingの再生タップは、曲の音声トラックが読めるまで再試行する（今までは失敗するとその曲の間ずっと無効だった）。
+- The Sing icon no longer washes out around a third level: it is now two-tone, dark where the white level fill covers it and white above the fill, masked to exactly the fill height, instead of one colour switched at 45% (the fill reaches the icon's top at about 36%, so the white icon sat on the white fill).
+- Singアイコンが音量3分の1あたりで白飛びする問題を修正。塗りがアイコンを覆っている部分は暗く、その上は白い二色表示にし、塗りの高さちょうどで切り替わるようにした。今までは45%で色を切り替えていたため、塗りがアイコンの上端に届く約36%付近で白いアイコンが白い塗りに重なっていた。
+- One tap on the Sing button now turns Sing on by itself: the bar stretches out and the vocal level animates down to zero, then the bar stays up for a few seconds so it can still be dragged to taste before collapsing. Tapping the button again (or the mic zone at the bottom of the expanded bar) animates the vocals back to full and collapses. Dragging the bar still adjusts the level manually and cancels the animation.
+- Singボタンを1回押すだけでオンになるようにした。バーが伸びてボーカル音量が自動で0まで下がり、その後数秒バーが出たままなので好みにドラッグ調整もできる。もう一度ボタン（または伸びたバーの下のマイク部分）を押すとボーカルが元に戻って丸に戻る。バーをドラッグすれば今まで通り手動調整でき、そのとき自動アニメーションは止まる。
+
 ## v16.51
 
 - Settings > Sing now shows the current state at the top: whether the AI separation is actually applying ("AI分離で動作中"), still separating or downloading the model (with a progress bar and percentage; separated parts use the AI, the rest uses the simple mode meanwhile), or running in the simple centre-channel mode, plus the selected model. It updates live while the page is open.

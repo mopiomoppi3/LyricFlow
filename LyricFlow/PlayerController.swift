@@ -975,15 +975,30 @@ final class PlayerController: ObservableObject {
     private func install(_ item: AVPlayerItem, localURL: URL?, videoId: String) {
         SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: currentTime)
         // Observe the audio level for the background
-        // pulse (the user's request, 2026-12-12).
-        Task { @MainActor in
-            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
-                  let tap = makeAudioTap() else { return }
-            let params = AVMutableAudioMixInputParameters(track: track)
-            params.audioTapProcessor = tap
-            let mix = AVMutableAudioMix()
-            mix.inputParameters = [params]
-            item.audioMix = mix
+        // pulse (the user's request, 2026-12-12). The
+        // same tap carries EQ and Sing, so if the
+        // audio track is not loadable yet (HLS items
+        // in particular) it must be retried: giving up
+        // silently left EQ and Sing dead for the whole
+        // song, intermittently.
+        Task { @MainActor [weak self] in
+            for attempt in 0..<20 {
+                guard let self, self.player.currentItem === item else { return }
+                if let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
+                   let tap = self.makeAudioTap() {
+                    let params = AVMutableAudioMixInputParameters(track: track)
+                    params.audioTapProcessor = tap
+                    let mix = AVMutableAudioMix()
+                    mix.inputParameters = [params]
+                    item.audioMix = mix
+                    if attempt > 0 {
+                        AppLog.log("オーディオタップを\(attempt + 1)回目で設置")
+                    }
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            AppLog.log("オーディオタップを設置できなかった（EQ/Sing無効）")
         }
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             if item.status == .failed {
@@ -1093,7 +1108,15 @@ final class PlayerController: ObservableObject {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("lyricflow-\(videoId).m4a")
         if FileManager.default.fileExists(atPath: fileURL.path) {
-            return fileURL
+            // A leftover partial file (kill mid-write
+            // in an older build) must not be trusted:
+            // playback and Sing separation would both
+            // work from a truncated song.
+            let attributes = try? FileManager.default.attributesOfItem(
+                atPath: fileURL.path)
+            let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+            if size >= 50_000 { return fileURL }
+            try? FileManager.default.removeItem(at: fileURL)
         }
         // googlevideo answers range requests but 403s a plain full GET
         // and also 403s a 1 MB range (measured on device, v2.2 log:
@@ -1130,7 +1153,7 @@ final class PlayerController: ObservableObject {
             throw InnertubeError.badResponse("Audio download suspiciously small (\(data.count) bytes)")
         }
         try? FileManager.default.removeItem(at: fileURL)
-        try data.write(to: fileURL)
+        try data.write(to: fileURL, options: .atomic)
         return fileURL
     }
 

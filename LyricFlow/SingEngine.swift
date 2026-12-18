@@ -46,10 +46,18 @@ final class VocalStemBuffer {
     /// already-written overlap so chunk seams do not
     /// click or double up.
     func write(start: Int, left chunkL: [Float], right chunkR: [Float], overlap: Int) {
-        lock.lock()
-        defer { lock.unlock() }
         let n = min(chunkL.count, chunkR.count)
-        for i in 0..<n {
+        // Write in slices, releasing the lock between
+        // them: holding it for a whole 261k-sample chunk
+        // starved the audio tap, whose try-lock reads
+        // then returned silence for whole buffers (a
+        // vocal blip with neither subtraction nor the
+        // fallback applied).
+        var sliceStart = 0
+        while sliceStart < n {
+            let sliceEnd = min(sliceStart + 4096, n)
+            lock.lock()
+            for i in sliceStart..<sliceEnd {
             let pos = start + i
             guard pos >= 0, pos < sampleCount else { continue }
             let l = max(-1, min(1, chunkL[i]))
@@ -70,6 +78,9 @@ final class VocalStemBuffer {
             left[pos] = Int16(l * 32767)
             right[pos] = Int16(r * 32767)
             written[pos] = true
+            }
+            lock.unlock()
+            sliceStart = sliceEnd
         }
     }
 
@@ -102,12 +113,14 @@ final class VocalStemBuffer {
     }
 
     /// Whether separation has reached this position.
-    /// Lock contention reads as written so the tap does
-    /// not flicker into the fallback mid-write.
+    /// Lock contention reads as unwritten so the tap
+    /// applies the centre-channel fallback for that
+    /// buffer instead of subtracting silence (which
+    /// left the vocal fully audible for the buffer).
     func isWritten(at position: Double) -> Bool {
         let i = Int(position.rounded(.down))
         guard i >= 0, i < sampleCount else { return false }
-        guard lock.try() else { return true }
+        guard lock.try() else { return false }
         defer { lock.unlock() }
         return written[i]
     }
@@ -418,6 +431,12 @@ final class SingController: ObservableObject {
     func seeked(to seconds: Double) {
         playheadSeconds = seconds
         setPriority(seconds: seconds)
+        // A seek is also a recovery point: if an
+        // earlier attempt failed (or ran before the
+        // local file existed) and nothing is running,
+        // try again instead of staying in the simple
+        // mode for the rest of the song.
+        if isEnabled { ensureSeparation() }
     }
 
     private func setPriority(seconds: Double) {
@@ -434,7 +453,12 @@ final class SingController: ObservableObject {
 
     private func ensureSeparation() {
         guard let videoId else { return }
-        guard workTask == nil, status != .ready else { return }
+        guard workTask == nil else { return }
+        // Ready only counts while the stem is actually
+        // published; if it was cleared (model deleted,
+        // silent result) a ready status must not block
+        // separating again.
+        if status == .ready, SingShared.stem != nil { return }
         guard let localFileURL else {
             SingShared.fallback = true
             status = .fallback
@@ -442,10 +466,16 @@ final class SingController: ObservableObject {
         }
         SingShared.fallback = false
         let gen = generation
+        // Capture the model/file for this attempt:
+        // reading the properties inside the task could
+        // pick up a model switched after the task was
+        // created but before it ran, pairing the new
+        // model with this attempt's generation.
+        let model = selectedModel
         let priority = { [weak self] in self?.currentPriority() ?? 0 }
         workTask = Task { [weak self] in
             await SingEngine.run(
-                model: selectedModel,
+                model: model,
                 videoId: videoId,
                 fileURL: localFileURL,
                 prioritySample: priority,
@@ -453,15 +483,19 @@ final class SingController: ObservableObject {
                     guard let self else { return false }
                     return self.generation == gen && !Task.isCancelled
                 },
+                // Awaited on the main actor so status
+                // updates land in the order the engine
+                // sent them. Fire-and-forget tasks could
+                // reorder (ready, then a stale
+                // separating overwriting it with no work
+                // task behind it).
                 onStatus: { [weak self] status in
-                    Task { @MainActor in
-                        guard let self, self.generation == gen else { return }
-                        self.status = status
-                        if status == .ready || status == .fallback {
-                            self.workTask = nil
-                        }
-                        if case .failed = status { self.workTask = nil }
+                    guard let self, self.generation == gen else { return }
+                    self.status = status
+                    if status == .ready || status == .fallback {
+                        self.workTask = nil
                     }
+                    if case .failed = status { self.workTask = nil }
                 })
         }
     }
@@ -482,19 +516,25 @@ enum SingEngine {
                     fileURL: URL,
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
-                    onStatus: @escaping (SingController.Status) -> Void) async {
+                    onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
         do {
             // Cached stem from an earlier play.
-            if let cached = loadCachedStem(model: model, videoId: videoId) {
+            if let cached = loadCachedStem(model: model, videoId: videoId, fileURL: fileURL) {
                 guard isCurrent() else { return }
                 SingShared.stemGain = cached.gain
                 SingShared.stem = cached.stem
-                onStatus(.ready)
+                await onStatus(.ready)
                 return
             }
-            onStatus(.separating(0))
+            await onStatus(.separating(0))
             let mix = try decodeStereo44100(fileURL: fileURL)
-            guard isCurrent(), !mix.left.isEmpty else { return }
+            // An empty decode must go through the
+            // failure path (fallback + work task
+            // cleared), not return silently and leave
+            // the controller believing work is running
+            // for the rest of the song.
+            if mix.left.isEmpty { throw SingError.decode }
+            guard isCurrent() else { return }
 
             // Load the model before publishing the stem:
             // publishing an empty stem first meant a
@@ -509,6 +549,18 @@ enum SingEngine {
             let starts = chunkStarts(sampleCount: mix.left.count)
             var done = Set<Int>()
             var calibration: (lag: Int, gain: Float)? = nil
+            var bestCalibration: (lag: Int, gain: Float, correlation: Float)? = nil
+            // Chunks separated before a trustworthy
+            // calibration exists. Writing them with a
+            // guessed lag would leave the whole song
+            // misaligned (subtraction that does not
+            // cancel, and no fallback because the stem
+            // counts as written) — the intermittent
+            // "Sing does nothing" when enabling during
+            // an instrumental intro. Hold them, let the
+            // fallback cover the playhead meanwhile, and
+            // write them once calibrated.
+            var pending: [(start: Int, left: [Float], right: [Float])] = []
             let separator = ChunkSeparator(model: mlModel, singModel: model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
@@ -533,17 +585,47 @@ enum SingEngine {
                     // decode/resample latency shifts the
                     // stem by up to a few thousand samples
                     // and a shifted subtraction does not
-                    // cancel the vocal at all.
-                    calibration = calibrate(mix: mix, separated: separated,
+                    // cancel the vocal at all. Only trust
+                    // a calibration whose stem actually
+                    // correlates with the mix; a quiet or
+                    // instrumental chunk correlates with
+                    // nothing and its lag is a guess.
+                    let attempt = calibrate(mix: mix, separated: separated,
                                             chunkStart: next.element)
-                    SingShared.stemGain = calibration!.gain
-                    AppLog.log("Sing 校正: lag \(calibration!.lag) samples, gain \(calibration!.gain)")
+                    if bestCalibration == nil
+                        || attempt.correlation > bestCalibration!.correlation {
+                        bestCalibration = attempt
+                    }
+                    // Give up waiting after a dozen
+                    // chunks (about a minute of audio) or
+                    // when nothing is left: use the best
+                    // attempt seen rather than never
+                    // publishing the stem.
+                    if attempt.correlation >= 0.35
+                        || pending.count >= 12
+                        || done.count + 1 >= starts.count {
+                        let chosen = attempt.correlation >= 0.35
+                            ? attempt : (bestCalibration ?? attempt)
+                        calibration = (chosen.lag, chosen.gain)
+                        SingShared.stemGain = chosen.gain
+                        AppLog.log("Sing 校正: lag \(chosen.lag) samples, gain \(chosen.gain), corr \(chosen.correlation)")
+                        for held in pending {
+                            stem.write(start: held.start + chosen.lag,
+                                       left: held.left, right: held.right,
+                                       overlap: overlap)
+                        }
+                        pending.removeAll()
+                    }
                 }
-                stem.write(start: next.element + calibration!.lag,
-                           left: separated.left, right: separated.right,
-                           overlap: overlap)
+                if let calibration {
+                    stem.write(start: next.element + calibration.lag,
+                               left: separated.left, right: separated.right,
+                               overlap: overlap)
+                } else {
+                    pending.append((next.element, separated.left, separated.right))
+                }
                 done.insert(next.offset)
-                onStatus(.separating(Double(done.count) / Double(starts.count)))
+                await onStatus(.separating(Double(done.count) / Double(starts.count)))
                 await Task.yield()
             }
             guard isCurrent() else { return }
@@ -555,31 +637,31 @@ enum SingEngine {
                 SingShared.stem = nil
                 SingShared.stemGain = 1
                 SingShared.fallback = true
-                onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
+                await onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
                 return
             }
             saveCachedStem(model: model, videoId: videoId, stem: stem,
                            gain: calibration?.gain ?? 1)
-            onStatus(.ready)
+            await onStatus(.ready)
         } catch {
             guard isCurrent() else { return }
             AppLog.log("Sing 分離失敗: \(error.localizedDescription)")
             SingShared.stem = nil
             SingShared.stemGain = 1
             SingShared.fallback = true
-            onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
+            await onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
         }
     }
 
-    /// Cross-correlate the first separated chunk
-    /// against the mix to find the stem's sample lag
+    /// Cross-correlate a separated chunk against the
+    /// mix to find the stem's sample lag
     /// (AAC priming + resampler latency) and the gain
     /// that best cancels it. Without this, subtraction
     /// is misaligned by milliseconds and the vocal
     /// stays fully audible.
     static func calibrate(mix: StereoMix,
                           separated: (left: [Float], right: [Float]),
-                          chunkStart: Int) -> (lag: Int, gain: Float) {
+                          chunkStart: Int) -> (lag: Int, gain: Float, correlation: Float) {
         let segmentLength = 32768
         let maxLag = 4096
         // Pick the loudest stem segment in the chunk so
@@ -600,7 +682,7 @@ enum SingEngine {
             }
         }
         let stemRMS = (Double(bestEnergy) / Double(segmentLength * 2)).squareRoot()
-        guard stemRMS > 0.0005 else { return (0, 1) }
+        guard stemRMS > 0.001 else { return (0, 1, 0) }
 
         var stemMono = [Float](repeating: 0, count: segmentLength)
         for i in 0..<segmentLength {
@@ -622,7 +704,7 @@ enum SingEngine {
             vDSP_dotpr(stemPtr.baseAddress!, 1, stemPtr.baseAddress!, 1,
                        &stemEnergy, vDSP_Length(segmentLength))
         }
-        guard stemEnergy > 0 else { return (0, 1) }
+        guard stemEnergy > 0 else { return (0, 1, 0) }
         var bestLag = 0
         var bestScore: Float = -1
         var bestDot: Float = 0
@@ -636,7 +718,13 @@ enum SingEngine {
                                &dot, vDSP_Length(segmentLength))
                     vDSP_dotpr(start, 1, start, 1,
                                &mixEnergy, vDSP_Length(segmentLength))
-                    let score = mixEnergy > 0 ? dot / mixEnergy.squareRoot() : 0
+                    // Normalised correlation, so the
+                    // caller can tell a real alignment
+                    // from calibrating on an instrumental
+                    // chunk (near-zero correlation, any
+                    // lag) and retry on a later chunk.
+                    let score = mixEnergy > 0
+                        ? dot / (mixEnergy * stemEnergy).squareRoot() : 0
                     if score > bestScore {
                         bestScore = score
                         bestLag = lag
@@ -646,7 +734,7 @@ enum SingEngine {
             }
         }
         let gain = min(max(bestDot / stemEnergy, 0.25), 4)
-        return (bestLag, gain)
+        return (bestLag, gain, bestScore)
     }
 
     static func chunkStarts(sampleCount: Int) -> [Int] {
@@ -730,22 +818,56 @@ enum SingEngine {
         return supportDirectory.appendingPathComponent(name, isDirectory: true)
     }
 
+    /// Serialises download+compile per model.
+    /// Separation and the Settings download button
+    /// could otherwise fetch the same model at once,
+    /// deleting each other's package directory
+    /// mid-download; one side then failed and Sing
+    /// stayed in the simple mode for that song.
+    private actor ModelLoadGate {
+        private var inFlight: [SingModel: Task<Void, Error>] = [:]
+        func run(_ model: SingModel,
+                 operation: @escaping () async throws -> Void) async throws {
+            if let existing = inFlight[model] {
+                try await existing.value
+                return
+            }
+            let task = Task { try await operation() }
+            inFlight[model] = task
+            do {
+                try await task.value
+                inFlight[model] = nil
+            } catch {
+                inFlight[model] = nil
+                throw error
+            }
+        }
+    }
+    private static let modelLoadGate = ModelLoadGate()
+
     static func loadModel(_ model: SingModel,
-                          onStatus: @escaping (SingController.Status) -> Void) async throws -> MLModel {
+                          onStatus: @escaping @MainActor (SingController.Status) -> Void) async throws -> MLModel {
         let config = MLModelConfiguration()
         config.computeUnits = .all
         let compiledURL = compiledModelURL(model)
         if FileManager.default.fileExists(atPath: compiledURL.path) {
             return try MLModel(contentsOf: compiledURL, configuration: config)
         }
-        onStatus(.downloadingModel(0))
-        let packageURL = try await downloadModelPackage(model) { progress in
-            onStatus(.downloadingModel(progress))
+        await onStatus(.downloadingModel(0))
+        try await modelLoadGate.run(model) {
+            // Another caller may have finished while
+            // this one waited on the gate.
+            if FileManager.default.fileExists(atPath: compiledURL.path) {
+                return
+            }
+            let packageURL = try await downloadModelPackage(model) { progress in
+                await onStatus(.downloadingModel(progress))
+            }
+            let compiled = try await MLModel.compileModel(at: packageURL)
+            try? FileManager.default.removeItem(at: compiledURL)
+            try FileManager.default.moveItem(at: compiled, to: compiledURL)
+            try? FileManager.default.removeItem(at: packageURL)
         }
-        let compiled = try await MLModel.compileModel(at: packageURL)
-        try? FileManager.default.removeItem(at: compiledURL)
-        try FileManager.default.moveItem(at: compiled, to: compiledURL)
-        try? FileManager.default.removeItem(at: packageURL)
         return try MLModel(contentsOf: compiledURL, configuration: config)
     }
 
@@ -753,7 +875,7 @@ enum SingEngine {
     /// Hugging Face; enumerate it through the tree API
     /// and fetch each file into place.
     private static func downloadModelPackage(_ model: SingModel,
-                                             progress: @escaping (Double) -> Void) async throws -> URL {
+                                             progress: @escaping (Double) async -> Void) async throws -> URL {
         if model.usesReleaseZip {
             return try await downloadReleasePackage(model, progress: progress)
         }
@@ -795,7 +917,7 @@ enum SingEngine {
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true)
             try data.write(to: destination)
-            progress(Double(index + 1) / Double(files.count))
+            await progress(Double(index + 1) / Double(files.count))
         }
         return packageURL
     }
@@ -804,7 +926,7 @@ enum SingEngine {
     /// converted by CI from the UVR ONNX and hosted
     /// as release asset zips.
     private static func downloadReleasePackage(_ model: SingModel,
-                                               progress: @escaping (Double) -> Void) async throws -> URL {
+                                               progress: @escaping (Double) async -> Void) async throws -> URL {
         guard let zipURL = URL(string:
             "https://github.com/mopiomoppi3/LyricFlow/releases/download/sing-models/\(model.packageName).zip") else {
             throw SingError.modelDownload
@@ -813,7 +935,7 @@ enum SingEngine {
         guard (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1_000_000 else {
             throw SingError.modelDownload
         }
-        progress(0.9)
+        await progress(0.9)
         let packageURL = supportDirectory.appendingPathComponent(
             model.packageName, isDirectory: true)
         try? FileManager.default.removeItem(at: packageURL)
@@ -821,7 +943,7 @@ enum SingEngine {
         guard FileManager.default.fileExists(atPath: packageURL.path) else {
             throw SingError.modelDownload
         }
-        progress(1)
+        await progress(1)
         return packageURL
     }
 
@@ -951,11 +1073,14 @@ enum SingEngine {
             CharacterSet.alphanumerics.contains($0) ? Character($0) : "_"
         }
         // 9482 keeps its pre-picker cache names.
+        // stem3: stem2 caches could hold a calibration
+        // guessed on an instrumental chunk, which made
+        // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem2")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem3")
     }
 
-    private static func loadCachedStem(model: SingModel, videoId: String)
+    private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
         -> (stem: VocalStemBuffer, gain: Float)? {
         let url = stemCacheURL(model: model, videoId: videoId)
         guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
@@ -969,6 +1094,28 @@ enum SingEngine {
         if !(gain > 0.1 && gain < 10) { gain = 1 }
         let stem = VocalStemBuffer(sampleCount: (data.count - 4) / 4)
         stem.loadInterleaved(data.dropFirst(4))
+        // Validate against the file actually playing:
+        // a truncated/partial cache (or one made from
+        // a different-length download of the same id)
+        // would otherwise be trusted forever, with
+        // the tap falling back or subtracting the
+        // wrong span. A silent stem is likewise
+        // useless. Drop and re-separate instead.
+        if let file = try? AVAudioFile(forReading: fileURL),
+           file.processingFormat.sampleRate > 0 {
+            let expected = Double(file.length)
+                / file.processingFormat.sampleRate * sampleRate
+            if abs(Double(stem.sampleCount) - expected) > sampleRate {
+                AppLog.log("Sing キャッシュ長不一致のため破棄: \(stem.sampleCount) vs \(Int(expected))")
+                try? FileManager.default.removeItem(at: url)
+                return nil
+            }
+        }
+        if stem.rms() < 0.0001 {
+            AppLog.log("Sing キャッシュが無音のため破棄")
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
         return (stem, gain)
     }
 
@@ -979,7 +1126,9 @@ enum SingEngine {
         var gainValue = gain
         withUnsafeBytes(of: &gainValue) { data.append(contentsOf: $0) }
         data.append(stem.interleavedData())
-        try? data.write(to: url)
+        // Atomic: a kill mid-write must not leave a
+        // truncated stem that later plays as ready.
+        try? data.write(to: url, options: .atomic)
         pruneStemCache()
     }
 
@@ -988,7 +1137,13 @@ enum SingEngine {
         guard let files = try? fm.contentsOfDirectory(
             at: stemCacheDirectory,
             includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
-        var entries: [(url: URL, size: Int, date: Date)] = files.compactMap { url in
+        // Drop pre-stem3 caches (untrusted calibration).
+        for file in files where file.pathExtension == "stem2" {
+            try? fm.removeItem(at: file)
+        }
+        var entries: [(url: URL, size: Int, date: Date)] = files
+            .filter { $0.pathExtension != "stem2" }
+            .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
         }

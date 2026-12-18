@@ -274,6 +274,7 @@ struct PlayerView: View {
                 controlsHideTask?.cancel()
                 controlsHidden = false
                 singCollapseTask?.cancel()
+                singLevelTask?.cancel()
                 showSingSlider = false
             }
         }
@@ -1083,6 +1084,7 @@ struct PlayerView: View {
     @State private var showSingSlider = false
     @State private var singDragStartLevel: Double? = nil
     @State private var singCollapseTask: Task<Void, Never>? = nil
+    @State private var singLevelTask: Task<Void, Never>? = nil
 
     /// The expanded Sing capsule collapses back to the
     /// round button a few seconds after the last touch,
@@ -1099,18 +1101,73 @@ struct PlayerView: View {
         }
     }
 
+    /// Step the vocal level itself (not just the fill)
+    /// so the vocals fade down/up with the bar instead
+    /// of jumping. Dragging the capsule cancels this
+    /// and takes over manually.
+    private func animateSingLevel(to target: Double, collapseAfter: Bool = false) {
+        singLevelTask?.cancel()
+        let start = sing.vocalLevel
+        singLevelTask = Task { @MainActor in
+            let steps = 36
+            for step in 1...steps {
+                try? await Task.sleep(nanoseconds: 16_000_000)
+                guard !Task.isCancelled else { return }
+                let t = Double(step) / Double(steps)
+                let eased = t * t * (3 - 2 * t)
+                sing.vocalLevel = start + (target - start) * eased
+            }
+            sing.vocalLevel = target
+            if collapseAfter {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                    showSingSlider = false
+                }
+            }
+        }
+    }
+
+    /// One tap on the Sing button turns Sing on: the
+    /// bar stretches out and the vocal level animates
+    /// down by itself (no manual lowering needed),
+    /// then the bar stays up a few seconds so it can
+    /// still be dragged to taste. Tapping again while
+    /// on restores the vocals and collapses.
+    private func toggleSing() {
+        singCollapseTask?.cancel()
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+            showSingSlider = true
+        }
+        if sing.isEnabled {
+            animateSingLevel(to: 1, collapseAfter: true)
+        } else {
+            animateSingLevel(to: 0)
+            scheduleSingCollapse()
+        }
+    }
+
     /// Apple Music Sing-style control: the round mic
     /// button itself stretches upward into a vertical
     /// Liquid Glass capsule (the user's screenshot).
     /// The white fill rising from the bottom is the
     /// vocal level, the mic glyph stays at the bottom
     /// of the capsule, and dragging anywhere on the
-    /// capsule sets the level. A tap on the mic zone
-    /// at the bottom collapses it again without
-    /// changing the level. The capsule's bottom edge
+    /// capsule sets the level. Tapping the button
+    /// toggles Sing (see toggleSing); a tap on the
+    /// mic zone at the bottom of the expanded capsule
+    /// turns it back off. The capsule's bottom edge
     /// never moves: the 168 pt frame is bottom-aligned
     /// and the overlay offset puts that edge where the
     /// old round button's bottom was.
+    private func singIconImage(color: Color) -> some View {
+        Image("SingIcon")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 23, height: 23)
+            .foregroundStyle(color)
+            .frame(width: 40, height: 40)
+    }
+
     private var singControl: some View {
         let capsuleHeight: CGFloat = showSingSlider ? 88 : 40
         return HStack(alignment: .bottom, spacing: 8) {
@@ -1133,17 +1190,29 @@ struct PlayerView: View {
                         .fill(Color.white.opacity(0.95))
                         .frame(height: capsuleHeight * CGFloat(sing.vocalLevel))
                 }
-                Image("SingIcon")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 23, height: 23)
-                    .foregroundStyle(
-                        showSingSlider
-                            ? (sing.vocalLevel > 0.45 ? Color.black.opacity(0.7) : Color.white)
-                            : (sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
-                    )
-                    .frame(width: 40, height: 40)
+                // Two-tone icon: white over the glass,
+                // dark where the white level fill covers
+                // it, masked to exactly the fill height.
+                // A single colour switched at 45% left
+                // the white icon on the white fill around
+                // a third level (the fill reaches the
+                // icon's top at about 36%), so it washed
+                // out completely there.
+                ZStack {
+                    singIconImage(color: .white)
+                    if showSingSlider {
+                        singIconImage(color: .black.opacity(0.75))
+                            .mask(alignment: .bottom) {
+                                Rectangle()
+                                    .frame(width: 40,
+                                           height: min(40, capsuleHeight
+                                               * CGFloat(sing.vocalLevel)))
+                            }
+                    } else if sing.isEnabled {
+                        singIconImage(color: .black.opacity(0.7))
+                    }
+                }
+                .frame(width: 40, height: 40)
             }
             .frame(width: 40, height: capsuleHeight)
             .clipShape(Capsule())
@@ -1155,6 +1224,7 @@ struct PlayerView: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard showSingSlider else { return }
+                        singLevelTask?.cancel()
                         if singDragStartLevel == nil {
                             singDragStartLevel = sing.vocalLevel
                         }
@@ -1165,17 +1235,23 @@ struct PlayerView: View {
                     .onEnded { value in
                         let moved = hypot(value.translation.width, value.translation.height)
                         if !showSingSlider {
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
-                                showSingSlider = true
-                            }
-                            scheduleSingCollapse()
+                            toggleSing()
                         } else if moved < 6 && value.startLocation.y > capsuleHeight - 44 {
+                            // Tap on the mic zone: undo the
+                            // level this touch set, then
+                            // turn Sing off (or just
+                            // collapse if it was already
+                            // back at full vocals).
                             if let startLevel = singDragStartLevel {
                                 sing.vocalLevel = startLevel
                             }
                             singCollapseTask?.cancel()
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
-                                showSingSlider = false
+                            if sing.isEnabled {
+                                animateSingLevel(to: 1, collapseAfter: true)
+                            } else {
+                                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                                    showSingSlider = false
+                                }
                             }
                         } else {
                             scheduleSingCollapse()
