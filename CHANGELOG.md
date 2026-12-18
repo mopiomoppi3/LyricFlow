@@ -1,5 +1,12 @@
 # Changelog
 
+## v16.47
+
+- Sing vocals now actually disappear when the slider is lowered. Several faults stacked up: a failed model download left an empty stem published, so the tap subtracted silence and never reached the fallback; the separated stem was not aligned to the mix (AAC priming / resampler latency shifts it by up to a few thousand samples, and a shifted subtraction does not cancel); and the model output was read as packed row-major regardless of its strides. The stem is now published only after the model loads, the first separated chunk is cross-correlated against the mix to calibrate sample lag and subtraction gain (logged as Sing 校正), input/output use the arrays' real strides, a silent separation result is rejected instead of cached, model downloads are size-checked, and wherever no ML stem covers the playhead yet (still separating, failed, or HLS) the centre-channel fallback applies so lowering the slider is always audible. The tap also handles interleaved stereo buffers. Stem cache format bumped so old stems are ignored.
+- Singでスライダーを下げてもボーカルが消えなかった問題を修正。原因が重なっていた: モデルのダウンロードに失敗すると空のステムが残り、無音を引くだけで簡易モードに入れなかった。分離したステムと元の曲の位置がずれていて（AACのプライミングやリサンプラの遅延で最大数千サンプル）、ずれたまま引いても打ち消し合わなかった。モデルの出力も、実際のメモリ配置（strides）を見ずに詰まった並びとして読んでいた。ステムはモデルが読み込めてから出すようにし、最初の分離チャンクを元の曲と相互相関してサンプル単位のずれと引き算のゲインを自動校正する（ログに「Sing 校正」と出る）。入出力は配列の実際のstridesで読み書きし、無音の分離結果はキャッシュせず捨て、モデルのダウンロードはサイズも確認する。MLステムがまだ届いていない場所（分離中・失敗・HLS）では簡易モードが効くので、下げれば必ず変化が聞こえる。タップはインターリーブ形式のステレオにも対応。ステムキャッシュの形式も変えて古いステムは使わない。
+- The expanded Sing capsule is shorter (128 pt to 88 pt) and collapses back to the round button by itself about 3 seconds after the last touch, even while Sing stays on, like the system volume HUD. Dragging resets the timer.
+- 伸びたSingのバー（カプセル）を短くした（128ptから88pt）。オンのままでも、最後に触ってから約3秒で自動的に丸いボタンに戻る（音量表示と同じ感じ）。ドラッグ中はタイマーが延びる。
+
 ## v16.46
 
 - Album page track list: the left gap was too wide because the favourite-star / popular-track marker had its own column pushing every track number and title right. The marker now overlays the left margin, so numbers start on the page's 16 pt edge and titles sit 14 pt further left; the row separators follow the title edge. The right side (duration, ellipsis) and everything else on the page are unchanged.

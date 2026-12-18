@@ -264,6 +264,7 @@ struct PlayerView: View {
             } else {
                 controlsHideTask?.cancel()
                 controlsHidden = false
+                singCollapseTask?.cancel()
                 showSingSlider = false
             }
         }
@@ -1017,6 +1018,22 @@ struct PlayerView: View {
     @ObservedObject private var sing = SingController.shared
     @State private var showSingSlider = false
     @State private var singDragStartLevel: Double? = nil
+    @State private var singCollapseTask: Task<Void, Never>? = nil
+
+    /// The expanded Sing capsule collapses back to the
+    /// round button a few seconds after the last touch,
+    /// even while Sing stays on (the user's request,
+    /// 2026-12-18) — like the system volume HUD.
+    private func scheduleSingCollapse() {
+        singCollapseTask?.cancel()
+        singCollapseTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, showSingSlider else { return }
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                showSingSlider = false
+            }
+        }
+    }
 
     /// Apple Music Sing-style control: the round mic
     /// button itself stretches upward into a vertical
@@ -1031,7 +1048,7 @@ struct PlayerView: View {
     /// and the overlay offset puts that edge where the
     /// old round button's bottom was.
     private var singControl: some View {
-        let capsuleHeight: CGFloat = showSingSlider ? 128 : 40
+        let capsuleHeight: CGFloat = showSingSlider ? 88 : 40
         return HStack(alignment: .bottom, spacing: 8) {
             if showSingSlider, let statusText = sing.statusText {
                 Text(statusText)
@@ -1059,7 +1076,7 @@ struct PlayerView: View {
                     .frame(width: 23, height: 23)
                     .foregroundStyle(
                         showSingSlider
-                            ? (sing.vocalLevel > 0.32 ? Color.black.opacity(0.7) : Color.white)
+                            ? (sing.vocalLevel > 0.45 ? Color.black.opacity(0.7) : Color.white)
                             : (sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
                     )
                     .frame(width: 40, height: 40)
@@ -1079,6 +1096,7 @@ struct PlayerView: View {
                         }
                         let fraction = 1 - (value.location.y / capsuleHeight)
                         sing.vocalLevel = Double(min(max(fraction, 0), 1))
+                        scheduleSingCollapse()
                     }
                     .onEnded { value in
                         let moved = hypot(value.translation.width, value.translation.height)
@@ -1086,13 +1104,17 @@ struct PlayerView: View {
                             withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                                 showSingSlider = true
                             }
+                            scheduleSingCollapse()
                         } else if moved < 6 && value.startLocation.y > capsuleHeight - 44 {
                             if let startLevel = singDragStartLevel {
                                 sing.vocalLevel = startLevel
                             }
+                            singCollapseTask?.cancel()
                             withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                                 showSingSlider = false
                             }
+                        } else {
+                            scheduleSingCollapse()
                         }
                         singDragStartLevel = nil
                     }

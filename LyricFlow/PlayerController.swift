@@ -783,31 +783,71 @@ final class PlayerController: ObservableObject {
                 // the vocal band instead (bass preserved
                 // by keeping the lowpassed mid intact).
                 let singLevel = SingShared.level
-                if singLevel < 0.999, buffers.count >= 2,
-                   let d0 = buffers[0].mData, let d1 = buffers[1].mData {
-                    let l = d0.assumingMemoryBound(to: Float.self)
-                    let r = d1.assumingMemoryBound(to: Float.self)
-                    let n = min(Int(buffers[0].mDataByteSize), Int(buffers[1].mDataByteSize)) / MemoryLayout<Float>.size
-                    if let stem = SingShared.stem, timeRange.start.isValid {
-                        let startSeconds = timeRange.start.seconds
-                        if startSeconds.isFinite {
-                            let remove = 1 - singLevel
-                            for i in 0..<n {
-                                let position = (startSeconds + Double(i) / box.sampleRate) * 44100.0
-                                l[i] -= remove * stem.sample(at: position, channel: 0)
-                                r[i] -= remove * stem.sample(at: position, channel: 1)
+                if singLevel < 0.999 {
+                    // Channel pointers for both layouts:
+                    // non-interleaved (one buffer per
+                    // channel) and interleaved stereo
+                    // (one buffer, L/R alternating).
+                    var leftPtr: UnsafeMutablePointer<Float>? = nil
+                    var rightPtr: UnsafeMutablePointer<Float>? = nil
+                    var frameStride = 1
+                    var frameCount = 0
+                    if buffers.count >= 2,
+                       let d0 = buffers[0].mData, let d1 = buffers[1].mData {
+                        leftPtr = d0.assumingMemoryBound(to: Float.self)
+                        rightPtr = d1.assumingMemoryBound(to: Float.self)
+                        frameCount = min(Int(buffers[0].mDataByteSize),
+                                         Int(buffers[1].mDataByteSize))
+                            / MemoryLayout<Float>.size
+                    } else if buffers.count == 1,
+                              buffers[0].mNumberChannels >= 2,
+                              let d0 = buffers[0].mData {
+                        let base = d0.assumingMemoryBound(to: Float.self)
+                        leftPtr = base
+                        rightPtr = base + 1
+                        frameStride = 2
+                        frameCount = Int(buffers[0].mDataByteSize)
+                            / MemoryLayout<Float>.size / 2
+                    }
+                    if let l = leftPtr, let r = rightPtr, frameCount > 0 {
+                        var subtracted = false
+                        if let stem = SingShared.stem, timeRange.start.isValid {
+                            let startSeconds = timeRange.start.seconds
+                            if startSeconds.isFinite,
+                               stem.isWritten(at: startSeconds * 44100.0) {
+                                let remove = (1 - singLevel) * SingShared.stemGain
+                                for i in 0..<frameCount {
+                                    let position = (startSeconds
+                                        + Double(i) / box.sampleRate) * 44100.0
+                                    l[i * frameStride] -= remove
+                                        * stem.sample(at: position, channel: 0)
+                                    r[i * frameStride] -= remove
+                                        * stem.sample(at: position, channel: 1)
+                                }
+                                subtracted = true
                             }
                         }
-                    } else if SingShared.fallback {
-                        let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
-                        for i in 0..<n {
-                            let mid = (Double(l[i]) + Double(r[i])) / 2
-                            let side = (Double(l[i]) - Double(r[i])) / 2
-                            SingShared.fallbackLowpass += alpha * (mid - SingShared.fallbackLowpass)
-                            let vocalBand = mid - SingShared.fallbackLowpass
-                            let newMid = SingShared.fallbackLowpass + Double(singLevel) * vocalBand
-                            l[i] = Float(newMid + side)
-                            r[i] = Float(newMid - side)
+                        if !subtracted {
+                            // No ML stem covering this
+                            // position yet (still separating,
+                            // separation failed, or HLS):
+                            // centre-channel attenuation so
+                            // lowering the slider is always
+                            // audible instead of doing
+                            // nothing.
+                            let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
+                            for i in 0..<frameCount {
+                                let li = i * frameStride
+                                let mid = (Double(l[li]) + Double(r[li])) / 2
+                                let side = (Double(l[li]) - Double(r[li])) / 2
+                                SingShared.fallbackLowpass += alpha
+                                    * (mid - SingShared.fallbackLowpass)
+                                let vocalBand = mid - SingShared.fallbackLowpass
+                                let newMid = SingShared.fallbackLowpass
+                                    + Double(singLevel) * vocalBand
+                                l[li] = Float(newMid + side)
+                                r[li] = Float(newMid - side)
+                            }
                         }
                     }
                 }

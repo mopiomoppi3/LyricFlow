@@ -100,6 +100,36 @@ final class VocalStemBuffer {
         return data
     }
 
+    /// Whether separation has reached this position.
+    /// Lock contention reads as written so the tap does
+    /// not flicker into the fallback mid-write.
+    func isWritten(at position: Double) -> Bool {
+        let i = Int(position.rounded(.down))
+        guard i >= 0, i < sampleCount else { return false }
+        guard lock.try() else { return true }
+        defer { lock.unlock() }
+        return written[i]
+    }
+
+    func rms() -> Double {
+        lock.lock()
+        defer { lock.unlock() }
+        guard sampleCount > 0 else { return 0 }
+        var sum = 0.0
+        var count = 0
+        var i = 0
+        while i < sampleCount {
+            if written[i] {
+                let l = Double(left[i]) / 32767.0
+                let r = Double(right[i]) / 32767.0
+                sum += l * l + r * r
+                count += 2
+            }
+            i += 16
+        }
+        return count > 0 ? (sum / Double(count)).squareRoot() : 0
+    }
+
     /// Vocal sample at a fractional 44.1 kHz position,
     /// linearly interpolated. Unwritten regions read as
     /// silence, so playback ahead of the separation
@@ -127,6 +157,7 @@ enum SingShared {
     private static var _level: Float = 1
     private static var _stem: VocalStemBuffer?
     private static var _fallback = false
+    private static var _stemGain: Float = 1
     /// One-pole lowpass state for the centre-channel
     /// fallback; audio thread only.
     static var fallbackLowpass: Double = 0
@@ -142,6 +173,13 @@ enum SingShared {
     static var fallback: Bool {
         get { lock.lock(); defer { lock.unlock() }; return _fallback }
         set { lock.lock(); _fallback = newValue; lock.unlock() }
+    }
+    /// Self-calibrated subtraction gain (see
+    /// SingEngine.calibrate): 1 when the separated
+    /// stem is already at mix level.
+    static var stemGain: Float {
+        get { lock.lock(); defer { lock.unlock() }; return _stemGain }
+        set { lock.lock(); _stemGain = newValue; lock.unlock() }
     }
 }
 
@@ -220,6 +258,7 @@ final class SingController: ObservableObject {
             workTask?.cancel()
             workTask = nil
             SingShared.stem = nil
+            SingShared.stemGain = 1
             SingShared.fallback = false
             status = .idle
         }
@@ -302,21 +341,28 @@ enum SingEngine {
             // Cached stem from an earlier play.
             if let cached = loadCachedStem(videoId: videoId) {
                 guard isCurrent() else { return }
-                SingShared.stem = cached
+                SingShared.stemGain = cached.gain
+                SingShared.stem = cached.stem
                 onStatus(.ready)
                 return
             }
             onStatus(.separating(0))
             let mix = try decodeStereo44100(fileURL: fileURL)
             guard isCurrent(), !mix.left.isEmpty else { return }
+
+            // Load the model before publishing the stem:
+            // publishing an empty stem first meant a
+            // failed download left the tap subtracting
+            // silence and never reaching the fallback
+            // (vocals did not move at all, 2026-12-18).
+            let model = try await loadModel(onStatus: onStatus)
+            guard isCurrent() else { return }
             let stem = VocalStemBuffer(sampleCount: mix.left.count)
             SingShared.stem = stem
 
-            let model = try await loadModel(onStatus: onStatus)
-            guard isCurrent() else { return }
-
             let starts = chunkStarts(sampleCount: mix.left.count)
             var done = Set<Int>()
+            var calibration: (lag: Int, gain: Float)? = nil
             let separator = ChunkSeparator(model: model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
@@ -335,7 +381,19 @@ enum SingEngine {
                     }
                 guard let next else { break }
                 let separated = try separator.separate(mix: mix, start: next.element)
-                stem.write(start: next.element,
+                if calibration == nil {
+                    // Align and level-match the stem to
+                    // the mix before anything is written:
+                    // decode/resample latency shifts the
+                    // stem by up to a few thousand samples
+                    // and a shifted subtraction does not
+                    // cancel the vocal at all.
+                    calibration = calibrate(mix: mix, separated: separated,
+                                            chunkStart: next.element)
+                    SingShared.stemGain = calibration!.gain
+                    AppLog.log("Sing 校正: lag \(calibration!.lag) samples, gain \(calibration!.gain)")
+                }
+                stem.write(start: next.element + calibration!.lag,
                            left: separated.left, right: separated.right,
                            overlap: overlap)
                 done.insert(next.offset)
@@ -343,14 +401,106 @@ enum SingEngine {
                 await Task.yield()
             }
             guard isCurrent() else { return }
-            saveCachedStem(videoId: videoId, stem: stem)
+            if stem.rms() < 0.0001 {
+                // A silent stem means separation produced
+                // nothing usable; do not cache it and let
+                // the centre-channel fallback take over.
+                AppLog.log("Sing 分離結果が無音のため簡易モード")
+                SingShared.stem = nil
+                SingShared.stemGain = 1
+                SingShared.fallback = true
+                onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
+                return
+            }
+            saveCachedStem(videoId: videoId, stem: stem,
+                           gain: calibration?.gain ?? 1)
             onStatus(.ready)
         } catch {
             guard isCurrent() else { return }
             AppLog.log("Sing 分離失敗: \(error.localizedDescription)")
+            SingShared.stem = nil
+            SingShared.stemGain = 1
             SingShared.fallback = true
             onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
         }
+    }
+
+    /// Cross-correlate the first separated chunk
+    /// against the mix to find the stem's sample lag
+    /// (AAC priming + resampler latency) and the gain
+    /// that best cancels it. Without this, subtraction
+    /// is misaligned by milliseconds and the vocal
+    /// stays fully audible.
+    static func calibrate(mix: StereoMix,
+                          separated: (left: [Float], right: [Float]),
+                          chunkStart: Int) -> (lag: Int, gain: Float) {
+        let segmentLength = 32768
+        let maxLag = 4096
+        // Pick the loudest stem segment in the chunk so
+        // an instrumental intro does not calibrate on
+        // silence.
+        var bestOffset = 8192
+        var bestEnergy: Float = -1
+        for offset in [8192, 65536, 131072, 196608] {
+            guard offset + segmentLength <= separated.left.count else { continue }
+            var energy: Float = 0
+            for i in offset..<(offset + segmentLength) {
+                energy += separated.left[i] * separated.left[i]
+                    + separated.right[i] * separated.right[i]
+            }
+            if energy > bestEnergy {
+                bestEnergy = energy
+                bestOffset = offset
+            }
+        }
+        let stemRMS = (Double(bestEnergy) / Double(segmentLength * 2)).squareRoot()
+        guard stemRMS > 0.0005 else { return (0, 1) }
+
+        var stemMono = [Float](repeating: 0, count: segmentLength)
+        for i in 0..<segmentLength {
+            stemMono[i] = (separated.left[bestOffset + i]
+                + separated.right[bestOffset + i]) / 2
+        }
+        // Mix mono covering every candidate lag, zero
+        // padded past the song edges.
+        let mixBase = chunkStart + bestOffset - maxLag
+        var mixMono = [Float](repeating: 0, count: segmentLength + maxLag * 2)
+        for i in 0..<mixMono.count {
+            let index = mixBase + i
+            if index >= 0, index < mix.left.count {
+                mixMono[i] = (mix.left[index] + mix.right[index]) / 2
+            }
+        }
+        var stemEnergy: Float = 0
+        stemMono.withUnsafeBufferPointer { stemPtr in
+            vDSP_dotpr(stemPtr.baseAddress!, 1, stemPtr.baseAddress!, 1,
+                       &stemEnergy, vDSP_Length(segmentLength))
+        }
+        guard stemEnergy > 0 else { return (0, 1) }
+        var bestLag = 0
+        var bestScore: Float = -1
+        var bestDot: Float = 0
+        mixMono.withUnsafeBufferPointer { mixPtr in
+            stemMono.withUnsafeBufferPointer { stemPtr in
+                for lag in -maxLag...maxLag {
+                    var dot: Float = 0
+                    var mixEnergy: Float = 0
+                    let start = mixPtr.baseAddress! + (lag + maxLag)
+                    vDSP_dotpr(start, 1, stemPtr.baseAddress!, 1,
+                               &dot, vDSP_Length(segmentLength))
+                    vDSP_dotpr(start, 1, start, 1,
+                               &mixEnergy, vDSP_Length(segmentLength))
+                    let score = mixEnergy > 0 ? dot / mixEnergy.squareRoot() : 0
+                    if score > bestScore {
+                        bestScore = score
+                        bestLag = lag
+                        bestDot = dot
+                    }
+                }
+            }
+        }
+        let gain = min(max(bestDot / stemEnergy, 0.25), 4)
+        return (bestLag, gain)
     }
 
     static func chunkStarts(sampleCount: Int) -> [Int] {
@@ -465,20 +615,26 @@ enum SingEngine {
               let entries = try JSONSerialization.jsonObject(with: treeData) as? [[String: Any]] else {
             throw SingError.modelDownload
         }
-        let files = entries.filter { ($0["type"] as? String) == "file" }
-            .compactMap { $0["path"] as? String }
+        let files: [(path: String, size: Int)] = entries
+            .filter { ($0["type"] as? String) == "file" }
+            .compactMap { entry in
+                guard let path = entry["path"] as? String else { return nil }
+                return (path, (entry["size"] as? NSNumber)?.intValue ?? 0)
+            }
         guard !files.isEmpty else { throw SingError.modelDownload }
 
         let packageURL = supportDirectory.appendingPathComponent(packageName, isDirectory: true)
         try? FileManager.default.removeItem(at: packageURL)
-        for (index, path) in files.enumerated() {
+        for (index, file) in files.enumerated() {
+            let path = file.path
             let relative = String(path.dropFirst(packageName.count + 1))
             guard let fileURL = URL(string:
                 "https://huggingface.co/\(repo)/resolve/main/\(path)") else {
                 throw SingError.modelDownload
             }
             let (data, response) = try await URLSession.shared.data(from: fileURL)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  file.size == 0 || data.count == file.size else {
                 throw SingError.modelDownload
             }
             let destination = packageURL.appendingPathComponent(relative)
@@ -560,23 +716,34 @@ enum SingEngine {
         let safe = videoId.unicodeScalars.map {
             CharacterSet.alphanumerics.contains($0) ? Character($0) : "_"
         }
-        return stemCacheDirectory.appendingPathComponent(String(safe) + ".stem")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + ".stem2")
     }
 
-    private static func loadCachedStem(videoId: String) -> VocalStemBuffer? {
+    private static func loadCachedStem(videoId: String)
+        -> (stem: VocalStemBuffer, gain: Float)? {
         let url = stemCacheURL(videoId: videoId)
-        guard let data = try? Data(contentsOf: url), data.count >= 4 else { return nil }
+        guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
         // Touch for LRU.
         try? FileManager.default.setAttributes(
             [.modificationDate: Date()], ofItemAtPath: url.path)
-        let stem = VocalStemBuffer(sampleCount: data.count / 4)
-        stem.loadInterleaved(data)
-        return stem
+        var gain: Float = 1
+        data.withUnsafeBytes { raw in
+            gain = raw.load(as: Float.self)
+        }
+        if !(gain > 0.1 && gain < 10) { gain = 1 }
+        let stem = VocalStemBuffer(sampleCount: (data.count - 4) / 4)
+        stem.loadInterleaved(data.dropFirst(4))
+        return (stem, gain)
     }
 
-    private static func saveCachedStem(videoId: String, stem: VocalStemBuffer) {
+    private static func saveCachedStem(videoId: String, stem: VocalStemBuffer,
+                                       gain: Float) {
         let url = stemCacheURL(videoId: videoId)
-        try? stem.interleavedData().write(to: url)
+        var data = Data()
+        var gainValue = gain
+        withUnsafeBytes(of: &gainValue) { data.append(contentsOf: $0) }
+        data.append(stem.interleavedData())
+        try? data.write(to: url)
         pruneStemCache()
     }
 
@@ -628,16 +795,23 @@ final class ChunkSeparator {
             shape: [1, 4, NSNumber(value: SingEngine.dimF), NSNumber(value: SingEngine.dimT)],
             dataType: .float16)
         let pointer = input.dataPointer.bindMemory(to: Float16.self, capacity: input.count)
-        pack(channel: mix.left, start: start, plane: 0, into: pointer)
-        pack(channel: mix.right, start: start, plane: 2, into: pointer)
+        let inStrides = input.strides.map { $0.intValue }
+        pack(channel: mix.left, start: start, plane: 0,
+             strides: inStrides, into: pointer)
+        pack(channel: mix.right, start: start, plane: 2,
+             strides: inStrides, into: pointer)
         let provider = try MLDictionaryFeatureProvider(dictionary: ["input": input])
         let output = try model.prediction(from: provider)
         guard let stem = output.featureValue(for: "output")?.multiArrayValue else {
             throw SingError.inference
         }
         let outPointer = stem.dataPointer.bindMemory(to: Float16.self, capacity: stem.count)
-        return (unpack(plane: 0, from: outPointer),
-                unpack(plane: 2, from: outPointer))
+        // The output array's layout is CoreML's choice;
+        // reading it as packed row-major scrambles the
+        // spectrogram when strides differ.
+        let outStrides = stem.strides.map { $0.intValue }
+        return (unpack(plane: 0, strides: outStrides, from: outPointer),
+                unpack(plane: 2, strides: outStrides, from: outPointer))
     }
 
     /// Reflect-indexed sample access, matching
@@ -654,6 +828,7 @@ final class ChunkSeparator {
     }
 
     private func pack(channel: [Float], start: Int, plane: Int,
+                      strides: [Int],
                       into pointer: UnsafeMutablePointer<Float16>) {
         let n = SingEngine.nFFT
         var real = [Float](repeating: 0, count: n / 2)
@@ -682,13 +857,14 @@ final class ChunkSeparator {
             for bin in 0..<SingEngine.dimF {
                 let re = real[bin] / 2
                 let im = bin == 0 ? Float(0) : imag[bin] / 2
-                pointer[((plane * SingEngine.dimF) + bin) * SingEngine.dimT + f] = Float16(re)
-                pointer[(((plane + 1) * SingEngine.dimF) + bin) * SingEngine.dimT + f] = Float16(im)
+                pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] = Float16(re)
+                pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] = Float16(im)
             }
         }
     }
 
-    private func unpack(plane: Int, from pointer: UnsafePointer<Float16>) -> [Float] {
+    private func unpack(plane: Int, strides: [Int],
+                        from pointer: UnsafePointer<Float16>) -> [Float] {
         let n = SingEngine.nFFT
         let chunk = SingEngine.chunkSize
         var output = [Float](repeating: 0, count: chunk + n)
@@ -698,9 +874,9 @@ final class ChunkSeparator {
         var frame = [Float](repeating: 0, count: n)
         for f in 0..<SingEngine.dimT {
             for bin in 0..<SingEngine.dimF {
-                real[bin] = Float(pointer[((plane * SingEngine.dimF) + bin) * SingEngine.dimT + f]) * 2
+                real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
                 imag[bin] = bin == 0 ? 0
-                    : Float(pointer[(((plane + 1) * SingEngine.dimF) + bin) * SingEngine.dimT + f]) * 2
+                    : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]]) * 2
             }
             real.withUnsafeMutableBufferPointer { realBuf in
                 imag.withUnsafeMutableBufferPointer { imagBuf in
