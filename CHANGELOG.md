@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.40
+
+- One seasonal card now also sits in Search's genre grid, first among the genre cards, in the same shape (season colour, name top left, the top seasonal playlist's cover tilted at the bottom right) — クリスマス now, turning with the season. Tapping it opens a page with every official seasonal playlist as grid cards. The Home and Search seasonal sections from v16.39 are unchanged.
+- 検索のジャンルグリッドにも、季節のカードを1枚だけ先頭に置いた。ジャンルカードと同じ形（季節の色、左上に名前、右下に季節プレイリストのジャケ写を傾けて配置）で、今はクリスマス、季節が変わればその季節になる。タップすると公式の季節プレイリスト全部がグリッドで並ぶページが開く。v16.39のホームと検索の季節セクションはそのまま。
+
 ## v16.39
 
 - Seasonal official playlists as cards on Home and Search (not Radio): a section named for the current season — クリスマス now (mid-November to Christmas Day), then 冬, 春 (卒業ソングス / 桜ソングス / 春ソングス), 夏 and 秋 — with a horizontal row of official YouTube Music playlist cards that open the playlist page. The featured-playlist search mixes in unrelated official playlists, so only titles carrying a seasonal word are kept (chart playlists, festival lineups and anime seasons excluded), and several queries are merged per season. Verified against the live search: 12 Christmas cards now, and every other season returns its official playlists too. The section renders nothing until playlists arrive, so neither tab gains a blank gap if the fetch fails.

@@ -112,6 +112,7 @@ private enum SeasonalPlaylists {
         var label: String
         var queries: [String]
         var tokens: [String]
+        var color: Color
     }
 
     static func current(date: Date = Date()) -> Season {
@@ -122,23 +123,28 @@ private enum SeasonalPlaylists {
         case 11 where day >= 15, 12 where day <= 25:
             return Season(label: "クリスマス",
                           queries: ["クリスマス", "ホリデー"],
-                          tokens: ["クリスマス", "Christmas"])
+                          tokens: ["クリスマス", "Christmas"],
+                          color: Color(red: 0.72, green: 0.10, blue: 0.16))
         case 12, 1, 2:
             return Season(label: "冬",
                           queries: ["冬のバラード", "冬のアコースティック"],
-                          tokens: ["冬"])
+                          tokens: ["冬"],
+                          color: Color(red: 0.16, green: 0.36, blue: 0.62))
         case 3, 4, 5:
             return Season(label: "春",
                           queries: ["卒業ソング", "桜ソング", "春ソング", "春"],
-                          tokens: ["卒業", "桜", "春"])
+                          tokens: ["卒業", "桜", "春"],
+                          color: Color(red: 0.85, green: 0.42, blue: 0.58))
         case 6, 7, 8:
             return Season(label: "夏",
                           queries: ["夏ソング", "サマー"],
-                          tokens: ["夏", "サマー", "Summer"])
+                          tokens: ["夏", "サマー", "Summer"],
+                          color: Color(red: 0.92, green: 0.48, blue: 0.10))
         default:
             return Season(label: "秋",
                           queries: ["秋の", "秋ソング"],
-                          tokens: ["秋", "Autumn"])
+                          tokens: ["秋", "Autumn"],
+                          color: Color(red: 0.62, green: 0.32, blue: 0.12))
         }
     }
 
@@ -237,6 +243,75 @@ private struct SeasonalPlaylistsSection: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.horizontal, -16)
+            }
+        }
+    }
+}
+
+/// The page behind the single seasonal card in
+/// Search's genre grid: every official seasonal
+/// playlist as a grid card.
+private struct SeasonalPlaylistsPageView: View {
+    @State private var playlists: [ReleaseItem]
+
+    init(playlists: [ReleaseItem]) {
+        _playlists = State(initialValue: playlists)
+    }
+
+    var body: some View {
+        ScrollView {
+            if playlists.isEmpty {
+                ProgressView()
+                    .padding(.top, 40)
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
+                                    GridItem(.flexible(), spacing: 16)],
+                          spacing: 20) {
+                    ForEach(playlists, id: \.browseId) { item in
+                        NavigationLink {
+                            PlaylistPageView(item: item)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Group {
+                                    if let url = item.thumbnailURL {
+                                        AsyncImage(url: url) { phase in
+                                            switch phase {
+                                            case .success(let image):
+                                                image.resizable().scaledToFill()
+                                            default:
+                                                Color.secondary.opacity(0.15)
+                                            }
+                                        }
+                                    } else {
+                                        Color.secondary.opacity(0.15)
+                                    }
+                                }
+                                .aspectRatio(1, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Text(item.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Text(item.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .navigationTitle(SeasonalPlaylists.current().label)
+        .navigationBarTitleDisplayMode(.large)
+        .task {
+            if playlists.isEmpty {
+                playlists = await SeasonalPlaylists.fetch()
             }
         }
     }
@@ -3144,6 +3219,42 @@ struct SearchView: View {
             Text("ジャンル")
                 .font(.title3.weight(.bold))
             LazyVGrid(columns: categoryColumns, spacing: 12) {
+                // One seasonal card among the genre
+                // cards (クリスマス now, then the
+                // season as it turns), in the same
+                // shape: season colour, name top
+                // left, the top seasonal playlist's
+                // cover tilted at the bottom right.
+                NavigationLink {
+                    SeasonalPlaylistsPageView(playlists: seasonalPlaylists)
+                } label: {
+                    ZStack(alignment: .topLeading) {
+                        SeasonalPlaylists.current().color
+                        if let url = seasonalPlaylists.first?.thumbnailURL {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().scaledToFill()
+                                default:
+                                    Color.clear
+                                }
+                            }
+                            .frame(width: 92, height: 92)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .shadow(color: .black.opacity(0.3), radius: 6, x: 0, y: 3)
+                            .rotationEffect(.degrees(18))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .offset(x: 16, y: 16)
+                        }
+                        Text(SeasonalPlaylists.current().label)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(12)
+                    }
+                    .frame(height: 114)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
                 ForEach(categories) { category in
                     NavigationLink {
                         GenrePageView(category: category)
