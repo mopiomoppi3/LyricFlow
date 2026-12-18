@@ -3460,7 +3460,12 @@ struct ArtistPageView: View {
                         hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
-                                .padding(.bottom, -18)
+                                // The block below the logo
+                                // sits 22 pt lower than
+                                // before (hang 18 -> 40;
+                                // the logo itself does not
+                                // move, see nameAndPlay).
+                                .padding(.bottom, -40)
                         }
                     }
                     VStack(alignment: .leading, spacing: 26) {
@@ -3493,7 +3498,14 @@ struct ArtistPageView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 50)
+                    // Pinned-card gap: the play row hangs
+                    // 40 pt below the hero, so 61.3 here
+                    // leaves ~21 pt (two thirds of the
+                    // old 32) between button and card.
+                    // Both values carry the same +22 as
+                    // the play row, so everything below
+                    // the logo moved down together.
+                    .padding(.top, page?.latestRelease != nil ? 61.3 : 72)
                     .padding(.bottom, 24)
                     .frame(width: geo.size.width, alignment: .leading)
                 }
@@ -3839,7 +3851,12 @@ struct ArtistPageView: View {
     }
 
     private func nameAndPlay(_ page: ArtistPageData) -> some View {
-        VStack(spacing: 18) {
+        // Two thirds of the old 18 pt logo-to-play
+        // gap (12), plus the 22 pt the whole block
+        // below the logo moved down: 34 in total,
+        // which keeps the logo where it was while
+        // the play row drops.
+        VStack(spacing: 34) {
             // The artist's custom name logo from Apple
             // Music when the artist has one (the
             // request); the plain white name otherwise.

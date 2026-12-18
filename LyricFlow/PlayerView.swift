@@ -31,6 +31,11 @@ struct PlayerView: View {
     /// re-render the player.
     @Binding var dragOffset: CGFloat
     @State private var controlsHidden: Bool = false
+    /// Whether motion artwork is actually playing, so
+    /// the square card can fade out and the video can
+    /// own the top of the screen full-bleed (the Apple
+    /// Music form) instead of sitting inside the card.
+    @State private var motionActive: Bool = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
     @State private var isVolumeScrubbing: Bool = false
     /// The bars grow to twice their resting thickness
@@ -75,6 +80,10 @@ struct PlayerView: View {
                 backgroundGradient
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                if geo.size.width <= geo.size.height, !showLyrics, !showHistory,
+                   let track = player.currentTrack {
+                    fullBleedMotion(track: track, geo: geo)
+                }
                 if geo.size.width > geo.size.height, let track = player.currentTrack {
                     landscapeLayout(track: track, geo: geo)
                 } else {
@@ -286,6 +295,7 @@ struct PlayerView: View {
         )
         .onChange(of: player.currentTrack?.videoId) { _, _ in
             refreshOutputName()
+            motionActive = false
         }
     }
 
@@ -300,6 +310,59 @@ struct PlayerView: View {
             trackId: player.currentTrack?.videoId ?? "",
             softened: !showLyrics
         )
+    }
+
+    /// Motion artwork the Apple Music way: not a square
+    /// card, but full-bleed from the top edge of the
+    /// screen, edge to edge, fading into the background
+    /// behind the title. The height is derived from the
+    /// existing layout (grab row + artwork + gaps +
+    /// title block), so the title, seek bar and controls
+    /// stay exactly where they are whether or not a
+    /// track has motion artwork; only the square card
+    /// fades out when the video arrives. The bottom
+    /// scrim keeps the title readable over bright video,
+    /// and the mask dissolves the video into the
+    /// generated background instead of ending on a hard
+    /// edge.
+    private func fullBleedMotion(track: Track, geo: GeometryProxy) -> some View {
+        let layout = artworkLayout(geo: geo)
+        let height = windowInsets.top + 29 + artworkTopPad(geo: geo)
+            + layout.size + layout.gapTop + 49 + layout.gapBottom + 24
+        return ZStack {
+            MotionArtworkView(title: track.title, artist: track.displayArtist, album: track.album) { active in
+                motionActive = active
+            }
+            .frame(width: geo.size.width, height: height)
+            if motionActive {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.52),
+                        .init(color: .black.opacity(0.45), location: 0.88),
+                        .init(color: .black.opacity(0.45), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        }
+        .frame(width: geo.size.width, height: height)
+        .clipped()
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.78),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .opacity(motionActive ? 1 : 0)
+        .animation(.easeInOut(duration: 0.45), value: motionActive)
+        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+        .allowsHitTesting(false)
     }
 
     /// Artwork size plus the gaps around the title block. The
@@ -576,13 +639,14 @@ struct PlayerView: View {
             }
         }
         .frame(width: side, height: side)
-        .overlay {
-            if !small {
-                MotionArtworkView(query: track.title + " " + track.artist)
-            }
-        }
         .clipShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
-        .shadow(color: .black.opacity(small ? 0 : 0.35), radius: small ? 0 : 20, x: 0, y: small ? 0 : 10)
+        // With motion artwork playing full-bleed behind
+        // everything, the square card itself goes away;
+        // its placeholder keeps the layout (and the
+        // dismiss-drag area) exactly as tuned.
+        .opacity(small || !motionActive ? 1 : 0)
+        .animation(.easeInOut(duration: 0.45), value: motionActive)
+        .shadow(color: .black.opacity(small || motionActive ? 0 : 0.35), radius: small || motionActive ? 0 : 20, x: 0, y: small || motionActive ? 0 : 10)
         .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
@@ -2571,10 +2635,18 @@ struct PlayerBackgroundView: View {
 }
 
 struct MotionArtworkView: View {
-    var query: String
-    var entity: String = "album"
+    var title: String
+    var artist: String
+    var album: String
+    /// Reports whether a video is actually on screen,
+    /// so the player can fade the square card out (and
+    /// back in when there is none).
+    var onActiveChange: ((Bool) -> Void)? = nil
     @AppStorage("motionArtwork") private var mode = "wifi"
     @State private var videoURL: URL?
+
+    private var query: String { title + "|" + artist + "|" + album }
+
     var body: some View {
         Group {
             if mode != "off", let videoURL {
@@ -2584,83 +2656,244 @@ struct MotionArtworkView: View {
             }
         }
         .task(id: query) { await load() }
+        .onChange(of: videoURL) { _, url in
+            onActiveChange?(url != nil && mode != "off")
+        }
+        .onChange(of: mode) { _, newMode in
+            onActiveChange?(videoURL != nil && newMode != "off")
+        }
+        .onDisappear { onActiveChange?(false) }
     }
+
+    private static func normalized(_ s: String) -> String {
+        s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     private func load() async {
+        videoURL = nil
         if mode == "off" { return }
-        let key = "motion2:" + entity + ":" + query
+        // motion4: older caches could hold the first m3u8
+        // found anywhere on the page (not necessarily the
+        // motion artwork), were never validated, or hold
+        // the square variant now that the tall full-bleed
+        // variant is preferred, so they are not reused.
+        let key = "motion4:" + query
         if let cached = UserDefaults.standard.string(forKey: key), !cached.isEmpty {
             videoURL = URL(string: cached)
+            AppLog.log("motion: cache hit")
             return
         }
-        let cleaned = query.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
-        AppLog.log("motion: query=\(cleaned)")
+        AppLog.log("motion: title=\(title) artist=\(artist) album=\(album)")
+
+        // Motion artwork belongs to the album, so search
+        // by album + artist first (the old code searched
+        // title + artist as a song and took the first hit,
+        // which is often a single/compilation edition
+        // with no motion artwork). Fall back to the song
+        // search, and score the candidates instead of
+        // blindly taking result #1.
         var page: String?
-        for ent in ["song", "album"] {
+        let attempts: [(term: String, entity: String)] = [
+            (album + " " + artist, "album"),
+            (title + " " + artist, "song"),
+            (album + " " + artist, "song")
+        ]
+        for attempt in attempts where page == nil {
+            let cleaned = Self.normalized(attempt.term)
+            if cleaned.isEmpty { continue }
             var comps = URLComponents(string: "https://itunes.apple.com/search")!
             comps.queryItems = [
                 URLQueryItem(name: "term", value: cleaned),
-                URLQueryItem(name: "entity", value: ent),
+                URLQueryItem(name: "entity", value: attempt.entity),
                 URLQueryItem(name: "country", value: "jp"),
-                URLQueryItem(name: "limit", value: "1")
+                URLQueryItem(name: "limit", value: "5")
             ]
-            if let url = comps.url,
-               let (data, _) = try? await URLSession.shared.data(from: url),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let results = json["results"] as? [[String: Any]],
-               let first = results.first {
-                page = (first["collectionViewUrl"] as? String) ?? (first["trackViewUrl"] as? String)
-                if page != nil { break }
+            guard let url = comps.url,
+                  let (data, response) = try? await URLSession.shared.data(from: url) else {
+                AppLog.log("motion: search request failed (\(attempt.entity))")
+                continue
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let results = json["results"] as? [[String: Any]] else {
+                AppLog.log("motion: search HTTP \(status), unparseable (\(attempt.entity))")
+                continue
+            }
+            AppLog.log("motion: search \(attempt.entity) HTTP \(status), \(results.count) results")
+            let wantAlbum = Self.normalized(album)
+            let wantArtist = Self.normalized(artist)
+            let wantTitle = Self.normalized(title)
+            var bestScore = -1
+            for result in results {
+                guard let candidate = (result["collectionViewUrl"] as? String)
+                        ?? (result["trackViewUrl"] as? String) else { continue }
+                var score = 0
+                let gotAlbum = Self.normalized(result["collectionName"] as? String ?? "")
+                let gotArtist = Self.normalized(result["artistName"] as? String ?? "")
+                let gotTitle = Self.normalized(result["trackName"] as? String ?? "")
+                if !wantAlbum.isEmpty, gotAlbum == wantAlbum { score += 4 }
+                else if !wantAlbum.isEmpty, gotAlbum.contains(wantAlbum) || wantAlbum.contains(gotAlbum) { score += 2 }
+                if !wantArtist.isEmpty, gotArtist == wantArtist { score += 3 }
+                else if !wantArtist.isEmpty, gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { score += 1 }
+                if !wantTitle.isEmpty, gotTitle == wantTitle { score += 2 }
+                if score > bestScore {
+                    bestScore = score
+                    page = candidate
+                }
+            }
+            if page != nil {
+                AppLog.log("motion: picked score=\(bestScore) page=\(page!)")
             }
         }
-        guard let page, let pageURL = URL(string: page) else {
+        guard let page else {
             AppLog.log("motion: collectionViewUrl not found")
             return
         }
-        AppLog.log("motion: page=\(page)")
-        var req = URLRequest(url: pageURL)
-        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        guard let (htmlData, _) = try? await URLSession.shared.data(for: req),
-              let html = String(data: htmlData, encoding: .utf8) else {
-            AppLog.log("motion: HTML fetch failed")
+
+        // The album page embeds its data as JSON
+        // (serialized-server-data) including
+        // editorialVideo.motionDetailSquare. A desktop
+        // user agent gets that full server-rendered page;
+        // the old iPhone UA could be served a shell
+        // without it. Try the JP page, then the US
+        // storefront of the same album.
+        var pageURLs = [page]
+        if page.contains("/jp/") {
+            pageURLs.append(page.replacingOccurrences(of: "/jp/", with: "/us/"))
+        }
+        for pageString in pageURLs {
+            guard let pageURL = URL(string: pageString) else { continue }
+            var req = URLRequest(url: pageURL)
+            req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+            req.setValue("ja-JP,ja;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+            req.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+            guard let (htmlData, response) = try? await URLSession.shared.data(for: req),
+                  let html = String(data: htmlData, encoding: .utf8) else {
+                AppLog.log("motion: HTML fetch failed \(pageString)")
+                continue
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            AppLog.log("motion: page HTTP \(status) bytes=\(htmlData.count) tall=\(html.contains("motionDetailTall")) square=\(html.contains("motionDetailSquare")) mvod=\(html.components(separatedBy: "mvod.itunes.apple.com").count - 1)")
+            guard let found = Self.extractMotionURL(from: html) else {
+                AppLog.log("motion: HTML内にm3u8が見つからず")
+                continue
+            }
+            // Validate the playlist before caching/playing
+            // so a dead or wrong URL is never stored.
+            var check = URLRequest(url: found)
+            check.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+            if let (data, checkResponse) = try? await URLSession.shared.data(for: check) {
+                let checkStatus = (checkResponse as? HTTPURLResponse)?.statusCode ?? -1
+                let head = String(data: data.prefix(64), encoding: .utf8) ?? ""
+                AppLog.log("motion: playlist HTTP \(checkStatus) extm3u=\(head.contains("#EXTM3U"))")
+                guard checkStatus == 200, head.contains("#EXTM3U") else { continue }
+            } else {
+                AppLog.log("motion: playlist fetch failed")
+                continue
+            }
+            AppLog.log("motion: m3u8=\(String(found.absoluteString.prefix(80)))")
+            UserDefaults.standard.set(found.absoluteString, forKey: key)
+            videoURL = found
             return
         }
+    }
+
+    /// Pull the motion-artwork HLS URL out of the album
+    /// page. URLs inside the embedded JSON may be
+    /// escaped (\/ or \u002F), which the old regex could
+    /// not match at all, and the first m3u8 on the page
+    /// is not necessarily the motion artwork — prefer
+    /// the tall full-bleed variant (motionDetailTall),
+    /// then the square one (motionDetailSquare).
+    private static func extractMotionURL(from html: String) -> URL? {
+        let unescaped = html
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "\\u002F", with: "/")
+            .replacingOccurrences(of: "\\u002f", with: "/")
+            .replacingOccurrences(of: "&amp;", with: "&")
         let pattern = "https://mvod\\.itunes\\.apple\\.com/[^\"'\\s\\\\]+\\.m3u8"
-        if let range = html.range(of: pattern, options: .regularExpression) {
-            let found = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
-            AppLog.log("motion: m3u8=\(String(found.prefix(80)))")
-            UserDefaults.standard.set(found, forKey: key)
-            videoURL = URL(string: found)
-        } else {
-            AppLog.log("motion: HTML内にm3u8が見つからず")
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let full = NSRange(unescaped.startIndex..., in: unescaped)
+        let matches = regex.matches(in: unescaped, range: full).compactMap {
+            Range($0.range, in: unescaped).map { String(unescaped[$0]) }
         }
+        if matches.isEmpty { return nil }
+        for key in ["motionDetailTall", "motionDetailSquare"] {
+            if let keyRange = unescaped.range(of: key) {
+                let tail = String(unescaped[keyRange.upperBound...])
+                if let first = regex.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)),
+                   let range = Range(first.range, in: tail) {
+                    return URL(string: String(tail[range]))
+                }
+            }
+        }
+        if let hls = matches.first(where: { $0.contains("HLSMusic") }) {
+            return URL(string: hls)
+        }
+        return URL(string: matches[0])
     }
 }
 
 struct MotionVideoView: UIViewRepresentable {
     var url: URL
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+
+    final class PlayerView: UIView {
+        let playerLayer = AVPlayerLayer()
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            playerLayer.videoGravity = .resizeAspectFill
+            layer.addSublayer(playerLayer)
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            playerLayer.frame = bounds
+        }
+    }
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
         let item = AVPlayerItem(url: url)
         let player = AVQueuePlayer()
         player.isMuted = true
+        player.actionAtItemEnd = .advance
         let looper = AVPlayerLooper(player: player, templateItem: item)
         context.coordinator.looper = looper
         context.coordinator.player = player
-        let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(layer)
-        context.coordinator.layer = layer
+        context.coordinator.statusObservation = item.observe(\.status, options: [.new]) { item, _ in
+            if item.status == .failed {
+                AppLog.log("motion: playback failed \(item.error?.localizedDescription ?? "unknown")")
+            } else if item.status == .readyToPlay {
+                AppLog.log("motion: ready to play")
+            }
+        }
+        view.playerLayer.player = player
         player.play()
         AppLog.log("motion: playback started")
         return view
     }
-    func updateUIView(_ view: UIView, context: Context) {
-        context.coordinator.layer?.frame = view.bounds
+
+    func updateUIView(_ view: PlayerView, context: Context) {
+        view.playerLayer.frame = view.bounds
+        if let player = context.coordinator.player, player.rate == 0 {
+            player.play()
+        }
     }
+
+    static func dismantleUIView(_ view: PlayerView, coordinator: Coordinator) {
+        coordinator.statusObservation?.invalidate()
+        coordinator.player?.pause()
+        coordinator.player?.replaceCurrentItem(with: nil)
+        coordinator.looper = nil
+        coordinator.player = nil
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
+
     final class Coordinator {
         var player: AVQueuePlayer?
         var looper: AVPlayerLooper?
-        var layer: AVPlayerLayer?
+        var statusObservation: NSKeyValueObservation?
     }
 }

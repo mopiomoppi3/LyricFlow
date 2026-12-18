@@ -191,35 +191,74 @@ enum SingShared {
 /// CoreML build, so CI converts the ONNX and hosts it
 /// as a GitHub release asset (convert-sing-model.yml).
 enum SingModel: String, CaseIterable, Identifiable {
+    case mdx9703
     case mdx9482
+    case kimVocal2
     case vocFT
+    case instHQ4
     case kara2
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .mdx9482: return "標準（9482）"
+        case .mdx9703: return "軽量（9703）"
+        case .mdx9482: return "軽量（9482）"
+        case .kimVocal2: return "標準（Kim_Vocal_2）"
         case .vocFT: return "高音質（Voc_FT）"
+        case .instHQ4: return "伴奏重視（Inst_HQ_4）"
         case .kara2: return "ハモリ残し（KARA_2）"
         }
     }
     var detail: String {
         switch self {
+        case .mdx9703: return "約15MB・最速。ボーカルを全部消します"
         case .mdx9482: return "約15MB・速い。ボーカルを全部消します"
+        case .kimVocal2: return "約34MB・標準バランス。ボーカルを全部消します"
         case .vocFT: return "約32MB・きれいに消えます。ボーカルを全部消します"
+        case .instHQ4: return "約30MB・伴奏の痩せが少ない。ボーカルを全部消します"
         case .kara2: return "約25MB。リードだけ消してハモリ・コーラスを残します"
         }
     }
     var packageName: String {
         switch self {
+        case .mdx9703: return "UVR_MDXNET_1_9703.mlpackage"
         case .mdx9482: return "UVR_MDXNET_9482.mlpackage"
+        case .kimVocal2: return "Kim_Vocal_2.mlpackage"
         case .vocFT: return "UVR-MDX-NET-Voc_FT.mlpackage"
+        case .instHQ4: return "UVR-MDX-NET-Inst_HQ_4.mlpackage"
         case .kara2: return "UVR_MDXNET_KARA_2.mlpackage"
         }
     }
-    var nFFT: Int { self == .vocFT ? 6144 : 4096 }
-    var dimF: Int { nFFT / 2 }
-    var predictsInstrumental: Bool { self == .kara2 }
+    /// STFT parameters each model was trained with
+    /// (UVR model data). dimF can be below nFFT/2:
+    /// only the first dimF bins go to the model.
+    var nFFT: Int {
+        switch self {
+        case .mdx9703, .mdx9482, .kara2: return 4096
+        case .kimVocal2: return 7680
+        case .vocFT: return 6144
+        case .instHQ4: return 5120
+        }
+    }
+    var dimF: Int {
+        switch self {
+        case .mdx9703, .mdx9482, .kara2: return 2048
+        case .kimVocal2, .vocFT: return 3072
+        case .instHQ4: return 2560
+        }
+    }
+    /// Inst_HQ_4 predicts the accompaniment and
+    /// KARA_2 the accompaniment plus harmony, so for
+    /// both the stem to subtract is mix - output.
+    var predictsInstrumental: Bool { self == .kara2 || self == .instHQ4 }
+    /// Models without a public CoreML build are
+    /// converted by CI and hosted as release zips.
+    var usesReleaseZip: Bool {
+        switch self {
+        case .mdx9482, .vocFT: return false
+        case .mdx9703, .kimVocal2, .instHQ4, .kara2: return true
+        }
+    }
     static var selected: SingModel {
         SingModel(rawValue: UserDefaults.standard.string(forKey: "singModel") ?? "") ?? .mdx9482
     }
@@ -665,8 +704,8 @@ enum SingEngine {
     /// and fetch each file into place.
     private static func downloadModelPackage(_ model: SingModel,
                                              progress: @escaping (Double) -> Void) async throws -> URL {
-        if model == .kara2 {
-            return try await downloadKaraPackage(progress: progress)
+        if model.usesReleaseZip {
+            return try await downloadReleasePackage(model, progress: progress)
         }
         let repo = "gyoom/UVR-MDX-CoreML"
         let packageName = model.packageName
@@ -711,11 +750,13 @@ enum SingEngine {
         return packageURL
     }
 
-    /// KARA_2 CoreML is converted by CI from the UVR
-    /// ONNX and hosted as a release asset zip.
-    private static func downloadKaraPackage(progress: @escaping (Double) -> Void) async throws -> URL {
+    /// Models without a public CoreML build are
+    /// converted by CI from the UVR ONNX and hosted
+    /// as release asset zips.
+    private static func downloadReleasePackage(_ model: SingModel,
+                                               progress: @escaping (Double) -> Void) async throws -> URL {
         guard let zipURL = URL(string:
-            "https://github.com/mopiomoppi3/LyricFlow/releases/download/sing-models/UVR_MDXNET_KARA_2.mlpackage.zip") else {
+            "https://github.com/mopiomoppi3/LyricFlow/releases/download/sing-models/\(model.packageName).zip") else {
             throw SingError.modelDownload
         }
         let (data, response) = try await URLSession.shared.data(from: zipURL)
@@ -724,7 +765,7 @@ enum SingEngine {
         }
         progress(0.9)
         let packageURL = supportDirectory.appendingPathComponent(
-            SingModel.kara2.packageName, isDirectory: true)
+            model.packageName, isDirectory: true)
         try? FileManager.default.removeItem(at: packageURL)
         try unzip(data, to: supportDirectory)
         guard FileManager.default.fileExists(atPath: packageURL.path) else {
@@ -735,7 +776,7 @@ enum SingEngine {
     }
 
     /// Minimal ZIP reader (stored + deflate entries)
-    /// for the KARA_2 package; no zip dependency.
+    /// for the release packages; no zip dependency.
     private static func unzip(_ data: Data, to directory: URL) throws {
         var offset = 0
         func u16(_ at: Int) -> Int {
@@ -1090,7 +1131,9 @@ final class ChunkSeparator {
                         real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]])
                         imag[bin] = bin == 0 ? 0
                             : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]])
-                    } else if bin == dimF {
+                    } else if bin <= n - dimF {
+                        // Truncated band above dimF
+                        // (dimF can be below nFFT/2).
                         real[bin] = 0
                         imag[bin] = 0
                     } else {
