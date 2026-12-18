@@ -181,43 +181,9 @@ struct PlayerView: View {
                         .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : 16), alignment: .top)
                         .clipped()
                         .overlay(alignment: .topTrailing) {
-                            if !controlsHidden {
-                                VStack(alignment: .trailing, spacing: 8) {
-                                    Button {
-                                        withAnimation(.easeInOut(duration: 0.25)) {
-                                            showSingSlider.toggle()
-                                        }
-                                    } label: {
-                                        Image("SingIcon")
-                                            .renderingMode(.template)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 23, height: 23)
-                                            .foregroundStyle(sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
-                                            .frame(width: 40, height: 40)
-                                            .background(sing.isEnabled || showSingSlider ? Color.white.opacity(0.55) : Color.white.opacity(0.35), in: Circle())
-                                    }
-                                    if showSingSlider {
-                                        VStack(spacing: 6) {
-                                            Text("ボーカル")
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(.white.opacity(0.85))
-                                            Slider(value: $sing.vocalLevel, in: 0...1)
-                                                .tint(.white)
-                                                .frame(width: 150)
-                                            if let statusText = sing.statusText {
-                                                Text(statusText)
-                                                    .font(.system(size: 10))
-                                                    .foregroundStyle(.white.opacity(0.7))
-                                                    .multilineTextAlignment(.center)
-                                                    .frame(width: 150)
-                                            }
-                                        }
-                                        .padding(12)
-                                        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
-                                    }
-                                }
-                                .offset(x: -12, y: -46)
+                            if showLyrics && !controlsHidden {
+                                singControl
+                                    .offset(x: -12, y: -174)
                             }
                         }
                         .overlay(alignment: .topLeading) {
@@ -298,6 +264,7 @@ struct PlayerView: View {
             } else {
                 controlsHideTask?.cancel()
                 controlsHidden = false
+                showSingSlider = false
             }
         }
         .onChange(of: showHistory) { _, isHistory in
@@ -893,7 +860,16 @@ struct PlayerView: View {
             }
             .offset(y: 1)
             .allowsHitTesting(false)
+            if showSingSlider {
+                Text("Sing")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .offset(x: isAirPodsOutput ? 54 : 0, y: 1)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: showSingSlider)
     }
 
     // MARK: - Transport
@@ -1040,6 +1016,93 @@ struct PlayerView: View {
     @State private var showLyricsMenu = false
     @ObservedObject private var sing = SingController.shared
     @State private var showSingSlider = false
+    @State private var singDragStartLevel: Double? = nil
+
+    /// Apple Music Sing-style control: the round mic
+    /// button itself stretches upward into a vertical
+    /// Liquid Glass capsule (the user's screenshot).
+    /// The white fill rising from the bottom is the
+    /// vocal level, the mic glyph stays at the bottom
+    /// of the capsule, and dragging anywhere on the
+    /// capsule sets the level. A tap on the mic zone
+    /// at the bottom collapses it again without
+    /// changing the level. The capsule's bottom edge
+    /// never moves: the 168 pt frame is bottom-aligned
+    /// and the overlay offset puts that edge where the
+    /// old round button's bottom was.
+    private var singControl: some View {
+        let capsuleHeight: CGFloat = showSingSlider ? 128 : 40
+        return HStack(alignment: .bottom, spacing: 8) {
+            if showSingSlider, let statusText = sing.statusText {
+                Text(statusText)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 130, alignment: .trailing)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .modifier(SingGlassModifier())
+                    .transition(.opacity)
+            }
+            ZStack(alignment: .bottom) {
+                Capsule()
+                    .fill(Color.white.opacity(showSingSlider ? 0.16 : (sing.isEnabled ? 0.55 : 0.35)))
+                if showSingSlider {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.95))
+                        .frame(height: capsuleHeight * CGFloat(sing.vocalLevel))
+                }
+                Image("SingIcon")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 23, height: 23)
+                    .foregroundStyle(
+                        showSingSlider
+                            ? (sing.vocalLevel > 0.32 ? Color.black.opacity(0.7) : Color.white)
+                            : (sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
+                    )
+                    .frame(width: 40, height: 40)
+            }
+            .frame(width: 40, height: capsuleHeight)
+            .clipShape(Capsule())
+            .modifier(SingGlassModifier())
+            .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard showSingSlider else { return }
+                        if singDragStartLevel == nil {
+                            singDragStartLevel = sing.vocalLevel
+                        }
+                        let fraction = 1 - (value.location.y / capsuleHeight)
+                        sing.vocalLevel = Double(min(max(fraction, 0), 1))
+                    }
+                    .onEnded { value in
+                        let moved = hypot(value.translation.width, value.translation.height)
+                        if !showSingSlider {
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                                showSingSlider = true
+                            }
+                        } else if moved < 6 && value.startLocation.y > capsuleHeight - 44 {
+                            if let startLevel = singDragStartLevel {
+                                sing.vocalLevel = startLevel
+                            }
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                                showSingSlider = false
+                            }
+                        }
+                        singDragStartLevel = nil
+                    }
+            )
+            .accessibilityLabel("Sing")
+            .accessibilityValue("\(Int(sing.vocalLevel * 100))%")
+        }
+        .frame(height: 168, alignment: .bottom)
+        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: showSingSlider)
+    }
 
     private func lyricsHeight(geo: GeometryProxy) -> CGFloat {
         let region = max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0)
@@ -2100,6 +2163,18 @@ private struct PlayerMenuCluster: View, Equatable {
 /// of the player that re-renders with the time ticks;
 /// everything around it (menus included) stays calm
 /// during playback.
+/// Liquid Glass for the Sing capsule: real glass on
+/// iOS 26, ultra-thin material below it.
+private struct SingGlassModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+}
+
 private struct ProgressSection: View {
     @ObservedObject var clock: PlaybackClock
     var duration: Double

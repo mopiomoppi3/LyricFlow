@@ -478,6 +478,7 @@ struct SettingsView: View {
                     VStack(spacing: 0) {
                         if matches("見た目 アクセントカラー 外観 アイコン") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
+                        if matches("Sing ボーカル モデル 分離 カラオケ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量") { SingSettingsView() } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
@@ -572,6 +573,161 @@ struct SettingsView: View {
 
 
 
+}
+
+/// Sing settings (user, 2026-12-18): whether the
+/// separation model is on the device, downloading /
+/// deleting it, the separated-stem cache, and resetting
+/// the vocal level. Deletions ask first.
+@MainActor
+private final class SingSettingsModel: ObservableObject {
+    @Published var modelDownloaded = false
+    @Published var modelSizeText = ""
+    @Published var stemCount = 0
+    @Published var stemSizeText = ""
+    @Published var downloading = false
+    @Published var downloadProgress = 0.0
+    @Published var message: String?
+
+    func refresh() {
+        modelDownloaded = SingEngine.isModelDownloaded
+        modelSizeText = Self.format(SingEngine.modelSizeBytes)
+        stemCount = SingEngine.stemCacheCount
+        stemSizeText = Self.format(SingEngine.stemCacheSizeBytes)
+    }
+
+    func download() {
+        guard !downloading else { return }
+        downloading = true
+        downloadProgress = 0
+        message = nil
+        Task {
+            do {
+                try await SingEngine.downloadModel { progress in
+                    Task { @MainActor in self.downloadProgress = progress }
+                }
+                message = "モデルをダウンロードしました。"
+            } catch {
+                message = "モデルのダウンロードに失敗しました。通信環境を確認して、もう一度試してください。"
+            }
+            downloading = false
+            refresh()
+        }
+    }
+
+    func deleteModel() {
+        SingController.shared.modelDeleted()
+        SingEngine.deleteModel()
+        message = nil
+        refresh()
+    }
+
+    func clearStems() {
+        SingEngine.clearStemCache()
+        message = nil
+        refresh()
+    }
+
+    private static func format(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+private struct SingSettingsView: View {
+    @StateObject private var model = SingSettingsModel()
+    @ObservedObject private var sing = SingController.shared
+    @State private var confirmDeleteModel = false
+    @State private var confirmClearStems = false
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Text("分離モデル")
+                    Spacer()
+                    Text(model.modelDownloaded ? "ダウンロード済み（\(model.modelSizeText)）" : "未ダウンロード")
+                        .foregroundStyle(.secondary)
+                }
+                if model.downloading {
+                    HStack {
+                        ProgressView(value: model.downloadProgress)
+                        Text("\(Int(model.downloadProgress * 100))%")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                } else if model.modelDownloaded {
+                    Button("モデルを削除", role: .destructive) {
+                        confirmDeleteModel = true
+                    }
+                } else {
+                    Button("モデルをダウンロード（約15MB）") {
+                        model.download()
+                    }
+                }
+                if let message = model.message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("モデル")
+            } footer: {
+                Text("Singでボーカルを分離するモデルです。最初にSingを使うときにも自動でダウンロードされます。削除すると、次にSingを使うときにまたダウンロードします。")
+            }
+            Section {
+                HStack {
+                    Text("分離済みキャッシュ")
+                    Spacer()
+                    Text(model.stemCount == 0 ? "なし" : "\(model.stemCount)曲・\(model.stemSizeText)")
+                        .foregroundStyle(.secondary)
+                }
+                Button("分離済みキャッシュを削除", role: .destructive) {
+                    confirmClearStems = true
+                }
+                .disabled(model.stemCount == 0)
+            } header: {
+                Text("キャッシュ")
+            } footer: {
+                Text("分離したボーカルは曲ごとに保存され、次に同じ曲でSingを使うときは分離し直さずにすぐ効きます。上限は300MBで、超えると古いものから自動で消えます。")
+            }
+            Section {
+                HStack {
+                    Text("ボーカルの音量")
+                    Spacer()
+                    Text("\(Int(sing.vocalLevel * 100))%")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Button("ボーカルの音量をリセット") {
+                    sing.resetVocalLevel()
+                }
+                .disabled(sing.vocalLevel >= 0.999)
+            } header: {
+                Text("ボーカル音量")
+            } footer: {
+                Text("リセットすると元の音量（100%）に戻ります。音量の調整は歌詞モードのSingボタンからできます。")
+            }
+        }
+        .navigationTitle("Sing")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { model.refresh() }
+        .confirmationDialog("モデルを削除しますか？",
+                            isPresented: $confirmDeleteModel,
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) { model.deleteModel() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("次にSingを使うときに、モデルをまたダウンロードします。")
+        }
+        .confirmationDialog("分離済みキャッシュを削除しますか？",
+                            isPresented: $confirmClearStems,
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) { model.clearStems() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("次に同じ曲でSingを使うときは、ボーカルを分離し直します。")
+        }
+    }
 }
 
 private struct EqualizerView: View {

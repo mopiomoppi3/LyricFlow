@@ -186,6 +186,21 @@ final class SingController: ObservableObject {
 
     var isEnabled: Bool { vocalLevel < 0.999 }
 
+    /// Settings: back to the original vocal level.
+    func resetVocalLevel() {
+        vocalLevel = 1
+    }
+
+    /// Settings deleted the model: stop any in-flight
+    /// separation so it cannot recreate it mid-delete.
+    func modelDeleted() {
+        generation += 1
+        workTask?.cancel()
+        workTask = nil
+        if case .downloadingModel = status { status = .idle }
+        if case .separating = status { status = .idle }
+    }
+
     var statusText: String? {
         switch status {
         case .idle, .ready: return nil
@@ -474,6 +489,63 @@ enum SingEngine {
             progress(Double(index + 1) / Double(files.count))
         }
         return packageURL
+    }
+
+    // MARK: - Storage (Settings)
+
+    static var isModelDownloaded: Bool {
+        FileManager.default.fileExists(atPath: compiledModelURL.path)
+    }
+
+    /// Compiled model plus any leftover download package.
+    static var modelSizeBytes: Int64 {
+        directorySize(compiledModelURL)
+            + directorySize(supportDirectory.appendingPathComponent(
+                "UVR_MDXNET_9482.mlpackage", isDirectory: true))
+    }
+
+    static func downloadModel(progress: @escaping (Double) -> Void) async throws {
+        _ = try await loadModel { status in
+            if case .downloadingModel(let p) = status { progress(p) }
+        }
+    }
+
+    static func deleteModel() {
+        try? FileManager.default.removeItem(at: compiledModelURL)
+        try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent(
+            "UVR_MDXNET_9482.mlpackage", isDirectory: true))
+    }
+
+    static var stemCacheSizeBytes: Int64 {
+        directorySize(stemCacheDirectory)
+    }
+
+    static var stemCacheCount: Int {
+        (try? FileManager.default.contentsOfDirectory(
+            at: stemCacheDirectory, includingPropertiesForKeys: nil).count) ?? 0
+    }
+
+    static func clearStemCache() {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(
+            at: stemCacheDirectory, includingPropertiesForKeys: nil) else { return }
+        for file in files { try? fm.removeItem(at: file) }
+    }
+
+    private static func directorySize(_ url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            if values?.isRegularFile == true {
+                total += Int64(values?.fileSize ?? 0)
+            }
+        }
+        return total
     }
 
     // MARK: - Stem cache

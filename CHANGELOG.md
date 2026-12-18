@@ -1,5 +1,15 @@
 # Changelog
 
+## v16.45
+
+- Settings now has a Sing page (searchable as Sing/ボーカル/モデル): it shows whether the separation model is downloaded and its size, with buttons to download it ahead of time or delete it (with confirmation), the separated-stem cache size and song count with a clear button (with confirmation), and the current vocal level with a reset back to 100%.
+- 設定にSingのページを追加した（「Sing」「ボーカル」「モデル」で検索できる）。分離モデルがダウンロード済みかどうかと容量が分かり、先にダウンロードしたり、確認のうえ削除したりできる。分離済みキャッシュの容量と曲数、その削除（確認あり）、今のボーカル音量と100%へのリセットもここからできる。
+
+- The Sing control now works like Apple Music Sing: it only appears in lyrics mode, and tapping the mic button stretches the button itself upward into a vertical Liquid Glass capsule (real glass on iOS 26, ultra-thin material below) whose white fill rising from the bottom is the vocal level, with the mic glyph at the bottom of the capsule and a "Sing" label between the seek times. Dragging anywhere on the capsule sets the level; tapping the mic zone at the bottom collapses it without changing the level. Separation status shows in a small glass pill to the left of the capsule. Leaving lyrics mode collapses and hides it.
+- Singの操作をApple Music Singと同じ形にした。歌詞モードのときだけ出て、マイクボタンを押すとボタン自体が上に伸びて縦のLiquid Glassカプセル（iOS 26では本物のガラス、それ以下は薄いマテリアル）になり、下から上がる白い塗りがボーカルの音量を表す。マイクの絵はカプセルの下に残り、シークバーの時刻の間に「Sing」と出る。カプセルのどこをドラッグしても音量が変わり、下のマイク部分をタップすると音量を変えずに丸に戻る。分離の進み具合はカプセルの左に小さいガラスのピルで出る。歌詞モードを出ると閉じて消える。
+- The Sing button's on/off colours now match the translation button exactly: on (vocal level below full) is a dark icon on the brighter circle, off is a white icon on the fainter circle. Opening the slider alone no longer brightens the circle while Sing is still off.
+- Singボタンのオン／オフの色を翻訳ボタンとまったく同じにした。オン（ボーカルが最大より下）は明るい丸に暗いアイコン、オフは薄い丸に白いアイコン。スライダーを開いただけでは、オフのまま丸が明るくならなくなった。
+
 ## v16.44
 
 - Removed the large seasonal playlist section from the Search tab. The Home seasonal section and the single seasonal card in Search's genre grid stay as they were.
