@@ -186,13 +186,14 @@ private enum SeasonalPlaylists {
     }
 }
 
-/// The seasonal section shared by Home and
-/// Search: the season's name over a horizontal
-/// row of playlist cards, the same card shape
-/// as the genre page's おすすめの再生リスト.
-/// Renders nothing until playlists arrive (and
-/// nothing at all if the fetch comes back
-/// empty), so neither tab gains a blank gap.
+/// The seasonal section on Home: the season's
+/// name over a horizontal row of playlist
+/// cards, the same card shape as the genre
+/// page's おすすめの再生リスト. Renders
+/// nothing until playlists arrive (and nothing
+/// at all if the fetch comes back empty), so
+/// Home gains no blank gap. Search keeps only
+/// the single seasonal genre card.
 private struct SeasonalPlaylistsSection: View {
     var playlists: [ReleaseItem]
 
@@ -3026,10 +3027,7 @@ struct SearchView: View {
     @ViewBuilder
     private var content: some View {
         if !searching {
-            VStack(alignment: .leading, spacing: 20) {
-                SeasonalPlaylistsSection(playlists: seasonalPlaylists)
-                categorySection
-            }
+            categorySection
         } else if segment == 1 {
             libraryContent
         } else if query.isEmpty {

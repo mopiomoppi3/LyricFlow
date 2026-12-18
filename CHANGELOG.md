@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.44
+
+- Removed the large seasonal playlist section from the Search tab. The Home seasonal section and the single seasonal card in Search's genre grid stay as they were.
+- 検索タブの大きい季節プレイリストのセクションを消した。ホームの季節セクションと、検索のジャンルグリッドにある季節カード1枚はそのまま。
+
 ## v16.43
 
 - Fixed the v16.42 build failure in SingEngine: `MLModel.compileModel(at:)` is asynchronous in the current SDK, so the model-compile call now uses `await` (it already runs inside the async model loader).
