@@ -428,7 +428,7 @@ enum SingEngine {
         let packageURL = try await downloadModelPackage { progress in
             onStatus(.downloadingModel(progress))
         }
-        let compiled = try MLModel.compileModel(at: packageURL)
+        let compiled = try await MLModel.compileModel(at: packageURL)
         try? FileManager.default.removeItem(at: compiledModelURL)
         try FileManager.default.moveItem(at: compiled, to: compiledModelURL)
         try? FileManager.default.removeItem(at: packageURL)

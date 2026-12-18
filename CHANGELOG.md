@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.43
+
+- Fixed the v16.42 build failure in SingEngine: `MLModel.compileModel(at:)` is asynchronous in the current SDK, so the model-compile call now uses `await` (it already runs inside the async model loader).
+- v16.42のビルド失敗を修正。現在のSDKでは `MLModel.compileModel(at:)` が非同期のため、モデルをコンパイルする呼び出しに `await` を付けた（もともと非同期のモデル読み込みの中で呼んでいる）。
+
 ## v16.42
 
 - Fixed a corrupted project file from v16.41 (a full SingEngine build-file definition had been inserted inside the Resources phase's file list, which made Xcode fail to parse the project); Resources now lists only Assets.xcassets again, and SingEngine stays in Sources.
