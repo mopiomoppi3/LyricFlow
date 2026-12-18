@@ -714,18 +714,18 @@ final class PlayerController: ObservableObject {
             usedDownloadFallback = true
             if resolved.isHLS {
                 AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
-                install(AVPlayerItem(url: resolved.url))
+                install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
                 return
             }
             do {
                 let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: playId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
                 guard currentTrack?.videoId == track.videoId else { return }
                 AppLog.log("ダウンロード成功 (\(resolved.clientLabel))")
-                install(AVPlayerItem(url: localURL))
+                install(AVPlayerItem(url: localURL), localURL: localURL, videoId: playId)
             } catch {
                 AppLog.log("ダウンロード失敗 (\(resolved.clientLabel)): \(error.localizedDescription)")
                 guard currentTrack?.videoId == track.videoId else { return }
-                install(AVPlayerItem(url: resolved.url))
+                install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
             }
         } catch {
             AppLog.log("ストリーム取得失敗: \(error.localizedDescription)")
@@ -775,6 +775,42 @@ final class PlayerController: ObservableObject {
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
                     .takeUnretainedValue()
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                // Sing: subtract the ML-separated vocal
+                // stem scaled by (1 - level) before the
+                // EQ chain, aligned by the tap's time
+                // range. HLS/remote tracks have no stem
+                // and use centre-channel attenuation of
+                // the vocal band instead (bass preserved
+                // by keeping the lowpassed mid intact).
+                let singLevel = SingShared.level
+                if singLevel < 0.999, buffers.count >= 2,
+                   let d0 = buffers[0].mData, let d1 = buffers[1].mData {
+                    let l = d0.assumingMemoryBound(to: Float.self)
+                    let r = d1.assumingMemoryBound(to: Float.self)
+                    let n = min(Int(buffers[0].mDataByteSize), Int(buffers[1].mDataByteSize)) / MemoryLayout<Float>.size
+                    if let stem = SingShared.stem, timeRange.start.isValid {
+                        let startSeconds = timeRange.start.seconds
+                        if startSeconds.isFinite {
+                            let remove = 1 - singLevel
+                            for i in 0..<n {
+                                let position = (startSeconds + Double(i) / box.sampleRate) * 44100.0
+                                l[i] -= remove * stem.sample(at: position, channel: 0)
+                                r[i] -= remove * stem.sample(at: position, channel: 1)
+                            }
+                        }
+                    } else if SingShared.fallback {
+                        let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
+                        for i in 0..<n {
+                            let mid = (Double(l[i]) + Double(r[i])) / 2
+                            let side = (Double(l[i]) - Double(r[i])) / 2
+                            SingShared.fallbackLowpass += alpha * (mid - SingShared.fallbackLowpass)
+                            let vocalBand = mid - SingShared.fallbackLowpass
+                            let newMid = SingShared.fallbackLowpass + Double(singLevel) * vocalBand
+                            l[i] = Float(newMid + side)
+                            r[i] = Float(newMid - side)
+                        }
+                    }
+                }
                 // React mainly to low frequencies — kick
                 // drum and bass (the user's request,
                 // 2026-12-12): a one-pole lowpass around
@@ -896,7 +932,8 @@ final class PlayerController: ObservableObject {
         return status == noErr ? tap : nil
     }
 
-    private func install(_ item: AVPlayerItem) {
+    private func install(_ item: AVPlayerItem, localURL: URL?, videoId: String) {
+        SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: currentTime)
         // Observe the audio level for the background
         // pulse (the user's request, 2026-12-12).
         Task { @MainActor in
@@ -975,7 +1012,7 @@ final class PlayerController: ObservableObject {
         do {
             let localURL = try await Self.localPlaybackURL(remoteURL: remoteURL, videoId: track.videoId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
             guard currentTrack?.videoId == track.videoId else { return }
-            install(AVPlayerItem(url: localURL))
+            install(AVPlayerItem(url: localURL), localURL: localURL, videoId: track.videoId)
         } catch {
             isLoading = false
             isPlaying = false
@@ -1264,6 +1301,7 @@ final class PlayerController: ObservableObject {
     func seek(to seconds: Double) {
         let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        SingController.shared.seeked(to: seconds)
         clock.update(seconds)
         updateNowPlayingElapsed()
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.41
+
+- Sing (Apple Music Sing-style vocal control) by ML stem separation: a mic button above the player controls opens a vocal slider. Lowering it separates the vocal stem on device with UVR MDX-Net 9482 (CoreML fp16; the ~15 MB model downloads on first use and is compiled locally, not bundled), rolling from the playhead so the effect starts near the current position while the rest of the song catches up, and the audio tap subtracts the stem scaled by the slider before the EQ chain. Finished stems are cached per song with a 300 MB LRU cap. HLS/remote-only tracks without a local file fall back to centre-channel vocal-band attenuation. Separation status (model download / separating %) shows under the slider.
+- Sing（Apple Music Sing風のボーカル調整）をML分離で追加。プレイヤーのコントロール上のマイクボタンでボーカルスライダーが開く。下げると端末上でUVR MDX-Net 9482（CoreML fp16、約15MBのモデルは初回だけダウンロードして端末でコンパイル、IPAには同梱しない）がボーカルを分離し、再生位置の近くから順に処理するので今の場所から効き始めて残りが追いつく。分離したボーカルはスライダーの分だけEQの前段で引かれる。分離済みステムは曲ごとにキャッシュし、300MB上限で古いものから消す。ローカルファイルのないHLS等の曲は、センターのボーカル帯域を下げる簡易モードになる。モデルのダウンロードや分離の進み具合はスライダーの下に出る。
+
 ## v16.40
 
 - One seasonal card now also sits in Search's genre grid, first among the genre cards, in the same shape (season colour, name top left, the top seasonal playlist's cover tilted at the bottom right) — クリスマス now, turning with the season. Tapping it opens a page with every official seasonal playlist as grid cards. The Home and Search seasonal sections from v16.39 are unchanged.

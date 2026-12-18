@@ -180,6 +180,43 @@ struct PlayerView: View {
                         // frame is top-aligned).
                         .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : 16), alignment: .top)
                         .clipped()
+                        .overlay(alignment: .topTrailing) {
+                            if !controlsHidden {
+                                VStack(alignment: .trailing, spacing: 8) {
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.25)) {
+                                            showSingSlider.toggle()
+                                        }
+                                    } label: {
+                                        Image(systemName: "mic.fill")
+                                            .font(.system(size: 18, weight: .medium))
+                                            .foregroundStyle(sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
+                                            .frame(width: 40, height: 40)
+                                            .background(sing.isEnabled || showSingSlider ? Color.white.opacity(0.55) : Color.white.opacity(0.35), in: Circle())
+                                    }
+                                    if showSingSlider {
+                                        VStack(spacing: 6) {
+                                            Text("ボーカル")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(.white.opacity(0.85))
+                                            Slider(value: $sing.vocalLevel, in: 0...1)
+                                                .tint(.white)
+                                                .frame(width: 150)
+                                            if let statusText = sing.statusText {
+                                                Text(statusText)
+                                                    .font(.system(size: 10))
+                                                    .foregroundStyle(.white.opacity(0.7))
+                                                    .multilineTextAlignment(.center)
+                                                    .frame(width: 150)
+                                            }
+                                        }
+                                        .padding(12)
+                                        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
+                                    }
+                                }
+                                .offset(x: -12, y: -46)
+                            }
+                        }
                         .overlay(alignment: .topLeading) {
                             if showLyrics && isForeignLyrics && !controlsHidden {
                                 Button {
@@ -990,6 +1027,8 @@ struct PlayerView: View {
 
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @State private var showLyricsMenu = false
+    @ObservedObject private var sing = SingController.shared
+    @State private var showSingSlider = false
 
     private func lyricsHeight(geo: GeometryProxy) -> CGFloat {
         let region = max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0)
