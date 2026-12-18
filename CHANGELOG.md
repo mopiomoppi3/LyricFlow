@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.46
+
+- Album page track list: the left gap was too wide because the favourite-star / popular-track marker had its own column pushing every track number and title right. The marker now overlays the left margin, so numbers start on the page's 16 pt edge and titles sit 14 pt further left; the row separators follow the title edge. The right side (duration, ellipsis) and everything else on the page are unchanged.
+- アルバムページの曲リストの左の隙間を詰めた。お気に入りの星／人気曲の印の列が番号と曲名を右へ押し出していたので、印は左余白に重ねて出す形にした。番号はページの16ptの端から始まり、曲名は14pt左へ寄る。行の区切り線も曲名の端に合わせた。右側（再生時間と…）とページの他はそのまま。
+
 ## v16.45
 
 - Settings now has a Sing page (searchable as Sing/ボーカル/モデル): it shows whether the separation model is downloaded and its size, with buttons to download it ahead of time or delete it (with confirmation), the separated-stem cache size and song count with a clear button (with confirmation), and the current vocal level with a reset back to 100%.

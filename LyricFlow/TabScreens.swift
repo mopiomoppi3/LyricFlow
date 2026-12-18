@@ -4947,35 +4947,23 @@ struct AlbumPageView: View {
                 Rectangle()
                     .fill(separatorColor)
                     .frame(height: 0.5)
-                    .padding(.leading, 4)
             }
             if page.tracks.isEmpty {
                 Text("曲が見つかりませんでした")
                     .foregroundStyle(secondaryText)
             }
             ForEach(Array(page.tracks.enumerated()), id: \.element.id) { index, track in
-                HStack(spacing: 4) {
-                    // The far-left marker column (the
-                    // reference's layout): a star for a
+                HStack(spacing: 0) {
+                    // The marker (a star for a
                     // favourited track; when nothing on
                     // the album is favourited, a bullet
                     // for the album's most popular track
-                    // instead (the requests,
-                    //). The whole left
-                    // build-up is tighter than before —
-                    // the gap read as too wide.
-                    ZStack {
-                        if library.isFavorite(track) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
-                        } else if !anyFavorite, track.videoId == popularTrackId {
-                            Circle()
-                                .fill(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
-                                .frame(width: 5, height: 5)
-                        }
-                    }
-                    .frame(width: 10)
+                    // instead) is overlaid in the left
+                    // margin below, out of the row's
+                    // flow: as a column of its own it
+                    // pushed every number and title
+                    // right and the left gap read as
+                    // too wide (the report).
                     Button {
                         player.select(track, library: library,
                                       queue: track.unavailable ? [track] : playableTracks(page))
@@ -5016,20 +5004,34 @@ struct AlbumPageView: View {
                             .frame(width: 30, height: 30)
                     }
                 }
+                .overlay(alignment: .leading) {
+                    ZStack {
+                        if library.isFavorite(track) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                        } else if !anyFavorite, track.videoId == popularTrackId {
+                            Circle()
+                                .fill(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                                .frame(width: 5, height: 5)
+                        }
+                    }
+                    .frame(width: 10)
+                    .offset(x: -13)
+                }
                 .padding(.vertical, 9)
                 .opacity(track.unavailable ? 0.4 : 1)
                 if index < page.tracks.count - 1 {
                     Rectangle()
                         .fill(separatorColor)
                         .frame(height: 0.5)
-                        .padding(.leading, 38)
+                        .padding(.leading, 24)
                 }
             }
             if !page.tracks.isEmpty {
                 Rectangle()
                     .fill(separatorColor)
                     .frame(height: 0.5)
-                    .padding(.leading, 4)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
