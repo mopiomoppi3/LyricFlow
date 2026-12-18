@@ -35,8 +35,14 @@ final class PlaybackClock: ObservableObject {
 /// Shared cell the audio tap writes RMS into and the
 /// periodic observer reads.
 final class AudioLevelBox {
-    private let lock = NSLock()
-    private var value: Double = 0
+    /// AVPlayerItem generation this tap belongs to.
+    /// A fresh box per tap: sharing one box meant a
+    /// stale tap and the new item's tap shared DSP
+    /// state and Sing generation.
+    let generation: Int
+    init(generation: Int = -1) { self.generation = generation }
+    private static let levelLock = NSLock()
+    private static var sharedValue: Double = 0
     /// Set by the tap's prepare callback; read on the
     /// audio thread only.
     var sampleRate: Double = 44100
@@ -64,11 +70,11 @@ final class AudioLevelBox {
     var cachedOutputGain = 1.0
     var cachedSpatial = false
     func store(_ rms: Double) {
-        lock.lock(); value = rms; lock.unlock()
+        Self.levelLock.lock(); Self.sharedValue = rms; Self.levelLock.unlock()
     }
     func read() -> Double {
-        lock.lock(); defer { lock.unlock() }
-        return value
+        Self.levelLock.lock(); defer { Self.levelLock.unlock() }
+        return Self.sharedValue
     }
 }
 
@@ -765,14 +771,14 @@ final class PlayerController: ObservableObject {
     /// An audio tap measuring RMS for the background
     /// pulse. It only observes; the audio passes
     /// through untouched.
-    private func makeAudioTap() -> MTAudioProcessingTap? {
+    private func makeAudioTap(generation: Int) -> MTAudioProcessingTap? {
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             // Retained: the tap can outlive the
             // controller/item; finalize balances it.
             // passUnretained + finalize nil dereferenced
             // a dead box on teardown.
-            clientInfo: Unmanaged.passRetained(audioLevelBox).toOpaque(),
+            clientInfo: Unmanaged.passRetained(AudioLevelBox(generation: generation)).toOpaque(),
             init: { _, clientInfo, tapStorageOut in
                 tapStorageOut.pointee = clientInfo
             },
@@ -815,7 +821,8 @@ final class PlayerController: ObservableObject {
                     SingShared.recordTap(mode: .none,
                                          positionSeconds: 0,
                                          stemRMS: 0,
-                                         level: SingShared.level)
+                                         level: SingShared.level,
+                                         generation: box.generation)
                     return
                 }
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
@@ -873,7 +880,12 @@ final class PlayerController: ObservableObject {
                         // frontier buffers also flipped modes.
                         var block: (left: [Float], right: [Float],
                                     covered: [Bool], rms: Double)? = nil
-                        if let stem = SingShared.stem, timeRange.start.isValid {
+                        // Stem+gain snapshot for THIS
+                        // item's generation only; a stale
+                        // tap gets no stem and falls back.
+                        let snapshot = SingShared.tapSnapshot(
+                            generation: box.generation)
+                        if let stem = snapshot.stem, timeRange.start.isValid {
                             let startSeconds = timeRange.start.seconds
                             if startSeconds.isFinite {
                                 block = stem.readBlock(
@@ -882,7 +894,7 @@ final class PlayerController: ObservableObject {
                                     sampleRate: box.sampleRate)
                             }
                         }
-                        let remove = (1 - singLevel) * SingShared.stemGain
+                        let remove = (1 - singLevel) * snapshot.gain
                         let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
                         var aiFrames = 0
                         for i in 0..<frameCount {
@@ -917,7 +929,8 @@ final class PlayerController: ObservableObject {
                                 && timeRange.start.seconds.isFinite
                                 ? timeRange.start.seconds : 0,
                             stemRMS: block?.rms ?? 0,
-                            level: singLevel)
+                            level: singLevel,
+                            generation: box.generation)
                     }
                 }
                 // React mainly to low frequencies — kick
@@ -1078,7 +1091,10 @@ final class PlayerController: ObservableObject {
     }
 
     private func install(_ item: AVPlayerItem, localURL: URL?, videoId: String) {
-        SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: currentTime)
+        // Detach the old item's tap before the new
+        // item exists, so old/new taps never coexist.
+        player.currentItem?.audioMix = nil
+        let itemGeneration = SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: currentTime)
         // Observe the audio level for the background
         // pulse (the user's request, 2026-12-12). The
         // same tap carries EQ and Sing, so if the
@@ -1090,7 +1106,7 @@ final class PlayerController: ObservableObject {
             for attempt in 0..<20 {
                 guard let self, self.player.currentItem === item else { return }
                 if let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
-                   let tap = self.makeAudioTap() {
+                   let tap = self.makeAudioTap(generation: itemGeneration) {
                     let params = AVMutableAudioMixInputParameters(track: track)
                     params.audioTapProcessor = tap
                     let mix = AVMutableAudioMix()

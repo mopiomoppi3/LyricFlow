@@ -66,7 +66,7 @@ final class VocalStemBuffer {
         // fallback applied).
         var sliceStart = 0
         while sliceStart < n {
-            let sliceEnd = min(sliceStart + 4096, n)
+            let sliceEnd = min(sliceStart + 1024, n)
             lock.lock()
             for i in sliceStart..<sliceEnd {
             let pos = start + i
@@ -238,7 +238,12 @@ final class VocalStemBuffer {
             covered: [Bool], rms: Double)? {
         guard frameCount > 0, sampleRate > 0,
               startSeconds.isFinite, startSeconds >= 0 else { return nil }
-        guard lock.try() else { return nil }
+        // Block briefly instead of try-locking: the
+        // writer releases between 1024-sample slices,
+        // so the wait is one slice. Try-lock failure
+        // flipped whole buffers to the simple mode
+        // between AI buffers (external review).
+        lock.lock()
         defer { lock.unlock() }
         var leftOut = [Float](repeating: 0, count: frameCount)
         var rightOut = [Float](repeating: 0, count: frameCount)
@@ -298,6 +303,59 @@ enum SingShared {
     private static var _stem: VocalStemBuffer?
     private static var _fallback = false
     private static var _stemGain: Float = 1
+    /// AVPlayerItem generation. Every install bumps
+    /// it and clears the stem, even for the same
+    /// videoId (fallback reinstall, repeat): a stem
+    /// or tap from the previous item must never
+    /// subtract from the new item's audio.
+    private static var _generation = 0
+    private static var _stemGeneration = -1
+    static var generation: Int {
+        lock.lock(); defer { lock.unlock() }; return _generation
+    }
+    @discardableResult
+    static func beginGeneration() -> Int {
+        lock.lock()
+        _generation += 1
+        _stem = nil
+        _stemGeneration = -1
+        _stemGain = 1
+        _fallback = false
+        _tapMode = .none
+        _tapUpdatedAt = 0
+        let g = _generation
+        lock.unlock()
+        return g
+    }
+    /// Publish stem+gain atomically for one
+    /// generation; a late attempt for an old item
+    /// cannot publish over the new item.
+    @discardableResult
+    static func publishStem(_ stem: VocalStemBuffer?,
+                            generation: Int, gain: Float) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard generation == _generation else { return false }
+        _stem = stem
+        _stemGeneration = stem == nil ? -1 : generation
+        _stemGain = gain.isFinite ? gain : 1
+        return true
+    }
+    static func setStemGain(_ gain: Float, generation: Int) {
+        lock.lock(); defer { lock.unlock() }
+        guard generation == _generation,
+              _stemGeneration == generation else { return }
+        _stemGain = gain.isFinite ? gain : 1
+    }
+    /// Atomic tap snapshot: stem and gain always
+    /// belong to the same generation, and only the
+    /// tap created for that generation may use it.
+    static func tapSnapshot(generation: Int)
+        -> (stem: VocalStemBuffer?, gain: Float, current: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        let current = generation == _generation
+        return (current && _stemGeneration == generation ? _stem : nil,
+                _stemGain, current)
+    }
     /// One-pole lowpass state for the centre-channel
     /// fallback; audio thread only.
     static var fallbackLowpass: Double = 0
@@ -330,9 +388,17 @@ enum SingShared {
     private static var _tapPositionSeconds: Double = 0
     private static var _tapStemRMS: Double = 0
     private static var _tapLevel: Float = 1
+    private static var _tapGeneration = -1
     static func recordTap(mode: TapMode, positionSeconds: Double,
-                          stemRMS: Double, level: Float) {
+                          stemRMS: Double, level: Float,
+                          generation: Int = -1) {
         lock.lock()
+        // A stale tap from the previous item must not
+        // overwrite the current item's diagnostics.
+        if generation >= 0, generation != _generation {
+            lock.unlock(); return
+        }
+        _tapGeneration = generation
         _tapMode = mode
         _tapUpdatedAt = Date().timeIntervalSince1970
         _tapPositionSeconds = positionSeconds
@@ -344,8 +410,12 @@ enum SingShared {
                                positionSeconds: Double,
                                stemRMS: Double, level: Float) {
         lock.lock(); defer { lock.unlock() }
-        return (_tapMode,
-                Date().timeIntervalSince1970 - _tapUpdatedAt,
+        // Diagnostics from a previous item generation
+        // read as stale, never as current AI activity.
+        let stale = _tapGeneration >= 0 && _tapGeneration != _generation
+        return (stale ? .none : _tapMode,
+                stale ? .infinity
+                    : Date().timeIntervalSince1970 - _tapUpdatedAt,
                 _tapPositionSeconds, _tapStemRMS, _tapLevel)
     }
     static var stem: VocalStemBuffer? {
@@ -435,6 +505,22 @@ enum SingModel: String, CaseIterable, Identifiable {
     /// KARA_2 the accompaniment plus harmony, so for
     /// both the stem to subtract is mix - output.
     var predictsInstrumental: Bool { self == .kara2 || self == .instHQ4 }
+    /// UVR compensation applied to the primary stem
+    /// before deriving the secondary stem
+    /// (mix - compensate * output). Verified against
+    /// UVR model data (external review 2026-12-18):
+    /// Inst_HQ_4 primary = instrumental, 1.019;
+    /// KARA_2 output = everything except the lead
+    /// (instrumental + harmony), 1.065. The other
+    /// models' primary stem is the vocal itself, so
+    /// no derivation (and no compensation) applies.
+    var compensate: Float {
+        switch self {
+        case .kara2: return 1.065
+        case .instHQ4: return 1.019
+        default: return 1
+        }
+    }
     /// Models without a public CoreML build are
     /// converted by CI and hosted as release zips.
     var usesReleaseZip: Bool {
@@ -691,23 +777,29 @@ final class SingController: ObservableObject {
     /// Called by the player whenever a track is
     /// installed. `localURL` is nil for HLS/remote
     /// playback, which uses the centre-channel fallback.
-    func trackInstalled(videoId: String, localURL: URL?, playhead: Double) {
-        if self.videoId != videoId {
-            generation += 1
-            invalidateAttempt()
-            workTask?.cancel()
-            workTask = nil
-            SingShared.stem = nil
-            SingShared.stemGain = 1
-            SingShared.fallback = false
-            status = .idle
-            lastFailureKey = nil
-        }
+    /// Returns the item generation the player's tap
+    /// must carry. EVERY install is a new generation
+    /// and drops the stem, even when the videoId is
+    /// unchanged (download-fallback reinstall,
+    /// repeat-one, stream retry): the old item's
+    /// stem/gain/tap must never process the new
+    /// item's audio (external review 2026-12-18).
+    /// A cached stem makes re-separation cheap.
+    @discardableResult
+    func trackInstalled(videoId: String, localURL: URL?, playhead: Double) -> Int {
+        generation += 1
+        invalidateAttempt()
+        workTask?.cancel()
+        workTask = nil
+        let itemGeneration = SingShared.beginGeneration()
+        status = .idle
+        lastFailureKey = nil
         self.videoId = videoId
         localFileURL = localURL
         playheadSeconds = playhead
         setPriority(seconds: playhead)
         if isEnabled { ensureSeparation() }
+        return itemGeneration
     }
 
     func seeked(to seconds: Double) {
@@ -773,6 +865,7 @@ final class SingController: ObservableObject {
         // created but before it ran, pairing the new
         // model with this attempt's generation.
         let model = selectedModel
+        let itemGeneration = SingShared.generation
         let priority = { [weak self] in self?.currentPriority() ?? 0 }
         let token = currentToken
         // Detached: a plain Task here inherited the
@@ -783,6 +876,7 @@ final class SingController: ObservableObject {
         // while chunks ran (2026-12-18).
         workTask = Task.detached(priority: .utility) { [weak self] in
             await SingEngine.run(
+                generation: itemGeneration,
                 model: model,
                 videoId: videoId,
                 fileURL: localFileURL,
@@ -845,27 +939,27 @@ enum SingEngine {
     }
     private static let gate = SeparationGate()
 
-    static func run(model: SingModel,
+    static func run(generation: Int, model: SingModel,
                     videoId: String,
                     fileURL: URL,
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
                     onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
         await gate.acquire()
-        await runBody(model: model, videoId: videoId, fileURL: fileURL,
+        await runBody(generation: generation, model: model, videoId: videoId, fileURL: fileURL,
                       prioritySample: prioritySample,
                       isCurrent: isCurrent, onStatus: onStatus)
         await gate.release()
     }
 
-    private static func runBody(model: SingModel,
+    private static func runBody(generation: Int, model: SingModel,
                     videoId: String,
                     fileURL: URL,
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
                     onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
         guard isCurrent() else { return }
-        AppLog.log("Sing 開始: model=\(model.rawValue) id=\(videoId)")
+        AppLog.log("Sing 開始: model=\(model.rawValue) id=\(videoId) gen=\(generation) primary=\(model.predictsInstrumental ? "instrumental" : "vocal") compensate=\(model.compensate)")
         // Only clear the shared stem if it is OURS:
         // detached attempts finishing late must not
         // clobber a newer attempt's working stem
@@ -875,8 +969,9 @@ enum SingEngine {
             // Cached stem from an earlier play.
             if let cached = loadCachedStem(model: model, videoId: videoId, fileURL: fileURL) {
                 guard isCurrent() else { return }
-                SingShared.stemGain = cached.gain
-                SingShared.stem = cached.stem
+                guard SingShared.publishStem(cached.stem,
+                                             generation: generation,
+                                             gain: cached.gain) else { return }
                 publishedStem = cached.stem
                 await onStatus(.ready)
                 return
@@ -891,12 +986,14 @@ enum SingEngine {
             let mlModel = try await loadModel(model, onStatus: onStatus)
             guard isCurrent() else { return }
             await onStatus(.separating(0))
-            let mix = try decodeStereo44100(fileURL: fileURL)
+            let mix = try decodeStereo44100(fileURL: fileURL, maxSeconds: model == .kara2 ? 480 : maxSeparationSeconds)
             if mix.left.isEmpty { throw SingError.decode }
             guard isCurrent() else { return }
             let stem = VocalStemBuffer(sampleCount: mix.left.count)
-            SingShared.stem = stem
-            publishedStem = stem
+            // Not published yet: the tap keeps using
+            // the simple mode until calibration passes
+            // and stem+gain publish atomically for
+            // this item generation.
 
             let starts = chunkStarts(sampleCount: mix.left.count)
             var done = Set<Int>()
@@ -913,6 +1010,13 @@ enum SingEngine {
             // fallback cover the playhead meanwhile, and
             // write them once calibrated.
             var pending: [(start: Int, left: [Int16], right: [Int16])] = []
+            // Pending is capped at 2 chunks (~2 MB):
+            // holding a dozen pre-calibration chunks
+            // beside mix+stem was a jetsam risk. Extra
+            // chunks are deferred and re-separated
+            // after calibration instead of held.
+            var deferred = Set<Int>()
+            var calibrationAttempts = 0
             let separator = ChunkSeparator(model: mlModel, singModel: model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
@@ -921,7 +1025,8 @@ enum SingEngine {
                 // preferring forward so separation runs
                 // ahead of playback.
                 let next = starts.enumerated()
-                    .filter { !done.contains($0.offset) }
+                    .filter { !done.contains($0.offset)
+                        && !deferred.contains($0.offset) }
                     .min { a, b in
                         let da = a.element - priority
                         let db = b.element - priority
@@ -929,7 +1034,15 @@ enum SingEngine {
                         let kb = db >= -chunkSize ? abs(db) : abs(db) + chunkSize * 4
                         return ka < kb
                     }
-                guard let next else { break }
+                guard let next else {
+                    // Only deferred chunks remain and
+                    // calibration never passed.
+                    if calibration == nil, !deferred.isEmpty {
+                        SingShared.fallback = true
+                        await onStatus(.failed("ボーカル分離の位置合わせに失敗したため簡易モードにしました"))
+                    }
+                    break
+                }
                 let separated = try autoreleasepool {
                     try separator.separate(mix: mix, start: next.element)
                 }
@@ -948,14 +1061,14 @@ enum SingEngine {
                 if !finite {
                     AppLog.log("Sing 分離結果が非有限のため簡易モード")
                     if SingShared.stem === stem {
-                        SingShared.stem = nil
-                        SingShared.stemGain = 1
+                        SingShared.publishStem(nil, generation: generation, gain: 1)
                     }
                     SingShared.fallback = true
                     await onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
                     return
                 }
                 if calibration == nil {
+                    calibrationAttempts += 1
                     // Align and level-match the stem to
                     // the mix before anything is written:
                     // decode/resample latency shifts the
@@ -985,11 +1098,11 @@ enum SingEngine {
                     // waiting — it may just be silent.
                     let loudUncorrelated = attempt.stemRMS > 0.01
                         && attempt.correlation < 0.05
-                        && pending.count >= 2
+                        && calibrationAttempts >= 3
                     if attempt.correlation >= 0.35
                         || loudUncorrelated
-                        || pending.count >= 12
-                        || done.count + 1 >= starts.count {
+                        || calibrationAttempts >= 12
+                        || done.count + deferred.count + 1 >= starts.count {
                         let chosen = attempt.correlation >= 0.35
                             ? attempt : (bestCalibration ?? attempt)
                         // A near-zero correlation means the
@@ -1001,16 +1114,21 @@ enum SingEngine {
                         // into the audible simple mode.
                         if chosen.correlation < 0.15 {
                             AppLog.log("Sing 校正相関が低いため簡易モード: corr \(chosen.correlation)")
-                            if SingShared.stem === stem {
-                                SingShared.stem = nil
-                                SingShared.stemGain = 1
-                            }
+                            pending.removeAll()
+                            deferred.removeAll()
                             SingShared.fallback = true
                             await onStatus(.failed("ボーカル分離の位置合わせに失敗したため簡易モードにしました"))
                             return
                         }
                         calibration = (chosen.lag, chosen.gain)
-                        SingShared.stemGain = chosen.gain
+                        guard SingShared.publishStem(stem,
+                                                     generation: generation,
+                                                     gain: chosen.gain) else { return }
+                        publishedStem = stem
+                        // Deferred chunks re-separate now
+                        // that calibration exists.
+                        done.subtract(deferred)
+                        deferred.removeAll()
                         AppLog.log("Sing 校正: lag \(chosen.lag) samples, gain \(chosen.gain), corr \(chosen.correlation)")
                         for held in pending {
                             stem.write(start: held.start + chosen.lag,
@@ -1024,10 +1142,12 @@ enum SingEngine {
                     stem.write(start: next.element + calibration.lag,
                                left: separated.left, right: separated.right,
                                overlap: overlap)
-                } else {
+                } else if pending.count < 2 {
                     pending.append((next.element,
                                         separated.left.map { Int16(max(-1, min(1, $0)) * 32767) },
                                         separated.right.map { Int16(max(-1, min(1, $0)) * 32767) }))
+                } else {
+                    deferred.insert(next.offset)
                 }
                 done.insert(next.offset)
                 await onStatus(.separating(Double(done.count) / Double(starts.count)))
@@ -1040,8 +1160,7 @@ enum SingEngine {
                 // the centre-channel fallback take over.
                 AppLog.log("Sing 分離結果が無音のため簡易モード")
                 if SingShared.stem === stem {
-                    SingShared.stem = nil
-                    SingShared.stemGain = 1
+                    SingShared.publishStem(nil, generation: generation, gain: 1)
                 }
                 SingShared.fallback = true
                 await onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
@@ -1054,8 +1173,7 @@ enum SingEngine {
             guard isCurrent() else { return }
             AppLog.log("Sing 分離失敗: \(error.localizedDescription)")
             if let publishedStem, SingShared.stem === publishedStem {
-                SingShared.stem = nil
-                SingShared.stemGain = 1
+                SingShared.publishStem(nil, generation: generation, gain: 1)
             }
             SingShared.fallback = true
             await onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
@@ -1223,11 +1341,12 @@ enum SingEngine {
     /// on long live/medley tracks.
     static let maxSeparationSeconds = 720.0
 
-    static func decodeStereo44100(fileURL: URL) throws -> StereoMix {
+    static func decodeStereo44100(fileURL: URL,
+                                  maxSeconds: Double = maxSeparationSeconds) throws -> StereoMix {
         let file = try AVAudioFile(forReading: fileURL)
         let sourceRate = file.processingFormat.sampleRate
         guard sourceRate > 0, file.length >= 0,
-              Double(file.length) / sourceRate <= maxSeparationSeconds else {
+              Double(file.length) / sourceRate <= maxSeconds else {
             AppLog.log("Sing 長尺のため簡易モード")
             throw SingError.decode
         }
@@ -1299,7 +1418,7 @@ enum SingEngine {
             if status == .error { throw conversionError ?? SingError.decode }
             if output.frameLength > 0, let channels = output.floatChannelData {
                 let n = Int(output.frameLength)
-                guard left.count + n <= Int(maxSeparationSeconds * sampleRate) + 88200 else {
+                guard left.count + n <= Int(maxSeconds * sampleRate) + 88200 else {
                     throw SingError.decode
                 }
                 for i in 0..<n {
@@ -1831,10 +1950,8 @@ final class ChunkSeparator {
                 let pos = start + i
                 let mixL = mix.sample(channel: 0, at: pos)
                 let mixR = mix.sample(channel: 1, at: pos)
-                // UVR compensation for KARA_2 is 1.065.
-                let compensate: Float = singModel == .kara2 ? 1.065 : 1
-                left[i] = mixL - left[i] * compensate
-                right[i] = mixR - right[i] * compensate
+                left[i] = mixL - left[i] * singModel.compensate
+                right[i] = mixR - right[i] * singModel.compensate
             }
         }
         return (left, right)
