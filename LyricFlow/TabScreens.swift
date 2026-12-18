@@ -92,6 +92,156 @@ struct LoginHintView: View {
     }
 }
 
+/// Official seasonal playlists (Christmas now,
+/// then winter, spring with graduation / sakura,
+/// summer, autumn), shown as cards on Home and
+/// Search. YouTube Music really does publish
+/// these — a Christmas mood category with two
+/// dozen official playlists, 冬のバラード,
+/// 卒業ソングス, 桜ソングス, 春ソングス,
+/// サマーパーティー, 秋のためのクラシック —
+/// verified against the live featured-playlist
+/// search. That search also mixes in unrelated
+/// official playlists (a bare 冬 or 桜 query is
+/// mostly hits collections), so results are kept
+/// only when the title itself carries a seasonal
+/// word, and several queries are merged because
+/// no single one surfaces the whole season.
+private enum SeasonalPlaylists {
+    struct Season {
+        var label: String
+        var queries: [String]
+        var tokens: [String]
+    }
+
+    static func current(date: Date = Date()) -> Season {
+        let parts = Calendar.current.dateComponents([.month, .day], from: date)
+        let month = parts.month ?? 1
+        let day = parts.day ?? 1
+        switch month {
+        case 11 where day >= 15, 12 where day <= 25:
+            return Season(label: "クリスマス",
+                          queries: ["クリスマス", "ホリデー"],
+                          tokens: ["クリスマス", "Christmas"])
+        case 12, 1, 2:
+            return Season(label: "冬",
+                          queries: ["冬のバラード", "冬のアコースティック"],
+                          tokens: ["冬"])
+        case 3, 4, 5:
+            return Season(label: "春",
+                          queries: ["卒業ソング", "桜ソング", "春ソング", "春"],
+                          tokens: ["卒業", "桜", "春"])
+        case 6, 7, 8:
+            return Season(label: "夏",
+                          queries: ["夏ソング", "サマー"],
+                          tokens: ["夏", "サマー", "Summer"])
+        default:
+            return Season(label: "秋",
+                          queries: ["秋の", "秋ソング"],
+                          tokens: ["秋", "Autumn"])
+        }
+    }
+
+    static func fetch() async -> [ReleaseItem] {
+        let season = current()
+        var byQuery: [Int: [ReleaseItem]] = [:]
+        await withTaskGroup(of: (Int, [ReleaseItem]).self) { group in
+            for (index, query) in season.queries.enumerated() {
+                group.addTask {
+                    let items = (try? await InnertubeClient.shared.genrePlaylists(query: query, tokens: season.tokens)) ?? []
+                    return (index, items)
+                }
+            }
+            for await (index, items) in group {
+                byQuery[index] = items
+            }
+        }
+        var seen = Set<String>()
+        var playlists: [ReleaseItem] = []
+        for index in season.queries.indices {
+            for item in byQuery[index] ?? [] {
+                // Official playlists only (chart
+                // playlists ride along in the same
+                // search), the title must carry the
+                // season, and a festival lineup or
+                // an anime season is not a seasonal
+                // playlist even when its title
+                // contains the word.
+                guard item.subtitle.contains("YouTube Music"),
+                      season.tokens.contains(where: { item.title.localizedCaseInsensitiveContains($0) }),
+                      !item.title.localizedCaseInsensitiveContains("SONIC"),
+                      !item.title.localizedCaseInsensitiveContains("Anime"),
+                      seen.insert(item.browseId).inserted
+                else { continue }
+                playlists.append(item)
+            }
+        }
+        return Array(playlists.prefix(12))
+    }
+}
+
+/// The seasonal section shared by Home and
+/// Search: the season's name over a horizontal
+/// row of playlist cards, the same card shape
+/// as the genre page's おすすめの再生リスト.
+/// Renders nothing until playlists arrive (and
+/// nothing at all if the fetch comes back
+/// empty), so neither tab gains a blank gap.
+private struct SeasonalPlaylistsSection: View {
+    var playlists: [ReleaseItem]
+
+    var body: some View {
+        if !playlists.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(SeasonalPlaylists.current().label)
+                    .font(.title3.weight(.bold))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 16) {
+                        ForEach(playlists, id: \.browseId) { item in
+                            NavigationLink {
+                                PlaylistPageView(item: item)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Group {
+                                        if let url = item.thumbnailURL {
+                                            AsyncImage(url: url) { phase in
+                                                switch phase {
+                                                case .success(let image):
+                                                    image.resizable().scaledToFill()
+                                                default:
+                                                    Color.secondary.opacity(0.15)
+                                                }
+                                            }
+                                        } else {
+                                            Color.secondary.opacity(0.15)
+                                        }
+                                    }
+                                    .frame(width: 150, height: 150)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Text(item.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 150, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.horizontal, -16)
+            }
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
@@ -101,6 +251,7 @@ struct HomeView: View {
     @State private var showSettings: Bool = false
     @State private var showReplayStory: Bool = false
     @State private var resolvedArtwork: [String: String] = [:]
+    @State private var seasonalPlaylists: [ReleaseItem] = []
 
     private var recentTracks: [Track] {
         Array(library.history.prefix(10))
@@ -156,6 +307,7 @@ struct HomeView: View {
                 }
 
                 pickupSection
+                SeasonalPlaylistsSection(playlists: seasonalPlaylists)
                 if !recentTracks.isEmpty {
                     recentSection
                 }
@@ -176,7 +328,11 @@ struct HomeView: View {
         }
         .floatingChromeInset(player: player)
         .task { load() }
-        .refreshable { load() }
+        .task { seasonalPlaylists = await SeasonalPlaylists.fetch() }
+        .refreshable {
+            load()
+            seasonalPlaylists = await SeasonalPlaylists.fetch()
+        }
     }
 
     private func statusBox(title: String, message: String, showLoginHint: Bool = false) -> some View {
@@ -2633,6 +2789,7 @@ struct SearchView: View {
 
     @State private var categoryArtwork: [String: URL] = [:]
     @State private var categoryColors: [String: Color] = [:]
+    @State private var seasonalPlaylists: [ReleaseItem] = []
 
     private let categoryColumns: [GridItem] = [
         GridItem(.flexible(), spacing: 12),
@@ -2700,6 +2857,7 @@ struct SearchView: View {
         }
         .floatingChromeInset(player: player)
         .task { await loadCategoryArtwork() }
+        .task { seasonalPlaylists = await SeasonalPlaylists.fetch() }
         .onChange(of: query) { _, _ in scheduleSearch() }
         .onChange(of: segment) { _, _ in scheduleSearch() }
         .onChange(of: player.currentTrack?.videoId) { _, _ in
@@ -2793,7 +2951,10 @@ struct SearchView: View {
     @ViewBuilder
     private var content: some View {
         if !searching {
-            categorySection
+            VStack(alignment: .leading, spacing: 20) {
+                SeasonalPlaylistsSection(playlists: seasonalPlaylists)
+                categorySection
+            }
         } else if segment == 1 {
             libraryContent
         } else if query.isEmpty {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.39
+
+- Seasonal official playlists as cards on Home and Search (not Radio): a section named for the current season — クリスマス now (mid-November to Christmas Day), then 冬, 春 (卒業ソングス / 桜ソングス / 春ソングス), 夏 and 秋 — with a horizontal row of official YouTube Music playlist cards that open the playlist page. The featured-playlist search mixes in unrelated official playlists, so only titles carrying a seasonal word are kept (chart playlists, festival lineups and anime seasons excluded), and several queries are merged per season. Verified against the live search: 12 Christmas cards now, and every other season returns its official playlists too. The section renders nothing until playlists arrive, so neither tab gains a blank gap if the fetch fails.
+- 季節の公式プレイリストをホームと検索にカードで追加（ラジオではない）。今の季節の名前のセクション（今はクリスマス、11月中旬〜12月25日。以後は冬、春（卒業ソングス／桜ソングス／春ソングス）、夏、秋）に、公式プレイリストのカードを横並びで出し、タップでプレイリストページが開く。公式プレイリスト検索には無関係な公式リストも混ざるため、タイトルに季節の言葉を含むものだけを残し（チャート、フェスのラインナップ、アニメのクールは除外）、季節ごとに複数の検索を統合している。実APIで確認済みで、今はクリスマスのカードが12枚出て、他の季節も公式プレイリストが返る。取得できるまでは何も出さないので、失敗しても空白の隙間はできない。
+
 ## v16.38
 
 - Player artwork on short 9:16 screens (iPhone SE class) now reaches the same both edges as the title and seek bar (32 pt margins) instead of sitting much narrower. The space comes from tighter gaps around the title and controls on those screens only: smaller top padding above the artwork, and reduced spacing between the seek bar, transport, volume and bottom rows. Notch / Dynamic Island devices keep the exact previous layout.
