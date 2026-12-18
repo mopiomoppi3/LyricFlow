@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.58
+
+- Artist page logo gap fixed for real, and the block below the logo moved down substantially more. The v16.50 change added the 22 pt downward move into the logo-to-play spacing, so the gap under the artist logo actually widened from 18 pt to 34 pt instead of shrinking. The spacing is now 12 pt (two thirds of the old 18, as requested), and the whole block — logo, play row, pinned card and everything below — sits 52 pt lower than the original (the requested 22 plus a further 30): the play row hangs 70 pt below the hero and the pinned card still sits ~21 pt below the play button.
+- アーティストページのロゴ下の間隔を本当に直し、ロゴより下の塊をさらに大きく下げた。v16.50では22pt下げる分をロゴと再生ボタンの間隔に足してしまったため、間隔は18ptから34ptへ逆に広がっていた。間隔は12pt（元の18ptの3分の2、指定どおり）にし、塊全体（ロゴ・再生ボタン・ピン留めカード・その下全部）を元の位置から52pt下（指定の22pt＋さらに30pt）にした。再生ボタンはヒーロー下70pt、ピン留めカードは再生ボタン下約21ptのまま。
+
 ## v16.57
 
 - Separation also ran on the main actor (the work task inherited it), so decode, STFT, synchronous CoreML prediction and calibration blocked the main thread per chunk — opening lyrics or tapping Sing on froze/killed the app. Separation now runs detached at utility priority with a thread-safe attempt token, per-chunk autoreleasepool, and shared-stem publish/clear guarded so a late attempt cannot clobber a newer working stem. The main vocal could also stay layered after separation: a calibration lag pinned at the ±4096 search boundary is now rejected as no alignment, gain is refined over the whole chunk instead of one loud segment (which under-subtracted elsewhere), subtraction must measurably reduce energy or it fails into simple mode, and lag/gain/correlation/residual ratio are logged. The audio tap retains its state box with a balancing finalize, resets DSP state per item, and EQ/spatial/level only process the frames actually provided in both planar and interleaved layouts.

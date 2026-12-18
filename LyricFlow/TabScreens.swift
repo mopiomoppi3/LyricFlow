@@ -3460,12 +3460,18 @@ struct ArtistPageView: View {
                         hero(width: geo.size.width)
                         if let page {
                             nameAndPlay(page)
-                                // The block below the logo
-                                // sits 22 pt lower than
-                                // before (hang 18 -> 40;
-                                // the logo itself does not
-                                // move, see nameAndPlay).
-                                .padding(.bottom, -40)
+                                // The play row hangs 70 pt
+                                // below the hero: the old
+                                // 18, plus the requested
+                                // 22 down, plus a further
+                                // 30 down. The logo sits
+                                // 12 pt above the play row
+                                // (see nameAndPlay) and
+                                // moves down with the
+                                // block, so the logo gap
+                                // stays 12 instead of
+                                // widening.
+                                .padding(.bottom, -70)
                         }
                     }
                     VStack(alignment: .leading, spacing: 26) {
@@ -3499,13 +3505,14 @@ struct ArtistPageView: View {
                     }
                     .padding(.horizontal, 20)
                     // Pinned-card gap: the play row hangs
-                    // 40 pt below the hero, so 61.3 here
+                    // 70 pt below the hero, so 91.3 here
                     // leaves ~21 pt (two thirds of the
                     // old 32) between button and card.
-                    // Both values carry the same +22 as
-                    // the play row, so everything below
-                    // the logo moved down together.
-                    .padding(.top, page?.latestRelease != nil ? 61.3 : 72)
+                    // Both values carry the same +52 as
+                    // the play row (22 + a further 30),
+                    // so everything below the logo
+                    // moved down together.
+                    .padding(.top, page?.latestRelease != nil ? 91.3 : 102)
                     .padding(.bottom, 24)
                     .frame(width: geo.size.width, alignment: .leading)
                 }
@@ -3852,11 +3859,12 @@ struct ArtistPageView: View {
 
     private func nameAndPlay(_ page: ArtistPageData) -> some View {
         // Two thirds of the old 18 pt logo-to-play
-        // gap (12), plus the 22 pt the whole block
-        // below the logo moved down: 34 in total,
-        // which keeps the logo where it was while
-        // the play row drops.
-        VStack(spacing: 34) {
+        // gap: 12. The 22 pt downward move is in
+        // the -70 hang at the call site, which
+        // moves the whole block (logo included);
+        // adding it to this spacing instead left a
+        // 34 pt gap under the logo (the report).
+        VStack(spacing: 12) {
             // The artist's custom name logo from Apple
             // Music when the artist has one (the
             // request); the plain white name otherwise.
