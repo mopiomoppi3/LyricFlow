@@ -188,8 +188,11 @@ struct PlayerView: View {
                                             showSingSlider.toggle()
                                         }
                                     } label: {
-                                        Image(systemName: "mic.fill")
-                                            .font(.system(size: 18, weight: .medium))
+                                        Image("SingIcon")
+                                            .renderingMode(.template)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 23, height: 23)
                                             .foregroundStyle(sing.isEnabled ? Color.black.opacity(0.7) : Color.white)
                                             .frame(width: 40, height: 40)
                                             .background(sing.isEnabled || showSingSlider ? Color.white.opacity(0.55) : Color.white.opacity(0.35), in: Circle())
@@ -439,9 +442,17 @@ struct PlayerView: View {
     /// into the header squeezed the title/artist into a
     /// narrow marquee beside the small artwork and pushed
     /// the star/menu far from the edge. The header uses
-    /// its own small inset there instead.
+    /// its own small inset there instead. On tall screens
+    /// the header group sits at 12pt inside the region —
+    /// the same left edge as the lyrics and the seek bar
+    /// (both 12pt inside the region's 20pt page margin).
+    /// It used to follow the big artwork's corner inset
+    /// (~5.5pt on a 393pt phone), which left the small
+    /// artwork and title ~6.5pt left of that edge (the
+    /// user's report). Position only: the artwork and
+    /// title keep their sizes.
     private func headerInset(geo: GeometryProxy) -> CGFloat {
-        isShortScreen(geo: geo) ? 2 : artworkCornerInset(geo: geo)
+        isShortScreen(geo: geo) ? 2 : 12
     }
 
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {

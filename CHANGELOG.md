@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.42
+
+- Fixed a corrupted project file from v16.41 (a full SingEngine build-file definition had been inserted inside the Resources phase's file list, which made Xcode fail to parse the project); Resources now lists only Assets.xcassets again, and SingEngine stays in Sources.
+- v16.41で壊れていたプロジェクトファイルを修正（SingEngineのビルドファイル定義文がResourcesフェーズのファイル一覧の中に紛れ込み、Xcodeがプロジェクトを読めなくなっていた）。ResourcesはAssets.xcassetsだけに戻し、SingEngineはSourcesのまま。
+- The Sing button now uses the user-supplied mic-and-stars artwork (the Apple Music Sing glyph is a private symbol, so it ships as the SingIcon template asset) instead of the plain mic symbol.
+- Singボタンのアイコンを、ユーザー提供のマイク＋星の絵に差し替えた（Apple Music Singのグリフはプライベートシンボルのため、SingIconテンプレート画像として同梱）。今までの普通のマイク記号ではなくなる。
+- Lyrics/history header alignment: the small artwork and title group sat ~6.5 pt left of the lyrics/seek left edge on tall phones because the header followed the big artwork's corner inset; it now sits on that same edge (12 pt inside the region). Position only — artwork and title sizes unchanged, short screens unchanged.
+- 歌詞／履歴ヘッダーの左端を揃えた。大きいジャケ写の角の位置を引き継いでいたため、小さいジャケ写と曲名の群が歌詞・シークバーの左端より約6.5pt左にずれていたのを、同じ左端（領域の内側12pt）に合わせた。位置だけの変更で、ジャケ写と曲名の大きさはそのまま。短い画面もそのまま。
+
 ## v16.41
 
 - Sing (Apple Music Sing-style vocal control) by ML stem separation: a mic button above the player controls opens a vocal slider. Lowering it separates the vocal stem on device with UVR MDX-Net 9482 (CoreML fp16; the ~15 MB model downloads on first use and is compiled locally, not bundled), rolling from the playhead so the effect starts near the current position while the rest of the song catches up, and the audio tap subtracts the stem scaled by the slider before the EQ chain. Finished stems are cached per song with a 300 MB LRU cap. HLS/remote-only tracks without a local file fall back to centre-channel vocal-band attenuation. Separation status (model download / separating %) shows under the slider.
