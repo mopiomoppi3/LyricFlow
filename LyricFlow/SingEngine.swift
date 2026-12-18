@@ -183,18 +183,24 @@ final class VocalStemBuffer {
     /// held the lock most samples read as silence, yet
     /// the tap still counted the buffer as AI-subtracted
     /// and suppressed the fallback — status said AI,
-    /// vocals stayed (2026-12-18). Returns nil when the
-    /// lock is busy or the span is mostly unwritten, so
-    /// the tap applies the audible fallback instead.
+    /// vocals stayed (2026-12-18). The returned coverage
+    /// mask says exactly which frames the stem covers:
+    /// the tap subtracts the AI stem on covered frames
+    /// and applies the simple mode only to uncovered
+    /// frames, so no sample ever gets both (or neither).
+    /// Returns nil when the lock is busy or no frame in
+    /// the span is written yet.
     func readBlock(startSeconds: Double, frameCount: Int,
                    sampleRate: Double)
-        -> (left: [Float], right: [Float], rms: Double)? {
+        -> (left: [Float], right: [Float],
+            covered: [Bool], rms: Double)? {
         guard frameCount > 0, sampleRate > 0,
               startSeconds.isFinite, startSeconds >= 0 else { return nil }
         guard lock.try() else { return nil }
         defer { lock.unlock() }
         var leftOut = [Float](repeating: 0, count: frameCount)
         var rightOut = [Float](repeating: 0, count: frameCount)
+        var covered = [Bool](repeating: false, count: frameCount)
         var writtenCount = 0
         var energy = 0.0
         for i in 0..<frameCount {
@@ -212,11 +218,12 @@ final class VocalStemBuffer {
             }
             leftOut[i] = l
             rightOut[i] = r
+            covered[i] = true
             energy += Double(l * l + r * r)
             writtenCount += 1
         }
-        guard writtenCount * 10 >= frameCount * 9 else { return nil }
-        return (leftOut, rightOut,
+        guard writtenCount > 0 else { return nil }
+        return (leftOut, rightOut, covered,
                 (energy / Double(frameCount * 2)).squareRoot())
     }
 
@@ -272,6 +279,9 @@ enum SingShared {
         case none       // tap not running / level full
         case ai         // stem subtracted
         case fallback   // centre-channel simple mode
+        case mixed      // boundary buffer: AI on the
+                        // covered frames, simple mode
+                        // only on the uncovered ones
     }
     private static var _tapMode: TapMode = .none
     private static var _tapUpdatedAt: TimeInterval = 0
@@ -501,6 +511,9 @@ final class SingController: ObservableObject {
             if tap.ageSeconds < 2, tap.mode == .ai {
                 return "AI分離で動作中"
             }
+            if tap.ageSeconds < 2, tap.mode == .mixed {
+                return "AI分離＋簡易モード"
+            }
             if tap.ageSeconds < 2, tap.mode == .fallback {
                 return "簡易モード"
             }
@@ -523,6 +536,9 @@ final class SingController: ObservableObject {
             let tap = SingShared.tapDiagnostic
             if tap.ageSeconds < 2, tap.mode == .ai {
                 return "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))）。"
+            }
+            if tap.ageSeconds < 2, tap.mode == .mixed {
+                return "分離の境界です。分離済みの部分はAI、まだの部分だけ簡易モードで下げています（同じ所に両方は重ねていません）。"
             }
             if tap.ageSeconds < 2, tap.mode == .fallback {
                 return "分離は終わっていますが、今の再生位置では簡易モードが効いています。"

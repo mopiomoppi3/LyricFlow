@@ -836,61 +836,63 @@ final class PlayerController: ObservableObject {
                                          Int(numberFramesOut.pointee))
                     }
                     if let l = leftPtr, let r = rightPtr, frameCount > 0 {
-                        var subtracted = false
+                        // Exactly one treatment per frame:
+                        // AI stem subtraction where the stem
+                        // covers the frame, centre-channel
+                        // simple mode only where it does not.
+                        // The old whole-buffer switch either
+                        // left up to 10% of an "AI" buffer
+                        // untreated (coverage >= 90% counted
+                        // as AI) or threw away covered frames
+                        // below that; at the separation
+                        // frontier buffers also flipped modes.
+                        var block: (left: [Float], right: [Float],
+                                    covered: [Bool], rms: Double)? = nil
                         if let stem = SingShared.stem, timeRange.start.isValid {
                             let startSeconds = timeRange.start.seconds
-                            // Bulk-read the stem under one
-                            // lock. Per-sample try-locks read
-                            // as silence while a chunk write
-                            // held the lock, yet the buffer
-                            // still counted as AI-subtracted
-                            // and suppressed the fallback.
-                            if startSeconds.isFinite,
-                               let block = stem.readBlock(
-                                   startSeconds: startSeconds,
-                                   frameCount: frameCount,
-                                   sampleRate: box.sampleRate) {
-                                let remove = (1 - singLevel) * SingShared.stemGain
-                                for i in 0..<frameCount {
-                                    l[i * frameStride] -= remove * block.left[i]
-                                    r[i * frameStride] -= remove * block.right[i]
-                                }
-                                subtracted = true
-                                SingShared.recordTap(
-                                    mode: .ai,
-                                    positionSeconds: startSeconds,
-                                    stemRMS: block.rms,
-                                    level: singLevel)
+                            if startSeconds.isFinite {
+                                block = stem.readBlock(
+                                    startSeconds: startSeconds,
+                                    frameCount: frameCount,
+                                    sampleRate: box.sampleRate)
                             }
                         }
-                        if !subtracted {
-                            // No ML stem covering this
-                            // position yet (still separating,
-                            // separation failed, or HLS):
-                            // centre-channel attenuation so
-                            // lowering the slider is always
-                            // audible instead of doing
-                            // nothing.
-                            let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
-                            for i in 0..<frameCount {
-                                let li = i * frameStride
-                                let mid = (Double(l[li]) + Double(r[li])) / 2
-                                let side = (Double(l[li]) - Double(r[li])) / 2
-                                SingShared.fallbackLowpass += alpha
-                                    * (mid - SingShared.fallbackLowpass)
+                        let remove = (1 - singLevel) * SingShared.stemGain
+                        let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
+                        var aiFrames = 0
+                        for i in 0..<frameCount {
+                            let li = i * frameStride
+                            let originalL = Double(l[li])
+                            let originalR = Double(r[li])
+                            let mid = (originalL + originalR) / 2
+                            // Track the fallback lowpass on
+                            // every frame (state only, no
+                            // audio change) so simple-mode
+                            // frames after AI frames do not
+                            // start from a stale state.
+                            SingShared.fallbackLowpass += alpha
+                                * (mid - SingShared.fallbackLowpass)
+                            if let block, block.covered[i] {
+                                l[li] -= remove * block.left[i]
+                                r[li] -= remove * block.right[i]
+                                aiFrames += 1
+                            } else {
+                                let side = (originalL - originalR) / 2
                                 let vocalBand = mid - SingShared.fallbackLowpass
                                 let newMid = SingShared.fallbackLowpass
                                     + Double(singLevel) * vocalBand
                                 l[li] = Float(newMid + side)
                                 r[li] = Float(newMid - side)
                             }
-                            SingShared.recordTap(
-                                mode: .fallback,
-                                positionSeconds: timeRange.start.isValid
-                                    ? timeRange.start.seconds : 0,
-                                stemRMS: 0,
-                                level: singLevel)
                         }
+                        SingShared.recordTap(
+                            mode: aiFrames == frameCount ? .ai
+                                : (aiFrames == 0 ? .fallback : .mixed),
+                            positionSeconds: timeRange.start.isValid
+                                && timeRange.start.seconds.isFinite
+                                ? timeRange.start.seconds : 0,
+                            stemRMS: block?.rms ?? 0,
+                            level: singLevel)
                     }
                 }
                 // React mainly to low frequencies — kick
