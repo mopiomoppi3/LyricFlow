@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import Accelerate
 import CoreML
+import Compression
 
 /// Apple Music Sing-style vocal control by ML stem
 /// separation (the user's request, 2026-12-18).
@@ -183,6 +184,47 @@ enum SingShared {
     }
 }
 
+/// Selectable separation models (user, 2026-12-18).
+/// 9482/Voc_FT remove all vocals; KARA_2 predicts
+/// the instrumental with harmony/chorus kept, so the
+/// lead stem is mix - output. KARA_2 has no public
+/// CoreML build, so CI converts the ONNX and hosts it
+/// as a GitHub release asset (convert-sing-model.yml).
+enum SingModel: String, CaseIterable, Identifiable {
+    case mdx9482
+    case vocFT
+    case kara2
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .mdx9482: return "標準（9482）"
+        case .vocFT: return "高音質（Voc_FT）"
+        case .kara2: return "ハモリ残し（KARA_2）"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .mdx9482: return "約15MB・速い。ボーカルを全部消します"
+        case .vocFT: return "約32MB・きれいに消えます。ボーカルを全部消します"
+        case .kara2: return "約25MB。リードだけ消してハモリ・コーラスを残します"
+        }
+    }
+    var packageName: String {
+        switch self {
+        case .mdx9482: return "UVR_MDXNET_9482.mlpackage"
+        case .vocFT: return "UVR-MDX-NET-Voc_FT.mlpackage"
+        case .kara2: return "UVR_MDXNET_KARA_2.mlpackage"
+        }
+    }
+    var nFFT: Int { self == .vocFT ? 6144 : 4096 }
+    var dimF: Int { nFFT / 2 }
+    var predictsInstrumental: Bool { self == .kara2 }
+    static var selected: SingModel {
+        SingModel(rawValue: UserDefaults.standard.string(forKey: "singModel") ?? "") ?? .mdx9482
+    }
+}
+
 @MainActor
 final class SingController: ObservableObject {
     static let shared = SingController()
@@ -197,6 +239,20 @@ final class SingController: ObservableObject {
     }
 
     @Published private(set) var status: Status = .idle
+    @Published var selectedModel: SingModel {
+        didSet {
+            guard selectedModel != oldValue else { return }
+            UserDefaults.standard.set(selectedModel.rawValue, forKey: "singModel")
+            generation += 1
+            workTask?.cancel()
+            workTask = nil
+            SingShared.stem = nil
+            SingShared.stemGain = 1
+            SingShared.fallback = false
+            status = .idle
+            if isEnabled { ensureSeparation() }
+        }
+    }
     /// 1 = original vocals, 0 = vocals removed.
     @Published var vocalLevel: Double {
         didSet {
@@ -219,6 +275,7 @@ final class SingController: ObservableObject {
     private init() {
         let saved = UserDefaults.standard.object(forKey: "singVocalLevel") as? Double
         vocalLevel = saved ?? 1
+        selectedModel = SingModel.selected
         SingShared.level = Float(vocalLevel)
     }
 
@@ -299,6 +356,7 @@ final class SingController: ObservableObject {
         let priority = { [weak self] in self?.currentPriority() ?? 0 }
         workTask = Task { [weak self] in
             await SingEngine.run(
+                model: selectedModel,
                 videoId: videoId,
                 fileURL: localFileURL,
                 prioritySample: priority,
@@ -322,9 +380,7 @@ final class SingController: ObservableObject {
 
 enum SingEngine {
     static let sampleRate = 44100.0
-    static let nFFT = 4096
     static let hop = 1024
-    static let dimF = 2048
     static let dimT = 256
     /// Samples per chunk: hop * (dimT - 1), so the
     /// centre-padded STFT yields exactly dimT frames.
@@ -332,14 +388,15 @@ enum SingEngine {
     static let overlap = 65536
     static let stemCacheCapBytes = 300 * 1024 * 1024
 
-    static func run(videoId: String,
+    static func run(model: SingModel,
+                    videoId: String,
                     fileURL: URL,
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
                     onStatus: @escaping (SingController.Status) -> Void) async {
         do {
             // Cached stem from an earlier play.
-            if let cached = loadCachedStem(videoId: videoId) {
+            if let cached = loadCachedStem(model: model, videoId: videoId) {
                 guard isCurrent() else { return }
                 SingShared.stemGain = cached.gain
                 SingShared.stem = cached.stem
@@ -355,7 +412,7 @@ enum SingEngine {
             // failed download left the tap subtracting
             // silence and never reaching the fallback
             // (vocals did not move at all, 2026-12-18).
-            let model = try await loadModel(onStatus: onStatus)
+            let mlModel = try await loadModel(model, onStatus: onStatus)
             guard isCurrent() else { return }
             let stem = VocalStemBuffer(sampleCount: mix.left.count)
             SingShared.stem = stem
@@ -363,7 +420,7 @@ enum SingEngine {
             let starts = chunkStarts(sampleCount: mix.left.count)
             var done = Set<Int>()
             var calibration: (lag: Int, gain: Float)? = nil
-            let separator = ChunkSeparator(model: model)
+            let separator = ChunkSeparator(model: mlModel, singModel: model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
                 let priority = prioritySample()
@@ -412,7 +469,7 @@ enum SingEngine {
                 onStatus(.failed("ボーカル分離に失敗したため簡易モードにしました"))
                 return
             }
-            saveCachedStem(videoId: videoId, stem: stem,
+            saveCachedStem(model: model, videoId: videoId, stem: stem,
                            gain: calibration?.gain ?? 1)
             onStatus(.ready)
         } catch {
@@ -579,33 +636,40 @@ enum SingEngine {
         return dir
     }
 
-    private static var compiledModelURL: URL {
-        supportDirectory.appendingPathComponent("UVR_MDXNET_9482.mlmodelc", isDirectory: true)
+    private static func compiledModelURL(_ model: SingModel) -> URL {
+        let name = model.packageName.replacingOccurrences(of: ".mlpackage", with: ".mlmodelc")
+        return supportDirectory.appendingPathComponent(name, isDirectory: true)
     }
 
-    static func loadModel(onStatus: @escaping (SingController.Status) -> Void) async throws -> MLModel {
+    static func loadModel(_ model: SingModel,
+                          onStatus: @escaping (SingController.Status) -> Void) async throws -> MLModel {
         let config = MLModelConfiguration()
         config.computeUnits = .all
-        if FileManager.default.fileExists(atPath: compiledModelURL.path) {
-            return try MLModel(contentsOf: compiledModelURL, configuration: config)
+        let compiledURL = compiledModelURL(model)
+        if FileManager.default.fileExists(atPath: compiledURL.path) {
+            return try MLModel(contentsOf: compiledURL, configuration: config)
         }
         onStatus(.downloadingModel(0))
-        let packageURL = try await downloadModelPackage { progress in
+        let packageURL = try await downloadModelPackage(model) { progress in
             onStatus(.downloadingModel(progress))
         }
         let compiled = try await MLModel.compileModel(at: packageURL)
-        try? FileManager.default.removeItem(at: compiledModelURL)
-        try FileManager.default.moveItem(at: compiled, to: compiledModelURL)
+        try? FileManager.default.removeItem(at: compiledURL)
+        try FileManager.default.moveItem(at: compiled, to: compiledURL)
         try? FileManager.default.removeItem(at: packageURL)
-        return try MLModel(contentsOf: compiledModelURL, configuration: config)
+        return try MLModel(contentsOf: compiledURL, configuration: config)
     }
 
     /// The .mlpackage is a directory of files on
     /// Hugging Face; enumerate it through the tree API
     /// and fetch each file into place.
-    private static func downloadModelPackage(progress: @escaping (Double) -> Void) async throws -> URL {
+    private static func downloadModelPackage(_ model: SingModel,
+                                             progress: @escaping (Double) -> Void) async throws -> URL {
+        if model == .kara2 {
+            return try await downloadKaraPackage(progress: progress)
+        }
         let repo = "gyoom/UVR-MDX-CoreML"
-        let packageName = "UVR_MDXNET_9482.mlpackage"
+        let packageName = model.packageName
         guard let treeURL = URL(string:
             "https://huggingface.co/api/models/\(repo)/tree/main/\(packageName)?recursive=true") else {
             throw SingError.modelDownload
@@ -647,29 +711,108 @@ enum SingEngine {
         return packageURL
     }
 
+    /// KARA_2 CoreML is converted by CI from the UVR
+    /// ONNX and hosted as a release asset zip.
+    private static func downloadKaraPackage(progress: @escaping (Double) -> Void) async throws -> URL {
+        guard let zipURL = URL(string:
+            "https://github.com/mopiomoppi3/LyricFlow/releases/download/sing-models/UVR_MDXNET_KARA_2.mlpackage.zip") else {
+            throw SingError.modelDownload
+        }
+        let (data, response) = try await URLSession.shared.data(from: zipURL)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1_000_000 else {
+            throw SingError.modelDownload
+        }
+        progress(0.9)
+        let packageURL = supportDirectory.appendingPathComponent(
+            SingModel.kara2.packageName, isDirectory: true)
+        try? FileManager.default.removeItem(at: packageURL)
+        try unzip(data, to: supportDirectory)
+        guard FileManager.default.fileExists(atPath: packageURL.path) else {
+            throw SingError.modelDownload
+        }
+        progress(1)
+        return packageURL
+    }
+
+    /// Minimal ZIP reader (stored + deflate entries)
+    /// for the KARA_2 package; no zip dependency.
+    private static func unzip(_ data: Data, to directory: URL) throws {
+        var offset = 0
+        func u16(_ at: Int) -> Int {
+            Int(data[at]) | Int(data[at + 1]) << 8
+        }
+        func u32(_ at: Int) -> Int {
+            Int(data[at]) | Int(data[at + 1]) << 8
+                | Int(data[at + 2]) << 16 | Int(data[at + 3]) << 24
+        }
+        while offset + 30 <= data.count, u32(offset) == 0x04034b50 {
+            let method = u16(offset + 8)
+            let compressedSize = u32(offset + 18)
+            let nameLength = u16(offset + 26)
+            let extraLength = u16(offset + 28)
+            let nameStart = offset + 30
+            guard nameStart + nameLength <= data.count,
+                  let name = String(data: data[nameStart..<(nameStart + nameLength)],
+                                    encoding: .utf8),
+                  !name.contains("..") else { throw SingError.modelDownload }
+            let bodyStart = nameStart + nameLength + extraLength
+            let bodyEnd = bodyStart + compressedSize
+            guard bodyEnd <= data.count else { throw SingError.modelDownload }
+            if !name.hasSuffix("/") {
+                let body = data[bodyStart..<bodyEnd]
+                let plain: Data
+                if method == 0 {
+                    plain = Data(body)
+                } else if method == 8 {
+                    let capacity = max(compressedSize * 4, 1 << 20)
+                    var buffer = Data(count: capacity)
+                    let written = buffer.withUnsafeMutableBytes { dst in
+                        body.withUnsafeBytes { src in
+                            compression_decode_buffer(
+                                dst.baseAddress!.assumingMemoryBound(to: UInt8.self), capacity,
+                                src.baseAddress!.assumingMemoryBound(to: UInt8.self), body.count,
+                                nil, COMPRESSION_ZLIB)
+                        }
+                    }
+                    guard written > 0 else { throw SingError.modelDownload }
+                    plain = buffer.prefix(written)
+                } else {
+                    throw SingError.modelDownload
+                }
+                let destination = directory.appendingPathComponent(name)
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try plain.write(to: destination)
+            }
+            offset = bodyEnd
+        }
+    }
+
     // MARK: - Storage (Settings)
 
-    static var isModelDownloaded: Bool {
-        FileManager.default.fileExists(atPath: compiledModelURL.path)
+    static func isModelDownloaded(_ model: SingModel) -> Bool {
+        FileManager.default.fileExists(atPath: compiledModelURL(model).path)
     }
 
     /// Compiled model plus any leftover download package.
-    static var modelSizeBytes: Int64 {
-        directorySize(compiledModelURL)
+    static func modelSizeBytes(_ model: SingModel) -> Int64 {
+        directorySize(compiledModelURL(model))
             + directorySize(supportDirectory.appendingPathComponent(
-                "UVR_MDXNET_9482.mlpackage", isDirectory: true))
+                model.packageName, isDirectory: true))
     }
 
-    static func downloadModel(progress: @escaping (Double) -> Void) async throws {
-        _ = try await loadModel { status in
+    static func downloadModel(_ model: SingModel,
+                              progress: @escaping (Double) -> Void) async throws {
+        _ = try await loadModel(model) { status in
             if case .downloadingModel(let p) = status { progress(p) }
         }
     }
 
-    static func deleteModel() {
-        try? FileManager.default.removeItem(at: compiledModelURL)
+    static func deleteModel(_ model: SingModel) {
+        try? FileManager.default.removeItem(at: compiledModelURL(model))
         try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent(
-            "UVR_MDXNET_9482.mlpackage", isDirectory: true))
+            model.packageName, isDirectory: true))
     }
 
     static var stemCacheSizeBytes: Int64 {
@@ -712,16 +855,18 @@ enum SingEngine {
         return dir
     }
 
-    private static func stemCacheURL(videoId: String) -> URL {
+    private static func stemCacheURL(model: SingModel, videoId: String) -> URL {
         let safe = videoId.unicodeScalars.map {
             CharacterSet.alphanumerics.contains($0) ? Character($0) : "_"
         }
-        return stemCacheDirectory.appendingPathComponent(String(safe) + ".stem2")
+        // 9482 keeps its pre-picker cache names.
+        let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem2")
     }
 
-    private static func loadCachedStem(videoId: String)
+    private static func loadCachedStem(model: SingModel, videoId: String)
         -> (stem: VocalStemBuffer, gain: Float)? {
-        let url = stemCacheURL(videoId: videoId)
+        let url = stemCacheURL(model: model, videoId: videoId)
         guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
         // Touch for LRU.
         try? FileManager.default.setAttributes(
@@ -736,9 +881,9 @@ enum SingEngine {
         return (stem, gain)
     }
 
-    private static func saveCachedStem(videoId: String, stem: VocalStemBuffer,
-                                       gain: Float) {
-        let url = stemCacheURL(videoId: videoId)
+    private static func saveCachedStem(model: SingModel, videoId: String,
+                                       stem: VocalStemBuffer, gain: Float) {
+        let url = stemCacheURL(model: model, videoId: videoId)
         var data = Data()
         var gainValue = gain
         withUnsafeBytes(of: &gainValue) { data.append(contentsOf: $0) }
@@ -774,25 +919,51 @@ enum SingError: Error {
 
 /// One chunk: STFT both channels, pack
 /// [L_re, L_im, R_re, R_im] fp16, run the model,
-/// iSTFT the predicted vocal spectrogram.
+/// iSTFT the predicted spectrogram. Voc_FT uses
+/// n_fft 6144 (not a power of two), so it goes
+/// through vDSP's general DFT; the others use the
+/// packed real FFT. KARA_2 predicts the instrumental
+/// (harmony kept), so its lead stem is mix - output.
 final class ChunkSeparator {
     private let model: MLModel
-    private let fftSetup: FFTSetup
+    private let singModel: SingModel
+    private let fftSetup: FFTSetup?
+    private let dftForward: OpaquePointer?
+    private let dftInverse: OpaquePointer?
     private let window: [Float]
+    private var nFFT: Int { singModel.nFFT }
+    private var dimF: Int { singModel.dimF }
 
-    init(model: MLModel) {
+    init(model: MLModel, singModel: SingModel) {
         self.model = model
-        fftSetup = vDSP_create_fftsetup(vDSP_Length(log2(Double(SingEngine.nFFT))), FFTRadix(kFFTRadix2))!
-        window = (0..<SingEngine.nFFT).map {
-            0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(SingEngine.nFFT))
+        self.singModel = singModel
+        if singModel.nFFT & (singModel.nFFT - 1) == 0 {
+            fftSetup = vDSP_create_fftsetup(
+                vDSP_Length(log2(Double(singModel.nFFT))),
+                FFTRadix(kFFTRadix2))
+            dftForward = nil
+            dftInverse = nil
+        } else {
+            fftSetup = nil
+            dftForward = vDSP_DFT_zop_CreateSetup(
+                nil, vDSP_Length(singModel.nFFT), .FORWARD)
+            dftInverse = vDSP_DFT_zop_CreateSetup(
+                nil, vDSP_Length(singModel.nFFT), .INVERSE)
+        }
+        window = (0..<singModel.nFFT).map {
+            0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(singModel.nFFT))
         }
     }
 
-    deinit { vDSP_destroy_fftsetup(fftSetup) }
+    deinit {
+        if let fftSetup { vDSP_destroy_fftsetup(fftSetup) }
+        if let dftForward { vDSP_DFT_DestroySetup(dftForward) }
+        if let dftInverse { vDSP_DFT_DestroySetup(dftInverse) }
+    }
 
     func separate(mix: SingEngine.StereoMix, start: Int) throws -> (left: [Float], right: [Float]) {
         let input = try MLMultiArray(
-            shape: [1, 4, NSNumber(value: SingEngine.dimF), NSNumber(value: SingEngine.dimT)],
+            shape: [1, 4, NSNumber(value: dimF), NSNumber(value: SingEngine.dimT)],
             dataType: .float16)
         let pointer = input.dataPointer.bindMemory(to: Float16.self, capacity: input.count)
         let inStrides = input.strides.map { $0.intValue }
@@ -806,16 +977,23 @@ final class ChunkSeparator {
             throw SingError.inference
         }
         let outPointer = stem.dataPointer.bindMemory(to: Float16.self, capacity: stem.count)
-        // The output array's layout is CoreML's choice;
-        // reading it as packed row-major scrambles the
-        // spectrogram when strides differ.
         let outStrides = stem.strides.map { $0.intValue }
-        return (unpack(plane: 0, strides: outStrides, from: outPointer),
-                unpack(plane: 2, strides: outStrides, from: outPointer))
+        var left = unpack(plane: 0, strides: outStrides, from: outPointer)
+        var right = unpack(plane: 2, strides: outStrides, from: outPointer)
+        if singModel.predictsInstrumental {
+            // Output is accompaniment + harmony; the
+            // stem to subtract is the lead vocal only.
+            for i in 0..<left.count {
+                let pos = start + i
+                let mixL = pos >= 0 && pos < mix.left.count ? mix.left[pos] : 0
+                let mixR = pos >= 0 && pos < mix.right.count ? mix.right[pos] : 0
+                left[i] = mixL - left[i]
+                right[i] = mixR - right[i]
+            }
+        }
+        return (left, right)
     }
 
-    /// Reflect-indexed sample access, matching
-    /// centre-padded STFT at the song edges.
     private func sample(_ channel: [Float], at index: Int) -> Float {
         let n = channel.count
         guard n > 1 else { return channel.first ?? 0 }
@@ -830,76 +1008,107 @@ final class ChunkSeparator {
     private func pack(channel: [Float], start: Int, plane: Int,
                       strides: [Int],
                       into pointer: UnsafeMutablePointer<Float16>) {
-        let n = SingEngine.nFFT
-        var real = [Float](repeating: 0, count: n / 2)
-        var imag = [Float](repeating: 0, count: n / 2)
+        let n = nFFT
+        var real = [Float](repeating: 0, count: n)
+        var imag = [Float](repeating: 0, count: n)
         var frame = [Float](repeating: 0, count: n)
         for f in 0..<SingEngine.dimT {
             let centre = start + f * SingEngine.hop
             for i in 0..<n {
                 frame[i] = sample(channel, at: centre - n / 2 + i) * window[i]
             }
-            real.withUnsafeMutableBufferPointer { realBuf in
-                imag.withUnsafeMutableBufferPointer { imagBuf in
-                    var split = DSPSplitComplex(realp: realBuf.baseAddress!,
-                                                imagp: imagBuf.baseAddress!)
-                    frame.withUnsafeBufferPointer { frameBuf in
-                        frameBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: n / 2) {
-                            vDSP_ctoz($0, 2, &split, 1, vDSP_Length(n / 2))
-                        }
+            if let fftSetup {
+                var split = DSPSplitComplex(realp: &real, imagp: &imag)
+                frame.withUnsafeBufferPointer { frameBuf in
+                    frameBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: n / 2) {
+                        vDSP_ctoz($0, 2, &split, 1, vDSP_Length(n / 2))
                     }
-                    vDSP_fft_zrip(fftSetup, &split, 1,
-                                  vDSP_Length(log2(Double(n))), FFTDirection(FFT_FORWARD))
                 }
-            }
-            // vDSP's real forward transform is scaled by
-            // 2 against the plain DFT the model expects.
-            for bin in 0..<SingEngine.dimF {
-                let re = real[bin] / 2
-                let im = bin == 0 ? Float(0) : imag[bin] / 2
-                pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] = Float16(re)
-                pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] = Float16(im)
+                vDSP_fft_zrip(fftSetup, &split, 1,
+                              vDSP_Length(log2(Double(n))), FFTDirection(FFT_FORWARD))
+                // vDSP's real forward transform is
+                // scaled by 2 against the plain DFT.
+                for bin in 0..<dimF {
+                    pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] =
+                        Float16(real[bin] / 2)
+                    pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] =
+                        Float16(bin == 0 ? 0 : imag[bin] / 2)
+                }
+            } else if let dftForward {
+                var zero = [Float](repeating: 0, count: n)
+                vDSP_DFT_Execute(dftForward, frame, zero, &real, &imag)
+                for bin in 0..<dimF {
+                    pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] =
+                        Float16(real[bin])
+                    pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] =
+                        Float16(bin == 0 ? 0 : imag[bin])
+                }
             }
         }
     }
 
     private func unpack(plane: Int, strides: [Int],
                         from pointer: UnsafePointer<Float16>) -> [Float] {
-        let n = SingEngine.nFFT
+        let n = nFFT
         let chunk = SingEngine.chunkSize
         var output = [Float](repeating: 0, count: chunk + n)
         var envelope = [Float](repeating: 0, count: chunk + n)
-        var real = [Float](repeating: 0, count: n / 2)
-        var imag = [Float](repeating: 0, count: n / 2)
+        var real = [Float](repeating: 0, count: n)
+        var imag = [Float](repeating: 0, count: n)
         var frame = [Float](repeating: 0, count: n)
+        var frameImag = [Float](repeating: 0, count: n)
         for f in 0..<SingEngine.dimT {
-            for bin in 0..<SingEngine.dimF {
-                real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
-                imag[bin] = bin == 0 ? 0
-                    : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]]) * 2
-            }
-            real.withUnsafeMutableBufferPointer { realBuf in
-                imag.withUnsafeMutableBufferPointer { imagBuf in
-                    var split = DSPSplitComplex(realp: realBuf.baseAddress!,
-                                                imagp: imagBuf.baseAddress!)
-                    vDSP_fft_zrip(fftSetup, &split, 1,
-                                  vDSP_Length(log2(Double(n))), FFTDirection(FFT_INVERSE))
-                    frame.withUnsafeMutableBufferPointer { frameBuf in
-                        frameBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: n / 2) {
-                            vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(n / 2))
-                        }
+            if let fftSetup {
+                for bin in 0..<dimF {
+                    real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
+                    imag[bin] = bin == 0 ? 0
+                        : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]]) * 2
+                }
+                var split = DSPSplitComplex(realp: &real, imagp: &imag)
+                vDSP_fft_zrip(fftSetup, &split, 1,
+                              vDSP_Length(log2(Double(n))), FFTDirection(FFT_INVERSE))
+                frame.withUnsafeMutableBufferPointer { frameBuf in
+                    frameBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: n / 2) {
+                        vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(n / 2))
                     }
                 }
-            }
-            // Forward/inverse pair through vDSP scales by
-            // 2N; the extra factor 2 above undoes the
-            // forward scaling, leaving 2N to divide out.
-            let scale = 1 / Float(2 * n)
-            let offset = f * SingEngine.hop
-            for i in 0..<n {
-                let w = window[i]
-                output[offset + i] += frame[i] * scale * w
-                envelope[offset + i] += w * w
+                // Forward/inverse pair scales by 2N;
+                // the factor 2 above undoes the forward
+                // scaling, leaving 2N to divide out.
+                let scale = 1 / Float(2 * n)
+                let offset = f * SingEngine.hop
+                for i in 0..<n {
+                    let w = window[i]
+                    output[offset + i] += frame[i] * scale * w
+                    envelope[offset + i] += w * w
+                }
+            } else if let dftInverse {
+                // Hermitian spectrum: bin n-k is the
+                // conjugate of bin k; Nyquist dropped.
+                for bin in 0..<n {
+                    if bin < dimF {
+                        real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]])
+                        imag[bin] = bin == 0 ? 0
+                            : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]])
+                    } else if bin == dimF {
+                        real[bin] = 0
+                        imag[bin] = 0
+                    } else {
+                        real[bin] = real[n - bin]
+                        imag[bin] = -imag[n - bin]
+                    }
+                }
+                vDSP_DFT_Execute(dftInverse, real, imag, &frame, &frameImag)
+                // vDSP inverse DFT is unnormalised
+                // (pair scales by N); the calibration
+                // gain absorbs any residual scale error.
+                let scale = 1 / Float(n)
+                let offset = f * SingEngine.hop
+                for i in 0..<n {
+                    let w = window[i]
+                    output[offset + i] += frame[i] * scale * w
+                    envelope[offset + i] += w * w
+                }
             }
         }
         var result = [Float](repeating: 0, count: chunk)

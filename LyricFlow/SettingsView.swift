@@ -581,7 +581,7 @@ struct SettingsView: View {
 /// the vocal level. Deletions ask first.
 @MainActor
 private final class SingSettingsModel: ObservableObject {
-    @Published var modelDownloaded = false
+    @Published var downloaded: [SingModel: Bool] = [:]
     @Published var modelSizeText = ""
     @Published var stemCount = 0
     @Published var stemSizeText = ""
@@ -590,8 +590,11 @@ private final class SingSettingsModel: ObservableObject {
     @Published var message: String?
 
     func refresh() {
-        modelDownloaded = SingEngine.isModelDownloaded
-        modelSizeText = Self.format(SingEngine.modelSizeBytes)
+        for model in SingModel.allCases {
+            downloaded[model] = SingEngine.isModelDownloaded(model)
+        }
+        modelSizeText = Self.format(
+            SingEngine.modelSizeBytes(SingController.shared.selectedModel))
         stemCount = SingEngine.stemCacheCount
         stemSizeText = Self.format(SingEngine.stemCacheSizeBytes)
     }
@@ -603,7 +606,7 @@ private final class SingSettingsModel: ObservableObject {
         message = nil
         Task {
             do {
-                try await SingEngine.downloadModel { progress in
+                try await SingEngine.downloadModel(SingController.shared.selectedModel) { progress in
                     Task { @MainActor in self.downloadProgress = progress }
                 }
                 message = "モデルをダウンロードしました。"
@@ -617,7 +620,7 @@ private final class SingSettingsModel: ObservableObject {
 
     func deleteModel() {
         SingController.shared.modelDeleted()
-        SingEngine.deleteModel()
+        SingEngine.deleteModel(SingController.shared.selectedModel)
         message = nil
         refresh()
     }
@@ -642,10 +645,36 @@ private struct SingSettingsView: View {
     var body: some View {
         Form {
             Section {
+                ForEach(SingModel.allCases) { candidate in
+                    Button {
+                        sing.selectedModel = candidate
+                        model.refresh()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(candidate.title)
+                                    .foregroundStyle(.primary)
+                                Text(candidate.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if model.downloaded[candidate] == true {
+                                Text("ダウンロード済み")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if sing.selectedModel == candidate {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
                 HStack {
-                    Text("分離モデル")
+                    Text("選択中のモデル")
                     Spacer()
-                    Text(model.modelDownloaded ? "ダウンロード済み（\(model.modelSizeText)）" : "未ダウンロード")
+                    Text(model.downloaded[sing.selectedModel] == true ? "ダウンロード済み（\(model.modelSizeText)）" : "未ダウンロード")
                         .foregroundStyle(.secondary)
                 }
                 if model.downloading {
@@ -655,12 +684,12 @@ private struct SingSettingsView: View {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
-                } else if model.modelDownloaded {
+                } else if model.downloaded[sing.selectedModel] == true {
                     Button("モデルを削除", role: .destructive) {
                         confirmDeleteModel = true
                     }
                 } else {
-                    Button("モデルをダウンロード（約15MB）") {
+                    Button("選択中のモデルをダウンロード") {
                         model.download()
                     }
                 }
@@ -672,7 +701,7 @@ private struct SingSettingsView: View {
             } header: {
                 Text("モデル")
             } footer: {
-                Text("Singでボーカルを分離するモデルです。最初にSingを使うときにも自動でダウンロードされます。削除すると、次にSingを使うときにまたダウンロードします。")
+                Text("Singでボーカルを分離するモデルです。モデルごとにダウンロードと分離キャッシュが分かれています。最初にSingを使うときにも自動でダウンロードされます。")
             }
             Section {
                 HStack {

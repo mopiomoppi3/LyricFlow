@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.49
+
+- Sing model picker in Settings > Sing: standard 9482 (about 15 MB, fast, removes all vocals), Voc_FT (about 32 MB, cleaner removal of all vocals, n_fft 6144 via vDSP's general DFT), and KARA_2 (about 25 MB, removes only the lead vocal and keeps harmony/chorus, like an official karaoke track). Each model downloads separately, shows its own downloaded state, and keeps its own separated-stem cache, so switching models re-separates with the new model. KARA_2 has no public CoreML build, so CI converts the UVR ONNX to fp16 CoreML and hosts it as a GitHub release asset the app downloads on first use.
+- 設定＞Singにモデル選択を追加。標準9482（約15MB・速い・ボーカル全部消し）、Voc_FT（約32MB・きれいに全部消し、n_fft 6144をvDSPの汎用DFTで処理）、KARA_2（約25MB・リードだけ消してハモリ・コーラスを残す、公式カラオケ風）の3つから選べる。ダウンロードも分離キャッシュもモデルごとに分かれていて、切り替えると新しいモデルで分離し直す。KARA_2は公開CoreML版がないので、CIでUVRのONNXをfp16 CoreMLに変換してGitHubリリースに置き、アプリが初回にダウンロードする。
+
 ## v16.48
 
 - Removed the inner outline that appeared inside the Sing capsule on long press. It was the Liquid Glass interactive press highlight; the glass is now plain `.regular`, so the capsule looks the same at rest and while held. Nothing else about the capsule changed.
