@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.51
+
+- Settings > Sing now shows the current state at the top: whether the AI separation is actually applying ("AI分離で動作中"), still separating or downloading the model (with a progress bar and percentage; separated parts use the AI, the rest uses the simple mode meanwhile), or running in the simple centre-channel mode, plus the selected model. It updates live while the page is open.
+- 設定＞Singの一番上に「現在の状態」を追加した。AI分離が実際に効いているのか（「AI分離で動作中」）、分離中・モデルダウンロード中なのか（進捗バーと％付き。分離済みの所はAI、まだの所は簡易モード）、簡易モード（真ん中のボーカル帯域を下げる方式）になっているのかと、選択中のモデルが分かる。ページを開いている間、状態はその場で更新される。
+
 ## v16.50
 
 - Motion artwork now plays full-bleed like Apple Music instead of inside the square artwork card: edge to edge from the top of the screen, fading into the background behind the title, with a bottom scrim so the title stays readable. The title, seek bar and controls do not move — the video height is derived from the existing layout, and the square card simply fades out when a video arrives (and back in when a track has none, in lyrics/history mode, or in landscape, where nothing changed). The tall variant (motionDetailTall) is preferred over the square one when the album page offers it, and the cache key was bumped so square URLs cached earlier are not reused.

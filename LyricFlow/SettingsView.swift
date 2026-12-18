@@ -645,6 +645,35 @@ private struct SingSettingsView: View {
     var body: some View {
         Form {
             Section {
+                HStack {
+                    Text("動作モード")
+                    Spacer()
+                    Text(sing.modeTitle)
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("モデル")
+                    Spacer()
+                    Text(sing.selectedModel.title)
+                        .foregroundStyle(.secondary)
+                }
+                if let progress = sing.modeProgress {
+                    HStack {
+                        ProgressView(value: progress)
+                        Text("\(Int(progress * 100))%")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                Text(sing.modeDetail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("現在の状態")
+            } footer: {
+                Text("AI分離が実際に効いているか、簡易モード（真ん中のボーカル帯域を下げる方式）になっているかが分かります。分離やダウンロードの進み具合もここに出ます。")
+            }
+            Section {
                 ForEach(SingModel.allCases) { candidate in
                     Button {
                         sing.selectedModel = candidate

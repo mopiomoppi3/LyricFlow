@@ -345,6 +345,56 @@ final class SingController: ObservableObject {
         }
     }
 
+    /// Settings > Sing "current state" (user,
+    /// 2026-12-18): whether the AI separation is
+    /// actually applying right now or the
+    /// centre-channel simple mode is, with progress.
+    /// Mirrors the tap: wherever no separated stem
+    /// covers the playhead yet, the simple mode is
+    /// what is audible.
+    var modeTitle: String {
+        switch status {
+        case .ready:
+            return isEnabled ? "AI分離で動作中" : "AI分離済み"
+        case .separating:
+            return "AI分離中"
+        case .downloadingModel, .fallback, .failed:
+            return "簡易モード"
+        case .idle:
+            return isEnabled ? "待機中" : "オフ"
+        }
+    }
+
+    var modeDetail: String {
+        switch status {
+        case .ready:
+            return isEnabled
+                ? "\(selectedModel.title)で分離したボーカルを引いています。"
+                : "ボーカルの音量が100%のため、今は適用されていません。下げる（\(selectedModel.title)）とすぐ効きます。"
+        case .separating(let p):
+            return "\(selectedModel.title)で分離中です（\(Int(p * 100))%）。分離済みの所はAI、まだの所は簡易モードで下げています。"
+        case .downloadingModel(let p):
+            return "AIモデル（\(selectedModel.title)）をダウンロード中です（\(Int(p * 100))%）。終わるまでは簡易モードで下げています。"
+        case .fallback:
+            return isEnabled
+                ? "この曲はAI分離できないため、真ん中のボーカル帯域を下げる簡易モードで下げています。"
+                : "この曲はAI分離できないため、下げると簡易モードになります。"
+        case .failed(let message):
+            return message
+        case .idle:
+            return isEnabled
+                ? "曲を再生すると\(selectedModel.title)で分離が始まります。始まるまでは簡易モードです。"
+                : "歌詞モードのSingボタンでボーカルの音量を下げると、\(selectedModel.title)で分離が始まります。"
+        }
+    }
+
+    var modeProgress: Double? {
+        switch status {
+        case .downloadingModel(let p), .separating(let p): return p
+        case .idle, .ready, .fallback, .failed: return nil
+        }
+    }
+
     /// Called by the player whenever a track is
     /// installed. `localURL` is nil for HLS/remote
     /// playback, which uses the centre-channel fallback.
