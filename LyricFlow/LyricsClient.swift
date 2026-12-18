@@ -1875,12 +1875,12 @@ final class GeminiLineBreakClient {
         lock.lock()
         if let hit = loadDiskCacheLocked()[key] {
             lock.unlock()
-            let texts = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text) })
-            return Dictionary(uniqueKeysWithValues: hit.compactMap { k, v in
+            let texts = Dictionary(candidates.map { ($0.index, $0.text) }, uniquingKeysWith: { first, _ in first })
+            return Dictionary(hit.compactMap { k, v in
                 guard let index = Int(k), let text = texts[index] else { return nil }
                 let valid = Self.validatedBreaks(text: text, offsets: v)
                 return valid.isEmpty ? nil : (index, valid)
-            })
+            }, uniquingKeysWith: { first, _ in first })
         }
         if let until = failureUntil[key], until > Date() {
             lock.unlock()
@@ -2000,6 +2000,13 @@ final class GeminiLineBreakClient {
         let chars = Array(text)
         let sorted = Array(Set(offsets)).sorted()
         guard !sorted.isEmpty, sorted.count <= 2 else { return [] }
+        // Range-check BEFORE slicing: model output is
+        // untrusted (and the disk cache re-validates
+        // through here), and an offset past the end
+        // trapped on the slice below — crash right
+        // after lyrics opened, every time for that
+        // song (Magic, 2026-12-18).
+        guard sorted.allSatisfy({ $0 > 0 && $0 < chars.count }) else { return [] }
         let bounds = [0] + sorted + [chars.count]
         var segments: [Int] = []
         for i in 0..<(bounds.count - 1) {
@@ -2058,7 +2065,7 @@ final class GeminiLineBreakClient {
         struct Answer: Decodable { var breaks: [String: [Int]] }
         guard let answerData = text.data(using: .utf8),
               let answer = try? JSONDecoder().decode(Answer.self, from: answerData) else { return nil }
-        let texts = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0.text) })
+        let texts = Dictionary(candidates.map { ($0.index, $0.text) }, uniquingKeysWith: { first, _ in first })
         var result: [Int: [Int]] = [:]
         for (key, offsets) in answer.breaks {
             guard let index = Int(key), let text = texts[index] else { continue }

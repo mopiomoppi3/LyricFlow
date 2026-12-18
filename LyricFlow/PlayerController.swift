@@ -53,6 +53,16 @@ final class AudioLevelBox {
     /// Biquad state per channel per band (x1,x2,y1,y2).
     var eqState: [[[Double]]] = Array(
         repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
+    /// Cached EQ chain for the realtime tap: reading
+    /// UserDefaults and rebuilding gain/coeff arrays
+    /// on every audio buffer allocated on the audio
+    /// thread (worse under low-power throttling).
+    /// Refreshed every 256 buffers instead.
+    var tapBufferCount = 0
+    var cachedCoeffs: [[Double]] = Array(
+        repeating: [1, 0, 0, 0, 0], count: 10)
+    var cachedOutputGain = 1.0
+    var cachedSpatial = false
     func store(_ rms: Double) {
         lock.lock(); value = rms; lock.unlock()
     }
@@ -758,11 +768,19 @@ final class PlayerController: ObservableObject {
     private func makeAudioTap() -> MTAudioProcessingTap? {
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: Unmanaged.passUnretained(audioLevelBox).toOpaque(),
+            // Retained: the tap can outlive the
+            // controller/item; finalize balances it.
+            // passUnretained + finalize nil dereferenced
+            // a dead box on teardown.
+            clientInfo: Unmanaged.passRetained(audioLevelBox).toOpaque(),
             init: { _, clientInfo, tapStorageOut in
                 tapStorageOut.pointee = clientInfo
             },
-            finalize: nil,
+            finalize: { tap in
+                Unmanaged<AudioLevelBox>
+                    .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .release()
+            },
             prepare: { tap, _, processingFormat in
                 let box = Unmanaged<AudioLevelBox>
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
@@ -774,6 +792,13 @@ final class PlayerController: ObservableObject {
                 box.isFloat32 = format.mFormatID == kAudioFormatLinearPCM
                     && format.mBitsPerChannel == 32
                     && format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+                // Fresh DSP state per item: a poisoned
+                // biquad/limiter persisted across tracks.
+                box.eqState = Array(
+                    repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
+                box.lowpassState = [0, 0]
+                box.limiterEnvelope = 0
+                box.tapBufferCount = 0
             },
             unprepare: nil,
             process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
@@ -901,58 +926,95 @@ final class PlayerController: ObservableObject {
                 // 150 Hz per channel before measuring.
                 // 5-band peaking EQ from Settings
                 // (gains in dB, keys eqBand0...eqBand4).
-                let defaults = UserDefaults.standard
-                var gains = (0..<10).map {
-                    defaults.double(forKey: "eqBand\($0)")
-                }
-                let bassBoost = defaults.double(forKey: "bassBoost")
-                gains[0] += bassBoost
-                gains[1] += bassBoost * 0.5
-                if defaults.bool(forKey: "hiResAudio") {
-                    gains[8] += 2; gains[9] += 4
-                }
-                // Headroom: pull the whole signal down by the
-                // largest boost (plus the user's preamp) so
-                // boosting cannot clip.
-                let preampDb = defaults.double(forKey: "eqPreamp")
-                let maxBoost = max(0, gains.max() ?? 0)
-                var overlap = 0.0
-                for band in 0..<9 {
-                    overlap = max(overlap, min(max(0, gains[band]), max(0, gains[band + 1])) * 0.35)
-                }
-                let headroom = maxBoost > 0 ? maxBoost * 0.7 + min(4.5, max(3.0, overlap)) : 0
-                let outputGain = pow(10.0, (preampDb - headroom) / 20.0)
-                let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
-                var coeffs: [[Double]] = []
-                for band in 0..<10 {
-                    let gain = gains[band]
-                    if abs(gain) < 0.1 {
-                        coeffs.append([1, 0, 0, 0, 0])
-                        continue
+                box.tapBufferCount += 1
+                if box.tapBufferCount % 256 == 1 {
+                    let defaults = UserDefaults.standard
+                    var gains = (0..<10).map {
+                        defaults.double(forKey: "eqBand\($0)")
                     }
-                    let a = pow(10.0, gain / 40.0)
-                    let w = 2.0 * Double.pi * freqs[band] / box.sampleRate
-                    let alphaQ = sin(w) / (2.0 * 1.4)
-                    let cosW = cos(w)
-                    let b0 = 1 + alphaQ * a
-                    let b1 = -2 * cosW
-                    let b2 = 1 - alphaQ * a
-                    let a0 = 1 + alphaQ / a
-                    let a1 = -2 * cosW
-                    let a2 = 1 - alphaQ / a
-                    coeffs.append([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
+                    let bassBoost = defaults.double(forKey: "bassBoost")
+                    gains[0] += bassBoost
+                    gains[1] += bassBoost * 0.5
+                    if defaults.bool(forKey: "hiResAudio") {
+                        gains[8] += 2; gains[9] += 4
+                    }
+                    let preampDb = defaults.double(forKey: "eqPreamp")
+                    let maxBoost = max(0, gains.max() ?? 0)
+                    var overlap = 0.0
+                    for band in 0..<9 {
+                        overlap = max(overlap, min(max(0, gains[band]), max(0, gains[band + 1])) * 0.35)
+                    }
+                    let headroom = maxBoost > 0 ? maxBoost * 0.7 + min(4.5, max(3.0, overlap)) : 0
+                    box.cachedOutputGain = pow(10.0, (preampDb - headroom) / 20.0)
+                    box.cachedSpatial = defaults.bool(forKey: "spatialAudio")
+                    let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+                    var coeffs: [[Double]] = []
+                    for band in 0..<10 {
+                        let gain = gains[band]
+                        if abs(gain) < 0.1 {
+                            coeffs.append([1, 0, 0, 0, 0])
+                            continue
+                        }
+                        let a = pow(10.0, gain / 40.0)
+                        let w = 2.0 * Double.pi * freqs[band] / box.sampleRate
+                        let alphaQ = sin(w) / (2.0 * 1.4)
+                        let cosW = cos(w)
+                        let b0 = 1 + alphaQ * a
+                        let b1 = -2 * cosW
+                        let b2 = 1 - alphaQ * a
+                        let a0 = 1 + alphaQ / a
+                        let a1 = -2 * cosW
+                        let a2 = 1 - alphaQ / a
+                        coeffs.append([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
+                    }
+                    box.cachedCoeffs = coeffs
                 }
+                let coeffs = box.cachedCoeffs
+                let outputGain = box.cachedOutputGain
                 let alpha = 1.0 - exp(-2.0 * Double.pi * 120.0 / box.sampleRate)
                 var sum = 0.0
                 var count = 0
-                for (channel, buffer) in buffers.enumerated() {
-                    guard let data = buffer.mData else { continue }
-                    let samples = data.assumingMemoryBound(to: Float.self)
-                    let n = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
+                // Only frames the tap actually provided,
+                // in both layouts. The old EQ/spatial
+                // loops ran over full buffer capacity and
+                // treated interleaved stereo as planar
+                // mono (channel-0 state alternating L/R).
+                let validFrames = numberFramesOut.pointee > 0
+                    ? Int(numberFramesOut.pointee) : Int.max
+                var channels: [(ptr: UnsafeMutablePointer<Float>,
+                                stride: Int, channel: Int, frames: Int)] = []
+                if buffers.count >= 2 {
+                    for channel in 0..<min(buffers.count, 2) {
+                        if let data = buffers[channel].mData {
+                            let frames = min(
+                                Int(buffers[channel].mDataByteSize)
+                                    / MemoryLayout<Float>.size,
+                                validFrames)
+                            channels.append((
+                                data.assumingMemoryBound(to: Float.self),
+                                1, channel, frames))
+                        }
+                    }
+                } else if buffers.count == 1, let data = buffers[0].mData {
+                    let base = data.assumingMemoryBound(to: Float.self)
+                    let total = Int(buffers[0].mDataByteSize)
+                        / MemoryLayout<Float>.size
+                    if buffers[0].mNumberChannels >= 2 {
+                        let frames = min(total / 2, validFrames)
+                        channels.append((base, 2, 0, frames))
+                        channels.append((base + 1, 2, 1, frames))
+                    } else {
+                        channels.append((base, 1, 0, min(total, validFrames)))
+                    }
+                }
+                for entry in channels {
+                    let samples = entry.ptr
+                    let channel = entry.channel
                     var state = channel < box.lowpassState.count
                         ? box.lowpassState[channel] : 0
-                    for i in 0..<n {
-                        var x = Double(samples[i])
+                    for i in 0..<entry.frames {
+                        let idx = i * entry.stride
+                        var x = Double(samples[idx])
                         if channel < 2 {
                             for band in 0..<10 {
                                 let c = coeffs[band]
@@ -976,26 +1038,25 @@ final class PlayerController: ObservableObject {
                                 v *= ceiling / box.limiterEnvelope
                             }
                             let av = abs(v)
-                            samples[i] = Float(av <= 0.7 ? v : (v > 0 ? 1 : -1) * (0.7 + 0.191 * tanh((av - 0.7) / 0.191)))
+                            samples[idx] = Float(av <= 0.7 ? v : (v > 0 ? 1 : -1) * (0.7 + 0.191 * tanh((av - 0.7) / 0.191)))
                         }
-                        state += alpha * (Double(samples[i]) - state)
+                        state += alpha * (Double(samples[idx]) - state)
                         sum += state * state
                     }
                     if channel < box.lowpassState.count {
                         box.lowpassState[channel] = state
                     }
-                    count += n
+                    count += entry.frames
                 }
-                if defaults.bool(forKey: "spatialAudio"), buffers.count >= 2,
-                   let d0 = buffers[0].mData, let d1 = buffers[1].mData {
-                    let l = d0.assumingMemoryBound(to: Float.self)
-                    let r = d1.assumingMemoryBound(to: Float.self)
-                    let n = min(Int(buffers[0].mDataByteSize), Int(buffers[1].mDataByteSize)) / MemoryLayout<Float>.size
+                if box.cachedSpatial, channels.count >= 2 {
+                    let l = channels[0], r = channels[1]
+                    let n = min(l.frames, r.frames)
                     for i in 0..<n {
-                        let mid = (Double(l[i]) + Double(r[i])) / 2
-                        let side = (Double(l[i]) - Double(r[i])) / 2 * 1.5
-                        l[i] = Float(max(-1, min(1, mid + side)))
-                        r[i] = Float(max(-1, min(1, mid - side)))
+                        let li = i * l.stride, ri = i * r.stride
+                        let mid = (Double(l.ptr[li]) + Double(r.ptr[ri])) / 2
+                        let side = (Double(l.ptr[li]) - Double(r.ptr[ri])) / 2 * 1.5
+                        l.ptr[li] = Float(max(-1, min(1, mid + side)))
+                        r.ptr[ri] = Float(max(-1, min(1, mid - side)))
                     }
                 }
                 if count > 0 {

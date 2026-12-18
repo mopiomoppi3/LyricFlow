@@ -101,8 +101,11 @@ struct LyricsView: View {
                     }
                 }
             }
-            for (index, tokens) in translated {
-                translationStore.map[index] = tokens.joined(separator: " ")
+            // Assign once: per-line writes published
+            // every line, re-rendering (and re-wrapping)
+            // the whole lyrics list N times on open.
+            translationStore.map = translated.mapValues {
+                $0.joined(separator: " ")
             }
         }
     }
@@ -1368,7 +1371,11 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onAppear {
                     followPos = focusPos(for: player.currentTime + timingOffset, in: flow)
                     introLift = followPos == 0 ? introLiftAmount : 0
-                    proxy.scrollTo(flow[followPos].id, anchor: .top)
+                    // Empty flow (synced lines stripped to
+                    // nothing) crashed here on open.
+                    if flow.indices.contains(followPos) {
+                        proxy.scrollTo(flow[followPos].id, anchor: .top)
+                    }
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }

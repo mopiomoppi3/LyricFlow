@@ -2556,8 +2556,6 @@ struct PlayerBackgroundView: View {
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
-    @State private var pulseShift: Double = 0
-    @State private var lastLevel: Double = 0
 
     /// One wandering pool: which palette colour, home
     /// position as screen fractions, size relative to
@@ -2651,13 +2649,9 @@ struct PlayerBackgroundView: View {
         // not desaturate — the user's standing call).
         .overlay(Color.black.opacity(softened ? 0.18 : 0.24))
         .allowsHitTesting(false)
-        .onChange(of: clock.audioLevel) { _, level in
-            // Each kick nudges the colour drift forward a
-            // little, so the pools keep migrating.
-            if level > lastLevel {
-            }
-            lastLevel = level
-        }
+        // (A no-op onChange writing @State at audio
+        // level rate used to invalidate the whole
+        // background up to 20x/sec; removed.)
         .animation(.easeInOut(duration: 0.6), value: dominantColor)
         .animation(.easeInOut(duration: 0.6), value: trackId)
     }
