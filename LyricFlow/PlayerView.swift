@@ -2186,11 +2186,14 @@ private struct PlayerMenuCluster: View, Equatable {
 /// everything around it (menus included) stays calm
 /// during playback.
 /// Liquid Glass for the Sing capsule: real glass on
-/// iOS 26, ultra-thin material below it.
+/// iOS 26, ultra-thin material below it. Not
+/// `.interactive()`: that adds a press highlight ring
+/// inside the capsule on long press, which the user
+/// flagged as a mystery inner line (2026-12-18).
 private struct SingGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
+            content.glassEffect(.regular, in: Capsule())
         } else {
             content.background(.ultraThinMaterial, in: Capsule())
         }

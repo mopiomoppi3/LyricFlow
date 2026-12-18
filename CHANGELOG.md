@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.48
+
+- Removed the inner outline that appeared inside the Sing capsule on long press. It was the Liquid Glass interactive press highlight; the glass is now plain `.regular`, so the capsule looks the same at rest and while held. Nothing else about the capsule changed.
+- Singのバーを長押ししたときに内側に見えていた線を消した。Liquid Glassの押下ハイライトが原因で、ガラスを通常の `.regular` にしたので、触っていないときも長押し中も見た目は同じ。バーの他の部分はそのまま。
+
 ## v16.47
 
 - Sing vocals now actually disappear when the slider is lowered. Several faults stacked up: a failed model download left an empty stem published, so the tap subtracted silence and never reached the fallback; the separated stem was not aligned to the mix (AAC priming / resampler latency shifts it by up to a few thousand samples, and a shifted subtraction does not cancel); and the model output was read as packed row-major regardless of its strides. The stem is now published only after the model loads, the first separated chunk is cross-correlated against the mix to calibrate sample lag and subtraction gain (logged as Sing 校正), input/output use the arrays' real strides, a silent separation result is rejected instead of cached, model downloads are size-checked, and wherever no ML stem covers the playhead yet (still separating, failed, or HLS) the centre-channel fallback applies so lowering the slider is always audible. The tap also handles interleaved stereo buffers. Stem cache format bumped so old stems are ignored.
