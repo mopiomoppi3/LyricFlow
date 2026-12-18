@@ -118,6 +118,10 @@ final class VocalStemBuffer {
     /// buffer instead of subtracting silence (which
     /// left the vocal fully audible for the buffer).
     func isWritten(at position: Double) -> Bool {
+        // Int() traps on NaN/infinity/huge values, which
+        // a tap time range can produce on some streams.
+        guard position.isFinite, position >= 0,
+              position < Double(sampleCount) else { return false }
         let i = Int(position.rounded(.down))
         guard i >= 0, i < sampleCount else { return false }
         guard lock.try() else { return false }
@@ -149,7 +153,8 @@ final class VocalStemBuffer {
     /// silence, so playback ahead of the separation
     /// frontier simply keeps the original vocals.
     func sample(at position: Double, channel: Int) -> Float {
-        guard sampleCount > 0 else { return 0 }
+        guard sampleCount > 0, position.isFinite,
+              position >= 0, position < Double(sampleCount) else { return 0 }
         let i = Int(position.rounded(.down))
         guard i >= 0, i < sampleCount else { return 0 }
         let frac = Float(position - Double(i))
@@ -326,12 +331,18 @@ final class SingController: ObservableObject {
 
     private init() {
         let saved = UserDefaults.standard.object(forKey: "singVocalLevel") as? Double
-        vocalLevel = saved ?? 1
+        vocalLevel = (saved?.isFinite == true)
+            ? min(max(saved ?? 1, 0), 1) : 1
         selectedModel = SingModel.selected
         SingShared.level = Float(vocalLevel)
     }
 
     var isEnabled: Bool { vocalLevel < 0.999 }
+
+    static func percent(_ p: Double) -> Int {
+        guard p.isFinite else { return 0 }
+        return Int(min(max(p, 0), 1) * 100)
+    }
 
     /// Settings: back to the original vocal level.
     func resetVocalLevel() {
@@ -351,8 +362,8 @@ final class SingController: ObservableObject {
     var statusText: String? {
         switch status {
         case .idle, .ready: return nil
-        case .downloadingModel(let p): return "モデルをダウンロード中 \(Int(p * 100))%"
-        case .separating(let p): return "ボーカルを分離中 \(Int(p * 100))%"
+        case .downloadingModel(let p): return "モデルをダウンロード中 \(Self.percent(p))%"
+        case .separating(let p): return "ボーカルを分離中 \(Self.percent(p))%"
         case .fallback: return "この曲は簡易モードでボーカルを下げています"
         case .failed(let message): return message
         }
@@ -385,9 +396,9 @@ final class SingController: ObservableObject {
                 ? "\(selectedModel.title)で分離したボーカルを引いています。"
                 : "ボーカルの音量が100%のため、今は適用されていません。下げる（\(selectedModel.title)）とすぐ効きます。"
         case .separating(let p):
-            return "\(selectedModel.title)で分離中です（\(Int(p * 100))%）。分離済みの所はAI、まだの所は簡易モードで下げています。"
+            return "\(selectedModel.title)で分離中です（\(Self.percent(p))%）。分離済みの所はAI、まだの所は簡易モードで下げています。"
         case .downloadingModel(let p):
-            return "AIモデル（\(selectedModel.title)）をダウンロード中です（\(Int(p * 100))%）。終わるまでは簡易モードで下げています。"
+            return "AIモデル（\(selectedModel.title)）をダウンロード中です（\(Self.percent(p))%）。終わるまでは簡易モードで下げています。"
         case .fallback:
             return isEnabled
                 ? "この曲はAI分離できないため、真ん中のボーカル帯域を下げる簡易モードで下げています。"
@@ -441,7 +452,8 @@ final class SingController: ObservableObject {
 
     private func setPriority(seconds: Double) {
         priorityLock.lock()
-        prioritySample = Int(max(0, seconds) * 44100)
+        prioritySample = seconds.isFinite
+            ? Int(min(max(seconds, 0), 86400) * 44100) : 0
         priorityLock.unlock()
     }
 
@@ -757,8 +769,20 @@ enum SingEngine {
         var right: [Float]
     }
 
+    /// Whole-song Float decode + stem buffers grow
+    /// linearly with duration; past this the simple
+    /// mode is used instead of risking a jetsam kill
+    /// on long live/medley tracks.
+    static let maxSeparationSeconds = 720.0
+
     static func decodeStereo44100(fileURL: URL) throws -> StereoMix {
         let file = try AVAudioFile(forReading: fileURL)
+        let sourceRate = file.processingFormat.sampleRate
+        guard sourceRate > 0, file.length >= 0,
+              Double(file.length) / sourceRate <= maxSeparationSeconds else {
+            AppLog.log("Sing 長尺のため簡易モード")
+            throw SingError.decode
+        }
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate, channels: 2, interleaved: false) else {
@@ -769,8 +793,16 @@ enum SingEngine {
         }
         var left: [Float] = []
         var right: [Float] = []
+        let expectedFrames = Int(Double(file.length) / sourceRate * sampleRate)
+        left.reserveCapacity(expectedFrames)
+        right.reserveCapacity(expectedFrames)
         let capacity: AVAudioFrameCount = 44100
+        // Bound the loop: a corrupt file whose reads
+        // never advance must fail, not spin forever.
+        var iterationsLeft = expectedFrames / Int(capacity) + 1024
         while true {
+            iterationsLeft -= 1
+            guard iterationsLeft >= 0 else { throw SingError.decode }
             guard let input = AVAudioPCMBuffer(
                 pcmFormat: file.processingFormat, frameCapacity: capacity) else {
                 throw SingError.decode
@@ -795,6 +827,9 @@ enum SingEngine {
             if status == .error { throw conversionError ?? SingError.decode }
             if output.frameLength > 0, let channels = output.floatChannelData {
                 let n = Int(output.frameLength)
+                guard left.count + n <= Int(maxSeparationSeconds * sampleRate) + 88200 else {
+                    throw SingError.decode
+                }
                 left.append(contentsOf: UnsafeBufferPointer(start: channels[0], count: n))
                 right.append(contentsOf: UnsafeBufferPointer(start: channels[1], count: n))
             }
@@ -961,13 +996,20 @@ enum SingEngine {
         while offset + 30 <= data.count, u32(offset) == 0x04034b50 {
             let method = u16(offset + 8)
             let compressedSize = u32(offset + 18)
+            let uncompressedSize = u32(offset + 22)
+            guard compressedSize <= 256 * 1024 * 1024,
+                  uncompressedSize <= 256 * 1024 * 1024 else {
+                throw SingError.modelDownload
+            }
             let nameLength = u16(offset + 26)
             let extraLength = u16(offset + 28)
             let nameStart = offset + 30
             guard nameStart + nameLength <= data.count,
                   let name = String(data: data[nameStart..<(nameStart + nameLength)],
                                     encoding: .utf8),
-                  !name.contains("..") else { throw SingError.modelDownload }
+                  !name.contains(".."), !name.hasPrefix("/") else {
+                throw SingError.modelDownload
+            }
             let bodyStart = nameStart + nameLength + extraLength
             let bodyEnd = bodyStart + compressedSize
             guard bodyEnd <= data.count else { throw SingError.modelDownload }
@@ -977,7 +1019,7 @@ enum SingEngine {
                 if method == 0 {
                     plain = Data(body)
                 } else if method == 8 {
-                    let capacity = max(compressedSize * 4, 1 << 20)
+                    let capacity = max(uncompressedSize, 1)
                     var buffer = Data(count: capacity)
                     let written = buffer.withUnsafeMutableBytes { dst in
                         body.withUnsafeBytes { src in
@@ -987,7 +1029,10 @@ enum SingEngine {
                                 nil, COMPRESSION_ZLIB)
                         }
                     }
-                    guard written > 0 else { throw SingError.modelDownload }
+                    guard written > 0,
+                          uncompressedSize == 0 || written == uncompressedSize else {
+                        throw SingError.modelDownload
+                    }
                     plain = buffer.prefix(written)
                 } else {
                     throw SingError.modelDownload
@@ -1083,13 +1128,20 @@ enum SingEngine {
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
         -> (stem: VocalStemBuffer, gain: Float)? {
         let url = stemCacheURL(model: model, videoId: videoId)
-        guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
+        let maxCacheBytes = Int(maxSeparationSeconds * sampleRate) * 4 + 4
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+           size > maxCacheBytes {
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url), data.count >= 8,
+              data.count <= maxCacheBytes else { return nil }
         // Touch for LRU.
         try? FileManager.default.setAttributes(
             [.modificationDate: Date()], ofItemAtPath: url.path)
         var gain: Float = 1
         data.withUnsafeBytes { raw in
-            gain = raw.load(as: Float.self)
+            gain = raw.loadUnaligned(as: Float.self)
         }
         if !(gain > 0.1 && gain < 10) { gain = 1 }
         let stem = VocalStemBuffer(sampleCount: (data.count - 4) / 4)
@@ -1122,13 +1174,24 @@ enum SingEngine {
     private static func saveCachedStem(model: SingModel, videoId: String,
                                        stem: VocalStemBuffer, gain: Float) {
         let url = stemCacheURL(model: model, videoId: videoId)
-        var data = Data()
-        var gainValue = gain
-        withUnsafeBytes(of: &gainValue) { data.append(contentsOf: $0) }
-        data.append(stem.interleavedData())
-        // Atomic: a kill mid-write must not leave a
-        // truncated stem that later plays as ready.
-        try? data.write(to: url, options: .atomic)
+        // Stream to a temp file then move into place:
+        // building the whole cache as Data (twice, via
+        // append) spiked memory on long songs, and a
+        // kill mid-write must not leave a truncated
+        // stem that later plays as ready.
+        let tmp = url.appendingPathExtension("tmp")
+        try? FileManager.default.removeItem(at: tmp)
+        if FileManager.default.createFile(atPath: tmp.path, contents: nil),
+           let handle = try? FileHandle(forWritingTo: tmp) {
+            var gainValue = gain
+            withUnsafeBytes(of: &gainValue) {
+                handle.write(Data($0))
+            }
+            handle.write(stem.interleavedData())
+            try? handle.close()
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.moveItem(at: tmp, to: url)
+        }
         pruneStemCache()
     }
 
@@ -1219,7 +1282,15 @@ final class ChunkSeparator {
              strides: inStrides, into: pointer)
         let provider = try MLDictionaryFeatureProvider(dictionary: ["input": input])
         let output = try model.prediction(from: provider)
-        guard let stem = output.featureValue(for: "output")?.multiArrayValue else {
+        guard let stem = output.featureValue(for: "output")?.multiArrayValue,
+              stem.dataType == .float16,
+              stem.shape.map({ $0.intValue }) == [1, 4, dimF, SingEngine.dimT],
+              stem.strides.count == 4,
+              inStrides.count == 4 else {
+            // A model whose output shape differs (wrong
+            // dim_f for the selected model) would be
+            // read out of bounds by unpack.
+            AppLog.log("Sing モデル出力形状不一致のため簡易モード")
             throw SingError.inference
         }
         let outPointer = stem.dataPointer.bindMemory(to: Float16.self, capacity: stem.count)
@@ -1243,11 +1314,15 @@ final class ChunkSeparator {
     private func sample(_ channel: [Float], at index: Int) -> Float {
         let n = channel.count
         guard n > 1 else { return channel.first ?? 0 }
-        var i = index
-        while i < 0 || i >= n {
-            if i < 0 { i = -i }
-            if i >= n { i = 2 * (n - 1) - i }
-        }
+        // Reflect with a modulo period. The old
+        // bounce loop never converged when the index
+        // was more than about twice the song length
+        // (short interludes under one chunk), hanging
+        // separation until the watchdog killed the app.
+        let period = 2 * (n - 1)
+        var i = index % period
+        if i < 0 { i += period }
+        if i >= n { i = period - i }
         return channel[i]
     }
 

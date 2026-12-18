@@ -2849,6 +2849,10 @@ struct MotionArtworkView: View {
                 AppLog.log("motion: HTML fetch failed \(pageString)")
                 continue
             }
+            if htmlData.count > 8 * 1024 * 1024 {
+                AppLog.log("motion: page too large \(htmlData.count)")
+                continue
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
             AppLog.log("motion: page HTTP \(status) bytes=\(htmlData.count) tall=\(html.contains("motionDetailTall")) square=\(html.contains("motionDetailSquare")) mvod=\(html.components(separatedBy: "mvod.itunes.apple.com").count - 1)")
             guard let found = Self.extractMotionURL(from: html) else {
@@ -2869,6 +2873,10 @@ struct MotionArtworkView: View {
                 continue
             }
             AppLog.log("motion: m3u8=\(String(found.absoluteString.prefix(80)))")
+            // Track changed while fetching: do not
+            // publish (or cache under this query) a
+            // video for the previous song.
+            guard !Task.isCancelled else { return }
             UserDefaults.standard.set(found.absoluteString, forKey: key)
             videoURL = found
             return
@@ -2897,10 +2905,12 @@ struct MotionArtworkView: View {
         if matches.isEmpty { return nil }
         for key in ["motionDetailTall", "motionDetailSquare"] {
             if let keyRange = unescaped.range(of: key) {
-                let tail = String(unescaped[keyRange.upperBound...])
-                if let first = regex.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)),
-                   let range = Range(first.range, in: tail) {
-                    return URL(string: String(tail[range]))
+                // Search in place from the key instead
+                // of copying the rest of the page.
+                let searchRange = NSRange(keyRange.upperBound..., in: unescaped)
+                if let first = regex.firstMatch(in: unescaped, range: searchRange),
+                   let range = Range(first.range, in: unescaped) {
+                    return URL(string: String(unescaped[range]))
                 }
             }
         }

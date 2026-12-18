@@ -40,6 +40,11 @@ final class AudioLevelBox {
     /// Set by the tap's prepare callback; read on the
     /// audio thread only.
     var sampleRate: Double = 44100
+    /// The tap DSP assumes Float32 samples; set in
+    /// prepare from the processing format so a
+    /// stream in another format is passed through
+    /// untouched instead of being reinterpreted.
+    var isFloat32: Bool = true
     /// One-pole lowpass state per channel, audio
     /// thread only.
     var lowpassState: [Double] = [0, 0]
@@ -762,7 +767,13 @@ final class PlayerController: ObservableObject {
                 let box = Unmanaged<AudioLevelBox>
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
                     .takeUnretainedValue()
-                box.sampleRate = processingFormat.pointee.mSampleRate
+                let format = processingFormat.pointee
+                if format.mSampleRate.isFinite, format.mSampleRate > 0 {
+                    box.sampleRate = format.mSampleRate
+                }
+                box.isFloat32 = format.mFormatID == kAudioFormatLinearPCM
+                    && format.mBitsPerChannel == 32
+                    && format.mFormatFlags & kAudioFormatFlagIsFloat != 0
             },
             unprepare: nil,
             process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
@@ -774,6 +785,8 @@ final class PlayerController: ObservableObject {
                 let box = Unmanaged<AudioLevelBox>
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
                     .takeUnretainedValue()
+                guard box.isFloat32, box.sampleRate.isFinite,
+                      box.sampleRate > 0 else { return }
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
                 // Sing: subtract the ML-separated vocal
                 // stem scaled by (1 - level) before the
