@@ -1,4 +1,4 @@
-name: Convert Sing KARA_2 model
+name: Convert Sing models
 on:
   push:
     branches: [main]
@@ -10,24 +10,45 @@ jobs:
   convert:
     runs-on: ubuntu-latest
     steps:
-      - name: Download ONNX and export script
-        run: |
-          curl -L -o UVR_MDXNET_KARA_2.onnx "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_KARA_2.onnx"
-          curl -L -o export_mdx_coreml.py "https://huggingface.co/gyoom/UVR-MDX-CoreML/resolve/main/export/export_mdx_coreml.py"
-          ls -la
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Convert to CoreML fp16
+      - name: Install converter and download export script
         run: |
           pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.9.1+cpu" "coremltools==9.0" "onnx2torch==1.5.15" onnx onnxruntime numpy
-          python export_mdx_coreml.py UVR_MDXNET_KARA_2.onnx UVR_MDXNET_KARA_2.mlpackage
-          du -sh UVR_MDXNET_KARA_2.mlpackage
-          zip -r UVR_MDXNET_KARA_2.mlpackage.zip UVR_MDXNET_KARA_2.mlpackage
-          ls -la UVR_MDXNET_KARA_2.mlpackage.zip
-      - name: Publish release asset
+          curl -fL -o export_mdx_coreml.py "https://huggingface.co/gyoom/UVR-MDX-CoreML/resolve/main/export/export_mdx_coreml.py"
+          ls -la
+      - name: Ensure release exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view sing-models --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create sing-models --repo "$GITHUB_REPOSITORY" --title "Sing models" --notes "CoreML separation models converted by CI for LyricFlow Sing. KARA_2: UVR MDX-Net, lead vocal removal with harmony kept, fp16."
-          gh release upload sing-models UVR_MDXNET_KARA_2.mlpackage.zip --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view sing-models --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create sing-models --repo "$GITHUB_REPOSITORY" --title "Sing models" --notes "CoreML separation models converted by CI for LyricFlow Sing (fp16): UVR_MDXNET_1_9703, Kim_Vocal_2, UVR-MDX-NET-Inst_HQ_4, UVR_MDXNET_KARA_2."
+      - name: Convert and publish each model (staged)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          failed=""
+          for model in UVR_MDXNET_1_9703 Kim_Vocal_2 UVR-MDX-NET-Inst_HQ_4 UVR_MDXNET_KARA_2; do
+            echo "::group::$model"
+            if (
+              set -e
+              curl -fL -o "$model.onnx" "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/$model.onnx"
+              python export_mdx_coreml.py "$model.onnx" "$model.mlpackage"
+              du -sh "$model.mlpackage"
+              zip -r "$model.mlpackage.zip" "$model.mlpackage"
+              ls -la "$model.mlpackage.zip"
+              gh release upload sing-models "$model.mlpackage.zip" --repo "$GITHUB_REPOSITORY" --clobber
+            ); then
+              echo "Published $model.mlpackage.zip"
+            else
+              echo "::error::Failed to convert or publish $model"
+              failed="$failed $model"
+            fi
+            rm -rf "$model.onnx" "$model.mlpackage" "$model.mlpackage.zip"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed models:$failed"
+            exit 1
+          fi
