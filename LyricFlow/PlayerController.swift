@@ -786,7 +786,13 @@ final class PlayerController: ObservableObject {
                     .fromOpaque(MTAudioProcessingTapGetStorage(tap))
                     .takeUnretainedValue()
                 guard box.isFloat32, box.sampleRate.isFinite,
-                      box.sampleRate > 0 else { return }
+                      box.sampleRate > 0 else {
+                    SingShared.recordTap(mode: .none,
+                                         positionSeconds: 0,
+                                         stemRMS: 0,
+                                         level: SingShared.level)
+                    return
+                }
                 let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
                 // Sing: subtract the ML-separated vocal
                 // stem scaled by (1 - level) before the
@@ -822,22 +828,39 @@ final class PlayerController: ObservableObject {
                         frameCount = Int(buffers[0].mDataByteSize)
                             / MemoryLayout<Float>.size / 2
                     }
+                    // Only the frames the tap actually
+                    // provided; the buffer list can be
+                    // larger than numberFramesOut.
+                    if numberFramesOut.pointee > 0 {
+                        frameCount = min(frameCount,
+                                         Int(numberFramesOut.pointee))
+                    }
                     if let l = leftPtr, let r = rightPtr, frameCount > 0 {
                         var subtracted = false
                         if let stem = SingShared.stem, timeRange.start.isValid {
                             let startSeconds = timeRange.start.seconds
+                            // Bulk-read the stem under one
+                            // lock. Per-sample try-locks read
+                            // as silence while a chunk write
+                            // held the lock, yet the buffer
+                            // still counted as AI-subtracted
+                            // and suppressed the fallback.
                             if startSeconds.isFinite,
-                               stem.isWritten(at: startSeconds * 44100.0) {
+                               let block = stem.readBlock(
+                                   startSeconds: startSeconds,
+                                   frameCount: frameCount,
+                                   sampleRate: box.sampleRate) {
                                 let remove = (1 - singLevel) * SingShared.stemGain
                                 for i in 0..<frameCount {
-                                    let position = (startSeconds
-                                        + Double(i) / box.sampleRate) * 44100.0
-                                    l[i * frameStride] -= remove
-                                        * stem.sample(at: position, channel: 0)
-                                    r[i * frameStride] -= remove
-                                        * stem.sample(at: position, channel: 1)
+                                    l[i * frameStride] -= remove * block.left[i]
+                                    r[i * frameStride] -= remove * block.right[i]
                                 }
                                 subtracted = true
+                                SingShared.recordTap(
+                                    mode: .ai,
+                                    positionSeconds: startSeconds,
+                                    stemRMS: block.rms,
+                                    level: singLevel)
                             }
                         }
                         if !subtracted {
@@ -861,6 +884,12 @@ final class PlayerController: ObservableObject {
                                 l[li] = Float(newMid + side)
                                 r[li] = Float(newMid - side)
                             }
+                            SingShared.recordTap(
+                                mode: .fallback,
+                                positionSeconds: timeRange.start.isValid
+                                    ? timeRange.start.seconds : 0,
+                                stemRMS: 0,
+                                level: singLevel)
                         }
                     }
                 }

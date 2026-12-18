@@ -641,6 +641,10 @@ private struct SingSettingsView: View {
     @ObservedObject private var sing = SingController.shared
     @State private var confirmDeleteModel = false
     @State private var confirmClearStems = false
+    /// Re-reads the tap diagnostic once a second so
+    /// "現在の状態" shows what playback is actually
+    /// doing, not just the separation state.
+    @State private var statusTick = 0
 
     var body: some View {
         Form {
@@ -650,6 +654,7 @@ private struct SingSettingsView: View {
                     Spacer()
                     Text(sing.modeTitle)
                         .foregroundStyle(.secondary)
+                        .id(statusTick)
                 }
                 HStack {
                     Text("モデル")
@@ -666,6 +671,7 @@ private struct SingSettingsView: View {
                     }
                 }
                 Text(sing.modeDetail)
+                    .id(statusTick)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -769,6 +775,12 @@ private struct SingSettingsView: View {
         .navigationTitle("Sing")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { model.refresh() }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                statusTick += 1
+            }
+        }
         .confirmationDialog("モデルを削除しますか？",
                             isPresented: $confirmDeleteModel,
                             titleVisibility: .visible) {

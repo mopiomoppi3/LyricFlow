@@ -177,6 +177,49 @@ final class VocalStemBuffer {
         return count > 0 ? (sum / Double(count)).squareRoot() : 0
     }
 
+    /// Bulk-read one tap buffer under a single lock
+    /// acquisition. The tap used to call sample() per
+    /// sample, each try-locking: while a chunk write
+    /// held the lock most samples read as silence, yet
+    /// the tap still counted the buffer as AI-subtracted
+    /// and suppressed the fallback — status said AI,
+    /// vocals stayed (2026-12-18). Returns nil when the
+    /// lock is busy or the span is mostly unwritten, so
+    /// the tap applies the audible fallback instead.
+    func readBlock(startSeconds: Double, frameCount: Int,
+                   sampleRate: Double)
+        -> (left: [Float], right: [Float], rms: Double)? {
+        guard frameCount > 0, sampleRate > 0,
+              startSeconds.isFinite, startSeconds >= 0 else { return nil }
+        guard lock.try() else { return nil }
+        defer { lock.unlock() }
+        var leftOut = [Float](repeating: 0, count: frameCount)
+        var rightOut = [Float](repeating: 0, count: frameCount)
+        var writtenCount = 0
+        var energy = 0.0
+        for i in 0..<frameCount {
+            let position = (startSeconds + Double(i) / sampleRate) * 44100.0
+            guard position.isFinite, position >= 0,
+                  position < Double(sampleCount) else { continue }
+            let index = Int(position.rounded(.down))
+            guard index >= 0, index < sampleCount, written[index] else { continue }
+            let frac = Float(position - Double(index))
+            var l = Float(left[index]) / 32767.0
+            var r = Float(right[index]) / 32767.0
+            if frac > 0, index + 1 < sampleCount, written[index + 1] {
+                l += (Float(left[index + 1]) / 32767.0 - l) * frac
+                r += (Float(right[index + 1]) / 32767.0 - r) * frac
+            }
+            leftOut[i] = l
+            rightOut[i] = r
+            energy += Double(l * l + r * r)
+            writtenCount += 1
+        }
+        guard writtenCount * 10 >= frameCount * 9 else { return nil }
+        return (leftOut, rightOut,
+                (energy / Double(frameCount * 2)).squareRoot())
+    }
+
     /// Vocal sample at a fractional 44.1 kHz position,
     /// linearly interpolated. Unwritten regions read as
     /// silence, so playback ahead of the separation
@@ -212,7 +255,46 @@ enum SingShared {
 
     static var level: Float {
         get { lock.lock(); defer { lock.unlock() }; return _level }
-        set { lock.lock(); _level = newValue; lock.unlock() }
+        set {
+            lock.lock()
+            _level = newValue.isFinite ? min(max(newValue, 0), 1) : 1
+            lock.unlock()
+        }
+    }
+
+    /// What the audio tap actually did on its most
+    /// recent buffer. Settings used to report the
+    /// separation state alone, so it could say
+    /// "AI分離で動作中" while the tap subtracted
+    /// nothing (2026-12-18). The tap records its real
+    /// mode here; Settings reads it.
+    enum TapMode: Equatable {
+        case none       // tap not running / level full
+        case ai         // stem subtracted
+        case fallback   // centre-channel simple mode
+    }
+    private static var _tapMode: TapMode = .none
+    private static var _tapUpdatedAt: TimeInterval = 0
+    private static var _tapPositionSeconds: Double = 0
+    private static var _tapStemRMS: Double = 0
+    private static var _tapLevel: Float = 1
+    static func recordTap(mode: TapMode, positionSeconds: Double,
+                          stemRMS: Double, level: Float) {
+        lock.lock()
+        _tapMode = mode
+        _tapUpdatedAt = Date().timeIntervalSince1970
+        _tapPositionSeconds = positionSeconds
+        _tapStemRMS = stemRMS
+        _tapLevel = level
+        lock.unlock()
+    }
+    static var tapDiagnostic: (mode: TapMode, ageSeconds: Double,
+                               positionSeconds: Double,
+                               stemRMS: Double, level: Float) {
+        lock.lock(); defer { lock.unlock() }
+        return (_tapMode,
+                Date().timeIntervalSince1970 - _tapUpdatedAt,
+                _tapPositionSeconds, _tapStemRMS, _tapLevel)
     }
     static var stem: VocalStemBuffer? {
         get { lock.lock(); defer { lock.unlock() }; return _stem }
@@ -281,10 +363,13 @@ enum SingModel: String, CaseIterable, Identifiable {
     /// only the first dimF bins go to the model.
     var nFFT: Int {
         switch self {
-        case .mdx9703, .mdx9482, .kara2: return 4096
+        case .mdx9703, .mdx9482: return 4096
         case .kimVocal2: return 7680
         case .vocFT: return 6144
-        case .instHQ4: return 5120
+        // KARA_2 was trained at n_fft 5120 keeping the
+        // first 2048 bins; feeding it a 4096 STFT gave
+        // it the wrong frequency resolution entirely.
+        case .kara2, .instHQ4: return 5120
         }
     }
     var dimF: Int {
@@ -408,7 +493,18 @@ final class SingController: ObservableObject {
     var modeTitle: String {
         switch status {
         case .ready:
-            return isEnabled ? "AI分離で動作中" : "AI分離済み"
+            if !isEnabled { return "AI分離済み" }
+            // Separation being ready is not proof the
+            // tap is subtracting: only claim AI is
+            // applying when the tap recently did so.
+            let tap = SingShared.tapDiagnostic
+            if tap.ageSeconds < 2, tap.mode == .ai {
+                return "AI分離で動作中"
+            }
+            if tap.ageSeconds < 2, tap.mode == .fallback {
+                return "簡易モード"
+            }
+            return "AI分離済み（再生側未確認）"
         case .separating:
             return "AI分離中"
         case .downloadingModel, .fallback, .failed:
@@ -421,9 +517,17 @@ final class SingController: ObservableObject {
     var modeDetail: String {
         switch status {
         case .ready:
-            return isEnabled
-                ? "\(selectedModel.title)で分離したボーカルを引いています。"
-                : "ボーカルの音量が100%のため、今は適用されていません。下げる（\(selectedModel.title)）とすぐ効きます。"
+            if !isEnabled {
+                return "ボーカルの音量が100%のため、今は適用されていません。下げる（\(selectedModel.title)）とすぐ効きます。"
+            }
+            let tap = SingShared.tapDiagnostic
+            if tap.ageSeconds < 2, tap.mode == .ai {
+                return "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))）。"
+            }
+            if tap.ageSeconds < 2, tap.mode == .fallback {
+                return "分離は終わっていますが、今の再生位置では簡易モードが効いています。"
+            }
+            return "分離は終わっていますが、再生側で引けているか確認できていません。曲を再生するとここに実際の状態が出ます。"
         case .separating(let p):
             return "\(selectedModel.title)で分離中です（\(Self.percent(p))%）。分離済みの所はAI、まだの所は簡易モードで下げています。"
         case .downloadingModel(let p):
@@ -593,6 +697,7 @@ enum SingEngine {
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
                     onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
+        guard isCurrent() else { return }
         AppLog.log("Sing 開始: model=\(model.rawValue) id=\(videoId)")
         do {
             // Cached stem from an earlier play.
@@ -683,6 +788,21 @@ enum SingEngine {
                         || done.count + 1 >= starts.count {
                         let chosen = attempt.correlation >= 0.35
                             ? attempt : (bestCalibration ?? attempt)
+                        // A near-zero correlation means the
+                        // stem does not line up with the mix
+                        // at any lag: publishing it would
+                        // claim AI while subtraction cancels
+                        // nothing, and caching it made that
+                        // permanent for the song/model. Fail
+                        // into the audible simple mode.
+                        if chosen.correlation < 0.15 {
+                            AppLog.log("Sing 校正相関が低いため簡易モード: corr \(chosen.correlation)")
+                            SingShared.stem = nil
+                            SingShared.stemGain = 1
+                            SingShared.fallback = true
+                            await onStatus(.failed("ボーカル分離の位置合わせに失敗したため簡易モードにしました"))
+                            return
+                        }
                         calibration = (chosen.lag, chosen.gain)
                         SingShared.stemGain = chosen.gain
                         AppLog.log("Sing 校正: lag \(chosen.lag) samples, gain \(chosen.gain), corr \(chosen.correlation)")
@@ -1203,7 +1323,7 @@ enum SingEngine {
         // guessed on an instrumental chunk, which made
         // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem3")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem4")
     }
 
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
@@ -1281,12 +1401,15 @@ enum SingEngine {
         guard let files = try? fm.contentsOfDirectory(
             at: stemCacheDirectory,
             includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
-        // Drop pre-stem3 caches (untrusted calibration).
-        for file in files where file.pathExtension == "stem2" {
+        // Drop pre-stem4 caches (untrusted calibration:
+        // stem3 could hold a guessed alignment that
+        // subtracted nothing while reporting ready).
+        for file in files where file.pathExtension == "stem2"
+            || file.pathExtension == "stem3" {
             try? fm.removeItem(at: file)
         }
         var entries: [(url: URL, size: Int, date: Date)] = files
-            .filter { $0.pathExtension != "stem2" }
+            .filter { $0.pathExtension != "stem2" && $0.pathExtension != "stem3" }
             .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
@@ -1361,6 +1484,17 @@ final class ChunkSeparator {
              strides: inStrides, into: pointer)
         pack(mix: mix, channel: 1, start: start, plane: 2,
              strides: inStrides, into: pointer)
+        if singModel == .kara2 {
+            // KARA_2's host contract zeroes bins 0-2.
+            for plane in 0..<4 {
+                for bin in 0..<3 {
+                    for f in 0..<SingEngine.dimT {
+                        pointer[plane * inStrides[1] + bin * inStrides[2]
+                            + f * inStrides[3]] = 0
+                    }
+                }
+            }
+        }
         let provider = try MLDictionaryFeatureProvider(dictionary: ["input": input])
         let output = try model.prediction(from: provider)
         guard let stem = output.featureValue(for: "output")?.multiArrayValue,
@@ -1385,8 +1519,10 @@ final class ChunkSeparator {
                 let pos = start + i
                 let mixL = mix.sample(channel: 0, at: pos)
                 let mixR = mix.sample(channel: 1, at: pos)
-                left[i] = mixL - left[i]
-                right[i] = mixR - right[i]
+                // UVR compensation for KARA_2 is 1.065.
+                let compensate: Float = singModel == .kara2 ? 1.065 : 1
+                left[i] = mixL - left[i] * compensate
+                right[i] = mixR - right[i] * compensate
             }
         }
         return (left, right)
