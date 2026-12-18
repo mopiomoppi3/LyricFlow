@@ -1,0 +1,33 @@
+name: Convert Sing KARA_2 model
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/convert-sing-model.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download ONNX and export script
+        run: |
+          curl -L -o UVR_MDXNET_KARA_2.onnx "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_KARA_2.onnx"
+          curl -L -o export_mdx_coreml.py "https://huggingface.co/gyoom/UVR-MDX-CoreML/resolve/main/export/export_mdx_coreml.py"
+          ls -la
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Convert to CoreML fp16
+        run: |
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.9.1+cpu" "coremltools==9.0" "onnx2torch==1.5.15" onnx onnxruntime numpy
+          python export_mdx_coreml.py UVR_MDXNET_KARA_2.onnx UVR_MDXNET_KARA_2.mlpackage
+          du -sh UVR_MDXNET_KARA_2.mlpackage
+          zip -r UVR_MDXNET_KARA_2.mlpackage.zip UVR_MDXNET_KARA_2.mlpackage
+          ls -la UVR_MDXNET_KARA_2.mlpackage.zip
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view sing-models --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create sing-models --repo "$GITHUB_REPOSITORY" --title "Sing models" --notes "CoreML separation models converted by CI for LyricFlow Sing. KARA_2: UVR MDX-Net, lead vocal removal with harmony kept, fp16."
+          gh release upload sing-models UVR_MDXNET_KARA_2.mlpackage.zip --repo "$GITHUB_REPOSITORY" --clobber
