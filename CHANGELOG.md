@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.36
+
+- Player layout on short 9:16 screens (iPhone SE class, 667pt tall) no longer breaks: the artwork scales by height as well as width and sits a little lower, the lyrics/history header uses its own small inset instead of the big artwork's corner inset (which squeezed the title/artist marquee beside the small artwork and pushed the star/menu far from the edge), and the Lyrics provider credit gets its own reserved row clear of the lyric lines. Notch / Dynamic Island devices keep the exact previous layout.
+- 短い9:16画面（iPhone SEなど、高さ667pt）でプレイヤーが崩れるのを修正。ジャケ写は幅だけでなく高さでも縮小して少し下げ、歌詞／履歴ヘッダーは大きいジャケ写の角の余白を引き継がず小さい余白を使うようにした（アーティスト名が小さいジャケ写の横で狭く切れ、星とメニューが端から離れていた）。Lyricsの提供元クレジットも歌詞行と重ならない専用の行にした。ノッチ／Dynamic Islandの端末は従来のレイアウトのまま。
+
 ## v16.35
 
 - Replay intro page: removed the "LyricFlow Replay" pill above the Replay'26 headline, as it duplicated the header. The headline, subtitle and artwork collage move up by the pill's height (plus its spacing), leaving no blank where the pill was; the closing line stays anchored at the bottom.

@@ -16,6 +16,10 @@ struct LyricsView: View {
     var player: PlayerController
     var transparentBackground: Bool = false
     var focusTopFraction: CGFloat? = nil
+    /// Short 9:16 screens only: the provider credit
+    /// gets its own reserved row so it cannot sit on
+    /// top of a lyric line. Taller screens unchanged.
+    var compact: Bool = false
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -208,6 +212,7 @@ struct LyricsView: View {
             lines: lines,
             provider: provider,
             composer: composer,
+            compact: compact,
             player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek,
@@ -249,7 +254,10 @@ struct LyricsView: View {
                 Text("Lyrics: \(provider) (not time-synced)")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.55))
+                    .padding(.top, compact ? 6 : 0)
                     .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+                    .padding(.horizontal, compact ? 12 : 0)
             }
         }
     }
@@ -922,6 +930,7 @@ struct SyncedLyricsScroller: View, Equatable {
     var lines: [LyricLine]
     var provider: String
     var composer: String? = nil
+    var compact: Bool = false
     var player: PlayerController
     var durationSeconds: Double
     var onSeek: (Double) -> Void
@@ -1474,7 +1483,10 @@ struct SyncedLyricsScroller: View, Equatable {
                 Text("Lyrics: \(provider)")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.55))
+                    .padding(.top, compact ? 6 : 0)
                     .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+                    .padding(.horizontal, compact ? 12 : 0)
             }
             }
         }

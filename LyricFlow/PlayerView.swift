@@ -87,18 +87,19 @@ struct PlayerView: View {
                         ZStack(alignment: .topLeading) {
                             Group {
                             if showHistory {
-                                historyPanel(artworkInset: artworkCornerInset(geo: geo))
+                                historyPanel(artworkInset: headerInset(geo: geo))
                             } else if showLyrics {
                                 VStack(alignment: .leading, spacing: 0) {
                                     lyricsHeader(track: track)
-                                        .padding(.horizontal, artworkCornerInset(geo: geo))
+                                        .padding(.horizontal, headerInset(geo: geo))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .gesture(dismissDrag)
                                     LyricsView(
                                         track: track,
                                         state: lyricsState,
                                         player: player,
-                                        transparentBackground: true
+                                        transparentBackground: true,
+                                        compact: isShortScreen(geo: geo)
                                     ) { time in
                                         player.seek(to: time)
                                     }
@@ -108,7 +109,7 @@ struct PlayerView: View {
                             } else {
                                 let layout = artworkLayout(geo: geo)
                                 VStack(alignment: .center, spacing: 0) {
-                                    Spacer().frame(height: 8)
+                                    Spacer().frame(height: artworkTopPad(geo: geo))
                                     // A clear placeholder: the
                                     // artwork itself is the
                                     // region's overlay (see
@@ -125,8 +126,8 @@ struct PlayerView: View {
                                 .gesture(dismissDrag)
                             }
                             }
-                            morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo))
-                            morphTitle(track: track, bigTop: 8 + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: artworkCornerInset(geo: geo), regionWidth: geo.size.width - 40)
+                            morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo), headerInset: headerInset(geo: geo), topPad: artworkTopPad(geo: geo))
+                            morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0), alignment: .top)
                         .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showLyrics)
@@ -373,6 +374,31 @@ struct PlayerView: View {
         .onAppear { showLyrics = true }
     }
 
+    /// Short 9:16 screens (iPhone SE / 8 class, 667pt
+    /// tall): the only screens whose player layout
+    /// differs. Notch / Dynamic Island devices
+    /// (812pt and up) keep the exact tuned layout.
+    private func isShortScreen(geo: GeometryProxy) -> Bool {
+        geo.size.height <= 720
+    }
+
+    /// Top padding above the big artwork: a little more
+    /// air on short screens, where the artwork sat high.
+    private func artworkTopPad(geo: GeometryProxy) -> CGFloat {
+        isShortScreen(geo: geo) ? 18 : 8
+    }
+
+    /// The lyrics/history header inset. On short screens
+    /// the big artwork is much narrower than the region,
+    /// so its corner inset is large; carrying that inset
+    /// into the header squeezed the title/artist into a
+    /// narrow marquee beside the small artwork and pushed
+    /// the star/menu far from the edge. The header uses
+    /// its own small inset there instead.
+    private func headerInset(geo: GeometryProxy) -> CGFloat {
+        isShortScreen(geo: geo) ? 2 : artworkCornerInset(geo: geo)
+    }
+
     private func artworkLayout(geo: GeometryProxy) -> (size: CGFloat, gapTop: CGFloat, gapBottom: CGFloat) {
         // The player is an overlay again (v0.86), so this
         // GeometryReader is full-bleed: it reports the whole
@@ -385,8 +411,14 @@ struct PlayerView: View {
         // why v0.80 removed it while the cover lasted.)
         let contentHeight = geo.size.height - windowInsets.top - windowInsets.bottom
         let regionHeight = max(contentHeight - 331, 0)
-        let size = max(min(geo.size.width * 0.87, contentHeight - 331 - 8 - 58), 0)
-        let total = max(regionHeight - 8 - size - 48, 0)
+        // Short screens scale the artwork by height as
+        // well as width, so it stops crowding the title
+        // and controls; taller screens keep the width
+        // rule exactly as tuned.
+        let size = isShortScreen(geo: geo)
+            ? max(min(geo.size.width * 0.74, contentHeight * 0.35), 0)
+            : max(min(geo.size.width * 0.87, contentHeight - 331 - 8 - 58), 0)
+        let total = max(regionHeight - artworkTopPad(geo: geo) - size - 48, 0)
         let gapBottom = max((total - 36.5) / 2, 0)
         return (size, total - gapBottom, gapBottom)
     }
@@ -497,7 +529,7 @@ struct PlayerView: View {
     /// landed offset and the shrink did not read as
     /// corner-pinned (the user's repeated report) — so the
     /// morph is done by hand here instead.
-    private func morphArtwork(track: Track, bigSize: CGFloat, inset: CGFloat) -> some View {
+    private func morphArtwork(track: Track, bigSize: CGFloat, inset: CGFloat, headerInset: CGFloat, topPad: CGFloat) -> some View {
         let small = showLyrics || showHistory
         let side = small ? 70 : bigSize
         return Group {
@@ -525,8 +557,8 @@ struct PlayerView: View {
         .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
-        .padding(.leading, inset)
-        .padding(.top, 8)
+        .padding(.leading, small ? headerInset : inset)
+        .padding(.top, small ? 8 : topPad)
         // Span the whole region width so the leading
         // inset is measured from the region's real
         // leading edge: as a shrink-wrapped child of
