@@ -382,13 +382,8 @@ struct PlayerView: View {
                 grabHandle
                 Group {
                     if let url = player.artworkURL(for: track) {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
+                        ArtworkImage(url: url) {
                                 artworkPlaceholder
-                            }
                         }
                     } else {
                         artworkPlaceholder
@@ -627,13 +622,8 @@ struct PlayerView: View {
         let side = small ? 70 : bigSize
         return Group {
             if let url = player.artworkURL(for: track) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         artworkPlaceholder
-                    }
                 }
             } else {
                 artworkPlaceholder
@@ -1606,12 +1596,8 @@ struct PlayerView: View {
             HStack(spacing: 12) {
                 Group {
                     if let url = player.artworkURL(for: track) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else {
+                        ArtworkImage(url: url) {
                                 Color.white.opacity(0.12)
-                            }
                         }
                     } else {
                         Color.white.opacity(0.12)
@@ -2008,13 +1994,8 @@ struct MiniPlayerView: View {
     @ViewBuilder
     private func artwork(_ track: Track) -> some View {
         if let url = player.artworkURL(for: track) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
+            ArtworkImage(url: url) {
                     Color(.tertiarySystemBackground)
-                }
             }
             .frame(width: 40, height: 40)
             .clipShape(RoundedRectangle(cornerRadius: 6))

@@ -464,13 +464,8 @@ struct MiniPlayerAccessory: View {
             HStack(spacing: 10) {
                 Group {
                     if let url = player.artworkURL(for: track) {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
+                        ArtworkImage(url: url) {
                                 Color(.secondarySystemBackground)
-                            }
                         }
                     } else {
                         Color(.secondarySystemBackground)
@@ -667,13 +662,8 @@ struct MiniPlayerBar: View {
     @ViewBuilder
     private func artwork(_ track: Track) -> some View {
         if let url = player.artworkURL(for: track) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
+            ArtworkImage(url: url) {
                     Color(.secondarySystemBackground)
-                }
             }
             .frame(width: 40, height: 40)
             .clipShape(RoundedRectangle(cornerRadius: 8))

@@ -7,6 +7,17 @@ struct LyricFlowApp: App {
     @State private var pendingBackup: LyricFlowBackup?
     @State private var importMessage: String?
 
+    init() {
+        // Artwork is all AsyncImage over the shared
+        // URLCache, whose default capacity evicts
+        // thumbnails almost immediately in a long list;
+        // every scroll back then refetched (and any
+        // transient failure stuck as a grey box).
+        URLCache.shared = URLCache(
+            memoryCapacity: 64 * 1024 * 1024,
+            diskCapacity: 256 * 1024 * 1024)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

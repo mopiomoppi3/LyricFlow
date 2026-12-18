@@ -32,12 +32,8 @@ struct AccountIconView: View {
     var body: some View {
         Group {
             if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
+                ArtworkImage(url: url) {
                         defaultIcon
-                    }
                 }
             } else {
                 defaultIcon
@@ -211,13 +207,8 @@ private struct SeasonalPlaylistsSection: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Group {
                                         if let url = item.thumbnailURL {
-                                            AsyncImage(url: url) { phase in
-                                                switch phase {
-                                                case .success(let image):
-                                                    image.resizable().scaledToFill()
-                                                default:
+                                            ArtworkImage(url: url) {
                                                     Color.secondary.opacity(0.15)
-                                                }
                                             }
                                         } else {
                                             Color.secondary.opacity(0.15)
@@ -275,13 +266,8 @@ private struct SeasonalPlaylistsPageView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Group {
                                     if let url = item.thumbnailURL {
-                                        AsyncImage(url: url) { phase in
-                                            switch phase {
-                                            case .success(let image):
-                                                image.resizable().scaledToFill()
-                                            default:
+                                        ArtworkImage(url: url) {
                                                 Color.secondary.opacity(0.15)
-                                            }
                                         }
                                     } else {
                                         Color.secondary.opacity(0.15)
@@ -496,12 +482,8 @@ struct HomeView: View {
                     if let top = stats.topArtists.first ?? stats.topSongs.first,
                        !top.thumbnailURLString.isEmpty,
                        let url = URL(string: top.thumbnailURLString) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else {
+                        ArtworkImage(url: url) {
                                 Color.white.opacity(0.15)
-                            }
                         }
                         .frame(width: 84, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -576,13 +558,8 @@ struct HomeView: View {
     @ViewBuilder
     private func cardArtwork(_ track: Track) -> some View {
         if let url = resolvedArtwork[track.videoId].flatMap(URL.init(string:)) ?? track.thumbnailURL {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
+            ArtworkImage(url: url) {
                     Color(.secondarySystemBackground)
-                }
             }
             .frame(width: 150, height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -735,13 +712,8 @@ struct NewReleasesView: View {
         Color(.secondarySystemBackground)
             .overlay {
             if let url = item.thumbnailURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         Color.clear
-                    }
                 }
             } else {
                 Image(systemName: "sparkles")
@@ -1046,10 +1018,8 @@ struct LibraryView: View {
             ZStack {
                 Color(.secondarySystemBackground)
                 if let url = item.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        }
+                    ArtworkImage(url: url) {
+                            Color.clear
                     }
                 }
             }
@@ -1225,10 +1195,8 @@ struct ReplayView: View {
             ZStack {
                 Color(.secondarySystemBackground)
                 if !entry.thumbnailURLString.isEmpty, let url = URL(string: entry.thumbnailURLString) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        }
+                    ArtworkImage(url: url) {
+                            Color.clear
                     }
                 }
             }
@@ -2043,10 +2011,8 @@ struct ReplayStoryView: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if let url = URL(string: entry.thumbnailURLString),
                       !entry.thumbnailURLString.isEmpty {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
+                ArtworkImage(url: url) {
+                        Color.clear
                 }
             } else {
                 Image(systemName: "music.note")
@@ -2415,10 +2381,8 @@ struct UserPlaylistArtworkView: View {
         ZStack {
             Color(.secondarySystemBackground)
             if let url = track?.thumbnailURL {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
+                ArtworkImage(url: url) {
+                        Color.clear
                 }
             } else {
                 Image(systemName: "music.note")
@@ -2681,15 +2645,11 @@ struct LibraryAlbumListView: View {
                         ZStack {
                             Color.secondary.opacity(0.15)
                             if let url = item.thumbnailURL {
-                                AsyncImage(url: url) { phase in
-                                    if let image = phase.image {
-                                        image
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 52, height: 52)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    }
+                                ArtworkImage(url: url) {
+                                    Color.clear
                                 }
+                                .frame(width: 52, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                         }
                         .frame(width: 52, height: 52)
@@ -3133,13 +3093,8 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 Group {
                     if let url = album.thumbnailURL {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
+                        ArtworkImage(url: url) {
                                 Color.secondary.opacity(0.15)
-                            }
                         }
                     } else {
                         Color.secondary.opacity(0.15)
@@ -3229,13 +3184,8 @@ struct SearchView: View {
                     ZStack(alignment: .topLeading) {
                         SeasonalPlaylists.current().color
                         if let url = seasonalPlaylists.first?.thumbnailURL {
-                            AsyncImage(url: url) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image.resizable().scaledToFill()
-                                default:
+                            ArtworkImage(url: url) {
                                     Color.clear
-                                }
                             }
                             .frame(width: 92, height: 92)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -3265,13 +3215,8 @@ struct SearchView: View {
                         ZStack(alignment: .topLeading) {
                             categoryColors[category.id] ?? category.color
                             if let url = categoryArtwork[category.id] {
-                                AsyncImage(url: url) { phase in
-                                    switch phase {
-                                    case .success(let image):
-                                        image.resizable().scaledToFill()
-                                    default:
+                                ArtworkImage(url: url) {
                                         Color.clear
-                                    }
                                 }
                                 .frame(width: 92, height: 92)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -3763,13 +3708,8 @@ struct ArtistPageView: View {
     private func heroImage(width: CGFloat, height: CGFloat = 340) -> some View {
         Group {
             if let url = heroURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         Color.white.opacity(0.08)
-                    }
                 }
             } else {
                 Color.white.opacity(0.08)
@@ -4062,13 +4002,8 @@ struct ArtistPageView: View {
     private func artwork(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
         Group {
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         Color.secondary.opacity(0.15)
-                    }
                 }
             } else {
                 Color.secondary.opacity(0.15)
@@ -4272,13 +4207,8 @@ struct GenrePageView: View {
     private func artwork(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
         Group {
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         Color.secondary.opacity(0.15)
-                    }
                 }
             } else {
                 Color.secondary.opacity(0.15)
@@ -4374,13 +4304,8 @@ struct PlaylistPageView: View {
     private func artwork(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
         Group {
             if let url {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+                ArtworkImage(url: url) {
                         Color.secondary.opacity(0.15)
-                    }
                 }
             } else {
                 Color.secondary.opacity(0.15)
@@ -4773,13 +4698,8 @@ struct AlbumPageView: View {
         VStack(spacing: 0) {
             Group {
                 if let url = page?.thumbnailURL ?? item.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
+                    ArtworkImage(url: url) {
                             Color.secondary.opacity(0.15)
-                        }
                     }
                 } else {
                     Color.secondary.opacity(0.15)
@@ -5107,14 +5027,8 @@ struct ArtistAboutView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let bannerURL {
-                            AsyncImage(url: bannerURL) { phase in
-                                if let image = phase.image {
-                                    image
-                                        .resizable()
-                                        .scaledToFill()
-                                } else {
-                                    Color.white.opacity(0.08)
-                                }
+                            ArtworkImage(url: bannerURL) {
+                                Color.white.opacity(0.08)
                             }
                             .frame(width: geo.size.width,
                                    height: mzstaticAspectHeight(of: bannerURL, width: geo.size.width) ?? 250)
@@ -5249,9 +5163,8 @@ struct RadioView: View {
                                         }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 8) {
-                                            AsyncImage(url: item.thumbnailURL) { phase in
-                                                if let image = phase.image { image.resizable().scaledToFill() }
-                                                else { Color.secondary.opacity(0.2) }
+                                            ArtworkImage(url: item.thumbnailURL) {
+                                                Color.secondary.opacity(0.2)
                                             }
                                             .frame(width: section.0 == "Your Mixes" ? 300 : 180, height: section.0 == "Your Mixes" ? 300 : 180)
                                             .clipShape(RoundedRectangle(cornerRadius: 16))

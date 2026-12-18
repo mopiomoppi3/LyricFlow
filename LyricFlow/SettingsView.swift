@@ -253,12 +253,8 @@ struct SettingsView: View {
                 if youTubeAuth.isLoggedIn {
                     HStack(spacing: 10) {
                         if let url = youTubeAuth.avatarURL {
-                            AsyncImage(url: url) { phase in
-                                if let image = phase.image {
-                                    image.resizable().scaledToFill()
-                                } else {
+                            ArtworkImage(url: url) {
                                     Color.secondary.opacity(0.2)
-                                }
                             }
                             .frame(width: 32, height: 32)
                             .clipShape(Circle())
@@ -368,7 +364,38 @@ struct SettingsView: View {
         }
         .navigationTitle("エラーログ")
         .navigationBarTitleDisplayMode(.inline)
-
+        // The log sheet and copied toast live on THIS
+        // page, where their buttons are. They used to be
+        // attached to the settings root: the toast overlay
+        // was covered by this pushed page, and the sheet
+        // competed with the root's other sheets/importer/
+        // dialogs on the same view, so it often never
+        // presented (2026-12-18).
+        .overlay(alignment: .bottom) { copiedToast }
+        .sheet(isPresented: $showLog) {
+            NavigationStack {
+                ScrollView {
+                    Text(logText)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .navigationTitle("エラーログ")
+                .navigationBarTitleDisplayMode(.inline)
+                .overlay(alignment: .bottom) { copiedToast }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完了") { showLog = false }
+                    }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("コピー") {
+                            copyToPasteboard(logText)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder private var settingsPage7: some View {
@@ -493,7 +520,6 @@ struct SettingsView: View {
                 .padding(.top, 8)
             }
             .navigationTitle("設定")
-            .overlay(alignment: .bottom) { copiedToast }
             .sheet(isPresented: $showYouTubeLogin) {
                 YouTubeLoginView()
             }
@@ -545,30 +571,6 @@ struct SettingsView: View {
                         Button("リセット", role: .destructive) { LyricsPrefsStore.shared.clearAll() }
                         Button("キャンセル", role: .cancel) {}
                     }
-                    .sheet(isPresented: $showLog) {
-                NavigationStack {
-                    ScrollView {
-                        Text(logText)
-                            .font(.system(size: 11, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                    }
-                    .navigationTitle("エラーログ")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .overlay(alignment: .bottom) { copiedToast }
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完了") { showLog = false }
-                        }
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("コピー") {
-                                copyToPasteboard(logText)
-                            }
-                        }
-                    }
-                }
-            }
     }
 
 

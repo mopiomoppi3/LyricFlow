@@ -1,5 +1,51 @@
 import SwiftUI
 
+/// Artwork with retry. Plain AsyncImage shows its
+/// failure placeholder forever after one transient
+/// network error (many rows fetching 540px thumbnails
+/// at once makes those common), so artwork "sometimes
+/// never loads" until the view is recreated by
+/// scrolling away and back (2026-12-18). Retry a few
+/// times with backoff by recreating the AsyncImage.
+struct ArtworkImage<Placeholder: View>: View {
+    let url: URL?
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var attempt = 0
+    @State private var retryTask: Task<Void, Never>?
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFill()
+            case .failure:
+                placeholder()
+                    .onAppear { scheduleRetry() }
+            default:
+                placeholder()
+            }
+        }
+        .id("\(url?.absoluteString ?? "")#\(attempt)")
+        .onChange(of: url) { _, _ in
+            retryTask?.cancel()
+            attempt = 0
+        }
+        .onDisappear { retryTask?.cancel() }
+    }
+
+    private func scheduleRetry() {
+        guard attempt < 4 else { return }
+        retryTask?.cancel()
+        let next = attempt + 1
+        retryTask = Task { @MainActor in
+            try? await Task.sleep(
+                nanoseconds: UInt64(next) * 1_200_000_000)
+            guard !Task.isCancelled else { return }
+            attempt = next
+        }
+    }
+}
+
 struct SongRow: View {
     var track: Track
     var queue: [Track] = []
@@ -59,13 +105,8 @@ struct SongRow: View {
     @ViewBuilder
     private var artwork: some View {
         if let url = resolvedArtwork.flatMap(URL.init(string:)) ?? track.thumbnailURL {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Color(.secondarySystemBackground)
-                }
+            ArtworkImage(url: url) {
+                Color(.secondarySystemBackground)
             }
             .frame(width: 52, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 8))

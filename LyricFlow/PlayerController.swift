@@ -56,9 +56,37 @@ final class AudioLevelBox {
     var lowpassState: [Double] = [0, 0]
     var slowEnvelope: Double = 0
     var limiterEnvelope: Double = 0
-    /// Biquad state per channel per band (x1,x2,y1,y2).
-    var eqState: [[[Double]]] = Array(
-        repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
+    /// Biquad state, flat [channel][band][x1,x2,y1,y2].
+    /// The nested-array version copied a [Double] out
+    /// and back per sample per band (copy-on-write
+    /// allocation on the realtime thread).
+    var eqState: [Double] = [Double](repeating: 0, count: 2 * 10 * 4)
+    /// Sing tap state, audio thread only. The level is
+    /// smoothed per sample toward the UI target: the
+    /// button animation/drag steps it every ~16 ms and
+    /// applying those steps raw is zipper noise on top
+    /// of the subtraction. aiBlend crossfades between
+    /// the simple mode and AI subtraction per sample so
+    /// the separation frontier / stem publish does not
+    /// click between two very different mids.
+    var singSmoothedLevel: Double = 1
+    var singAIBlend: Double = 0
+    /// Centre-channel fallback lowpass state (mid and
+    /// side). Per tap, not a global: a stale tap and
+    /// the new item's tap used to share one state.
+    var fallbackMidLowpass: Double = 0
+    var fallbackSideLowpass: Double = 0
+    /// Reusable stem-read scratch (grown once, then
+    /// allocation-free per buffer).
+    var stemScratchL: [Float] = []
+    var stemScratchR: [Float] = []
+    var stemCovered: [Bool] = []
+    /// Tap diagnostics are recorded at most every 16
+    /// buffers (or on a mode change): recordTap locks
+    /// and reads the clock, per buffer, on the audio
+    /// thread.
+    var lastTapMode: SingShared.TapMode = .none
+    var buffersSinceTapRecord = 0
     /// Cached EQ chain for the realtime tap: reading
     /// UserDefaults and rebuilding gain/coeff arrays
     /// on every audio buffer allocated on the audio
@@ -800,11 +828,16 @@ final class PlayerController: ObservableObject {
                     && format.mFormatFlags & kAudioFormatFlagIsFloat != 0
                 // Fresh DSP state per item: a poisoned
                 // biquad/limiter persisted across tracks.
-                box.eqState = Array(
-                    repeating: Array(repeating: [0, 0, 0, 0], count: 10), count: 2)
+                box.eqState = [Double](repeating: 0, count: 2 * 10 * 4)
                 box.lowpassState = [0, 0]
                 box.limiterEnvelope = 0
                 box.tapBufferCount = 0
+                box.singSmoothedLevel = Double(SingShared.level)
+                box.singAIBlend = 0
+                box.fallbackMidLowpass = 0
+                box.fallbackSideLowpass = 0
+                box.lastTapMode = .none
+                box.buffersSinceTapRecord = 0
             },
             unprepare: nil,
             process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
@@ -834,7 +867,10 @@ final class PlayerController: ObservableObject {
                 // the vocal band instead (bass preserved
                 // by keeping the lowpassed mid intact).
                 let singLevel = SingShared.level
-                if singLevel < 0.999 {
+                // Keep processing while the smoothed level
+                // is still fading back to full, so turning
+                // Sing off does not step either.
+                if singLevel < 0.999 || box.singSmoothedLevel < 0.999 {
                     // Channel pointers for both layouts:
                     // non-interleaved (one buffer per
                     // channel) and interleaved stereo
@@ -868,69 +904,111 @@ final class PlayerController: ObservableObject {
                                          Int(numberFramesOut.pointee))
                     }
                     if let l = leftPtr, let r = rightPtr, frameCount > 0 {
-                        // Exactly one treatment per frame:
-                        // AI stem subtraction where the stem
-                        // covers the frame, centre-channel
-                        // simple mode only where it does not.
-                        // The old whole-buffer switch either
-                        // left up to 10% of an "AI" buffer
-                        // untreated (coverage >= 90% counted
-                        // as AI) or threw away covered frames
-                        // below that; at the separation
-                        // frontier buffers also flipped modes.
-                        var block: (left: [Float], right: [Float],
-                                    covered: [Bool], rms: Double)? = nil
+                        // Grow the stem scratch once; after
+                        // that this block allocates nothing.
+                        if box.stemScratchL.count < frameCount {
+                            box.stemScratchL = [Float](repeating: 0, count: frameCount)
+                            box.stemScratchR = [Float](repeating: 0, count: frameCount)
+                            box.stemCovered = [Bool](repeating: false, count: frameCount)
+                        }
                         // Stem+gain snapshot for THIS
                         // item's generation only; a stale
                         // tap gets no stem and falls back.
                         let snapshot = SingShared.tapSnapshot(
                             generation: box.generation)
+                        var stemRMS: Double? = nil
                         if let stem = snapshot.stem, timeRange.start.isValid {
                             let startSeconds = timeRange.start.seconds
                             if startSeconds.isFinite {
-                                block = stem.readBlock(
+                                stemRMS = stem.readBlock(
                                     startSeconds: startSeconds,
                                     frameCount: frameCount,
-                                    sampleRate: box.sampleRate)
+                                    sampleRate: box.sampleRate,
+                                    leftOut: &box.stemScratchL,
+                                    rightOut: &box.stemScratchR,
+                                    covered: &box.stemCovered)
                             }
                         }
-                        let remove = (1 - singLevel) * snapshot.gain
                         let alpha = 1.0 - exp(-2.0 * Double.pi * 150.0 / box.sampleRate)
-                        var aiFrames = 0
+                        // ~30 ms level smoothing, ~15 ms
+                        // AI/simple crossfade, per sample.
+                        // Raw 16 ms UI steps were zipper
+                        // crackle; the hard per-frame switch
+                        // at the separation frontier (and
+                        // the instant switch when the stem
+                        // published) clicked between two
+                        // very different mids.
+                        let levelCoeff = 1.0 - exp(-1.0 / (0.03 * box.sampleRate))
+                        let blendCoeff = 1.0 - exp(-1.0 / (0.015 * box.sampleRate))
+                        let targetLevel = Double(singLevel)
+                        var coveredFrames = 0
                         for i in 0..<frameCount {
                             let li = i * frameStride
                             let originalL = Double(l[li])
                             let originalR = Double(r[li])
-                            let mid = (originalL + originalR) / 2
-                            // Track the fallback lowpass on
-                            // every frame (state only, no
-                            // audio change) so simple-mode
-                            // frames after AI frames do not
-                            // start from a stale state.
-                            SingShared.fallbackLowpass += alpha
-                                * (mid - SingShared.fallbackLowpass)
-                            if let block, block.covered[i] {
-                                l[li] -= remove * block.left[i]
-                                r[li] -= remove * block.right[i]
-                                aiFrames += 1
-                            } else {
-                                let side = (originalL - originalR) / 2
-                                let vocalBand = mid - SingShared.fallbackLowpass
-                                let newMid = SingShared.fallbackLowpass
-                                    + Double(singLevel) * vocalBand
-                                l[li] = Float(newMid + side)
-                                r[li] = Float(newMid - side)
+                            box.singSmoothedLevel += levelCoeff
+                                * (targetLevel - box.singSmoothedLevel)
+                            if abs(box.singSmoothedLevel - targetLevel) < 0.0005 {
+                                box.singSmoothedLevel = targetLevel
                             }
+                            let level = box.singSmoothedLevel
+                            let covered = stemRMS != nil && box.stemCovered[i]
+                            if covered { coveredFrames += 1 }
+                            box.singAIBlend += blendCoeff
+                                * ((covered ? 1.0 : 0.0) - box.singAIBlend)
+                            if box.singAIBlend < 0.0005 { box.singAIBlend = 0 }
+                            if box.singAIBlend > 0.9995 { box.singAIBlend = 1 }
+                            let mid = (originalL + originalR) / 2
+                            let side = (originalL - originalR) / 2
+                            // Track the fallback lowpasses on
+                            // every frame (state only) so
+                            // simple-mode frames after AI
+                            // frames do not start stale.
+                            box.fallbackMidLowpass += alpha
+                                * (mid - box.fallbackMidLowpass)
+                            box.fallbackSideLowpass += alpha
+                                * (side - box.fallbackSideLowpass)
+                            // Simple mode: attenuate the mid
+                            // vocal band, and the side vocal
+                            // band too (to 25% at level 0).
+                            // Leaving the side untouched kept
+                            // the vocal's stereo reverb/delay
+                            // at full level over the removed
+                            // dry vocal — the reverb-like
+                            // layered stem the user heard.
+                            let newMid = box.fallbackMidLowpass
+                                + level * (mid - box.fallbackMidLowpass)
+                            let sideFactor = 0.25 + 0.75 * level
+                            let newSide = box.fallbackSideLowpass
+                                + sideFactor * (side - box.fallbackSideLowpass)
+                            let simpleL = newMid + newSide
+                            let simpleR = newMid - newSide
+                            let remove = (1 - level) * Double(snapshot.gain)
+                            let aiL = originalL - remove * Double(box.stemScratchL[i])
+                            let aiR = originalR - remove * Double(box.stemScratchR[i])
+                            let blend = box.singAIBlend
+                            l[li] = Float(simpleL + blend * (aiL - simpleL))
+                            r[li] = Float(simpleR + blend * (aiR - simpleR))
                         }
-                        SingShared.recordTap(
-                            mode: aiFrames == frameCount ? .ai
-                                : (aiFrames == 0 ? .fallback : .mixed),
-                            positionSeconds: timeRange.start.isValid
-                                && timeRange.start.seconds.isFinite
-                                ? timeRange.start.seconds : 0,
-                            stemRMS: block?.rms ?? 0,
-                            level: singLevel,
-                            generation: box.generation)
+                        // Diagnostics at most every 16
+                        // buffers or on a mode change.
+                        let mode: SingShared.TapMode =
+                            coveredFrames == frameCount ? .ai
+                            : (coveredFrames == 0 ? .fallback : .mixed)
+                        box.buffersSinceTapRecord += 1
+                        if mode != box.lastTapMode
+                            || box.buffersSinceTapRecord >= 16 {
+                            box.lastTapMode = mode
+                            box.buffersSinceTapRecord = 0
+                            SingShared.recordTap(
+                                mode: mode,
+                                positionSeconds: timeRange.start.isValid
+                                    && timeRange.start.seconds.isFinite
+                                    ? timeRange.start.seconds : 0,
+                                stemRMS: stemRMS ?? 0,
+                                level: singLevel,
+                                generation: box.generation)
+                        }
                     }
                 }
                 // React mainly to low frequencies — kick
@@ -1032,12 +1110,15 @@ final class PlayerController: ObservableObject {
                             for band in 0..<10 {
                                 let c = coeffs[band]
                                 if c[1] == 0 && c[2] == 0 { continue }
-                                var st = box.eqState[channel][band]
-                                let y = c[0] * x + c[1] * st[0] + c[2] * st[1]
-                                    - c[3] * st[2] - c[4] * st[3]
-                                st[1] = st[0]; st[0] = x
-                                st[3] = st[2]; st[2] = y
-                                box.eqState[channel][band] = st
+                                let s = (channel * 10 + band) * 4
+                                let y = c[0] * x + c[1] * box.eqState[s]
+                                    + c[2] * box.eqState[s + 1]
+                                    - c[3] * box.eqState[s + 2]
+                                    - c[4] * box.eqState[s + 3]
+                                box.eqState[s + 1] = box.eqState[s]
+                                box.eqState[s] = x
+                                box.eqState[s + 3] = box.eqState[s + 2]
+                                box.eqState[s + 2] = y
                                 x = y
                             }
                             var v = x * outputGain

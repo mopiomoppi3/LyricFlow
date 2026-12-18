@@ -53,20 +53,30 @@ final class VocalStemBuffer {
         writtenBits[pos >> 3] |= 1 << UInt8(pos & 7)
     }
 
-    /// Write one separated chunk, crossfading over any
-    /// already-written overlap so chunk seams do not
-    /// click or double up.
+    /// Write one separated chunk. Where it overlaps an
+    /// already-written neighbour, keep the old estimate
+    /// up to the middle of the overlap, crossfade over
+    /// ~8192 samples there, then take the new estimate.
+    /// The old code crossfaded across the WHOLE 65536
+    /// overlap (1.5 s): two chunk estimates that differ
+    /// in phase were summed for a second and a half,
+    /// which smeared the stem into a reverb-like,
+    /// comb-filtered vocal that subtraction could not
+    /// cancel — the vocal-only stem layered over the
+    /// original (2026-12-18).
     func write(start: Int, left chunkL: [Float], right chunkR: [Float], overlap: Int) {
         let n = min(chunkL.count, chunkR.count)
+        let blend = 8192
         // Write in slices, releasing the lock between
         // them: holding it for a whole 261k-sample chunk
-        // starved the audio tap, whose try-lock reads
-        // then returned silence for whole buffers (a
-        // vocal blip with neither subtraction nor the
-        // fallback applied).
+        // starved the audio tap. Yield periodically too:
+        // a tight unlock/relock loop can keep reacquiring
+        // the mutex ahead of the audio thread, whose
+        // blocked read then misses its deadline (crackle).
         var sliceStart = 0
+        var slices = 0
         while sliceStart < n {
-            let sliceEnd = min(sliceStart + 1024, n)
+            let sliceEnd = min(sliceStart + 4096, n)
             lock.lock()
             for i in sliceStart..<sliceEnd {
             let pos = start + i
@@ -74,15 +84,32 @@ final class VocalStemBuffer {
             let l = max(-1, min(1, chunkL[i]))
             let r = max(-1, min(1, chunkR[i]))
             if isWrittenBit(pos), overlap > 0 {
-                // Raised-cosine blend across the overlap
-                // band at either edge of the chunk.
-                let edge = min(i, n - 1 - i)
-                if edge < overlap {
-                    let w = 0.5 - 0.5 * cos(Double.pi * Double(edge) / Double(overlap))
-                    let oldL = Double(left[pos]) / 32767.0
-                    let oldR = Double(right[pos]) / 32767.0
-                    left[pos] = Int16(max(-1, min(1, oldL * (1 - w) + Double(l) * w)) * 32767)
-                    right[pos] = Int16(max(-1, min(1, oldR * (1 - w) + Double(r) * w)) * 32767)
+                // Weight of the new chunk near a seam at
+                // the centre of either overlap band; nil
+                // means plain overwrite, 0 means keep old.
+                var w: Double? = nil
+                if i < overlap {
+                    let centre = overlap / 2
+                    if i <= centre - blend / 2 { w = 0 }
+                    else if i < centre + blend / 2 {
+                        let t = Double(i - (centre - blend / 2)) / Double(blend)
+                        w = 0.5 - 0.5 * cos(Double.pi * t)
+                    }
+                } else if i >= n - overlap {
+                    let centre = n - overlap / 2
+                    if i >= centre + blend / 2 { w = 0 }
+                    else if i > centre - blend / 2 {
+                        let t = Double(i - (centre - blend / 2)) / Double(blend)
+                        w = 0.5 - 0.5 * cos(Double.pi * t)
+                    }
+                }
+                if let w {
+                    if w > 0 {
+                        let oldL = Double(left[pos]) / 32767.0
+                        let oldR = Double(right[pos]) / 32767.0
+                        left[pos] = Int16(max(-1, min(1, oldL * (1 - w) + Double(l) * w)) * 32767)
+                        right[pos] = Int16(max(-1, min(1, oldR * (1 - w) + Double(r) * w)) * 32767)
+                    }
                     continue
                 }
             }
@@ -92,6 +119,10 @@ final class VocalStemBuffer {
             }
             lock.unlock()
             sliceStart = sliceEnd
+            slices += 1
+            if slices % 4 == 0, sliceStart < n {
+                Thread.sleep(forTimeInterval: 0.0002)
+            }
         }
     }
 
@@ -220,37 +251,39 @@ final class VocalStemBuffer {
     }
 
     /// Bulk-read one tap buffer under a single lock
-    /// acquisition. The tap used to call sample() per
-    /// sample, each try-locking: while a chunk write
-    /// held the lock most samples read as silence, yet
-    /// the tap still counted the buffer as AI-subtracted
-    /// and suppressed the fallback — status said AI,
-    /// vocals stayed (2026-12-18). The returned coverage
-    /// mask says exactly which frames the stem covers:
-    /// the tap subtracts the AI stem on covered frames
-    /// and applies the simple mode only to uncovered
-    /// frames, so no sample ever gets both (or neither).
-    /// Returns nil when the lock is busy or no frame in
+    /// acquisition, into caller-owned scratch buffers.
+    /// The old version allocated three arrays per audio
+    /// buffer (inside the lock): allocation on the
+    /// realtime thread, worst exactly while separation
+    /// saturated the CPU after Sing was switched on,
+    /// dropped buffers as crackle (2026-12-18). The
+    /// coverage mask says exactly which frames the stem
+    /// covers; uncovered frames read as silence so the
+    /// tap's AI/simple crossfade can decay through them.
+    /// Returns the stem RMS, or nil when no frame in
     /// the span is written yet.
     func readBlock(startSeconds: Double, frameCount: Int,
-                   sampleRate: Double)
-        -> (left: [Float], right: [Float],
-            covered: [Bool], rms: Double)? {
+                   sampleRate: Double,
+                   leftOut: inout [Float], rightOut: inout [Float],
+                   covered: inout [Bool]) -> Double? {
         guard frameCount > 0, sampleRate > 0,
-              startSeconds.isFinite, startSeconds >= 0 else { return nil }
+              startSeconds.isFinite, startSeconds >= 0,
+              leftOut.count >= frameCount,
+              rightOut.count >= frameCount,
+              covered.count >= frameCount else { return nil }
         // Block briefly instead of try-locking: the
-        // writer releases between 1024-sample slices,
-        // so the wait is one slice. Try-lock failure
-        // flipped whole buffers to the simple mode
-        // between AI buffers (external review).
+        // writer releases between slices and yields
+        // periodically, so the wait is one slice.
+        // Try-lock failure flipped whole buffers to
+        // the simple mode between AI buffers.
         lock.lock()
         defer { lock.unlock() }
-        var leftOut = [Float](repeating: 0, count: frameCount)
-        var rightOut = [Float](repeating: 0, count: frameCount)
-        var covered = [Bool](repeating: false, count: frameCount)
         var writtenCount = 0
         var energy = 0.0
         for i in 0..<frameCount {
+            leftOut[i] = 0
+            rightOut[i] = 0
+            covered[i] = false
             let position = (startSeconds + Double(i) / sampleRate) * 44100.0
             guard position.isFinite, position >= 0,
                   position < Double(sampleCount) else { continue }
@@ -270,8 +303,7 @@ final class VocalStemBuffer {
             writtenCount += 1
         }
         guard writtenCount > 0 else { return nil }
-        return (leftOut, rightOut, covered,
-                (energy / Double(frameCount * 2)).squareRoot())
+        return (energy / Double(frameCount * 2)).squareRoot()
     }
 
     /// Vocal sample at a fractional 44.1 kHz position,
@@ -356,10 +388,6 @@ enum SingShared {
         return (current && _stemGeneration == generation ? _stem : nil,
                 _stemGain, current)
     }
-    /// One-pole lowpass state for the centre-channel
-    /// fallback; audio thread only.
-    static var fallbackLowpass: Double = 0
-
     static var level: Float {
         get { lock.lock(); defer { lock.unlock() }; return _level }
         set {
@@ -574,18 +602,31 @@ final class SingController: ObservableObject {
             if isEnabled { ensureSeparation(force: true) }
         }
     }
+    private var saveLevelTask: Task<Void, Never>?
     /// 1 = original vocals, 0 = vocals removed.
     @Published var vocalLevel: Double {
         didSet {
             SingShared.level = Float(vocalLevel)
-            UserDefaults.standard.set(vocalLevel, forKey: "singVocalLevel")
-            if vocalLevel < 0.999 {
-                // Crossing from off to on is an explicit
-                // retry; the animation/drag steps after
-                // a failure must not each start a new
-                // separation (retry storm: decode +
-                // model load + calibration per step).
-                ensureSeparation(force: oldValue >= 0.999)
+            // Debounce the save: the on/off animation and
+            // capsule drags set this ~60 times a second,
+            // and a UserDefaults write per step (plus an
+            // ensureSeparation entry per step) piled main-
+            // thread work onto the separation start —
+            // crackle right when Sing was switched on.
+            saveLevelTask?.cancel()
+            let level = vocalLevel
+            saveLevelTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { return }
+                UserDefaults.standard.set(level, forKey: "singVocalLevel")
+            }
+            // Only the off->on crossing starts separation
+            // (an explicit retry). Animation/drag steps
+            // while already on must not re-enter: after a
+            // failure each step restarted decode + model
+            // load + calibration (retry storm).
+            if vocalLevel < 0.999, oldValue >= 0.999 {
+                ensureSeparation(force: true)
             }
         }
     }
@@ -1112,7 +1153,7 @@ enum SingEngine {
                         // nothing, and caching it made that
                         // permanent for the song/model. Fail
                         // into the audible simple mode.
-                        if chosen.correlation < 0.15 {
+                        if chosen.correlation < 0.25 {
                             AppLog.log("Sing 校正相関が低いため簡易モード: corr \(chosen.correlation)")
                             pending.removeAll()
                             deferred.removeAll()
@@ -1189,8 +1230,18 @@ enum SingEngine {
     static func calibrate(mix: StereoMix,
                           separated: (left: [Float], right: [Float]),
                           chunkStart: Int) -> (lag: Int, gain: Float, correlation: Float, stemRMS: Double) {
-        let segmentLength = 32768
-        let maxLag = 4096
+        // The stem is derived from this very decode and
+        // the STFT/iSTFT pair is sample-aligned, so the
+        // true lag is ~0; a wide search only finds
+        // spurious pitch-period alignments on periodic
+        // music, and subtracting at a wrong lag layers a
+        // delayed vocal over the original (reverb-like).
+        // ±1024 also cuts the search cost 8x: the old
+        // 8193 lags x 32768 samples x 2 dot products
+        // (~0.5 GMAC) ran right at switch-on and starved
+        // the audio thread into crackle.
+        let segmentLength = 16384
+        let maxLag = 1024
         // Pick the loudest stem segment in the chunk so
         // an instrumental intro does not calibrate on
         // silence.
@@ -1232,6 +1283,12 @@ enum SingEngine {
                        &stemEnergy, vDSP_Length(segmentLength))
         }
         guard stemEnergy > 0 else { return (0, 1, 0, stemRMS) }
+        // Mix energy per lag from a prefix sum instead
+        // of a second dot product per lag.
+        var mixPrefix = [Float](repeating: 0, count: mixMono.count + 1)
+        for i in 0..<mixMono.count {
+            mixPrefix[i + 1] = mixPrefix[i] + mixMono[i] * mixMono[i]
+        }
         var bestLag = 0
         var bestScore: Float = -1
         var bestDot: Float = 0
@@ -1239,12 +1296,11 @@ enum SingEngine {
             stemMono.withUnsafeBufferPointer { stemPtr in
                 for lag in -maxLag...maxLag {
                     var dot: Float = 0
-                    var mixEnergy: Float = 0
                     let start = mixPtr.baseAddress! + (lag + maxLag)
                     vDSP_dotpr(start, 1, stemPtr.baseAddress!, 1,
                                &dot, vDSP_Length(segmentLength))
-                    vDSP_dotpr(start, 1, start, 1,
-                               &mixEnergy, vDSP_Length(segmentLength))
+                    let mixEnergy = mixPrefix[lag + maxLag + segmentLength]
+                        - mixPrefix[lag + maxLag]
                     // Normalised correlation, so the
                     // caller can tell a real alignment
                     // from calibrating on an instrumental
@@ -1295,11 +1351,17 @@ enum SingEngine {
             let residual = mixAll - 2 * Double(gain) * dotAll
                 + Double(gain * gain) * stemAll
             AppLog.log("Sing 校正残差: lag \(bestLag) gain \(gain) corr \(bestScore) residualRatio \(residual / mixAll)")
-            if residual >= mixAll {
+            if residual >= mixAll * 0.98 {
                 return (bestLag, 1, 0, stemRMS)
             }
         }
-        gain = min(max(gain, 0.25), 4)
+        // The STFT/iSTFT scaling is exact and UVR
+        // compensation is already applied, so a sane
+        // gain is near 1. The old 0.25...4 clamp let a
+        // mis-fit subtract up to 4x the stem: an inverted
+        // vocal layered over the original, heard as
+        // reverb/crackle rather than removal.
+        gain = min(max(gain, 0.5), 1.5)
         return (bestLag, gain, bestScore, stemRMS)
     }
 
@@ -1741,7 +1803,7 @@ enum SingEngine {
         // guessed on an instrumental chunk, which made
         // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem5")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem6")
     }
 
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
@@ -1777,7 +1839,7 @@ enum SingEngine {
         if let head = try? handle.read(upToCount: 4), head.count == 4 {
             head.withUnsafeBytes { gain = $0.loadUnaligned(as: Float.self) }
         }
-        if !(gain > 0.1 && gain < 10) { gain = 1 }
+        gain = gain.isFinite ? min(max(gain, 0.5), 1.5) : 1
         let stem = VocalStemBuffer(sampleCount: sampleCount)
         stem.loadInterleaved(from: handle, byteCount: size - 4)
         // Touch for LRU.
@@ -1820,16 +1882,16 @@ enum SingEngine {
         guard let files = try? fm.contentsOfDirectory(
             at: stemCacheDirectory,
             includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
-        // Drop pre-stem4 caches (untrusted calibration:
-        // stem3 could hold a guessed alignment that
-        // subtracted nothing while reporting ready).
-        for file in files where file.pathExtension == "stem2"
-            || file.pathExtension == "stem3"
-            || file.pathExtension == "stem4" {
+        // Drop older caches: stem5 and earlier hold
+        // stems blended across the whole chunk overlap
+        // with gains up to 4x, which layered a smeared
+        // vocal over the original (2026-12-18).
+        for file in files where ["stem2", "stem3", "stem4", "stem5"]
+            .contains(file.pathExtension) {
             try? fm.removeItem(at: file)
         }
         var entries: [(url: URL, size: Int, date: Date)] = files
-            .filter { !["stem2", "stem3", "stem4"].contains($0.pathExtension) }
+            .filter { !["stem2", "stem3", "stem4", "stem5"].contains($0.pathExtension) }
             .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
@@ -1980,10 +2042,22 @@ final class ChunkSeparator {
         var imag = [Float](repeating: 0, count: n)
         var frame = [Float](repeating: 0, count: n)
         let zero = [Float](repeating: 0, count: n)
+        // Materialise the chunk plus its STFT context
+        // once. The old inner loop called sample() —
+        // with an Int modulo reflection — for every one
+        // of the dimT*nFFT frame samples (~1M divisions
+        // per channel per chunk), burning CPU beside
+        // playback exactly while separation ran after
+        // switch-on.
+        let contextCount = SingEngine.chunkSize + n
+        var context = [Float](repeating: 0, count: contextCount)
+        for i in 0..<contextCount {
+            context[i] = sample(mix, channel: channel, at: start - n / 2 + i)
+        }
         for f in 0..<SingEngine.dimT {
-            let centre = start + f * SingEngine.hop
+            let base = f * SingEngine.hop
             for i in 0..<n {
-                frame[i] = sample(mix, channel: channel, at: centre - n / 2 + i) * window[i]
+                frame[i] = context[base + i] * window[i]
             }
             if let fftSetup {
                 var split = DSPSplitComplex(realp: &real, imagp: &imag)
