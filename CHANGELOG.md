@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.38
+
+- Player artwork on short 9:16 screens (iPhone SE class) now reaches the same both edges as the title and seek bar (32 pt margins) instead of sitting much narrower. The space comes from tighter gaps around the title and controls on those screens only: smaller top padding above the artwork, and reduced spacing between the seek bar, transport, volume and bottom rows. Notch / Dynamic Island devices keep the exact previous layout.
+- 短い9:16画面（iPhone SEなど）で、プレイヤーのジャケ写が曲名やシークバーと同じ両端（左右32ptの余白）まで届く大きさになった。その分、短い画面だけジャケ写の上の余白と、曲名・シークバー・再生コントロール・音量・下段ボタンの間の隙間を狭めた。ノッチ／Dynamic Islandの端末は従来のレイアウトのまま。
+
 ## v16.37
 
 - New default app icon (light and dark), supplied by the user: red gradient with a white pause/play mark in light mode, black with a red mark in dark mode. The alternate icons are unchanged. The settings icon picker preview for the default icon follows the new artwork.

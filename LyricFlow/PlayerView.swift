@@ -129,7 +129,7 @@ struct PlayerView: View {
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo), headerInset: headerInset(geo: geo), topPad: artworkTopPad(geo: geo))
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
-                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - 331, 0), alignment: .top)
+                        .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
                         .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -164,10 +164,10 @@ struct PlayerView: View {
                             // 3 pt above the container's
                             // bottom edge (the user's
                             // adjustments).
-                            progressSection.offset(y: 10)
-                            transportRow.offset(y: 14)
-                            volumeRow.offset(y: 18)
-                            bottomRow.offset(y: 18)
+                            progressSection.offset(y: isShortScreen(geo: geo) ? 0 : 10)
+                            transportRow.offset(y: isShortScreen(geo: geo) ? 6 : 14)
+                            volumeRow.offset(y: isShortScreen(geo: geo) ? 8 : 18)
+                            bottomRow.offset(y: isShortScreen(geo: geo) ? 8 : 18)
                         }
                         // +16 while a route name shows:
                         // the name is an overlay hanging
@@ -178,7 +178,7 @@ struct PlayerView: View {
                         // opens the space it lives in
                         // without moving any content (the
                         // frame is top-aligned).
-                        .frame(height: shownRouteName == nil ? 302 : 318, alignment: .top)
+                        .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : 16), alignment: .top)
                         .clipped()
                         .overlay(alignment: .topLeading) {
                             if showLyrics && isForeignLyrics && !controlsHidden {
@@ -382,10 +382,18 @@ struct PlayerView: View {
         geo.size.height <= 720
     }
 
-    /// Top padding above the big artwork: a little more
-    /// air on short screens, where the artwork sat high.
+    /// Same short-screen test for the control rows,
+    /// which have no GeometryProxy of their own.
+    private var isShortScreenHeight: Bool {
+        max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) <= 720
+    }
+
+    /// Top padding above the big artwork. Short screens
+    /// use the same 8pt as tall ones: with the artwork
+    /// reaching the title/seek edges, that puts its top
+    /// where the reference layout has it.
     private func artworkTopPad(geo: GeometryProxy) -> CGFloat {
-        isShortScreen(geo: geo) ? 18 : 8
+        8
     }
 
     /// The lyrics/history header inset. On short screens
@@ -415,9 +423,14 @@ struct PlayerView: View {
         // well as width, so it stops crowding the title
         // and controls; taller screens keep the width
         // rule exactly as tuned.
-        let size = isShortScreen(geo: geo)
-            ? max(min(geo.size.width * 0.74, contentHeight * 0.35), 0)
-            : max(min(geo.size.width * 0.87, contentHeight - 331 - 8 - 58), 0)
+        // Short screens: the artwork reaches the same
+        // both edges as the title and seek bar (32 pt
+        // margins), and the gaps around the title and
+        // controls shrink to make room for it.
+        if isShortScreen(geo: geo) {
+            return (max(min(geo.size.width - 64, contentHeight - 251 - 85), 0), 20, 8)
+        }
+        let size = max(min(geo.size.width * 0.87, contentHeight - 331 - 8 - 58), 0)
         let total = max(regionHeight - artworkTopPad(geo: geo) - size - 48, 0)
         let gapBottom = max((total - 36.5) / 2, 0)
         return (size, total - gapBottom, gapBottom)
@@ -815,7 +828,7 @@ struct PlayerView: View {
 
     private var progressSection: some View {
         ZStack(alignment: .bottom) {
-            ProgressSection(clock: player.clock, duration: player.duration) { target in
+            ProgressSection(clock: player.clock, duration: player.duration, topPadding: isShortScreenHeight ? 0 : 12) { target in
                 player.seek(to: target)
             }
             HStack(spacing: 6) {
@@ -867,7 +880,7 @@ struct PlayerView: View {
             .disabled(!player.canPlayNext)
             Spacer()
         }
-        .padding(.top, 26)
+        .padding(.top, isShortScreenHeight ? 12 : 26)
         .padding(.bottom, 4)
     }
 
@@ -960,7 +973,7 @@ struct PlayerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(.top, 48)
+        .padding(.top, isShortScreenHeight ? 18 : 48)
         .padding(.horizontal, 12)
         .background {
             // Kept in the hierarchy (invisible, untouchable) so
@@ -1141,8 +1154,8 @@ struct PlayerView: View {
                 .opacity(0.01)
                 .allowsHitTesting(false)
         }
-        .padding(.top, 18)
-        .padding(.bottom, 20)
+        .padding(.top, isShortScreenHeight ? 8 : 18)
+        .padding(.bottom, isShortScreenHeight ? 10 : 20)
         .padding(.horizontal, 48)
     }
 
@@ -2040,6 +2053,7 @@ private struct PlayerMenuCluster: View, Equatable {
 private struct ProgressSection: View {
     @ObservedObject var clock: PlaybackClock
     var duration: Double
+    var topPadding: CGFloat = 12
     var onSeek: (Double) -> Void
 
     @State private var isScrubbing: Bool = false
@@ -2116,7 +2130,7 @@ private struct ProgressSection: View {
             .font(.caption)
             .foregroundStyle(.white.opacity(0.55))
         }
-        .padding(.top, 12)
+        .padding(.top, topPadding)
         .padding(.horizontal, 12)
     }
 }
