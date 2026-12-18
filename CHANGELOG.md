@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.37
+
+- New default app icon (light and dark), supplied by the user: red gradient with a white pause/play mark in light mode, black with a red mark in dark mode. The alternate icons are unchanged. The settings icon picker preview for the default icon follows the new artwork.
+- 標準のアプリアイコンを新しくした（ライト／ダーク両方、ユーザー提供）。ライトは赤グラデーションに白のポーズ／再生マーク、ダークは黒地に赤いマーク。代替アイコンはそのまま。設定のアプリアイコン選択のプレビューも新しい絵に合わせた。
+
 ## v16.36
 
 - Player layout on short 9:16 screens (iPhone SE class, 667pt tall) no longer breaks: the artwork scales by height as well as width and sits a little lower, the lyrics/history header uses its own small inset instead of the big artwork's corner inset (which squeezed the title/artist marquee beside the small artwork and pushed the star/menu far from the edge), and the Lyrics provider credit gets its own reserved row clear of the lyric lines. Notch / Dynamic Island devices keep the exact previous layout.
