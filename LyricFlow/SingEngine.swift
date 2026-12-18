@@ -84,6 +84,35 @@ final class VocalStemBuffer {
         }
     }
 
+    func write(start: Int, left16 chunkL: [Int16], right16 chunkR: [Int16], overlap: Int) {
+        write(start: start,
+              left: chunkL.map { Float($0) / 32767 },
+              right: chunkR.map { Float($0) / 32767 },
+              overlap: overlap)
+    }
+
+    /// Stream the interleaved stem to a file in
+    /// slices instead of building it as one Data
+    /// (~45 MB for a normal song) beside the stem.
+    func writeInterleaved(to handle: FileHandle) {
+        lock.lock()
+        defer { lock.unlock() }
+        var offset = 0
+        while offset < sampleCount {
+            let n = min(65536, sampleCount - offset)
+            var data = Data(count: n * 4)
+            data.withUnsafeMutableBytes { raw in
+                let samples = raw.bindMemory(to: Int16.self)
+                for i in 0..<n {
+                    samples[i * 2] = left[offset + i]
+                    samples[i * 2 + 1] = right[offset + i]
+                }
+            }
+            handle.write(data)
+            offset += n
+        }
+    }
+
     func loadInterleaved(_ data: Data) {
         lock.lock()
         defer { lock.unlock() }
@@ -523,12 +552,48 @@ enum SingEngine {
     static let overlap = 65536
     static let stemCacheCapBytes = 300 * 1024 * 1024
 
+    /// Only one separation at a time, ever. A cancelled
+    /// attempt (track/model switch) keeps its decoded
+    /// mix and stem alive until it next checks
+    /// isCurrent, so starting the next attempt
+    /// immediately doubled the separation memory —
+    /// inside LiveContainer's shared budget that is a
+    /// jetsam kill, and it bites hardest on the song
+    /// being retried (Magic, 2026-12-18).
+    private actor SeparationGate {
+        private var busy = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func acquire() async {
+            if !busy { busy = true; return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func release() {
+            if waiters.isEmpty { busy = false }
+            else { waiters.removeFirst().resume() }
+        }
+    }
+    private static let gate = SeparationGate()
+
     static func run(model: SingModel,
                     videoId: String,
                     fileURL: URL,
                     prioritySample: @escaping () -> Int,
                     isCurrent: @escaping () -> Bool,
                     onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
+        await gate.acquire()
+        await runBody(model: model, videoId: videoId, fileURL: fileURL,
+                      prioritySample: prioritySample,
+                      isCurrent: isCurrent, onStatus: onStatus)
+        await gate.release()
+    }
+
+    private static func runBody(model: SingModel,
+                    videoId: String,
+                    fileURL: URL,
+                    prioritySample: @escaping () -> Int,
+                    isCurrent: @escaping () -> Bool,
+                    onStatus: @escaping @MainActor (SingController.Status) -> Void) async {
+        AppLog.log("Sing 開始: model=\(model.rawValue) id=\(videoId)")
         do {
             // Cached stem from an earlier play.
             if let cached = loadCachedStem(model: model, videoId: videoId, fileURL: fileURL) {
@@ -572,7 +637,7 @@ enum SingEngine {
             // an instrumental intro. Hold them, let the
             // fallback cover the playhead meanwhile, and
             // write them once calibrated.
-            var pending: [(start: Int, left: [Float], right: [Float])] = []
+            var pending: [(start: Int, left: [Int16], right: [Int16])] = []
             let separator = ChunkSeparator(model: mlModel, singModel: model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
@@ -623,7 +688,7 @@ enum SingEngine {
                         AppLog.log("Sing 校正: lag \(chosen.lag) samples, gain \(chosen.gain), corr \(chosen.correlation)")
                         for held in pending {
                             stem.write(start: held.start + chosen.lag,
-                                       left: held.left, right: held.right,
+                                       left16: held.left, right16: held.right,
                                        overlap: overlap)
                         }
                         pending.removeAll()
@@ -634,7 +699,9 @@ enum SingEngine {
                                left: separated.left, right: separated.right,
                                overlap: overlap)
                 } else {
-                    pending.append((next.element, separated.left, separated.right))
+                    pending.append((next.element,
+                                        separated.left.map { Int16(max(-1, min(1, $0)) * 32767) },
+                                        separated.right.map { Int16(max(-1, min(1, $0)) * 32767) }))
                 }
                 done.insert(next.offset)
                 await onStatus(.separating(Double(done.count) / Double(starts.count)))
@@ -708,7 +775,7 @@ enum SingEngine {
         for i in 0..<mixMono.count {
             let index = mixBase + i
             if index >= 0, index < mix.left.count {
-                mixMono[i] = (mix.left[index] + mix.right[index]) / 2
+                mixMono[i] = (Float(mix.left[index]) + Float(mix.right[index])) / 65534
             }
         }
         var stemEnergy: Float = 0
@@ -764,9 +831,21 @@ enum SingEngine {
 
     // MARK: - Decode
 
+    /// Decoded mix kept as Int16, not Float: a
+    /// 4:23 song is ~90 MB as Float stereo and half
+    /// that as Int16, and the stem buffer beside it
+    /// is another ~45 MB. Inside LiveContainer's
+    /// shared memory budget the Float copy was the
+    /// difference between separating and a jetsam
+    /// kill (Magic at high probability, 2026-12-18).
     struct StereoMix {
-        var left: [Float]
-        var right: [Float]
+        var left: [Int16]
+        var right: [Int16]
+        func sample(channel: Int, at index: Int) -> Float {
+            let values = channel == 0 ? left : right
+            guard index >= 0, index < values.count else { return 0 }
+            return Float(values[index]) / 32767
+        }
     }
 
     /// Whole-song Float decode + stem buffers grow
@@ -791,8 +870,8 @@ enum SingEngine {
         guard let converter = AVAudioConverter(from: file.processingFormat, to: targetFormat) else {
             throw SingError.decode
         }
-        var left: [Float] = []
-        var right: [Float] = []
+        var left: [Int16] = []
+        var right: [Int16] = []
         let expectedFrames = Int(Double(file.length) / sourceRate * sampleRate)
         left.reserveCapacity(expectedFrames)
         right.reserveCapacity(expectedFrames)
@@ -830,8 +909,10 @@ enum SingEngine {
                 guard left.count + n <= Int(maxSeparationSeconds * sampleRate) + 88200 else {
                     throw SingError.decode
                 }
-                left.append(contentsOf: UnsafeBufferPointer(start: channels[0], count: n))
-                right.append(contentsOf: UnsafeBufferPointer(start: channels[1], count: n))
+                for i in 0..<n {
+                    left.append(Int16(max(-1, min(1, channels[0][i])) * 32767))
+                    right.append(Int16(max(-1, min(1, channels[1][i])) * 32767))
+                }
             }
             if isLast || status == .endOfStream { break }
         }
@@ -1187,7 +1268,7 @@ enum SingEngine {
             withUnsafeBytes(of: &gainValue) {
                 handle.write(Data($0))
             }
-            handle.write(stem.interleavedData())
+            stem.writeInterleaved(to: handle)
             try? handle.close()
             try? FileManager.default.removeItem(at: url)
             try? FileManager.default.moveItem(at: tmp, to: url)
@@ -1276,9 +1357,9 @@ final class ChunkSeparator {
             dataType: .float16)
         let pointer = input.dataPointer.bindMemory(to: Float16.self, capacity: input.count)
         let inStrides = input.strides.map { $0.intValue }
-        pack(channel: mix.left, start: start, plane: 0,
+        pack(mix: mix, channel: 0, start: start, plane: 0,
              strides: inStrides, into: pointer)
-        pack(channel: mix.right, start: start, plane: 2,
+        pack(mix: mix, channel: 1, start: start, plane: 2,
              strides: inStrides, into: pointer)
         let provider = try MLDictionaryFeatureProvider(dictionary: ["input": input])
         let output = try model.prediction(from: provider)
@@ -1302,8 +1383,8 @@ final class ChunkSeparator {
             // stem to subtract is the lead vocal only.
             for i in 0..<left.count {
                 let pos = start + i
-                let mixL = pos >= 0 && pos < mix.left.count ? mix.left[pos] : 0
-                let mixR = pos >= 0 && pos < mix.right.count ? mix.right[pos] : 0
+                let mixL = mix.sample(channel: 0, at: pos)
+                let mixR = mix.sample(channel: 1, at: pos)
                 left[i] = mixL - left[i]
                 right[i] = mixR - right[i]
             }
@@ -1311,9 +1392,9 @@ final class ChunkSeparator {
         return (left, right)
     }
 
-    private func sample(_ channel: [Float], at index: Int) -> Float {
-        let n = channel.count
-        guard n > 1 else { return channel.first ?? 0 }
+    private func sample(_ mix: SingEngine.StereoMix, channel: Int, at index: Int) -> Float {
+        let n = mix.left.count
+        guard n > 1 else { return mix.sample(channel: channel, at: 0) }
         // Reflect with a modulo period. The old
         // bounce loop never converged when the index
         // was more than about twice the song length
@@ -1323,10 +1404,10 @@ final class ChunkSeparator {
         var i = index % period
         if i < 0 { i += period }
         if i >= n { i = period - i }
-        return channel[i]
+        return mix.sample(channel: channel, at: i)
     }
 
-    private func pack(channel: [Float], start: Int, plane: Int,
+    private func pack(mix: SingEngine.StereoMix, channel: Int, start: Int, plane: Int,
                       strides: [Int],
                       into pointer: UnsafeMutablePointer<Float16>) {
         let n = nFFT
@@ -1336,7 +1417,7 @@ final class ChunkSeparator {
         for f in 0..<SingEngine.dimT {
             let centre = start + f * SingEngine.hop
             for i in 0..<n {
-                frame[i] = sample(channel, at: centre - n / 2 + i) * window[i]
+                frame[i] = sample(mix, channel: channel, at: centre - n / 2 + i) * window[i]
             }
             if let fftSetup {
                 var split = DSPSplitComplex(realp: &real, imagp: &imag)
@@ -1380,6 +1461,10 @@ final class ChunkSeparator {
         var frameImag = [Float](repeating: 0, count: n)
         for f in 0..<SingEngine.dimT {
             if let fftSetup {
+                // Zero the truncated band (dimF < nFFT/2,
+                // e.g. Kim_Vocal_2): bins past dimF kept
+                // the previous frame's values otherwise.
+                for bin in dimF..<(n / 2) { real[bin] = 0; imag[bin] = 0 }
                 for bin in 0..<dimF {
                     real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
                     imag[bin] = bin == 0 ? 0

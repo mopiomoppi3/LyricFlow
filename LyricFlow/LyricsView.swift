@@ -1117,11 +1117,16 @@ struct SyncedLyricsScroller: View, Equatable {
             result.append(FlowItem(id: nextId, lineIndex: nil, start: 0, dotsEnd: first.time))
             nextId += 1
         }
-        for line in lines {
-            result.append(FlowItem(id: nextId, lineIndex: line.index, start: line.time, dotsEnd: 0))
+        // Address lines by position, never by the
+        // stored index field: a provider/header path
+        // that left index != position made the tail
+        // lines point past the array and crash lyrics
+        // mode on that song alone.
+        for (position, line) in lines.enumerated() {
+            result.append(FlowItem(id: nextId, lineIndex: position, start: line.time, dotsEnd: 0))
             nextId += 1
-            if showDots, line.index + 1 < lines.count, let dotsStart = interludeStart(after: line.index) {
-                let next = lines[line.index + 1]
+            if showDots, position + 1 < lines.count, let dotsStart = interludeStart(after: position) {
+                let next = lines[position + 1]
                 result.append(FlowItem(id: nextId, lineIndex: nil, start: dotsStart, dotsEnd: next.time))
                 nextId += 1
             }
@@ -1170,7 +1175,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// plus the inter-line spacing; the dots slot and
     /// the credits take exactly one row.
     private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
-        if let lineIndex = item.lineIndex {
+        if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
             let line = lines[lineIndex]
             let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks).count
             let translationHeight: CGFloat = (showTranslation && needsTranslationText(line.text)) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
@@ -1220,7 +1225,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @ViewBuilder
     private func flowRow(item: FlowItem, pos: Int, contentWidth: CGFloat) -> some View {
         Group {
-            if let lineIndex = item.lineIndex {
+            if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
                 lineView(line: lines[lineIndex], contentWidth: contentWidth)
                     .padding(.bottom, spacing)
                     .onTapGesture {
@@ -1512,7 +1517,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// unknown, so only a very long start-to-start gap (8s+) is
     /// treated as an interlude, starting halfway through it.
     private func interludeStart(after index: Int) -> Double? {
-        guard index + 1 < lines.count else { return nil }
+        guard index >= 0, index + 1 < lines.count else { return nil }
         let line = lines[index]
         let next = lines[index + 1]
         if let syllables = line.syllables, let last = syllables.last {
@@ -1524,6 +1529,7 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     private func lineEnd(at index: Int) -> Double {
+        guard lines.indices.contains(index) else { return durationSeconds }
         // If an interlude follows this line, its sweep completes
         // exactly when the dots take over.
         if let dotsStart = interludeStart(after: index) {

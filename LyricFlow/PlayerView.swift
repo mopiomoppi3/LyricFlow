@@ -2808,16 +2808,22 @@ struct MotionArtworkView: View {
                 let gotAlbum = Self.normalized(result["collectionName"] as? String ?? "")
                 let gotArtist = Self.normalized(result["artistName"] as? String ?? "")
                 let gotTitle = Self.normalized(result["trackName"] as? String ?? "")
-                if !wantAlbum.isEmpty, gotAlbum == wantAlbum { score += 4 }
-                else if !wantAlbum.isEmpty, gotAlbum.contains(wantAlbum) || wantAlbum.contains(gotAlbum) { score += 2 }
-                if !wantArtist.isEmpty, gotArtist == wantArtist { score += 3 }
-                else if !wantArtist.isEmpty, gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { score += 1 }
+                // Empty candidate fields contain-match
+                // everything (contains("") is true), so
+                // guard both sides: a generic title like
+                // Magic must not adopt another album's
+                // page (and its motion video) by accident.
+                if !wantAlbum.isEmpty, !gotAlbum.isEmpty, gotAlbum == wantAlbum { score += 4 }
+                else if !wantAlbum.isEmpty, !gotAlbum.isEmpty, gotAlbum.contains(wantAlbum) || wantAlbum.contains(gotAlbum) { score += 2 }
+                if !wantArtist.isEmpty, !gotArtist.isEmpty, gotArtist == wantArtist { score += 3 }
+                else if !wantArtist.isEmpty, !gotArtist.isEmpty, gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { score += 1 }
                 if !wantTitle.isEmpty, gotTitle == wantTitle { score += 2 }
                 if score > bestScore {
                     bestScore = score
                     page = candidate
                 }
             }
+            if bestScore < 3 { page = nil }
             if page != nil {
                 AppLog.log("motion: picked score=\(bestScore) page=\(page!)")
             }

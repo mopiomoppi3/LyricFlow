@@ -139,8 +139,14 @@ enum AppSettings {
 /// read back in full from Settings (and copied out).
 enum AppLog {
     private static let key = "appErrorLog"
+    private static let lock = NSLock()
 
     static func log(_ message: String) {
+        // Called from playback, lyrics, motion and
+        // separation tasks at once; the read-modify-
+        // write of the entries array must not race.
+        lock.lock()
+        defer { lock.unlock() }
         let formatter = DateFormatter()
         formatter.dateFormat = "MM-dd HH:mm:ss"
         var entries = UserDefaults.standard.stringArray(forKey: key) ?? []
