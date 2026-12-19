@@ -903,7 +903,7 @@ struct PlayerView: View {
                 player.seek(to: target)
             }
             HStack(spacing: 6) {
-            if isAirPodsOutput {
+            if isAirPodsOutput && !sing.isEnabled {
                 HStack(alignment: .center, spacing: 3) {
                     DolbyMark()
                         .frame(width: 12.4, height: 8.5)
@@ -920,12 +920,13 @@ struct PlayerView: View {
                 Text("Sing")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
-                    .offset(x: isAirPodsOutput ? 54 : 0, y: 1)
+                    .offset(x: isAirPodsOutput && !sing.isEnabled ? 54 : 0, y: 1)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: showSingSlider)
+        .animation(.easeInOut(duration: 0.25), value: sing.isEnabled)
     }
 
     // MARK: - Transport

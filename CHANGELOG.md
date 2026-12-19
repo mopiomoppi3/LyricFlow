@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.67
+
+- The Dolby Atmos label under the seek bar is hidden while Sing is on (vocal level below 100%), and returns when Sing is turned off. The "Sing" label stays centred while the Dolby label is hidden.
+- Singがオンの間（ボーカル音量が100%未満）は、シークバー下のDolby Atmosロゴを表示しないようにした。Singをオフにすると戻る。Dolbyロゴが消えている間も「Sing」表示は中央のまま。
+
 ## v16.66
 
 - Sing never actually switched to AI: separation finished but the status stayed on simple mode and the vocal stayed. Two root causes. (1) The tap trust check demanded >3% total-energy reduction on every tiny buffer and decayed fast, so any instrumental/quiet passage collapsed trust in 3 buffers and AI never returned; it now only judges buffers where the stem is loud, any real residual drop counts, and trust moves over seconds. (2) Stem alignment: calibration aligned the stem to the decoded file, but the playback timeline differs (AAC priming/edit-list trim, decode resampler delay), so reading at tap time could be tens of ms off and subtraction cancelled nothing; the tap now cross-correlates stem against its own audio over +-50 ms and locks the offset, re-searching if it stops cancelling. Calibration publish threshold lowered to corr 0.15 (residual-energy proof already required). Status no longer flickers AI during separation: tap mode requires audible subtraction (coverage, blend, lowered level, non-silent stem), mode changes are debounced, and while separating the title stays "AI分離中" (with whether the playhead is AI). Mac Catalyst build fix: UnsafeMutableAudioBufferListPointer is not in scope there, the buffer list is now walked manually.
