@@ -246,7 +246,6 @@ struct ContentView: View {
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
-    @Environment(\.openWindow) private var openWindow
 
     /// Mac (Catalyst or Designed for iPad on Apple
     /// Silicon) in a wide landscape window gets a
@@ -442,7 +441,7 @@ struct ContentView: View {
                     Spacer(minLength: 0)
                     if ProcessInfo.processInfo.isMacCatalystApp {
                     Button {
-                        openWindow(id: "mini-player")
+                        MiniPlayerWindow.open(player: player)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "rectangle.on.rectangle")
@@ -762,14 +761,12 @@ struct FloatingTabBar: View {
 
 struct MiniPlayerBar: View {
     @EnvironmentObject private var player: PlayerController
-    @Environment(\.openWindow) private var openWindow
 
     private var canOpenStandalone: Bool {
-        // The mini-player Window scene only exists
-        // in the Mac Catalyst build (see
-        // LyricFlowApp); on iOS/iPad and Designed
-        // for iPad on Mac there is no such window
-        // to open, so don't offer a dead button.
+        // The standalone mini player is a second
+        // UIWindow, which only becomes a separate
+        // window on Mac Catalyst; on iOS/iPad and
+        // Designed for iPad on Mac don't offer it.
         ProcessInfo.processInfo.isMacCatalystApp
     }
 
@@ -793,7 +790,7 @@ struct MiniPlayerBar: View {
                 Spacer(minLength: 4)
                 if canOpenStandalone {
                     Button {
-                        openWindow(id: "mini-player")
+                        MiniPlayerWindow.open(player: player)
                     } label: {
                         Image(systemName: "rectangle.on.rectangle")
                             .font(.body)
@@ -900,6 +897,41 @@ private struct FullPlayerOverlay: View {
     }
 }
 
+
+// MARK: - Standalone mini player window (Mac Catalyst)
+
+/// SwiftUI's auxiliary `Window` scene is unavailable
+/// in the iOS SDK even for Mac Catalyst targets, so
+/// the standalone mini player is a plain second
+/// UIWindow in the current scene instead. On Mac
+/// Catalyst each UIWindow is its own window; the
+/// window is kept alive here and re-focused on
+/// repeat taps instead of stacking duplicates.
+@MainActor
+enum MiniPlayerWindow {
+    private static var window: UIWindow?
+
+    static func open(player: PlayerController) {
+        guard ProcessInfo.processInfo.isMacCatalystApp else { return }
+        if let window {
+            window.makeKeyAndVisible()
+            return
+        }
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive })
+                ?? scenes.first else { return }
+        let hosting = UIHostingController(
+            rootView: StandaloneMiniPlayerView()
+                .environmentObject(player))
+        hosting.preferredContentSize = CGSize(width: 320, height: 440)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = hosting
+        window.windowLevel = .normal
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+}
 
 // MARK: - Standalone mini player window (Mac / iPad)
 

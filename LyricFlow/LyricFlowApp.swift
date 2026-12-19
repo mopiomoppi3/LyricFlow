@@ -73,19 +73,5 @@ struct LyricFlowApp: App {
                 }
         }
 
-        // The auxiliary Window scene does not exist
-        // on iOS (only Mac Catalyst / macOS), so the
-        // standalone mini player window is compiled
-        // in for Catalyst only. The iOS build keeps
-        // just the main WindowGroup.
-        #if targetEnvironment(macCatalyst)
-        Window("ミニプレイヤー", id: "mini-player") {
-            StandaloneMiniPlayerView()
-                .environmentObject(player)
-                .environmentObject(library)
-        }
-        .defaultSize(width: 320, height: 440)
-        .windowResizability(.contentSize)
-        #endif
     }
 }

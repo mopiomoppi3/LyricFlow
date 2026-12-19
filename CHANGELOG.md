@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.72
+
+- Fixed the Mac Catalyst build failing on the standalone mini player: SwiftUI's auxiliary `Window` scene is unavailable in the iOS SDK even for Catalyst targets. The mini player is now a plain second `UIWindow` in the current scene (each UIWindow is its own window on Mac Catalyst), kept alive and re-focused on repeat taps. No `Window` scene remains, so iOS and Catalyst both build.
+- 独立ミニプレイヤーでMac Catalystビルドが失敗していたのを修正。SwiftUIの補助`Window`シーンはCatalyst向けでもiOS SDKでは使えないため、ミニプレイヤーは現在のシーン内の通常の2つ目の`UIWindow`にした（Mac CatalystではUIWindowごとに別ウィンドウになる）。ウィンドウは保持して再タップ時は前面に出し、`Window`シーンは残っていないのでiOSもCatalystもビルドできる。
+
 ## v16.71
 
 - macOS 26-style floating rounded UI on macOS 15 too: system Liquid Glass is not available there, so the Mac sidebar layout now draws the sidebar, the detail page and the mini player as separate rounded panels (26pt continuous corners) inset from the window edges, with material, a hairline border and shadow as the glass fallback. The standalone mini player window gets the same floating rounded panel and rounder artwork. The window's own corners remain the system's, and iPhone/iPad layout is unchanged.
