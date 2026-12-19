@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.63
+
+- Fixed the Mac Catalyst build failing on TranslationSession availability in LyricsView (lines 70 and 2571): translation availability now also requires macOS 15, matching the Translation framework, so the macOS app builds while iOS 18+ translation is unchanged.
+- Mac CatalystビルドがLyricsViewのTranslationSession可用性（70行目・2571行目）で失敗していたのを修正。翻訳の可用性にmacOS 15も追加し、Translationフレームワークに合わせた。iOS 18以降の翻訳はそのまま。
+
 ## v16.62
 
 - Mac support. The target now enables Mac Catalyst and Designed for iPad on Mac (Apple Silicon), keeping the same bundle identifier, so the app can run on a Mac as well as iPhone/iPad. In a wide landscape Mac window the bottom tab bar becomes a left sidebar (ホーム / 新着 / ラジオ / ライブラリ / 検索) with the selected page on the right and the mini player along the bottom; narrowing the window or rotating back returns to the tab bar. iPhone and iPad layout is unchanged.
