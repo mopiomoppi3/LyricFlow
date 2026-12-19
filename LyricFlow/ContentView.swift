@@ -390,9 +390,16 @@ struct ContentView: View {
 
     // Mac landscape: left sidebar navigation, detail
     // on the right, mini player along the bottom.
+    // On macOS 15 (and older Catalyst) there is no
+    // system Liquid Glass, so the sidebar, detail and
+    // mini player are drawn as separate floating
+    // rounded panels inset from the window edges,
+    // macOS 26 style, with material + hairline +
+    // shadow as the glass fallback. The window's own
+    // corners stay the system's.
     private var sidebarChrome: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("LyricFlow")
                         .font(.title3.weight(.bold))
@@ -422,7 +429,7 @@ struct ContentView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
                             .background(
-                                RoundedRectangle(cornerRadius: 10)
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .fill(selection == tab
                                           ? accent.opacity(0.14)
                                           : Color.clear)
@@ -454,9 +461,14 @@ struct ContentView: View {
                     }
                 }
                 .frame(width: 240)
-                .background(Color(.secondarySystemBackground).opacity(0.55))
+                .background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .shadow(color: Color.black.opacity(0.14), radius: 18, x: 0, y: 6)
 
-                Divider()
 
                 Group {
                     switch selection {
@@ -483,15 +495,28 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .shadow(color: Color.black.opacity(0.12), radius: 18, x: 0, y: 6)
             }
 
             if player.currentTrack != nil {
-                Divider()
                 MiniPlayerBar()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
             }
         }
+        .padding(12)
+        .background(
+            LinearGradient(
+                colors: [Color(.secondarySystemBackground).opacity(0.65),
+                         Color(.systemBackground)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing)
+            .ignoresSafeArea()
+        )
     }
 
     // iOS 17–25 fallback: hidden native bar + hand-rolled floating chrome.
@@ -936,7 +961,15 @@ struct StandaloneMiniPlayerView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(20)
+        .padding(16)
+        .background(.ultraThinMaterial,
+                    in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.16), radius: 18, x: 0, y: 6)
+        .padding(10)
         .frame(width: 320)
         .tint(accent)
         .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
@@ -960,7 +993,7 @@ struct StandaloneMiniPlayerView: View {
             }
         }
         .frame(width: 240, height: 240)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
     }
 }

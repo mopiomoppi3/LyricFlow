@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.71
+
+- macOS 26-style floating rounded UI on macOS 15 too: system Liquid Glass is not available there, so the Mac sidebar layout now draws the sidebar, the detail page and the mini player as separate rounded panels (26pt continuous corners) inset from the window edges, with material, a hairline border and shadow as the glass fallback. The standalone mini player window gets the same floating rounded panel and rounder artwork. The window's own corners remain the system's, and iPhone/iPad layout is unchanged.
+- macOS 15でもmacOS 26風の浮いた角丸UIに。システムのLiquid Glassは使えないため、Macのサイドバー表示ではサイドバー・本文・ミニプレイヤーをウィンドウ端から離した独立した角丸パネル（26ptの連続角丸）にし、マテリアル＋細い縁＋影でガラスの代替にした。独立ミニプレイヤーのウィンドウも同じ浮いた角丸パネルにし、ジャケ写の角も丸くした。ウィンドウ自体の角はシステムのままで、iPhone／iPadの見た目は変えていない。
+
 ## v16.70
 
 - Fixed the iOS build failing on the standalone mini player: the auxiliary `Window` scene does not exist on iOS, so it is now compiled in only for Mac Catalyst (`#if targetEnvironment(macCatalyst)` in LyricFlowApp). The mini-player window buttons likewise only appear in the Catalyst build, instead of showing on iPad / Designed for iPad on Mac where there is no such window to open.
