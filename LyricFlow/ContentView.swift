@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 enum AppTab: Int, CaseIterable {
     case home
@@ -246,6 +247,7 @@ struct ContentView: View {
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
+    @State private var showMacLyrics = false
 
     /// Mac (Catalyst or Designed for iPad on Apple
     /// Silicon) in a wide landscape window gets a
@@ -502,9 +504,16 @@ struct ContentView: View {
                         .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
                 }
                 .shadow(color: Color.black.opacity(0.12), radius: 18, x: 0, y: 6)
-            }
 
-            MacPlaybackBar()
+                if showMacLyrics {
+                    MacLyricsPanel { showMacLyrics = false }
+                        .frame(width: 360)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: showMacLyrics)
+
+            MacPlaybackBar(showLyrics: $showMacLyrics)
         }
         .padding(12)
         .background(
@@ -864,6 +873,7 @@ struct MiniPlayerBar: View {
 /// (MiniPlayerBar) is unchanged. Always visible on
 /// Mac, with controls disabled when nothing is loaded.
 private struct MacPlaybackBar: View {
+    @Binding var showLyrics: Bool
     @EnvironmentObject private var player: PlayerController
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @State private var scrubTime: Double?
@@ -878,7 +888,7 @@ private struct MacPlaybackBar: View {
             centreGroup
                 .frame(maxWidth: 620)
             rightGroup
-                .frame(width: 270, alignment: .trailing)
+                .frame(width: 320, alignment: .trailing)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
@@ -979,6 +989,16 @@ private struct MacPlaybackBar: View {
                     .frame(width: 34, height: 34)
             }
             .help("シャッフル")
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() }
+            } label: {
+                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(showLyrics ? accent : Color.secondary)
+                    .frame(width: 34, height: 34)
+            }
+            .disabled(!hasTrack)
+            .help("歌詞")
             Button { player.cycleRepeat() } label: {
                 Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.system(size: 16, weight: .semibold))
@@ -1009,6 +1029,185 @@ private struct MacPlaybackBar: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - Mac lyrics side panel
+
+/// Apple Music style lyrics panel for the Mac
+/// layout: toggled from the lyrics button in the
+/// bottom playback bar, it slides in at the right
+/// edge instead of opening the full player.
+/// Monochrome only — white background in light
+/// mode, matching dark background in dark mode,
+/// primary/secondary text, no artwork colours.
+private struct MacLyricsPanel: View {
+    var onClose: () -> Void
+    @EnvironmentObject private var player: PlayerController
+    @State private var state: LyricsLoadState = .loading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("歌詞")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                Button { onClose() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 30)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("歌詞を閉じる")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
+            content
+        }
+        .frame(maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.12), radius: 18, x: 0, y: 6)
+        .task(id: player.currentTrack?.videoId) {
+            await load()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state {
+        case .loading:
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("歌詞を読み込んでいます")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed:
+            Text("歌詞が見つかりませんでした")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .loaded(let result):
+            if let lines = result.syncedLines, !lines.isEmpty {
+                MacSyncedLyrics(lines: lines)
+            } else if let plain = result.plainLines, !plain.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(plain.enumerated()), id: \.offset) { _, line in
+                            Text(line.isEmpty ? " " : line)
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
+                }
+            } else {
+                Text("歌詞が見つかりませんでした")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func load() async {
+        guard let track = player.currentTrack else {
+            state = .failed("no track")
+            return
+        }
+        state = .loading
+        do {
+            let result = try await LyricsClient.shared.fetchLyrics(for: track)
+            if player.currentTrack?.videoId == track.videoId {
+                state = .loaded(result)
+            }
+        } catch {
+            if player.currentTrack?.videoId == track.videoId {
+                state = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// Synced lines for the Mac panel: current line in
+/// full primary, the rest dimmed, auto-scrolling
+/// to keep the current line near the top third.
+/// Tapping a line seeks to it.
+private struct MacSyncedLyrics: View {
+    var lines: [LyricLine]
+    @EnvironmentObject private var player: PlayerController
+    @ObservedObject private var clockHolder = MacClockHolder.shared
+
+    private var currentIndex: Int {
+        let t = player.clock.currentTime
+        var idx = 0
+        for (i, line) in lines.enumerated() where line.time <= t {
+            idx = i
+        }
+        return idx
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                        Text(line.text.isEmpty ? "…" : line.text)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(i == currentIndex
+                                             ? Color.primary
+                                             : Color.primary.opacity(0.32))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { player.seek(to: line.time) }
+                            .id(i)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 24)
+            }
+            .onChange(of: currentIndex) { _, idx in
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.3))
+                }
+            }
+            .onAppear {
+                proxy.scrollTo(currentIndex, anchor: UnitPoint(x: 0.5, y: 0.3))
+            }
+        }
+        .onAppear { clockHolder.attach(player.clock) }
+    }
+}
+
+/// Bridges the player's clock into view updates for
+/// the Mac lyrics panel without re-rendering the
+/// whole sidebar layout on every tick.
+@MainActor
+private final class MacClockHolder: ObservableObject {
+    static let shared = MacClockHolder()
+    private var cancellable: AnyCancellable?
+    private weak var clock: PlaybackClock?
+
+    func attach(_ clock: PlaybackClock) {
+        guard self.clock !== clock else { return }
+        self.clock = clock
+        cancellable = clock.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 }
 

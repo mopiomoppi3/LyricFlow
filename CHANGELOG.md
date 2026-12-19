@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.75
+
+- Mac lyrics side panel: the lyrics button in the Mac bottom playback bar now slides in a monochrome lyrics panel at the right edge (Apple Music style) instead of opening the full player. White background in light mode, matching dark background in dark mode, primary text with dimmed non-current lines, synced highlighting with auto-scroll, tap a line to seek, plain lyrics supported, close button in the panel header. iPhone/iPad unchanged.
+- Macの歌詞サイドパネル。下の再生バーの歌詞ボタンを押すと、全画面プレイヤーが開くのではなく、Apple Musicみたいに右端にモノクロの歌詞パネルが出るようにした。ライトモードでは白背景、ダークモードでは合わせた暗い背景で、現在の行だけ濃く他は薄く表示し、自動スクロールする。行をタップするとその位置へシークでき、同期していない歌詞にも対応。閉じるボタンはパネル上部。iPhone／iPadは変えていない。
+
 ## v16.74
 
 - Mac UI scale and playback controls: the Mac sidebar layout now has a full-width playback bar (larger artwork/title, previous/play/next, seek bar with elapsed/remaining time, shuffle, repeat, volume, and the standalone mini-player button) instead of the small iPhone mini player with only pause/next at the far right; it stays visible with controls disabled when nothing is loaded. The sidebar is wider with larger text/icons, and the detail page uses a larger Dynamic Type size so text is not tiny in a wide Mac window. iPhone/iPad layout is unchanged.
