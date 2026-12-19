@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.69
+
+- Mac build is explicitly universal: Mac Catalyst architectures are pinned to arm64 + x86_64, so Intel Macs are supported as well as Apple Silicon. (The v16.67 Mac zip was already a fat arm64+x86_64 binary; this pins it so a future settings change cannot silently drop Intel.)
+- Macビルドを明示的にユニバーサル化。Mac Catalystのアーキテクチャをarm64＋x86_64に固定し、Apple SiliconだけでなくIntel Macでも動くようにした（v16.67のMac版も既にarm64＋x86_64のfatバイナリだったが、今後の設定変更でIntelが silently 落ちないよう固定）。
+
 ## v16.68
 
 - Standalone mini player window, like Apple Music on Mac: on Mac it opens from the sidebar (ミニプレイヤー) or the mini player's window button, and on iPad from the mini player's window button. It is a separate small window with large artwork, title/artist, seek bar with remaining time, previous/play/next, and volume, sharing the same playback.
