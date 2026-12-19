@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.65
+
+- Fixed the Mac Catalyst build failing on Float16 being unavailable in SingEngine (pack/unpack signatures): the MLMultiArray fp16 storage is now handled as raw UInt16 bit patterns with manual float conversion, so Sing separation works the same on iOS and Mac Catalyst.
+- Mac CatalystビルドがSingEngineのFloat16使用不可（pack/unpackの引数）で失敗していたのを修正。MLMultiArrayのfp16領域をUInt16のビットパターンとして手動変換で扱うようにし、Sing分離はiOSでもMac Catalystでも同じに動く。
+
 ## v16.64
 
 - Mac Catalyst build still failed on TranslationSession availability: macOS 15 availability does not cover the macCatalyst platform, where TranslationSession requires Mac Catalyst 26. Translation availability is now iOS 18 / macCatalyst 26, so Catalyst builds (translation simply unavailable on older Mac Catalyst) and iOS 18+ translation is unchanged.

@@ -1986,7 +1986,7 @@ final class ChunkSeparator {
         let input = try MLMultiArray(
             shape: [1, 4, NSNumber(value: dimF), NSNumber(value: SingEngine.dimT)],
             dataType: .float16)
-        let pointer = input.dataPointer.bindMemory(to: Float16.self, capacity: input.count)
+        let pointer = input.dataPointer.bindMemory(to: UInt16.self, capacity: input.count)
         let inStrides = input.strides.map { $0.intValue }
         guard inStrides.count == 4,
               3 * inStrides[1] + (dimF - 1) * inStrides[2]
@@ -2022,7 +2022,7 @@ final class ChunkSeparator {
             AppLog.log("Sing モデル出力形状不一致のため簡易モード")
             throw SingError.inference
         }
-        let outPointer = stem.dataPointer.bindMemory(to: Float16.self, capacity: stem.count)
+        let outPointer = stem.dataPointer.bindMemory(to: UInt16.self, capacity: stem.count)
         let outStrides = stem.strides.map { $0.intValue }
         guard 3 * outStrides[1] + (dimF - 1) * outStrides[2]
                 + (SingEngine.dimT - 1) * outStrides[3] < stem.count,
@@ -2060,9 +2060,47 @@ final class ChunkSeparator {
         return mix.sample(channel: channel, at: i)
     }
 
+    // Float16 is unavailable on Mac Catalyst, so the
+    // MLMultiArray fp16 storage is handled as raw
+    // UInt16 bit patterns with manual conversion.
+    private static func halfBits(_ value: Float) -> UInt16 {
+        let bits = value.bitPattern
+        let sign = UInt16((bits >> 16) & 0x8000)
+        let exp = Int((bits >> 23) & 0xff) - 127 + 15
+        let frac = bits & 0x7fffff
+        if exp >= 31 { return sign | 0x7c00 | (frac != 0 ? 0x200 : 0) }
+        if exp <= 0 {
+            if exp < -10 { return sign }
+            let m = frac | 0x800000
+            let shift = 14 - exp
+            var half = UInt16(m >> shift)
+            if (m >> (shift - 1)) & 1 == 1 && (half & 1 == 1 || (m & ((1 << (shift - 1)) - 1)) != 0) { half += 1 }
+            return sign | half
+        }
+        var half = sign | UInt16(exp << 10) | UInt16(frac >> 13)
+        if frac & 0x1000 != 0 && (half & 1 == 1 || frac & 0xfff != 0) { half += 1 }
+        return half
+    }
+
+    private static func floatFromHalf(_ half: UInt16) -> Float {
+        let sign = UInt32(half & 0x8000) << 16
+        let exp = Int((half >> 10) & 0x1f)
+        let frac = UInt32(half & 0x3ff)
+        if exp == 0 {
+            if frac == 0 { return Float(bitPattern: sign) }
+            var e = -14
+            var f = frac
+            while f & 0x400 == 0 { f <<= 1; e -= 1 }
+            f &= 0x3ff
+            return Float(bitPattern: sign | UInt32(e + 127) << 23 | f << 13)
+        }
+        if exp == 31 { return Float(bitPattern: sign | 0x7f800000 | frac << 13) }
+        return Float(bitPattern: sign | UInt32(exp - 15 + 127) << 23 | frac << 13)
+    }
+
     private func pack(mix: SingEngine.StereoMix, channel: Int, start: Int, plane: Int,
                       strides: [Int],
-                      into pointer: UnsafeMutablePointer<Float16>) {
+                      into pointer: UnsafeMutablePointer<UInt16>) {
         let n = nFFT
         var real = [Float](repeating: 0, count: n)
         var imag = [Float](repeating: 0, count: n)
@@ -2098,24 +2136,24 @@ final class ChunkSeparator {
                 // scaled by 2 against the plain DFT.
                 for bin in 0..<dimF {
                     pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] =
-                        Float16(real[bin] / 2)
+                        Self.halfBits(real[bin] / 2)
                     pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] =
-                        Float16(bin == 0 ? 0 : imag[bin] / 2)
+                        Self.halfBits(bin == 0 ? 0 : imag[bin] / 2)
                 }
             } else if let dftForward {
                 vDSP_DFT_Execute(dftForward, frame, zero, &real, &imag)
                 for bin in 0..<dimF {
                     pointer[plane * strides[1] + bin * strides[2] + f * strides[3]] =
-                        Float16(real[bin])
+                        Self.halfBits(real[bin])
                     pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]] =
-                        Float16(bin == 0 ? 0 : imag[bin])
+                        Self.halfBits(bin == 0 ? 0 : imag[bin])
                 }
             }
         }
     }
 
     private func unpack(plane: Int, strides: [Int],
-                        from pointer: UnsafePointer<Float16>) -> [Float] {
+                        from pointer: UnsafePointer<UInt16>) -> [Float] {
         let n = nFFT
         let chunk = SingEngine.chunkSize
         var output = [Float](repeating: 0, count: chunk + n)
@@ -2131,9 +2169,9 @@ final class ChunkSeparator {
                 // the previous frame's values otherwise.
                 for bin in dimF..<(n / 2) { real[bin] = 0; imag[bin] = 0 }
                 for bin in 0..<dimF {
-                    real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
+                    real[bin] = Self.floatFromHalf(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]]) * 2
                     imag[bin] = bin == 0 ? 0
-                        : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]]) * 2
+                        : Self.floatFromHalf(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]]) * 2
                 }
                 var split = DSPSplitComplex(realp: &real, imagp: &imag)
                 vDSP_fft_zrip(fftSetup, &split, 1,
@@ -2158,9 +2196,9 @@ final class ChunkSeparator {
                 // conjugate of bin k; Nyquist dropped.
                 for bin in 0..<n {
                     if bin < dimF {
-                        real[bin] = Float(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]])
+                        real[bin] = Self.floatFromHalf(pointer[plane * strides[1] + bin * strides[2] + f * strides[3]])
                         imag[bin] = bin == 0 ? 0
-                            : Float(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]])
+                            : Self.floatFromHalf(pointer[(plane + 1) * strides[1] + bin * strides[2] + f * strides[3]])
                     } else if bin <= n - dimF {
                         // Truncated band above dimF
                         // (dimF can be below nFFT/2).
