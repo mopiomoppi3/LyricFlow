@@ -1,0 +1,27 @@
+name: Build macOS app
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-mac.yml']
+  workflow_dispatch:
+jobs:
+  build-mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Mac Catalyst (unsigned)
+        run: |
+          xcodebuild -project LyricFlow.xcodeproj -scheme LyricFlow -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build-mac CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+      - name: Package macOS app zip
+        run: |
+          APP="build-mac/Build/Products/Release-maccatalyst/LyricFlow.app"
+          test -d "$APP"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          echo "Version: $VERSION"
+          ditto -c -k --keepParent "$APP" "LyricFlow-v${VERSION}-mac.zip"
+          ls -lh LyricFlow-v*-mac.zip
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricFlow-mac
+          path: LyricFlow-v*-mac.zip
