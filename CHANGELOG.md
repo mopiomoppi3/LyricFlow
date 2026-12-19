@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.64
+
+- Mac Catalyst build still failed on TranslationSession availability: macOS 15 availability does not cover the macCatalyst platform, where TranslationSession requires Mac Catalyst 26. Translation availability is now iOS 18 / macCatalyst 26, so Catalyst builds (translation simply unavailable on older Mac Catalyst) and iOS 18+ translation is unchanged.
+- Mac CatalystビルドがまだTranslationSession可用性で失敗していた。macOS 15の可用性はmacCatalystプラットフォームには効かず、CatalystではTranslationSessionにMac Catalyst 26が必要。翻訳の可用性をiOS 18／macCatalyst 26にし、Catalystでビルドできるようにした（古いMac Catalystでは翻訳が使えないだけ）。iOS 18以降の翻訳はそのまま。
+
 ## v16.63
 
 - Fixed the Mac Catalyst build failing on TranslationSession availability in LyricsView (lines 70 and 2571): translation availability now also requires macOS 15, matching the Translation framework, so the macOS app builds while iOS 18+ translation is unchanged.

@@ -58,7 +58,7 @@ struct LyricsView: View {
     }
 
     private var translationModifier: some ViewModifier {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if #available(iOS 18.0, macCatalyst 26.0, *) {
             return AnyViewModifier(TranslationModifier(config: translationConfig) { session in
                 await runTranslation(session)
             })
@@ -66,7 +66,7 @@ struct LyricsView: View {
         return AnyViewModifier(EmptyModifier())
     }
 
-    @available(iOS 18.0, macOS 15.0, *)
+    @available(iOS 18.0, macCatalyst 26.0, *)
     private func runTranslation(_ session: TranslationSession) async {
         guard case .loaded(let result) = state,
               let lines = result.syncedLines else { return }
@@ -111,7 +111,7 @@ struct LyricsView: View {
     }
 
     private func startTranslation() {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if #available(iOS 18.0, macCatalyst 26.0, *) {
             translationConfig = nil
             DispatchQueue.main.async {
                 translationConfig = TranslationSession.Configuration(
@@ -2565,7 +2565,7 @@ struct InterludeDotsView: View {
 }
 
 
-@available(iOS 18.0, macOS 15.0, *)
+@available(iOS 18.0, macCatalyst 26.0, *)
 private struct TranslationModifier: ViewModifier {
     var config: Any?
     var action: (TranslationSession) async -> Void
