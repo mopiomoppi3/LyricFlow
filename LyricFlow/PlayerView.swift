@@ -641,6 +641,25 @@ struct PlayerView: View {
         .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
+        // Hit testing is scoped to the artwork square
+        // itself, BEFORE the padding / full-width frame
+        // below: contentShape + tap + drag used to sit
+        // after that frame, so the whole region width
+        // was the artwork's hit area and, as an overlay
+        // above the lyrics header, it swallowed taps
+        // meant for the star and the ellipsis (the
+        // user's report, 2026-12-19).
+        .contentShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
+        .onTapGesture {
+            // Tapping the small artwork returns to the
+            // regular player (it used to be the header
+            // artwork's button).
+            if small {
+                showHistory = false
+                showLyrics = false
+            }
+        }
+        .gesture(dismissDrag)
         .padding(.leading, small ? headerInset : inset)
         .padding(.top, small ? 8 : topPad)
         // Span the whole region width so the leading
@@ -655,17 +674,6 @@ struct PlayerView: View {
         // small header artwork keeps that same
         // corner.
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            // Tapping the small artwork returns to the
-            // regular player (it used to be the header
-            // artwork's button).
-            if small {
-                showHistory = false
-                showLyrics = false
-            }
-        }
-        .gesture(dismissDrag)
     }
 
     /// The title / artist as a single overlay view, the

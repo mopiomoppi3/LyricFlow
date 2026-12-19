@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.73
+
+- Fixed the favourite star and ellipsis being untappable in lyrics mode: the header artwork's hit area spanned the whole region width (its `contentShape` and tap/drag gestures sat after the full-width frame that positions it), so as an overlay above the lyrics header it swallowed taps meant for the star and the menu. Hit testing is now scoped to the artwork square itself; tapping the small artwork still returns to the regular player, and layout is unchanged.
+- 歌詞モードでお気に入りの星と三点リーダーが押せなかったのを修正。ヘッダーのジャケ写の当たり判定が領域の全幅に広がっていて（位置決め用の全幅フレームの後に`contentShape`とタップ／ドラッグがあった）、歌詞ヘッダーの上に重なって星とメニューへのタップを奪っていた。当たり判定はジャケ写の四角だけに絞った。小さいジャケ写をタップして通常プレイヤーに戻る動作とレイアウトはそのまま。
+
 ## v16.72
 
 - Fixed the Mac Catalyst build failing on the standalone mini player: SwiftUI's auxiliary `Window` scene is unavailable in the iOS SDK even for Catalyst targets. The mini player is now a plain second `UIWindow` in the current scene (each UIWindow is its own window on Mac Catalyst), kept alive and re-focused on repeat taps. No `Window` scene remains, so iOS and Catalyst both build.
