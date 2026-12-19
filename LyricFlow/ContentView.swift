@@ -433,6 +433,7 @@ struct ContentView: View {
                         .padding(.horizontal, 10)
                     }
                     Spacer(minLength: 0)
+                    if ProcessInfo.processInfo.isMacCatalystApp {
                     Button {
                         openWindow(id: "mini-player")
                     } label: {
@@ -450,6 +451,7 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 12)
+                    }
                 }
                 .frame(width: 240)
                 .background(Color(.secondarySystemBackground).opacity(0.55))
@@ -738,9 +740,12 @@ struct MiniPlayerBar: View {
     @Environment(\.openWindow) private var openWindow
 
     private var canOpenStandalone: Bool {
+        // The mini-player Window scene only exists
+        // in the Mac Catalyst build (see
+        // LyricFlowApp); on iOS/iPad and Designed
+        // for iPad on Mac there is no such window
+        // to open, so don't offer a dead button.
         ProcessInfo.processInfo.isMacCatalystApp
-            || ProcessInfo.processInfo.isiOSAppOnMac
-            || UIDevice.current.userInterfaceIdiom == .pad
     }
 
     var body: some View {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.70
+
+- Fixed the iOS build failing on the standalone mini player: the auxiliary `Window` scene does not exist on iOS, so it is now compiled in only for Mac Catalyst (`#if targetEnvironment(macCatalyst)` in LyricFlowApp). The mini-player window buttons likewise only appear in the Catalyst build, instead of showing on iPad / Designed for iPad on Mac where there is no such window to open.
+- 独立ミニプレイヤーでiOSビルドが失敗していたのを修正。補助的な`Window`シーンはiOSに存在しないため、Mac Catalystのときだけコンパイルするようにした（LyricFlowAppの`#if targetEnvironment(macCatalyst)`）。ミニプレイヤーを開くボタンもCatalyst版でのみ表示し、開く先のウィンドウがないiPad／Designed for iPad（Mac）では出さないようにした。
+
 ## v16.69
 
 - Mac build is explicitly universal: Mac Catalyst architectures are pinned to arm64 + x86_64, so Intel Macs are supported as well as Apple Silicon. (The v16.67 Mac zip was already a fat arm64+x86_64 binary; this pins it so a future settings change cannot silently drop Intel.)
