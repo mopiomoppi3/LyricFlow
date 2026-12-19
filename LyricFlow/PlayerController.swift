@@ -87,6 +87,17 @@ final class AudioLevelBox {
     /// thread.
     var lastTapMode: SingShared.TapMode = .none
     var buffersSinceTapRecord = 0
+    /// Trust in the published stem, measured on the
+    /// tap itself: 1 while subtracting it actually
+    /// reduces the buffer energy, decaying to 0 when
+    /// it does not (misaligned / wrong-position stem
+    /// layered over the original, 2026-12-19 video).
+    /// Below 0.5 the tap treats frames as uncovered
+    /// and the audible simple mode takes over.
+    var singStemTrust: Double = 1
+    /// Previous stem samples for slew limiting.
+    var singPrevStemL: Double = 0
+    var singPrevStemR: Double = 0
     /// Cached EQ chain for the realtime tap: reading
     /// UserDefaults and rebuilding gain/coeff arrays
     /// on every audio buffer allocated on the audio
@@ -370,6 +381,8 @@ final class PlayerController: ObservableObject {
                 self.updateNowPlayingElapsed()
                 self.updateAudioLevel()
                 self.updateCrossfade()
+                SingController.shared.playheadUpdated(
+                    seconds: time.seconds.isFinite ? time.seconds : 0)
                 self.accumulateListenedTime(currentSeconds: time.seconds)
                 self.checkRepeatOneNearEnd(currentSeconds: time.seconds)
             }
@@ -838,6 +851,9 @@ final class PlayerController: ObservableObject {
                 box.fallbackSideLowpass = 0
                 box.lastTapMode = .none
                 box.buffersSinceTapRecord = 0
+                box.singStemTrust = 1
+                box.singPrevStemL = 0
+                box.singPrevStemR = 0
             },
             unprepare: nil,
             process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
@@ -941,6 +957,46 @@ final class PlayerController: ObservableObject {
                         let levelCoeff = 1.0 - exp(-1.0 / (0.03 * box.sampleRate))
                         let blendCoeff = 1.0 - exp(-1.0 / (0.015 * box.sampleRate))
                         let targetLevel = Double(singLevel)
+                        // Verify the stem on THIS buffer
+                        // before subtracting it. A stem
+                        // read at the wrong position (or
+                        // a near-silent stem published as
+                        // ready) leaves the main vocal
+                        // fully audible while the status
+                        // claims AI — exactly the
+                        // 2026-12-19 video (mid >> side,
+                        // vocal band dominant, Sing on).
+                        // Subtracting a real vocal stem
+                        // reduces buffer energy; adding a
+                        // misaligned one raises it. When
+                        // it does not reduce, trust decays
+                        // and the simple mode (which
+                        // audibly attenuates the centre)
+                        // covers instead.
+                        if let stemRMS, targetLevel < 0.5 {
+                            var origE = 0.0, aiE = 0.0, cov = 0
+                            let remove0 = (1 - targetLevel)
+                                * Double(snapshot.gain)
+                            for i in 0..<frameCount where box.stemCovered[i] {
+                                let li = i * frameStride
+                                let oL = Double(l[li]), oR = Double(r[li])
+                                let aL = oL - remove0 * Double(box.stemScratchL[i])
+                                let aR = oR - remove0 * Double(box.stemScratchR[i])
+                                origE += oL * oL + oR * oR
+                                aiE += aL * aL + aR * aR
+                                cov += 1
+                            }
+                            if cov > frameCount / 2, origE > 1e-6 {
+                                let origRMS = (origE / Double(cov * 2)).squareRoot()
+                                let good = aiE < origE * 0.97
+                                    && stemRMS > origRMS * 0.05
+                                box.singStemTrust += 0.25
+                                    * ((good ? 1.0 : 0.0) - box.singStemTrust)
+                            }
+                        } else if stemRMS == nil {
+                            box.singStemTrust = 1
+                        }
+                        let stemTrusted = box.singStemTrust > 0.5
                         var coveredFrames = 0
                         for i in 0..<frameCount {
                             let li = i * frameStride
@@ -952,7 +1008,7 @@ final class PlayerController: ObservableObject {
                                 box.singSmoothedLevel = targetLevel
                             }
                             let level = box.singSmoothedLevel
-                            let covered = stemRMS != nil && box.stemCovered[i]
+                            let covered = stemTrusted && stemRMS != nil && box.stemCovered[i]
                             if covered { coveredFrames += 1 }
                             box.singAIBlend += blendCoeff
                                 * ((covered ? 1.0 : 0.0) - box.singAIBlend)
@@ -983,9 +1039,25 @@ final class PlayerController: ObservableObject {
                                 + sideFactor * (side - box.fallbackSideLowpass)
                             let simpleL = newMid + newSide
                             let simpleR = newMid - newSide
+                            // Slew-limit the stem: chunk
+                            // seams / fp16 artefacts put
+                            // single-sample steps in it
+                            // that subtraction turns into
+                            // crackle. A real vocal sample
+                            // never moves this fast.
+                            var stemL = Double(box.stemScratchL[i])
+                            var stemR = Double(box.stemScratchR[i])
+                            if covered {
+                                stemL = box.singPrevStemL
+                                    + min(max(stemL - box.singPrevStemL, -0.25), 0.25)
+                                stemR = box.singPrevStemR
+                                    + min(max(stemR - box.singPrevStemR, -0.25), 0.25)
+                                box.singPrevStemL = stemL
+                                box.singPrevStemR = stemR
+                            }
                             let remove = (1 - level) * Double(snapshot.gain)
-                            let aiL = originalL - remove * Double(box.stemScratchL[i])
-                            let aiR = originalR - remove * Double(box.stemScratchR[i])
+                            let aiL = originalL - remove * stemL
+                            let aiR = originalR - remove * stemR
                             let blend = box.singAIBlend
                             l[li] = Float(simpleL + blend * (aiL - simpleL))
                             r[li] = Float(simpleR + blend * (aiR - simpleR))
@@ -1175,7 +1247,7 @@ final class PlayerController: ObservableObject {
         // Detach the old item's tap before the new
         // item exists, so old/new taps never coexist.
         player.currentItem?.audioMix = nil
-        let itemGeneration = SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: currentTime)
+        let itemGeneration = SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: 0)
         // Observe the audio level for the background
         // pulse (the user's request, 2026-12-12). The
         // same tap carries EQ and Sing, so if the

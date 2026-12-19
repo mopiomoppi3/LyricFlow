@@ -76,7 +76,7 @@ final class VocalStemBuffer {
         var sliceStart = 0
         var slices = 0
         while sliceStart < n {
-            let sliceEnd = min(sliceStart + 4096, n)
+            let sliceEnd = min(sliceStart + 1024, n)
             lock.lock()
             for i in sliceStart..<sliceEnd {
             let pos = start + i
@@ -120,8 +120,8 @@ final class VocalStemBuffer {
             lock.unlock()
             sliceStart = sliceEnd
             slices += 1
-            if slices % 4 == 0, sliceStart < n {
-                Thread.sleep(forTimeInterval: 0.0002)
+            if slices % 8 == 0, sliceStart < n {
+                Thread.sleep(forTimeInterval: 0.0003)
             }
         }
     }
@@ -271,12 +271,14 @@ final class VocalStemBuffer {
               leftOut.count >= frameCount,
               rightOut.count >= frameCount,
               covered.count >= frameCount else { return nil }
-        // Block briefly instead of try-locking: the
-        // writer releases between slices and yields
-        // periodically, so the wait is one slice.
-        // Try-lock failure flipped whole buffers to
-        // the simple mode between AI buffers.
-        lock.lock()
+        // Never block the realtime audio thread on a
+        // utility-priority writer (priority inversion
+        // = crackle exactly while separation runs).
+        // On contention return nil: the tap's per-
+        // sample AI/simple crossfade decays to the
+        // simple mode for that buffer instead of the
+        // hard whole-buffer flip this used to cause.
+        guard lock.try() else { return nil }
         defer { lock.unlock() }
         var writtenCount = 0
         var energy = 0.0
@@ -843,6 +845,21 @@ final class SingController: ObservableObject {
         return itemGeneration
     }
 
+    /// Playback position feed (periodic observer).
+    /// Separation priority used to be set only at
+    /// install/seek — and install passed the PREVIOUS
+    /// track's currentTime — so chunks were separated
+    /// around a stale position while the playhead sat
+    /// in uncovered audio (2026-12-19). Follow the
+    /// playhead, throttled to real moves.
+    func playheadUpdated(seconds: Double) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        if abs(seconds - playheadSeconds) > 2 {
+            playheadSeconds = seconds
+            setPriority(seconds: seconds)
+        }
+    }
+
     func seeked(to seconds: Double) {
         playheadSeconds = seconds
         setPriority(seconds: seconds)
@@ -1069,11 +1086,20 @@ enum SingEngine {
                     .filter { !done.contains($0.offset)
                         && !deferred.contains($0.offset) }
                     .min { a, b in
-                        let da = a.element - priority
-                        let db = b.element - priority
-                        let ka = da >= -chunkSize ? abs(da) : abs(da) + chunkSize * 4
-                        let kb = db >= -chunkSize ? abs(db) : abs(db) + chunkSize * 4
-                        return ka < kb
+                        // Distance to the chunk INTERVAL:
+                        // the chunk containing the
+                        // playhead (start up to ~6 s
+                        // behind it) must win over the
+                        // next chunk ahead, or the
+                        // playhead stays uncovered while
+                        // separation runs ahead of it.
+                        func key(_ start: Int) -> Int {
+                            if priority >= start,
+                               priority < start + chunkSize { return 0 }
+                            if start > priority { return start - priority }
+                            return (priority - (start + chunkSize)) + chunkSize * 4
+                        }
+                        return key(a.element) < key(b.element)
                     }
                 guard let next else {
                     // Only deferred chunks remain and
@@ -1803,7 +1829,7 @@ enum SingEngine {
         // guessed on an instrumental chunk, which made
         // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem6")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem7")
     }
 
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
@@ -1886,12 +1912,12 @@ enum SingEngine {
         // stems blended across the whole chunk overlap
         // with gains up to 4x, which layered a smeared
         // vocal over the original (2026-12-18).
-        for file in files where ["stem2", "stem3", "stem4", "stem5"]
+        for file in files where ["stem2", "stem3", "stem4", "stem5", "stem6"]
             .contains(file.pathExtension) {
             try? fm.removeItem(at: file)
         }
         var entries: [(url: URL, size: Int, date: Date)] = files
-            .filter { !["stem2", "stem3", "stem4", "stem5"].contains($0.pathExtension) }
+            .filter { !["stem2", "stem3", "stem4", "stem5", "stem6"].contains($0.pathExtension) }
             .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
