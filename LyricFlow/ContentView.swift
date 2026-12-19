@@ -401,7 +401,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("LyricFlow")
-                        .font(.title3.weight(.bold))
+                        .font(.title2.weight(.bold))
                         .padding(.horizontal, 16)
                         .padding(.top, 20)
                         .padding(.bottom, 12)
@@ -418,15 +418,15 @@ struct ContentView: View {
                                         Image(systemName: tab.icon)
                                     }
                                 }
-                                .font(.system(size: 17, weight: .semibold))
-                                .frame(width: 26)
+                                .font(.system(size: 19, weight: .semibold))
+                                .frame(width: 28)
                                 Text(tab.title)
-                                    .font(.body.weight(selection == tab ? .semibold : .regular))
+                                    .font(.system(size: 16, weight: selection == tab ? .semibold : .regular))
                                 Spacer(minLength: 0)
                             }
                             .foregroundStyle(selection == tab ? accent : Color.primary)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 12)
                             .background(
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .fill(selection == tab
@@ -459,7 +459,7 @@ struct ContentView: View {
                     .padding(.bottom, 12)
                     }
                 }
-                .frame(width: 240)
+                .frame(width: 264)
                 .background(.ultraThinMaterial,
                             in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay {
@@ -494,6 +494,7 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .dynamicTypeSize(.xLarge)
                 .background(Color(.systemBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay {
@@ -503,9 +504,7 @@ struct ContentView: View {
                 .shadow(color: Color.black.opacity(0.12), radius: 18, x: 0, y: 6)
             }
 
-            if player.currentTrack != nil {
-                MiniPlayerBar()
-            }
+            MacPlaybackBar()
         }
         .padding(12)
         .background(
@@ -852,6 +851,164 @@ struct MiniPlayerBar: View {
                         .foregroundStyle(.secondary)
                 }
         }
+    }
+}
+
+
+// MARK: - Mac playback bar
+
+/// Full-width playback bar for the Mac sidebar layout,
+/// Apple Music style: artwork/title on the left,
+/// transport + seek in the centre, shuffle/repeat/
+/// volume/window on the right. The iPhone mini player
+/// (MiniPlayerBar) is unchanged. Always visible on
+/// Mac, with controls disabled when nothing is loaded.
+private struct MacPlaybackBar: View {
+    @EnvironmentObject private var player: PlayerController
+    @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
+    @State private var scrubTime: Double?
+
+    private var accent: Color { AppSettings.accentColor(for: accentName) }
+    private var hasTrack: Bool { player.currentTrack != nil }
+
+    var body: some View {
+        HStack(spacing: 18) {
+            leftGroup
+                .frame(width: 280, alignment: .leading)
+            centreGroup
+                .frame(maxWidth: 620)
+            rightGroup
+                .frame(width: 270, alignment: .trailing)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial,
+                    in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.14), radius: 18, x: 0, y: 6)
+    }
+
+    private var leftGroup: some View {
+        HStack(spacing: 12) {
+            artwork
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.currentTrack?.title ?? "再生停止中")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(player.currentTrack?.displayArtist ?? "LyricFlow")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if hasTrack { player.isFullPlayerPresented = true }
+        }
+        .help("プレイヤーを開く")
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        Group {
+            if let track = player.currentTrack,
+               let url = player.artworkURL(for: track) {
+                ArtworkImage(url: url) {
+                    Color(.secondarySystemBackground)
+                }
+            } else {
+                Color(.secondarySystemBackground)
+                    .overlay {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(width: 54, height: 54)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+
+    private var centreGroup: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 26) {
+                Button { player.playPrevious() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 20))
+                        .frame(width: 40, height: 36)
+                }
+                .disabled(!hasTrack)
+                .help("前の曲")
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 30))
+                        .frame(width: 48, height: 40)
+                }
+                .disabled(!hasTrack)
+                .help(player.isPlaying ? "一時停止" : "再生")
+                Button { player.playNext() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(player.canPlayNext ? Color.primary : Color.secondary.opacity(0.4))
+                        .frame(width: 40, height: 36)
+                }
+                .disabled(!player.canPlayNext)
+                .help("次の曲")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            StandaloneSeekBar(clock: player.clock,
+                              duration: player.duration,
+                              scrubTime: $scrubTime) { target in
+                player.seek(to: target)
+            }
+        }
+    }
+
+    private var rightGroup: some View {
+        HStack(spacing: 14) {
+            Button { player.toggleShuffle() } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(player.shuffleEnabled ? accent : Color.secondary)
+                    .frame(width: 34, height: 34)
+            }
+            .help("シャッフル")
+            Button { player.cycleRepeat() } label: {
+                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(player.repeatMode != .off ? accent : Color.secondary)
+                    .frame(width: 34, height: 34)
+            }
+            .help("リピート")
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Slider(value: Binding(get: { player.outputVolume },
+                                      set: { player.setOutputVolume($0) }),
+                       in: 0...1)
+                    .frame(width: 96)
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            if ProcessInfo.processInfo.isMacCatalystApp {
+                Button { MiniPlayerWindow.open(player: player) } label: {
+                    Image(systemName: "rectangle.on.rectangle")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                }
+                .help("ミニプレイヤーを開く")
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

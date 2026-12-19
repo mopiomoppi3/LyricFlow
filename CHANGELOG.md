@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.74
+
+- Mac UI scale and playback controls: the Mac sidebar layout now has a full-width playback bar (larger artwork/title, previous/play/next, seek bar with elapsed/remaining time, shuffle, repeat, volume, and the standalone mini-player button) instead of the small iPhone mini player with only pause/next at the far right; it stays visible with controls disabled when nothing is loaded. The sidebar is wider with larger text/icons, and the detail page uses a larger Dynamic Type size so text is not tiny in a wide Mac window. iPhone/iPad layout is unchanged.
+- MacのUIの大きさと再生コントロールを修正。Macのサイドバー表示では、小さくて一時停止／次だけが右端にあるiPhone用ミニプレイヤーの代わりに、幅いっぱいの再生バー（大きめのジャケ写／曲名、前／再生／次、経過／残り時間付きシークバー、シャッフル、リピート、音量、独立ミニプレイヤーのボタン）を表示するようにした。曲が読み込まれていないときもバーは表示され、コントロールは無効になる。サイドバーは幅と文字／アイコンを大きくし、本文はDynamic Typeを1段大きくして、広いMacウィンドウで文字が小さくならないようにした。iPhone／iPadの見た目は変えていない。
+
 ## v16.73
 
 - Fixed the favourite star and ellipsis being untappable in lyrics mode: the header artwork's hit area spanned the whole region width (its `contentShape` and tap/drag gestures sat after the full-width frame that positions it), so as an overlay above the lyrics header it swallowed taps meant for the star and the menu. Hit testing is now scoped to the artwork square itself; tapping the small artwork still returns to the regular player, and layout is unchanged.
