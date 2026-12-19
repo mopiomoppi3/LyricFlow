@@ -356,6 +356,8 @@ enum SingShared {
         _stemGain = 1
         _fallback = false
         _tapMode = .none
+        _tapCandidate = .none
+        _tapCandidateCount = 0
         _tapUpdatedAt = 0
         let g = _generation
         lock.unlock()
@@ -419,6 +421,8 @@ enum SingShared {
     private static var _tapStemRMS: Double = 0
     private static var _tapLevel: Float = 1
     private static var _tapGeneration = -1
+    private static var _tapCandidate: TapMode = .none
+    private static var _tapCandidateCount = 0
     static func recordTap(mode: TapMode, positionSeconds: Double,
                           stemRMS: Double, level: Float,
                           generation: Int = -1) {
@@ -429,7 +433,27 @@ enum SingShared {
             lock.unlock(); return
         }
         _tapGeneration = generation
-        _tapMode = mode
+        // Debounce: at the separation frontier (and on
+        // stem-lock contention) single buffers flip
+        // ai/mixed/fallback, and Settings flickered
+        // "AI" while the audible result was simple
+        // mode (2026-12-19). A mode must repeat for
+        // 3 records (~0.5 s of buffers) before it is
+        // reported; .none applies immediately.
+        if mode == .none || mode == _tapMode {
+            _tapMode = mode
+            _tapCandidate = mode
+            _tapCandidateCount = 0
+        } else if mode == _tapCandidate {
+            _tapCandidateCount += 1
+            if _tapCandidateCount >= 3 {
+                _tapMode = mode
+                _tapCandidateCount = 0
+            }
+        } else {
+            _tapCandidate = mode
+            _tapCandidateCount = 1
+        }
         _tapUpdatedAt = Date().timeIntervalSince1970
         _tapPositionSeconds = positionSeconds
         _tapStemRMS = stemRMS
@@ -740,6 +764,15 @@ final class SingController: ObservableObject {
     /// covers the playhead yet, the simple mode is
     /// what is audible.
     var modeTitle: String {
+        // While separation is still running, say so:
+        // a covered frontier buffer used to flip the
+        // title to "AI分離で動作中" and back every
+        // second even though most of the song was
+        // not separated yet (2026-12-19).
+        if case .separating = status {
+            return tapIsApplyingAI
+                ? "AI分離中（再生位置はAI）" : "AI分離中"
+        }
         if tapIsApplyingAI {
             return SingShared.tapDiagnostic.mode == .mixed
                 ? "AI分離＋簡易モード" : "AI分離で動作中"
@@ -771,6 +804,11 @@ final class SingController: ObservableObject {
     }
 
     var modeDetail: String {
+        if case .separating(let p) = status {
+            return tapIsApplyingAI
+                ? "\(selectedModel.title)で分離中です（\(Self.percent(p))%）。今の再生位置は分離済みでAIが効いていますが、曲全体はまだ分離中です。"
+                : "\(selectedModel.title)で分離中です（\(Self.percent(p))%）。今の再生位置はまだ分離できていないため簡易モードで下げています。"
+        }
         if tapIsApplyingAI {
             let tap = SingShared.tapDiagnostic
             return tap.mode == .mixed
@@ -1179,7 +1217,15 @@ enum SingEngine {
                         // nothing, and caching it made that
                         // permanent for the song/model. Fail
                         // into the audible simple mode.
-                        if chosen.correlation < 0.25 {
+                        // 0.15, not 0.25: a lightweight
+                        // model's smeared stem correlates
+                        // weakly even when subtraction
+                        // audibly works, and the residual
+                        // check in calibrate() already
+                        // proved an energy drop. 0.25
+                        // failed such songs into simple
+                        // mode permanently.
+                        if chosen.correlation < 0.15 {
                             AppLog.log("Sing 校正相関が低いため簡易モード: corr \(chosen.correlation)")
                             pending.removeAll()
                             deferred.removeAll()

@@ -95,6 +95,24 @@ final class AudioLevelBox {
     /// Below 0.5 the tap treats frames as uncovered
     /// and the audible simple mode takes over.
     var singStemTrust: Double = 1
+    /// Stem read offset in tap frames, found by
+    /// cross-correlating the stem against the tap's
+    /// own audio. Calibration aligns the stem to the
+    /// DECODED file, but the playback timeline is
+    /// not the decoded file: AVPlayer trims AAC
+    /// priming/edit-list samples the decoder kept,
+    /// and the decode resampler adds its own delay,
+    /// so reading the stem at the tap time could be
+    /// tens of ms off — subtraction then cancels
+    /// nothing and layers a delayed vocal. The tap
+    /// searches +-50 ms for the offset that actually
+    /// correlates and locks it for the item.
+    var singStemOffsetFrames: Int = 0
+    var singAlignLocked = false
+    var singAlignCooldown = 0
+    var stemSearchL: [Float] = []
+    var stemSearchR: [Float] = []
+    var stemSearchCovered: [Bool] = []
     /// Previous stem samples for slew limiting.
     var singPrevStemL: Double = 0
     var singPrevStemR: Double = 0
@@ -852,6 +870,9 @@ final class PlayerController: ObservableObject {
                 box.lastTapMode = .none
                 box.buffersSinceTapRecord = 0
                 box.singStemTrust = 1
+                box.singStemOffsetFrames = 0
+                box.singAlignLocked = false
+                box.singAlignCooldown = 0
                 box.singPrevStemL = 0
                 box.singPrevStemR = 0
             },
@@ -874,7 +895,16 @@ final class PlayerController: ObservableObject {
                                          generation: box.generation)
                     return
                 }
-                let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                // UnsafeMutableAudioBufferListPointer is
+                // not in scope on Mac Catalyst; walk the
+                // AudioBufferList by hand instead (same
+                // layout on iOS and Catalyst).
+                let bufferCount = max(0, Int(bufferListInOut.pointee.mNumberBuffers))
+                let buffersPtr = UnsafeMutableRawPointer(bufferListInOut)
+                    .advanced(by: MemoryLayout<AudioBufferList>.offset(of: \.mBuffers) ?? 8)
+                    .assumingMemoryBound(to: AudioBuffer.self)
+                let buffers = UnsafeBufferPointer(start: buffersPtr,
+                                                  count: bufferCount)
                 // Sing: subtract the ML-separated vocal
                 // stem scaled by (1 - level) before the
                 // EQ chain, aligned by the tap's time
@@ -936,8 +966,96 @@ final class PlayerController: ObservableObject {
                         if let stem = snapshot.stem, timeRange.start.isValid {
                             let startSeconds = timeRange.start.seconds
                             if startSeconds.isFinite {
+                                // Find the stem offset that
+                                // aligns with THIS playback
+                                // timeline (AAC priming /
+                                // edit-list trim and decode
+                                // resampler delay shift the
+                                // decoded file against the
+                                // tap time by up to tens of
+                                // ms; calibration only aligns
+                                // stem to decoded mix).
+                                // Coarse-to-fine correlation
+                                // over +-50 ms, at most every
+                                // 32 buffers until locked.
+                                if !box.singAlignLocked {
+                                    if box.singAlignCooldown > 0 {
+                                        box.singAlignCooldown -= 1
+                                    } else if Double(singLevel) < 0.5 {
+                                        box.singAlignCooldown = 32
+                                        let margin = Int(0.05 * box.sampleRate)
+                                        let searchCount = frameCount + margin * 2
+                                        if box.stemSearchL.count < searchCount {
+                                            box.stemSearchL = [Float](repeating: 0, count: searchCount)
+                                            box.stemSearchR = [Float](repeating: 0, count: searchCount)
+                                            box.stemSearchCovered = [Bool](repeating: false, count: searchCount)
+                                        }
+                                        let searchRMS = stem.readBlock(
+                                            startSeconds: max(0, startSeconds - Double(margin) / box.sampleRate),
+                                            frameCount: searchCount,
+                                            sampleRate: box.sampleRate,
+                                            leftOut: &box.stemSearchL,
+                                            rightOut: &box.stemSearchR,
+                                            covered: &box.stemSearchCovered)
+                                        if searchRMS != nil {
+                                            let seg = min(frameCount, 1024)
+                                            var origE = 0.0
+                                            for i in 0..<seg {
+                                                let li = i * frameStride
+                                                let o = (Double(l[li]) + Double(r[li])) / 2
+                                                origE += o * o
+                                            }
+                                            if origE > 1e-6 {
+                                                func corrAt(_ shift: Int) -> Double {
+                                                    var dot = 0.0, stemE = 0.0, cov = 0
+                                                    for i in 0..<seg {
+                                                        let idx = i + margin + shift
+                                                        guard idx >= 0, idx < searchCount,
+                                                              box.stemSearchCovered[idx] else { continue }
+                                                        let li = i * frameStride
+                                                        let o = (Double(l[li]) + Double(r[li])) / 2
+                                                        let v = (Double(box.stemSearchL[idx])
+                                                            + Double(box.stemSearchR[idx])) / 2
+                                                        dot += o * v
+                                                        stemE += v * v
+                                                        cov += 1
+                                                    }
+                                                    guard cov > seg / 2, stemE > 0.04 * origE else { return -1 }
+                                                    // Slight bias to small
+                                                    // offsets: periodic music
+                                                    // correlates at pitch
+                                                    // multiples too.
+                                                    return dot / (origE * stemE).squareRoot()
+                                                        - Double(abs(shift)) / Double(margin) * 0.02
+                                                }
+                                                var bestShift = 0
+                                                var bestCorr = -1.0
+                                                var shift = -margin
+                                                while shift <= margin {
+                                                    let c = corrAt(shift)
+                                                    if c > bestCorr { bestCorr = c; bestShift = shift }
+                                                    shift += 16
+                                                }
+                                                if bestCorr > 0 {
+                                                    let lo = max(-margin, bestShift - 16)
+                                                    let hi = min(margin, bestShift + 16)
+                                                    for cand in lo...hi {
+                                                        let c = corrAt(cand)
+                                                        if c > bestCorr { bestCorr = c; bestShift = cand }
+                                                    }
+                                                }
+                                                if bestCorr > 0.25 {
+                                                    box.singStemOffsetFrames = bestShift
+                                                    box.singAlignLocked = true
+                                                    box.singStemTrust = 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 stemRMS = stem.readBlock(
-                                    startSeconds: startSeconds,
+                                    startSeconds: max(0, startSeconds
+                                        + Double(box.singStemOffsetFrames) / box.sampleRate),
                                     frameCount: frameCount,
                                     sampleRate: box.sampleRate,
                                     leftOut: &box.stemScratchL,
@@ -957,46 +1075,61 @@ final class PlayerController: ObservableObject {
                         let levelCoeff = 1.0 - exp(-1.0 / (0.03 * box.sampleRate))
                         let blendCoeff = 1.0 - exp(-1.0 / (0.015 * box.sampleRate))
                         let targetLevel = Double(singLevel)
-                        // Verify the stem on THIS buffer
-                        // before subtracting it. A stem
-                        // read at the wrong position (or
-                        // a near-silent stem published as
-                        // ready) leaves the main vocal
-                        // fully audible while the status
-                        // claims AI — exactly the
-                        // 2026-12-19 video (mid >> side,
-                        // vocal band dominant, Sing on).
-                        // Subtracting a real vocal stem
-                        // reduces buffer energy; adding a
-                        // misaligned one raises it. When
-                        // it does not reduce, trust decays
-                        // and the simple mode (which
-                        // audibly attenuates the centre)
-                        // covers instead.
+                        // Stem trust, measured on the tap
+                        // but NOT re-litigating calibration
+                        // every buffer. The old check
+                        // demanded >3% total-energy
+                        // reduction on every ~10-90 ms
+                        // buffer and decayed 0.25/buffer:
+                        // any instrumental or quiet-vocal
+                        // passage (stem = leakage, nothing
+                        // to cancel) collapsed trust in
+                        // 3 buffers and AI never came back
+                        // (2026-12-19: separation finished,
+                        // status stuck on simple mode).
+                        // Now: only judge buffers where the
+                        // stem is actually loud (vocal
+                        // present), any real residual drop
+                        // counts, and trust moves slowly
+                        // (~seconds), so a genuinely wrong
+                        // stem still falls back but a
+                        // normal song stays on AI.
                         if let stemRMS, targetLevel < 0.5 {
-                            var origE = 0.0, aiE = 0.0, cov = 0
+                            var origE = 0.0, aiE = 0.0, stemE = 0.0, cov = 0
                             let remove0 = (1 - targetLevel)
                                 * Double(snapshot.gain)
                             for i in 0..<frameCount where box.stemCovered[i] {
                                 let li = i * frameStride
                                 let oL = Double(l[li]), oR = Double(r[li])
-                                let aL = oL - remove0 * Double(box.stemScratchL[i])
-                                let aR = oR - remove0 * Double(box.stemScratchR[i])
+                                let sL = Double(box.stemScratchL[i])
+                                let sR = Double(box.stemScratchR[i])
+                                let aL = oL - remove0 * sL
+                                let aR = oR - remove0 * sR
                                 origE += oL * oL + oR * oR
                                 aiE += aL * aL + aR * aR
+                                stemE += sL * sL + sR * sR
                                 cov += 1
                             }
-                            if cov > frameCount / 2, origE > 1e-6 {
-                                let origRMS = (origE / Double(cov * 2)).squareRoot()
-                                let good = aiE < origE * 0.97
-                                    && stemRMS > origRMS * 0.05
-                                box.singStemTrust += 0.25
+                            _ = stemRMS
+                            if cov > frameCount / 2, origE > 1e-6,
+                               stemE > 0.04 * origE {
+                                let good = aiE < origE * 0.995
+                                box.singStemTrust += 0.03
                                     * ((good ? 1.0 : 0.0) - box.singStemTrust)
+                                // A locked offset that stops
+                                // cancelling (seek into a
+                                // differently-trimmed region,
+                                // wrong alias) re-opens the
+                                // alignment search instead of
+                                // sitting on simple mode.
+                                if box.singStemTrust < 0.35, box.singAlignLocked {
+                                    box.singAlignLocked = false
+                                    box.singAlignCooldown = 0
+                                    box.singStemTrust = 0.5
+                                }
                             }
-                        } else if stemRMS == nil {
-                            box.singStemTrust = 1
                         }
-                        let stemTrusted = box.singStemTrust > 0.5
+                        let stemTrusted = box.singStemTrust > 0.35
                         var coveredFrames = 0
                         for i in 0..<frameCount {
                             let li = i * frameStride
@@ -1062,14 +1195,28 @@ final class PlayerController: ObservableObject {
                             l[li] = Float(simpleL + blend * (aiL - simpleL))
                             r[li] = Float(simpleR + blend * (aiR - simpleR))
                         }
-                        // Diagnostics at most every 16
-                        // buffers or on a mode change.
+                        // Diagnostics every 16 buffers
+                        // only (immediate mode-change
+                        // records made Settings flicker
+                        // at the separation frontier).
+                        // "AI" requires the subtraction
+                        // to actually be audible: most
+                        // frames covered, blend ramped
+                        // up, level actually lowered and
+                        // a non-silent stem — covered
+                        // frames alone flashed AI while
+                        // the blend/stem did nothing.
+                        let coverage = frameCount > 0
+                            ? Double(coveredFrames) / Double(frameCount) : 0
                         let mode: SingShared.TapMode =
-                            coveredFrames == frameCount ? .ai
-                            : (coveredFrames == 0 ? .fallback : .mixed)
+                            (coverage > 0.9 && box.singAIBlend > 0.9
+                             && singLevel < 0.5 && (stemRMS ?? 0) > 0.005)
+                            ? .ai
+                            : (coverage > 0.1 && box.singAIBlend > 0.1
+                               && singLevel < 0.5 && (stemRMS ?? 0) > 0.005)
+                            ? .mixed : .fallback
                         box.buffersSinceTapRecord += 1
-                        if mode != box.lastTapMode
-                            || box.buffersSinceTapRecord >= 16 {
+                        if box.buffersSinceTapRecord >= 16 {
                             box.lastTapMode = mode
                             box.buffersSinceTapRecord = 0
                             SingShared.recordTap(
