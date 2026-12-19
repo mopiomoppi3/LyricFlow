@@ -246,6 +246,7 @@ struct ContentView: View {
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
+    @Environment(\.openWindow) private var openWindow
 
     /// Mac (Catalyst or Designed for iPad on Apple
     /// Silicon) in a wide landscape window gets a
@@ -432,6 +433,23 @@ struct ContentView: View {
                         .padding(.horizontal, 10)
                     }
                     Spacer(minLength: 0)
+                    Button {
+                        openWindow(id: "mini-player")
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "rectangle.on.rectangle")
+                                .font(.system(size: 15, weight: .semibold))
+                                .frame(width: 26)
+                            Text("ミニプレイヤー")
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 12)
                 }
                 .frame(width: 240)
                 .background(Color(.secondarySystemBackground).opacity(0.55))
@@ -717,6 +735,13 @@ struct FloatingTabBar: View {
 
 struct MiniPlayerBar: View {
     @EnvironmentObject private var player: PlayerController
+    @Environment(\.openWindow) private var openWindow
+
+    private var canOpenStandalone: Bool {
+        ProcessInfo.processInfo.isMacCatalystApp
+            || ProcessInfo.processInfo.isiOSAppOnMac
+            || UIDevice.current.userInterfaceIdiom == .pad
+    }
 
     var body: some View {
         if let track = player.currentTrack {
@@ -736,6 +761,18 @@ struct MiniPlayerBar: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
+                if canOpenStandalone {
+                    Button {
+                        openWindow(id: "mini-player")
+                    } label: {
+                        Image(systemName: "rectangle.on.rectangle")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .help("ミニプレイヤーを開く")
+                }
                 Button {
                     player.togglePlayPause()
                 } label: {
@@ -830,5 +867,128 @@ private struct FullPlayerOverlay: View {
     var body: some View {
         PlayerView(dragOffset: $dragOffset)
             .offset(y: dragOffset)
+    }
+}
+
+
+// MARK: - Standalone mini player window (Mac / iPad)
+
+struct StandaloneMiniPlayerView: View {
+    @EnvironmentObject private var player: PlayerController
+    @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
+    @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
+    @State private var scrubTime: Double?
+
+    private var accent: Color { AppSettings.accentColor(for: accentName) }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            artwork
+            VStack(spacing: 3) {
+                Text(player.currentTrack?.title ?? "再生停止中")
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(player.currentTrack?.displayArtist ?? "LyricFlow")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+
+            StandaloneSeekBar(clock: player.clock,
+                              duration: player.duration,
+                              scrubTime: $scrubTime) { target in
+                player.seek(to: target)
+            }
+
+            HStack(spacing: 28) {
+                Button { player.playPrevious() } label: {
+                    Image(systemName: "backward.fill").font(.title2)
+                }
+                .disabled(player.currentTrack == nil)
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 34))
+                }
+                .disabled(player.currentTrack == nil)
+                Button { player.playNext() } label: {
+                    Image(systemName: "forward.fill").font(.title2)
+                }
+                .disabled(!player.canPlayNext)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Slider(value: Binding(get: { player.outputVolume },
+                                      set: { player.setOutputVolume($0) }),
+                       in: 0...1)
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+        .frame(width: 320)
+        .tint(accent)
+        .preferredColorScheme(AppSettings.colorScheme(for: appearanceMode))
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        Group {
+            if let track = player.currentTrack,
+               let url = player.artworkURL(for: track) {
+                ArtworkImage(url: url) {
+                    Color(.secondarySystemBackground)
+                }
+            } else {
+                Color(.secondarySystemBackground)
+                    .overlay {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 44))
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(width: 240, height: 240)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+    }
+}
+
+private struct StandaloneSeekBar: View {
+    @ObservedObject var clock: PlaybackClock
+    var duration: Double
+    @Binding var scrubTime: Double?
+    var onSeek: (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Slider(value: Binding(get: { scrubTime ?? clock.currentTime },
+                                  set: { scrubTime = $0 }),
+                   in: 0...max(duration, 1)) { editing in
+                if !editing, let target = scrubTime {
+                    onSeek(target)
+                    scrubTime = nil
+                }
+            }
+            .disabled(duration <= 0)
+            HStack {
+                Text(format(scrubTime ?? clock.currentTime))
+                Spacer()
+                Text("-" + format(max(duration - (scrubTime ?? clock.currentTime), 0)))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func format(_ seconds: Double) -> String {
+        let total = max(Int(seconds.rounded()), 0)
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

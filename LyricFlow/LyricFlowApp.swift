@@ -72,5 +72,13 @@ struct LyricFlowApp: App {
                     await InnertubeClient.shared.fetchYouTubeAccount()
                 }
         }
+
+        Window("ミニプレイヤー", id: "mini-player") {
+            StandaloneMiniPlayerView()
+                .environmentObject(player)
+                .environmentObject(library)
+        }
+        .defaultSize(width: 320, height: 440)
+        .windowResizability(.contentSize)
     }
 }

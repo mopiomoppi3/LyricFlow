@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.68
+
+- Standalone mini player window, like Apple Music on Mac: on Mac it opens from the sidebar (ミニプレイヤー) or the mini player's window button, and on iPad from the mini player's window button. It is a separate small window with large artwork, title/artist, seek bar with remaining time, previous/play/next, and volume, sharing the same playback.
+- Apple MusicのMac版のような独立したミニプレイヤーを追加。Macではサイドバーの「ミニプレイヤー」かミニプレイヤーのウィンドウボタンから、iPadではミニプレイヤーのウィンドウボタンから別ウィンドウで開く。大きいジャケ写、曲名／アーティスト、残り時間付きシークバー、前／再生／次、音量を備え、再生は本体と共通。
+
 ## v16.67
 
 - The Dolby Atmos label under the seek bar is hidden while Sing is on (vocal level below 100%), and returns when Sing is turned off. The "Sing" label stays centred while the Dolby label is hidden.
