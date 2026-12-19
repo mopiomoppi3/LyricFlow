@@ -245,16 +245,40 @@ struct ContentView: View {
     @AppStorage("separateSearchTab") private var separateSearchTab = true
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
+    @State private var windowSize: CGSize = .zero
+
+    /// Mac (Catalyst or Designed for iPad on Apple
+    /// Silicon) in a wide landscape window gets a
+    /// left sidebar instead of the bottom tab bar.
+    /// iPhone/iPad layout is unchanged.
+    private var useSidebar: Bool {
+        let isMac = ProcessInfo.processInfo.isMacCatalystApp
+            || ProcessInfo.processInfo.isiOSAppOnMac
+        return isMac
+            && windowSize.width >= 820
+            && windowSize.width > windowSize.height
+    }
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
         ZStack {
             Group {
-                if #available(iOS 26.0, *) {
+                if useSidebar {
+                    sidebarChrome
+                } else if #available(iOS 26.0, *) {
                     nativeChrome
                 } else {
                     legacyChrome
+                }
+            }
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { windowSize = geo.size }
+                        .onChange(of: geo.size) { _, size in
+                            windowSize = size
+                        }
                 }
             }
             // The full player is an OVERLAY over the tab
@@ -359,6 +383,94 @@ struct ContentView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             MiniPlayerAccessory()
+        }
+    }
+
+
+    // Mac landscape: left sidebar navigation, detail
+    // on the right, mini player along the bottom.
+    private var sidebarChrome: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("LyricFlow")
+                        .font(.title3.weight(.bold))
+                        .padding(.horizontal, 16)
+                        .padding(.top, 20)
+                        .padding(.bottom, 12)
+                    ForEach(AppTab.allCases, id: \.self) { tab in
+                        Button {
+                            selection = tab
+                        } label: {
+                            HStack(spacing: 12) {
+                                Group {
+                                    if tab == .home {
+                                        Image(uiImage: TabGlyphs.home)
+                                            .renderingMode(.template)
+                                    } else {
+                                        Image(systemName: tab.icon)
+                                    }
+                                }
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(width: 26)
+                                Text(tab.title)
+                                    .font(.body.weight(selection == tab ? .semibold : .regular))
+                                Spacer(minLength: 0)
+                            }
+                            .foregroundStyle(selection == tab ? accent : Color.primary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(selection == tab
+                                          ? accent.opacity(0.14)
+                                          : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 240)
+                .background(Color(.secondarySystemBackground).opacity(0.55))
+
+                Divider()
+
+                Group {
+                    switch selection {
+                    case .home:
+                        NavigationStack {
+                            HomeView().routedDestinations(tab: .home, router: router)
+                        }
+                    case .newReleases:
+                        NavigationStack {
+                            NewReleasesView().routedDestinations(tab: .newReleases, router: router)
+                        }
+                    case .radio:
+                        NavigationStack {
+                            RadioView().routedDestinations(tab: .radio, router: router)
+                        }
+                    case .library:
+                        NavigationStack {
+                            LibraryView().routedDestinations(tab: .library, router: router)
+                        }
+                    case .search:
+                        NavigationStack {
+                            SearchView().routedDestinations(tab: .search, router: router)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            if player.currentTrack != nil {
+                Divider()
+                MiniPlayerBar()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+            }
         }
     }
 

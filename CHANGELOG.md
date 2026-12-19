@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.62
+
+- Mac support. The target now enables Mac Catalyst and Designed for iPad on Mac (Apple Silicon), keeping the same bundle identifier, so the app can run on a Mac as well as iPhone/iPad. In a wide landscape Mac window the bottom tab bar becomes a left sidebar (ホーム / 新着 / ラジオ / ライブラリ / 検索) with the selected page on the right and the mini player along the bottom; narrowing the window or rotating back returns to the tab bar. iPhone and iPad layout is unchanged.
+- Mac対応。Mac CatalystとDesigned for iPad（Apple Silicon Mac）を有効にし、bundle IDは同じままMacでも動くようにした。Macの横長の広いウィンドウでは下のタブバーの代わりに左サイドバー（ホーム／新着／ラジオ／ライブラリ／検索）を出し、右に選択中のページ、下にミニプレイヤーを置く。ウィンドウを狭くするとタブバーに戻る。iPhone／iPadの見た目は変えていない。
+
 ## v16.61
 
 - Sing still left the main vocal layered over the original with crackle/reverb colouring (2026-12-19 screen recording, クリスマスソング: mid far above side and the vocal band dominant with Sing on). Three causes fixed. (1) Separation priority was set only at install/seek and install passed the previous track's position, so chunks separated around a stale spot while the playhead sat in uncovered audio; priority now follows the playhead and the chunk containing the playhead separates first. (2) The tap subtracted the published stem blindly: a stem read at the wrong position or a near-silent stem left the vocal fully audible while the status claimed AI. The tap now measures each buffer — subtracting a real vocal stem reduces buffer energy, a misaligned one raises it — and when it does not reduce, trust decays and the audible simple mode covers instead. (3) Crackle: the realtime tap blocked on the stem lock held by the utility-priority writer (priority inversion while separation runs); it now try-locks and crossfades to simple mode on contention, chunk writes use smaller slices, and the stem is slew-limited so chunk-seam steps cannot click. Old stem caches (stem6 and earlier) are dropped.
