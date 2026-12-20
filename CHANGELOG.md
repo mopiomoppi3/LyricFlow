@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.76
+
+- Update check and SideStore/AltStore source: on launch the app checks the latest GitHub Release and shows a popup when a newer version is available (open the release page, remind later, or skip that version). Added `altstore.json`, a SideStore/AltStore source, so the app can be installed and updated from SideStore; the release workflow keeps the source version, date, size and notes in sync automatically.
+- アップデート確認とSideStore／AltStoreソースを追加。起動時にGitHub Releasesの最新版を確認し、新しいバージョンがあるときはポップアップを表示します（リリースページを開く／あとで／このバージョンをスキップ）。`altstore.json` を追加したので、SideStoreからインストールとアップデートができます。リリース用ワークフローがソースのバージョン・日付・サイズ・変更内容を自動で同期します。
+
 ## v16.75
 
 - Mac lyrics side panel: the lyrics button in the Mac bottom playback bar now slides in a monochrome lyrics panel at the right edge (Apple Music style) instead of opening the full player. White background in light mode, matching dark background in dark mode, primary text with dimmed non-current lines, synced highlighting with auto-scroll, tap a line to seek, plain lyrics supported, close button in the panel header. iPhone/iPad unchanged.

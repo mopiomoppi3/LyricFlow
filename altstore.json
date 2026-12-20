@@ -1,0 +1,39 @@
+{
+  "name": "LyricFlow",
+  "identifier": "com.lyricflow.source",
+  "subtitle": "LyricFlow公式ソース",
+  "description": "YouTube Musicクライアント「LyricFlow」のSideStore / AltStore用ソースです。ここからインストールとアップデートができます。",
+  "iconURL": "https://raw.githubusercontent.com/mopiomoppi3/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "website": "https://github.com/mopiomoppi3/LyricFlow",
+  "tintColor": "FF2D55",
+  "featuredApps": [
+    "com.lyricflow.app"
+  ],
+  "apps": [
+    {
+      "name": "LyricFlow",
+      "bundleIdentifier": "com.lyricflow.app",
+      "developerName": "mopiomoppi3",
+      "subtitle": "歌詞表示にこだわったYouTube Musicクライアント",
+      "localizedDescription": "LyricFlowは、同期歌詞の表示にこだわったYouTube Musicクライアントです。翻訳、イコライザ、Sing（ボーカル分離）、年間リプレイなどに対応しています。未署名IPAのため、SideStore / AltStoreで自分のApple IDを使って署名・インストールしてください。iOS 17.0以降が必要です。",
+      "iconURL": "https://raw.githubusercontent.com/mopiomoppi3/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "FF2D55",
+      "screenshotURLs": [],
+      "versions": [
+        {
+          "version": "16.76",
+          "date": "2026-12-20T13:44:35+09:00",
+          "localizedDescription": "アップデート確認とSideStore／AltStoreソースを追加しました。起動時に新しいバージョンがあるとポップアップでお知らせします。",
+          "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "size": 14695010,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
