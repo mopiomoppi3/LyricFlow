@@ -30,6 +30,23 @@ struct PlayerView: View {
     /// reads it in its body, so drag writes no longer
     /// re-render the player.
     @Binding var dragOffset: CGFloat
+    /// Drag-to-dismiss bookkeeping. The gesture's first
+    /// translation (the minimumDistance it took to
+    /// recognise) is subtracted so the offset starts at
+    /// 0 instead of jumping by that amount on the first
+    /// frame. While dragging or closing, the heavy
+    /// background/lyrics animations pause (see
+    /// animationsPaused) so the offset tracks the finger
+    /// without frame drops.
+    @State private var dismissDragStart: CGFloat? = nil
+    @State private var isDismissDragging: Bool = false
+    @State private var isClosingPlayer: Bool = false
+    @State private var playerHeight: CGFloat = 0
+    @State private var closeFinishTask: Task<Void, Never>? = nil
+
+    private var animationsPaused: Bool {
+        isDismissDragging || isClosingPlayer
+    }
     @State private var controlsHidden: Bool = false
     /// Whether motion artwork is actually playing, so
     /// the square card can fade out and the video can
@@ -108,7 +125,8 @@ struct PlayerView: View {
                                         state: lyricsState,
                                         player: player,
                                         transparentBackground: true,
-                                        compact: isShortScreen(geo: geo)
+                                        compact: isShortScreen(geo: geo),
+                                        animationsPaused: animationsPaused
                                     ) { time in
                                         player.seek(to: time)
                                     }
@@ -236,6 +254,10 @@ struct PlayerView: View {
                 )
                 }
             }
+            .onAppear { playerHeight = geo.size.height }
+            .onChange(of: geo.size.height) { _, height in
+                playerHeight = height
+            }
         }
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
@@ -321,7 +343,8 @@ struct PlayerView: View {
             dominantColor: player.dominantColor,
             fallbackImage: player.backgroundImage,
             trackId: player.currentTrack?.videoId ?? "",
-            softened: !showLyrics
+            softened: !showLyrics,
+            animationsPaused: animationsPaused
         )
     }
 
@@ -439,7 +462,8 @@ struct PlayerView: View {
                     state: lyricsState,
                     player: player,
                     transparentBackground: true,
-                    focusTopFraction: max((37 + artSide / 2 - 29) / max(geo.size.height - 29, 1), 0)
+                    focusTopFraction: max((37 + artSide / 2 - 29) / max(geo.size.height - 29, 1), 0),
+                    animationsPaused: animationsPaused
                 ) { time in
                     player.seek(to: time)
                 }
@@ -538,7 +562,7 @@ struct PlayerView: View {
         .frame(height: 29)
         .contentShape(Rectangle())
         .onTapGesture {
-            if !showHistory { dismissPlayer() }
+            if !showHistory { closePlayerAnimated() }
         }
         .gesture(dismissDrag)
     }
@@ -581,39 +605,103 @@ struct PlayerView: View {
     /// mid-drag and leave the player stuck halfway (the
     /// v0.74 bug, whose gesture covered the whole player and
     /// fought the seek/volume/scroll gestures). Past the
-    /// threshold (or a flick) the player slides the rest of
-    /// the way out and the cover closes without animation;
-    /// short drags spring firmly back.
+    /// threshold (or a flick) the player springs the rest
+    /// of the way out with the finger's own velocity; short
+    /// drags spring back the same way. The grab handle's
+    /// tap runs the identical close (closePlayerAnimated).
     private var dismissDrag: some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 5)
             .onChanged { value in
-                dragOffset = max(value.translation.height, 0)
+                guard !isClosingPlayer else { return }
+                // The first translation already includes the
+                // 5pt it took to recognise the gesture;
+                // subtracting it makes the offset start at 0
+                // and grow smoothly instead of jumping.
+                if dismissDragStart == nil {
+                    dismissDragStart = value.translation.height
+                    isDismissDragging = true
+                }
+                dragOffset = max(value.translation.height - (dismissDragStart ?? 0), 0)
             }
             .onEnded { value in
-                if value.translation.height > 110 || value.predictedEndTranslation.height > 240 {
-                    // Ease OUT, never ease-in: an ease-in
-                    // starts at zero velocity, so the player
-                    // visibly catches/hesitates at the
-                    // release point before accelerating away
-                    // (the user's screen recording). Ease-out
-                    // continues the flick's momentum.
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        dragOffset = 900
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.31) {
-                        var transaction = Transaction()
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            dismissPlayer()
-                        }
-                        dragOffset = 0
-                    }
+                let start = dismissDragStart ?? 0
+                dismissDragStart = nil
+                isDismissDragging = false
+                guard !isClosingPlayer else { return }
+                let travelled = max(value.translation.height - start, 0)
+                // Release velocity from the predicted end:
+                // predictedEndTranslation is where the drag
+                // would coast to, so the gap over the
+                // system's prediction window approximates
+                // the finger's speed in points per second.
+                let velocity = (value.predictedEndTranslation.height
+                                - value.translation.height) / 0.35
+                if travelled > 110 || value.predictedEndTranslation.height - start > 240 {
+                    closePlayerAnimated(initialVelocity: velocity)
                 } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    // Spring back, carrying the release
+                    // velocity so an upward flick does not
+                    // hesitate before returning.
+                    let distance = max(dragOffset, 1)
+                    withAnimation(.interpolatingSpring(
+                        stiffness: 260, damping: 30,
+                        initialVelocity: -velocity / distance)) {
                         dragOffset = 0
                     }
                 }
             }
+    }
+
+    /// The one close path, shared by the swipe and the
+    /// grab handle's tap: spring the overlay down by the
+    /// measured player height (not a fixed guess), seeded
+    /// with the release velocity, then remove the overlay
+    /// with animations disabled once it is fully below
+    /// the screen, so the tab interface behind is never
+    /// composited against a half-removed player.
+    private func closePlayerAnimated(initialVelocity: CGFloat = 0) {
+        guard !isClosingPlayer else { return }
+        isClosingPlayer = true
+        isDismissDragging = false
+        dismissDragStart = nil
+        let target = playerHeight > 0
+            ? playerHeight
+            : max(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
+        let remaining = max(target - dragOffset, 1)
+        // interpolatingSpring's initialVelocity is in
+        // units of the animated value's total travel per
+        // second, so normalise the finger speed by the
+        // distance left to cover.
+        let normalised = min(max(initialVelocity / remaining, 0), 12)
+        // A critically-damped-ish spring: fast enough to
+        // feel like the flick continues, no bounce back
+        // into view at the end.
+        let animation = Animation.interpolatingSpring(
+            stiffness: 170, damping: 27,
+            initialVelocity: normalised)
+        withAnimation(animation) {
+            dragOffset = target
+        }
+        // Wait for the spring to settle rather than a
+        // fixed delay: the duration scales with how far
+        // is left and how hard it was flicked. The
+        // overlay is only removed once it is below the
+        // screen, and the offset reset happens in the
+        // same animation-disabled transaction, so it can
+        // never flash back into place.
+        let settle = min(max(0.42 - Double(normalised) * 0.02, 0.22), 0.5)
+        closeFinishTask?.cancel()
+        closeFinishTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(settle))
+            guard !Task.isCancelled else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                dismissPlayer()
+                dragOffset = 0
+            }
+            isClosingPlayer = false
+        }
     }
 
     // MARK: - Artwork mode
@@ -3281,6 +3369,13 @@ struct PlayerBackgroundView: View {
     /// Outside lyrics mode the background is blurred
     /// further (the user's request, 2026-12-12).
     var softened: Bool
+    /// While the player is being dragged closed (or
+    /// closing), the pool drift and the audio-level
+    /// breathing pause so the offset animation gets the
+    /// frame budget. Colours and blur stay exactly as
+    /// they are; only the motion stops.
+    var animationsPaused: Bool = false
+    @State private var frozenAudioLevel: CGFloat = 0
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
@@ -3359,7 +3454,7 @@ struct PlayerBackgroundView: View {
                 endPoint: .bottom
             )
             if !palette.isEmpty && !softened {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
                         ZStack {
@@ -3370,10 +3465,10 @@ struct PlayerBackgroundView: View {
                             }
                         }
                     }
-                    .scaleEffect(1.0 + clock.audioLevel * (softened ? 0 : 0.05))
+                    .scaleEffect(1.0 + (animationsPaused ? frozenAudioLevel : clock.audioLevel) * (softened ? 0 : 0.05))
                 }
                 .blur(radius: softened ? 40 : 0)
-                .animation(.easeInOut(duration: 0.5), value: softened)
+                .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
             } else if !softened, let fallbackImage {
@@ -3406,8 +3501,11 @@ struct PlayerBackgroundView: View {
         // (A no-op onChange writing @State at audio
         // level rate used to invalidate the whole
         // background up to 20x/sec; removed.)
-        .animation(.easeInOut(duration: 0.6), value: dominantColor)
-        .animation(.easeInOut(duration: 0.6), value: trackId)
+        .animation(animationsPaused ? nil : .easeInOut(duration: 0.6), value: dominantColor)
+        .animation(animationsPaused ? nil : .easeInOut(duration: 0.6), value: trackId)
+        .onChange(of: animationsPaused) { _, paused in
+            if paused { frozenAudioLevel = clock.audioLevel }
+        }
     }
 
     private func poolView(_ pool: Pool, in size: CGSize, at t: Double) -> some View {

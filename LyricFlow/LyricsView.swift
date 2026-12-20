@@ -20,6 +20,10 @@ struct LyricsView: View {
     /// gets its own reserved row so it cannot sit on
     /// top of a lyric line. Taller screens unchanged.
     var compact: Bool = false
+    /// True while the player is being dragged closed:
+    /// the follow/blur/scale animations pause (the
+    /// current-line judgement itself keeps running).
+    var animationsPaused: Bool = false
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -222,7 +226,8 @@ struct LyricsView: View {
             onSeek: onSeek,
             timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset,
             focusTopFraction: focusTopFraction,
-            trackId: track?.videoId ?? ""
+            trackId: track?.videoId ?? "",
+            animationsPaused: animationsPaused
         )
         .equatable()
         .id(track?.videoId ?? "")
@@ -1008,6 +1013,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// The current track's id, for looking up its
     /// hand-written translations.
     var trackId: String = ""
+    var animationsPaused: Bool = false
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
@@ -1019,6 +1025,7 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.durationSeconds == rhs.durationSeconds
             && lhs.timingOffset == rhs.timingOffset
             && lhs.trackId == rhs.trackId
+            && lhs.animationsPaused == rhs.animationsPaused
             && lhs.player === rhs.player
     }
 
@@ -1424,6 +1431,13 @@ struct SyncedLyricsScroller: View, Equatable {
         .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.84)
     }
 
+    /// The follow easing, or nil while the player is
+    /// being dragged closed: blur/opacity/scale then
+    /// hold still instead of animating under the drag.
+    private var followAnimation: Animation? {
+        animationsPaused ? nil : .easeInOut(duration: 0.3)
+    }
+
     private var focusSlotHeight: CGFloat {
         let weight: UIFont.Weight
         switch fontWeightName {
@@ -1505,6 +1519,24 @@ struct SyncedLyricsScroller: View, Equatable {
                 }
                 .onChange(of: followPos) { oldValue, newValue in
                     guard !interacting, flow.indices.contains(newValue) else { return }
+                    if animationsPaused {
+                        // Dragging the player closed: land on
+                        // the new line instantly, no cascade
+                        // or dots choreography competing with
+                        // the offset animation. The follow
+                        // itself (which line is current)
+                        // keeps tracking the clock.
+                        finishCascade(proxy: proxy, flow: flow)
+                        dotsExitTask?.cancel()
+                        dotsExitPos = nil
+                        dotsExitProgress = 0
+                        dotsShift = 0
+                        dotsShiftIndex = nil
+                        if !flow[newValue].isCredits {
+                            proxy.scrollTo(flow[newValue].id, anchor: .top)
+                        }
+                        return
+                    }
                     if abs(newValue - oldValue) <= 2 {
                         // Settle any cascade still in
                         // flight, then start the new one.
@@ -1731,7 +1763,7 @@ struct SyncedLyricsScroller: View, Equatable {
             .foregroundStyle(Color.white)
             .opacity(baseOpacity)
             .blur(radius: blurRadius)
-            .animation(.easeInOut(duration: 0.3), value: followPos)
+            .animation(followAnimation, value: followPos)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1862,14 +1894,14 @@ struct SyncedLyricsScroller: View, Equatable {
                     // some lines: the short, fast
                     // ones where the front outruns
                     // the 0.45s fade).
-                    .animation(isCurrent ? .linear(duration: 0.01) : .easeInOut(duration: cascadeActive ? 0.15 : 0.45), value: isCurrent)
+                    .animation(animationsPaused ? nil : (isCurrent ? .linear(duration: 0.01) : .easeInOut(duration: cascadeActive ? 0.15 : 0.45)), value: isCurrent)
             }
         }
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
-        .animation(.easeInOut(duration: 0.3), value: followPos)
+        .animation(followAnimation, value: followPos)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Always reserve the translation row height so
         // toggling translation does not shift the focus.
@@ -1891,7 +1923,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // timing (the user's request,
                 // 2026-12-20): same animation, same
                 // trigger as the base line above.
-                .animation(.easeInOut(duration: 0.3), value: followPos)
+                .animation(followAnimation, value: followPos)
                 .frame(height: translationRowHeight(for: line, contentWidth: contentWidth), alignment: .topLeading)
         })
     }
