@@ -2679,6 +2679,10 @@ struct ManualTranslationEditorView: View {
     @ObservedObject private var store = ManualTranslationStore.shared
     @ObservedObject private var translationStore = TranslationStore.shared
     @State private var drafts: [String: String]
+    /// Text set aside while a line is marked blank,
+    /// so unmarking it in the same visit restores
+    /// what was there instead of losing it.
+    @State private var rememberedText: [String: String] = [:]
     @State private var confirmDeleteAll = false
     @State private var showBulkPaste = false
     @FocusState private var focusedLine: Int?
@@ -2702,16 +2706,24 @@ struct ManualTranslationEditorView: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(line.text)
-                        TextField(placeholder(for: line), text: binding(for: line.text), axis: .vertical)
-                            .lineLimit(1...5)
-                            .focused($focusedLine, equals: offset)
+                        if store.isBlank(videoId: track.videoId, lineText: line.text) {
+                            Text("この行の和訳は表示されません。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            TextField(placeholder(for: line), text: binding(for: line.text), axis: .vertical)
+                                .lineLimit(1...5)
+                                .focused($focusedLine, equals: offset)
+                        }
+                        Toggle("この行は和訳を表示しない", isOn: blankBinding(for: line.text))
+                            .font(.subheadline)
                     }
                     .padding(.vertical, 2)
                 }
             } header: {
                 Text(track.title)
             } footer: {
-                Text("空欄の行は自動翻訳が表示されます。同じ歌詞行の繰り返しは、同じ和訳を共有します。入力した和訳は自動で保存されます。")
+                Text("空欄の行は自動翻訳が表示されます。「この行は和訳を表示しない」をオンにすると、自動翻訳も表示されません（公式和訳で前の行と1行にまとめられている場合などにご利用ください）。同じ歌詞行の繰り返しは、同じ和訳と空白指定を共有します。入力した和訳は自動で保存されます。")
             }
             if store.count(videoId: track.videoId) > 0 {
                 Section {
@@ -2731,7 +2743,7 @@ struct ManualTranslationEditorView: View {
             }
         }
         .sheet(isPresented: $showBulkPaste) {
-            ManualTranslationBulkPasteView(track: track, lines: lines, existing: drafts) { applied in
+            ManualTranslationBulkPasteView(track: track, lines: lines, existing: store.entries[track.videoId] ?? [:]) { applied in
                 for (key, text) in applied {
                     drafts[key] = text
                 }
@@ -2753,6 +2765,35 @@ struct ManualTranslationEditorView: View {
             return automatic
         }
         return "和訳を入力"
+    }
+
+    /// The blank mark for one line. Turning it on
+    /// stores an explicit blank (no translation at
+    /// all, automatic included); turning it off
+    /// restores the text set aside in this visit, or
+    /// clears the mark so the automatic translation
+    /// shows again.
+    private func blankBinding(for lineText: String) -> Binding<Bool> {
+        let key = ManualTranslationStore.lineKey(lineText)
+        return Binding(
+            get: { store.isBlank(videoId: track.videoId, lineText: lineText) },
+            set: { blank in
+                if blank {
+                    rememberedText[key] = drafts[key] ?? ""
+                    drafts[key] = ""
+                    store.setBlank(true, videoId: track.videoId, lineText: lineText)
+                } else {
+                    let restored = rememberedText[key] ?? ""
+                    rememberedText.removeValue(forKey: key)
+                    drafts[key] = restored
+                    if restored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        store.setBlank(false, videoId: track.videoId, lineText: lineText)
+                    } else {
+                        store.set(restored, videoId: track.videoId, lineText: lineText)
+                    }
+                }
+            }
+        )
     }
 
     private func binding(for lineText: String) -> Binding<String> {
@@ -2778,6 +2819,11 @@ struct ManualTranslationEditorView: View {
 /// cancelling changes nothing. Repeated lyric lines
 /// share one translation, so the first assignment
 /// for a repeated line wins and the preview says so.
+/// A line the official translation joins into the
+/// previous one can be merged away in the preview:
+/// it takes no pasted line, the assignments after
+/// it shift up, and it is saved as an explicit
+/// blank (the user's follow-up, 2026-12-20).
 struct ManualTranslationBulkPasteView: View {
     var track: Track
     var lines: [(index: Int?, text: String)]
@@ -2790,6 +2836,13 @@ struct ManualTranslationBulkPasteView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var pastedText = ""
+    /// Line keys merged into the previous line: they
+    /// take no pasted line (the assignments after
+    /// them shift up) and are saved as explicit
+    /// blanks. Keyed by line text like the
+    /// translations themselves, so every occurrence
+    /// of a repeated line merges together.
+    @State private var mergedKeys: Set<String> = []
 
     /// The pasted lines that count: non-blank, trimmed.
     private var pastedLines: [String] {
@@ -2799,14 +2852,42 @@ struct ManualTranslationBulkPasteView: View {
             .filter { !$0.isEmpty }
     }
 
+    /// The pasted line dealt to each lyric line, by
+    /// offset; nil where the paste runs out. Merged
+    /// lines take no pasted line, so everything after
+    /// them shifts up by one.
+    private var dealtByOffset: [Int: String] {
+        var result: [Int: String] = [:]
+        var pointer = 0
+        for (offset, line) in lines.enumerated() {
+            let key = ManualTranslationStore.lineKey(line.text)
+            if mergedKeys.contains(key) { continue }
+            if pointer < pastedLines.count {
+                result[offset] = pastedLines[pointer]
+                pointer += 1
+            }
+        }
+        return result
+    }
+
+    /// How many lyric lines are merged away.
+    private var mergedCount: Int {
+        lines.filter { mergedKeys.contains(ManualTranslationStore.lineKey($0.text)) }.count
+    }
+
     /// Line key -> translation to save. The first
-    /// assignment for a repeated lyric line wins.
+    /// assignment for a repeated lyric line wins;
+    /// merged lines save as explicit blanks.
     private var assignments: [String: String] {
         var result: [String: String] = [:]
-        for (offset, line) in lines.enumerated() where offset < pastedLines.count {
+        for key in mergedKeys {
+            result[key] = ""
+        }
+        for (offset, line) in lines.enumerated() {
+            guard let dealt = dealtByOffset[offset] else { continue }
             let key = ManualTranslationStore.lineKey(line.text)
             if result[key] == nil {
-                result[key] = pastedLines[offset]
+                result[key] = dealt
             }
         }
         return result
@@ -2826,11 +2907,14 @@ struct ManualTranslationBulkPasteView: View {
                 Section {
                     LabeledContent("歌詞", value: "\(lines.count)行")
                     LabeledContent("貼り付け", value: "\(pastedLines.count)行")
-                    if pastedLines.count > lines.count {
-                        Text("貼り付けのほうが\(pastedLines.count - lines.count)行多いため、多い分は入りません。")
+                    if mergedCount > 0 {
+                        LabeledContent("前の行とまとめる", value: "\(mergedCount)行")
+                    }
+                    if pastedLines.count > lines.count - mergedCount {
+                        Text("貼り付けのほうが\(pastedLines.count - (lines.count - mergedCount))行多いため、多い分は入りません。")
                             .foregroundStyle(.secondary)
-                    } else if pastedLines.count < lines.count {
-                        Text("貼り付けのほうが\(lines.count - pastedLines.count)行少ないため、足りない行は今のままになります。")
+                    } else if pastedLines.count < lines.count - mergedCount {
+                        Text("貼り付けのほうが\((lines.count - mergedCount) - pastedLines.count)行少ないため、足りない行は今のままになります。")
                             .foregroundStyle(.secondary)
                     } else if !pastedLines.isEmpty {
                         Text("行数が合っています。")
@@ -2847,7 +2931,7 @@ struct ManualTranslationBulkPasteView: View {
                     } header: {
                         Text("プレビュー")
                     } footer: {
-                        Text("割り当てられた行だけが上書きされ、割り当てられなかった行は今のままになります。")
+                        Text("公式和訳で前の行と1行にまとめられている行は、「前の行とまとめる」を押してください。その行には和訳が割り当てられず、以降の割り当てが繰り上がります。もう一度押すと戻ります。同じ歌詞行の繰り返しは、まとめる指定も共有します。割り当てられた行とまとめた行だけが上書きされ、それ以外の行は今のままになります。")
                     }
                 }
             }
@@ -2875,23 +2959,41 @@ struct ManualTranslationBulkPasteView: View {
 
     private func previewRow(offset: Int, line: (index: Int?, text: String)) -> some View {
         let key = ManualTranslationStore.lineKey(line.text)
+        let merged = mergedKeys.contains(key)
         return VStack(alignment: .leading, spacing: 4) {
             Text(line.text)
-            if offset < pastedLines.count, let assigned = assignments[key] {
+            if merged {
+                Text("前の行とまとめるため、この行の和訳は表示されません。")
+                    .foregroundStyle(.secondary)
+            } else if let dealt = dealtByOffset[offset], let assigned = assignments[key] {
                 Text(assigned)
                     .foregroundStyle(.secondary)
-                if pastedLines[offset] != assigned {
+                if dealt != assigned {
                     Text("繰り返し行のため、最初の和訳を共有します。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            } else if let current = existing[key],
-                      !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("今のまま: \(current)")
-                    .foregroundStyle(.secondary)
+            } else if let current = existing[key] {
+                if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("今のまま（和訳を表示しません）")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("今のまま: \(current)")
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 Text("今のまま（自動翻訳）")
                     .foregroundStyle(.secondary)
+            }
+            if offset > 0 || merged {
+                Button(merged ? "まとめるのをやめる" : "前の行とまとめる") {
+                    if merged {
+                        mergedKeys.remove(key)
+                    } else {
+                        mergedKeys.insert(key)
+                    }
+                }
+                .font(.subheadline)
             }
         }
         .padding(.vertical, 2)

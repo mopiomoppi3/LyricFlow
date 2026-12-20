@@ -1252,6 +1252,13 @@ struct SyncedLyricsScroller: View, Equatable {
     /// such as an English-only line), else the
     /// automatic one.
     private func displayedTranslation(for line: LyricLine) -> String? {
+        // A line explicitly marked blank (its
+        // translation merged into the previous line)
+        // shows nothing -- not even the automatic
+        // translation.
+        if manualTranslations.isBlank(videoId: trackId, lineText: line.text) {
+            return nil
+        }
         if let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) {
             return manual
         }
@@ -1268,6 +1275,11 @@ struct SyncedLyricsScroller: View, Equatable {
     /// as its text needs at the translation size.
     private func translationRowHeight(for line: LyricLine, contentWidth: CGFloat) -> CGFloat {
         guard showTranslation else { return 0 }
+        // A blank-marked line takes no translation
+        // row at all.
+        if manualTranslations.isBlank(videoId: trackId, lineText: line.text) {
+            return 0
+        }
         let singleRow = CGFloat(fontSize) * CGFloat(translationScale + 0.15)
         guard let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) else {
             return needsTranslationText(line.text) ? singleRow : 0
@@ -1873,6 +1885,13 @@ struct SyncedLyricsScroller: View, Equatable {
                 .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && (manual != nil || translated != line.text) ? baseOpacity : 0)
                 .blur(radius: blurRadius)
+                // The faint highlight on the current
+                // line's translation brightens and
+                // dims on exactly the lyric line's
+                // timing (the user's request,
+                // 2026-12-20): same animation, same
+                // trigger as the base line above.
+                .animation(.easeInOut(duration: 0.3), value: followPos)
                 .frame(height: translationRowHeight(for: line, contentWidth: contentWidth), alignment: .topLeading)
         })
     }
@@ -2783,7 +2802,13 @@ final class TranslationStore: ObservableObject {
 /// Lines are keyed by their text (whitespace
 /// collapsed), so a repeated chorus line shares one
 /// translation, and a provider change that keeps the
-/// same line text keeps its translation too. Stored
+/// same line text keeps its translation too. An
+/// empty-string entry is an explicit blank: the line
+/// shows no translation at all (its translation is
+/// merged into the previous line, as official
+/// translations often join two lyric lines into
+/// one), while a missing key means the automatic
+/// translation shows. Stored
 /// as JSON in Documents, written atomically like the
 /// library file and the Gemini break cache.
 final class ManualTranslationStore: ObservableObject {
@@ -2817,6 +2842,38 @@ final class ManualTranslationStore: ObservableObject {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Whether the line is explicitly marked blank:
+    /// an entry exists but is empty, so no translation
+    /// (automatic included) is shown for it. A missing
+    /// entry is not blank -- the automatic translation
+    /// shows there.
+    func isBlank(videoId: String, lineText: String) -> Bool {
+        guard !videoId.isEmpty,
+              let stored = entries[videoId]?[Self.lineKey(lineText)] else { return false }
+        return stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Marks a line blank (stored as an empty string)
+    /// or clears the mark, which removes the entry so
+    /// the automatic translation shows again.
+    func setBlank(_ blank: Bool, videoId: String, lineText: String) {
+        guard !videoId.isEmpty else { return }
+        let key = Self.lineKey(lineText)
+        guard !key.isEmpty else { return }
+        var trackEntries = entries[videoId] ?? [:]
+        if blank {
+            trackEntries[key] = ""
+        } else {
+            trackEntries.removeValue(forKey: key)
+        }
+        if trackEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = trackEntries
+        }
+        persist()
+    }
+
     func count(videoId: String) -> Int {
         entries[videoId]?.count ?? 0
     }
@@ -2845,7 +2902,9 @@ final class ManualTranslationStore: ObservableObject {
     /// Applies a batch of line translations at once
     /// (the paste-in editor). Only the lines handed
     /// in are overwritten; every other saved line for
-    /// the track stays as it was.
+    /// the track stays as it was. An empty text is
+    /// stored as an explicit blank (the line merged
+    /// into the previous one), not a removal.
     func setMany(_ translations: [(lineText: String, text: String)], videoId: String) {
         guard !videoId.isEmpty, !translations.isEmpty else { return }
         var trackEntries = entries[videoId] ?? [:]
@@ -2853,11 +2912,7 @@ final class ManualTranslationStore: ObservableObject {
             let key = Self.lineKey(item.lineText)
             guard !key.isEmpty else { continue }
             let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty {
-                trackEntries.removeValue(forKey: key)
-            } else {
-                trackEntries[key] = trimmed
-            }
+            trackEntries[key] = trimmed
         }
         if trackEntries.isEmpty {
             entries.removeValue(forKey: videoId)
