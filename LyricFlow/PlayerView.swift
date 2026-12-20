@@ -1316,6 +1316,18 @@ struct PlayerView: View {
                                 .font(.system(size: 20, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
+                            // Keep the bubble's outline visible
+                            // in the active state too: with only
+                            // the filled glyph cut out, the
+                            // outline the off state has vanished
+                            // and the icon looked a different
+                            // size on/off (the user's point).
+                            // The same outline glyph, same size
+                            // and colour as the off state, drawn
+                            // back over the cut-out.
+                            Image(systemName: "quote.bubble")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.8))
                         }
                         .compositingGroup()
                     } else {

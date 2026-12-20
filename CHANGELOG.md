@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.92
+
+- The lyrics button's bubble outline no longer disappears in lyrics mode. The active state cut the filled glyph out of the pale disc, which erased the outline the off state has and made the icon look a different size on/off; the same outline glyph (same 20pt, same colour as the off state) is now drawn back over the cut-out. Disc, position and the other buttons are unchanged.
+- 歌詞モードでも歌詞ボタンの吹き出しの外枠が消えないようにした。オン時は塗りのグリフを円から切り抜いていたため、オフ時にある外枠が消えてアイコンの大きさが違って見えていた。オフ時と同じ輪郭グリフ（同じ20pt・同じ色）を切り抜きの上に描き戻した。円・位置・他のボタンはそのまま。
+
 ## v16.91
 
 - Reverted the bottom three player buttons' 3pt enlargement from v16.89 at the user's request: lyrics/list/AirPlay back to 20pt, the lyrics active glyph back to 20pt (still exactly the off size), the list active glyph back to 16pt, active discs back to 34pt, AirPods back to 24pt, headphones back to 22pt, Bluetooth glyph back to 26x20. The weaker star glow and the more saturated background from v16.89 stay.
