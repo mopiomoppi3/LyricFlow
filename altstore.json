@@ -21,6 +21,14 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "17.06",
+          "date": "2026-12-20T16:01:23Z",
+          "localizedDescription": "LyricFlow v17.06",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v17.06/LyricFlow-v17.06.ipa",
+          "size": 14873517,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "17.05",
           "date": "2026-12-20T15:36:16Z",
           "localizedDescription": "LyricFlow v17.05",
