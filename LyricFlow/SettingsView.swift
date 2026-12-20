@@ -1077,6 +1077,9 @@ private struct EqualizerView: View {
         .alert("プリセットを保存", isPresented: $showSavePreset) {
             TextField("名前", text: $newPresetName)
             Button("保存") {
+                // Reload first: never overwrite presets
+                // saved since this view's state was made.
+                customPresets = CustomEQPreset.load()
                 let name = newPresetName.trimmingCharacters(in: .whitespaces)
                 customPresets.append(CustomEQPreset(
                     name: name.isEmpty ? "カスタム" : name,
@@ -1089,6 +1092,7 @@ private struct EqualizerView: View {
         }
         .navigationTitle("イコライザ")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { customPresets = CustomEQPreset.load() }
     }
 
     private var curveView: some View {
@@ -1334,16 +1338,91 @@ struct CustomEQPreset: Codable, Identifiable {
     var bassBoost: Double
     var preamp: Double
 
-    static func load() -> [CustomEQPreset] {
-        guard let data = UserDefaults.standard.data(forKey: "customEQPresets"),
-              let presets = try? JSONDecoder().decode([CustomEQPreset].self, from: data)
+    private enum CodingKeys: String, CodingKey {
+        case id, name, bands, bassBoost, preamp
+    }
+
+    /// Tolerant decoding: presets saved by older
+    /// builds may lack newer fields (bassBoost /
+    /// preamp / id). The synthesized decoder failed
+    /// the WHOLE array on one such preset, so every
+    /// custom preset looked deleted after an update,
+    /// and saving a new one then overwrote the old
+    /// data for good.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "カスタム"
+        bands = try c.decodeIfPresent([Double].self, forKey: .bands) ?? []
+        bassBoost = try c.decodeIfPresent(Double.self, forKey: .bassBoost) ?? 0
+        preamp = try c.decodeIfPresent(Double.self, forKey: .preamp) ?? 0
+    }
+
+    init(name: String, bands: [Double], bassBoost: Double, preamp: Double) {
+        self.name = name
+        self.bands = bands
+        self.bassBoost = bassBoost
+        self.preamp = preamp
+    }
+
+    /// Presets live in BOTH UserDefaults and a file
+    /// in Application Support, written atomically on
+    /// every save. Either copy alone is enough to
+    /// recover; load merges both so neither an
+    /// update nor a defaults reset can silently
+    /// drop a preset the other copy still has.
+    private static var fileURL: URL? {
+        guard let dir = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return dir.appendingPathComponent("LyricFlow/custom-eq-presets.json")
+    }
+
+    private static func decode(_ data: Data?) -> [CustomEQPreset] {
+        guard let data,
+              let presets = try? JSONDecoder().decode(
+                [CustomEQPreset].self, from: data)
         else { return [] }
         return presets
     }
 
+    static func load() -> [CustomEQPreset] {
+        let fromDefaults = decode(
+            UserDefaults.standard.data(forKey: "customEQPresets"))
+        var fromFile: [CustomEQPreset] = []
+        if let url = fileURL, let data = try? Data(contentsOf: url) {
+            fromFile = decode(data)
+        }
+        var merged = fromFile
+        for preset in fromDefaults
+        where !merged.contains(where: {
+            $0.id == preset.id
+                || ($0.name == preset.name && $0.bands == preset.bands
+                    && $0.bassBoost == preset.bassBoost
+                    && $0.preamp == preset.preamp)
+        }) {
+            merged.append(preset)
+        }
+        // Heal whichever copy was missing/stale.
+        if merged.count != fromFile.count
+            || merged.count != fromDefaults.count {
+            save(merged)
+        }
+        return merged
+    }
+
     static func save(_ presets: [CustomEQPreset]) {
-        if let data = try? JSONEncoder().encode(presets) {
-            UserDefaults.standard.set(data, forKey: "customEQPresets")
+        guard let data = try? JSONEncoder().encode(presets) else { return }
+        UserDefaults.standard.set(data, forKey: "customEQPresets")
+        // Flush now: an update/reinstall right after
+        // saving must not lose the preset to the
+        // defaults daemon's lazy write.
+        UserDefaults.standard.synchronize()
+        if let url = fileURL {
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
         }
     }
 }

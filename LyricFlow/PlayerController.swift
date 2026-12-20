@@ -32,6 +32,53 @@ final class PlaybackClock: ObservableObject {
     }
 }
 
+/// Live EQ settings for the realtime tap. The tap
+/// used to re-read UserDefaults only every 256
+/// buffers, so a slider/preset change took seconds
+/// to become audible (256 x ~1024 frames at 44.1 kHz
+/// is about 6 s). Now any defaults change refreshes
+/// this snapshot immediately and the tap picks it up
+/// on the very next buffer, recomputing coefficients
+/// only when the version actually changed.
+enum EQShared {
+    private static let lock = NSLock()
+    private static var gains = [Double](repeating: 0, count: 10)
+    private static var preampDb = 0.0
+    private static var spatial = false
+    private static var version = 0
+
+    static func refreshFromDefaults() {
+        let defaults = UserDefaults.standard
+        var newGains = (0..<10).map { defaults.double(forKey: "eqBand\($0)") }
+        let bassBoost = defaults.double(forKey: "bassBoost")
+        newGains[0] += bassBoost
+        newGains[1] += bassBoost * 0.5
+        if defaults.bool(forKey: "hiResAudio") {
+            newGains[8] += 2; newGains[9] += 4
+        }
+        let newPreamp = defaults.double(forKey: "eqPreamp")
+        let newSpatial = defaults.bool(forKey: "spatialAudio")
+        lock.lock(); defer { lock.unlock() }
+        guard newGains != gains || newPreamp != preampDb
+                || newSpatial != spatial else { return }
+        gains = newGains
+        preampDb = newPreamp
+        spatial = newSpatial
+        version += 1
+    }
+
+    /// Snapshot only when newer than `knownVersion`;
+    /// nil (keep cached coefficients) otherwise. Uses
+    /// try-lock so the audio thread never waits.
+    static func snapshot(after knownVersion: Int)
+        -> (version: Int, gains: [Double], preampDb: Double, spatial: Bool)? {
+        guard lock.try() else { return nil }
+        defer { lock.unlock() }
+        guard version != knownVersion else { return nil }
+        return (version, gains, preampDb, spatial)
+    }
+}
+
 /// Shared cell the audio tap writes RMS into and the
 /// periodic observer reads.
 final class AudioLevelBox {
@@ -116,12 +163,12 @@ final class AudioLevelBox {
     /// Previous stem samples for slew limiting.
     var singPrevStemL: Double = 0
     var singPrevStemR: Double = 0
-    /// Cached EQ chain for the realtime tap: reading
-    /// UserDefaults and rebuilding gain/coeff arrays
-    /// on every audio buffer allocated on the audio
-    /// thread (worse under low-power throttling).
-    /// Refreshed every 256 buffers instead.
+    /// Cached EQ chain for the realtime tap,
+    /// rebuilt only when EQShared's version changes
+    /// (checked every buffer, so changes are audible
+    /// within one buffer instead of after 256).
     var tapBufferCount = 0
+    var cachedEQVersion = -1
     var cachedCoeffs: [[Double]] = Array(
         repeating: [1, 0, 0, 0, 0], count: 10)
     var cachedOutputGain = 1.0
@@ -344,6 +391,12 @@ final class PlayerController: ObservableObject {
     private var lastTickSeconds: Double?
 
     init() {
+        EQShared.refreshFromDefaults()
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil, queue: nil) { _ in
+            EQShared.refreshFromDefaults()
+        }
         setupAudioSession()
         volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
             Task { @MainActor in self?.outputVolume = Double(session.outputVolume) }
@@ -863,6 +916,7 @@ final class PlayerController: ObservableObject {
                 box.lowpassState = [0, 0]
                 box.limiterEnvelope = 0
                 box.tapBufferCount = 0
+                box.cachedEQVersion = -1
                 box.singSmoothedLevel = Double(SingShared.level)
                 box.singAIBlend = 0
                 box.fallbackMidLowpass = 0
@@ -1237,18 +1291,10 @@ final class PlayerController: ObservableObject {
                 // 5-band peaking EQ from Settings
                 // (gains in dB, keys eqBand0...eqBand4).
                 box.tapBufferCount += 1
-                if box.tapBufferCount % 256 == 1 {
-                    let defaults = UserDefaults.standard
-                    var gains = (0..<10).map {
-                        defaults.double(forKey: "eqBand\($0)")
-                    }
-                    let bassBoost = defaults.double(forKey: "bassBoost")
-                    gains[0] += bassBoost
-                    gains[1] += bassBoost * 0.5
-                    if defaults.bool(forKey: "hiResAudio") {
-                        gains[8] += 2; gains[9] += 4
-                    }
-                    let preampDb = defaults.double(forKey: "eqPreamp")
+                if let eq = EQShared.snapshot(after: box.cachedEQVersion) {
+                    box.cachedEQVersion = eq.version
+                    let gains = eq.gains
+                    let preampDb = eq.preampDb
                     let maxBoost = max(0, gains.max() ?? 0)
                     var overlap = 0.0
                     for band in 0..<9 {
@@ -1256,7 +1302,7 @@ final class PlayerController: ObservableObject {
                     }
                     let headroom = maxBoost > 0 ? maxBoost * 0.7 + min(4.5, max(3.0, overlap)) : 0
                     box.cachedOutputGain = pow(10.0, (preampDb - headroom) / 20.0)
-                    box.cachedSpatial = defaults.bool(forKey: "spatialAudio")
+                    box.cachedSpatial = eq.spatial
                     let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
                     var coeffs: [[Double]] = []
                     for band in 0..<10 {

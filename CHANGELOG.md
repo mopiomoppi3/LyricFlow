@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.81
+
+- EQ custom presets no longer vanish after an update, and EQ changes apply immediately. Presets saved by older builds could lack newer fields, which made the whole preset list fail to decode (and saving a new preset then overwrote the old ones); decoding is now tolerant per-field, presets are stored in both UserDefaults (flushed on save) and an atomically-written Application Support file, and load merges/heals both copies. The audio tap re-read EQ settings only every 256 buffers (seconds of delay); a defaults-change observer now refreshes a shared snapshot and the tap applies it on the next buffer.
+- イコライザのカスタムプリセットがアップデートで消える問題と、EQの反映が遅い問題を修正。古い版で保存したプリセットには新しい項目が無く、プリセット一覧全体の読み込みに失敗していた（その状態で新しいプリセットを保存すると古いものが上書きで消えていた）。項目ごとに欠けても読めるようにし、保存先はUserDefaults（保存時に即時書き込み）とApplication Support内のファイル（アトミック書き込み）の両方にして、読み込み時に両方を統合・修復するようにした。EQ設定は今まで256バッファごとにしか読み直しておらず数秒遅れていたが、設定変更の通知で即座に共有スナップショットを更新し、次のバッファから反映されるようにした。
+
 ## v16.80
 
 - The favourite star in the player now glows very slightly like Apple Music's, via a soft white shadow; size, position and the lyrics-header star are unchanged.
