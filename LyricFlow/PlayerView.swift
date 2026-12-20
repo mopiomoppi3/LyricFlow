@@ -237,6 +237,15 @@ struct PlayerView: View {
         .task(id: "\(player.currentTrack?.videoId ?? "")#\(lyricsPrefs.provider(for: player.currentTrack?.videoId ?? "") ?? "")") {
             await loadLyrics()
         }
+        .alert("Singはベータ版です", isPresented: $showSingBetaNotice) {
+            Button("Singを使う") {
+                singBetaNoticeShown = true
+                toggleSing()
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("Singは開発中のベータ機能です。曲によってはボーカルが残ったり、音質が変わったり、簡易モードになったりすることがあります。最初に使うときはモデルのダウンロードとボーカルの分離に少し時間がかかります。")
+        }
         .alert("新規プレイリスト", isPresented: $showCreatePlaylistAlert) {
             TextField("プレイリスト名", text: $newPlaylistName)
             Button("作成") {
@@ -1080,6 +1089,12 @@ struct PlayerView: View {
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @State private var showLyricsMenu = false
     @ObservedObject private var sing = SingController.shared
+    /// Sing is a beta feature: the first time the user
+    /// turns it on, a notice explains that before Sing
+    /// starts. Shown once; cancelling leaves it unseen
+    /// so the next tap explains again.
+    @AppStorage("singBetaNoticeShown") private var singBetaNoticeShown: Bool = false
+    @State private var showSingBetaNotice = false
     @State private var showSingSlider = false
     @State private var singDragStartLevel: Double? = nil
     @State private var singCollapseTask: Task<Void, Never>? = nil
@@ -1132,6 +1147,12 @@ struct PlayerView: View {
     /// still be dragged to taste. Tapping again while
     /// on restores the vocals and collapses.
     private func toggleSing() {
+        // Beta notice before Sing first starts (turning
+        // it off never needs the notice).
+        if !sing.isEnabled && !singBetaNoticeShown {
+            showSingBetaNotice = true
+            return
+        }
         singCollapseTask?.cancel()
         withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
             showSingSlider = true

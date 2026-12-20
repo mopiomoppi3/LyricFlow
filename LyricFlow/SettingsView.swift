@@ -408,7 +408,7 @@ struct SettingsView: View {
         settingsSearch.isEmpty || keywords.localizedCaseInsensitiveContains(settingsSearch)
     }
 
-    private func settingsRow<Destination: View>(icon: String, title: String, subtitle: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+    private func settingsRow<Destination: View>(icon: String, title: String, subtitle: String, beta: Bool = false, @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink {
             destination()
         } label: {
@@ -417,8 +417,22 @@ struct SettingsView: View {
                     .font(.system(size: 22, weight: .regular))
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 16, weight: .semibold))
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.system(size: 16, weight: .semibold))
+                        if beta {
+                            HStack(spacing: 3) {
+                                Image(systemName: "flask.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text("beta")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                        }
+                    }
                     Text(subtitle)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
@@ -505,7 +519,7 @@ struct SettingsView: View {
                     VStack(spacing: 0) {
                         if matches("見た目 アクセントカラー 外観 アイコン") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
-                        if matches("Sing ボーカル モデル 分離 カラオケ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量") { SingSettingsView() } }
+                        if matches("Sing ボーカル モデル 分離 カラオケ beta ベータ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量", beta: true) { SingSettingsView() } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
@@ -650,6 +664,29 @@ private struct SingSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "flask.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("Singはベータ版です")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("beta")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.16), in: Capsule())
+                        }
+                        Text("開発中の機能のため、曲によってはボーカルが残ったり、音質が変わったり、簡易モードになったりすることがあります。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
             Section {
                 HStack {
                     Text("動作モード")

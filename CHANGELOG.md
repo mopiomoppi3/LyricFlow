@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.93
+
+- Sing is now labelled as a beta feature. The Sing row in Settings carries a flask icon and a "beta" badge, and the Sing settings page opens with the same beta notice. The first time Sing is turned on, a popup explains that it is a beta feature (vocals may remain, sound quality may change, simple mode may be used, and the first use downloads a model and takes time to separate) before Sing starts; cancelling does not start Sing and the notice is shown again next time, while accepting shows it only once.
+- Singをベータ機能として表示するようにした。設定のSingの行にフラスコのアイコンと「beta」のバッジを付け、Singの設定ページの先頭にも同じベータ表示を出した。初めてSingをオンにするときは、Singが始まる前にベータ機能であること（ボーカルが残ることや音質が変わること、簡易モードになることがあること、初回はモデルのダウンロードと分離に時間がかかること）を説明するポップアップを出す。キャンセルするとSingは始まらず次回も説明が出て、「Singを使う」を押すと次回からは出ない。
+
 ## v16.92
 
 - The lyrics button's bubble outline no longer disappears in lyrics mode. The active state cut the filled glyph out of the pale disc, which erased the outline the off state has and made the icon look a different size on/off; the same outline glyph (same 20pt, same colour as the off state) is now drawn back over the cut-out. Disc, position and the other buttons are unchanged.
