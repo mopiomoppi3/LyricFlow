@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.85
+
+- Lyrics button icon is now the same visible size on and off, without enlarging the button overall: the filled glyph renders optically smaller than the 24pt outline glyph, so only the glyph inside the disc is set to 28pt. The 40pt disc, 44pt button frame, position and other buttons are unchanged.
+- 歌詞ボタンのアイコンを、ボタン全体は大きくせずにオン／オフで同じ見た目の大きさにした。塗りのグリフは24ptの輪郭グリフより小さく見えるため、円の中のグリフだけ28ptに調整。40ptの円、44ptのボタン枠、位置、他のボタンはそのまま。
+
 ## v16.84
 
 - Reverted the v16.83 lyrics-icon glyph enlargement at the user's request: the active glyph is back to 24pt semibold, with the 40pt disc unchanged.
