@@ -1823,7 +1823,11 @@ final class GeminiLineBreakClient {
     private var cacheFileURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return docs.appendingPathComponent("gemini-line-breaks-v2.json")
+        // v3: the candidate threshold dropped from 14
+        // to 11 characters, so songs cached under v2
+        // (breaks for long lines only) are asked once
+        // more with the wider candidate set.
+        return docs.appendingPathComponent("gemini-line-breaks-v3.json")
     }
 
     private func loadDiskCacheLocked() -> [String: [String: [Int]]] {
@@ -1844,7 +1848,15 @@ final class GeminiLineBreakClient {
     }
 
     private static func isLongJapanese(_ text: String) -> Bool {
-        guard text.count >= 14 else { return false }
+        // 11, not 14: at the default lyric size a row
+        // holds about 11 full-width characters, so
+        // 11-13 character lines already wrap — and
+        // were never sent to Gemini, which read as
+        // "the API key is set but breaks do nothing"
+        // (Yes! 東京, 2026-12-20). 11 is also the
+        // shortest line that can split into the
+        // validated 5...12-character rows.
+        guard text.count >= 11 else { return false }
         return text.unicodeScalars.contains { scalar in
             switch scalar.value {
             case 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xFF66...0xFF9D:
@@ -1870,7 +1882,7 @@ final class GeminiLineBreakClient {
         let joined = lines.map(\.text).joined(separator: "\n")
         let digest = SHA256.hash(data: Data(joined.utf8))
         let hash = digest.map { String(format: "%02x", $0) }.joined()
-        let key = "v2|" + track.videoId + "|" + hash
+        let key = "v3|" + track.videoId + "|" + hash
 
         lock.lock()
         if let hit = loadDiskCacheLocked()[key] {

@@ -2087,7 +2087,14 @@ struct MarqueeText: View {
     /// faster in its outer half, which makes the fade
     /// unmissable on bold glyphs (v2.52).
     private var edgeFadeMask: some View {
-        let fade: CGFloat = 30
+        // Scaled to the viewport: a fixed 30pt at both
+        // ends ate over a third of the lyrics header's
+        // ~163pt title slot, so a long artist name
+        // looked clipped into the star/menu even
+        // though the marquee viewport ends before them
+        // (Yes! 東京, 2026-12-20). Wide viewports keep
+        // the full 30pt fade.
+        let fade: CGFloat = min(30, max(10, width * 0.07))
         let zone = (overflow > 4 && width > 0) ? min(fade / width, 0.5) : 0
         let leftZone = isScrolling ? zone : 0
         return LinearGradient(

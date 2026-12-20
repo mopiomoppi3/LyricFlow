@@ -813,6 +813,22 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
             if valid, rows.count > 1 { return rows }
         }
     }
+    // A line that fits on one row stays one row. The
+    // space-break rule below used to fire regardless,
+    // so a short line with spaces folded at every
+    // space even though it fit whole (Yes! 東京:
+    // ようこそ / ここは / yes 東京 in three rows, and
+    // おのおの / のスタイルで with the particle
+    // stranded at a row start — the user's screenshot,
+    // 2026-12-20). It also made the Gemini breaks look
+    // ignored: the AI branch above only applies when
+    // the line needs to wrap, so the space rule then
+    // decided alone. Measured with the same per-run
+    // weights the row renders with.
+    let fitWidth = max(maxWidth - 6, 1)
+    if mixedLyricAttributed(text, fontSize: fontSize, baseWeightName: weightName).size().width <= fitWidth {
+        return [text]
+    }
     // Space-break rule first (see japaneseSpaceBreak):
     // each side then wraps normally on its own, so a
     // side that is still too wide folds as usual and a
@@ -826,7 +842,11 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
             text: split.after,
             syllables: slicedSyllables(syllables, text: text, range: split.afterStart..<text.count),
             maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
-        return beforeRows + afterRows
+        // The space rows still go through the particle
+        // repair: a space right before の/は/… must not
+        // strand the particle at the next row's start.
+        let font = lyricUIFont(fontSize: fontSize, weightName: lyricWeightName(for: text, base: weightName))
+        return particleFixed(beforeRows + afterRows, font: font, effectiveWidth: fitWidth)
     }
     // The single-font fallback helpers keep the
     // line-level weight (the whole line at the bumped

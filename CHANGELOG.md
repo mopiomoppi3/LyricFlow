@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.77
+
+- Fixed lyric lines folding at every space even when the whole line fits on one row (Yes! 東京 showed ようこそ / ここは / yes 東京 in three rows and おのおの / のスタイルで with the particle stranded at a row start), which also made the Gemini line breaks look ignored. A line that fits now stays one row, space-break rows go through the particle repair, and Gemini is now asked about lines of 11+ characters instead of 14+ (11-13 character lines already wrap at the default size and were never sent; the break cache is v3 so cached songs are asked once more). The title/artist marquee edge fade now scales with its viewport instead of a fixed 30pt at both ends, which ate over a third of the lyrics header's narrow title slot and made a long artist name look clipped into the star/menu.
+- 歌詞が1行に収まるのに空白のたびに折り返していたのを修正（Yes! 東京で「ようこそ / ここは / yes 東京」と3行になったり、「おのおの / のスタイルで」と助詞が行頭に残ったりしていた）。Geminiの改行が効いていないように見えたのもこれが原因。収まる行は1行のままにし、空白で折り返した行にも助詞の修復を通すようにした。Geminiに聞く対象も14文字以上から11文字以上に広げた（11〜13文字の行は標準サイズでも折り返すのに今まで送られていなかった。キャッシュはv3にして、保存済みの曲も一度だけ聞き直す）。曲名／アーティスト名のマーキーの端フェードは固定30ptではなく表示幅に比例させた。歌詞ヘッダーの狭い欄では両端で3分の1以上が消えて、長いアーティスト名が星やメニューに重なって切れているように見えていた。
+
 ## v16.76
 
 - Update check and SideStore/AltStore source: on launch the app checks the latest GitHub Release and shows a popup when a newer version is available (open the release page, remind later, or skip that version). Added `altstore.json`, a SideStore/AltStore source, so the app can be installed and updated from SideStore; the release workflow keeps the source version, date, size and notes in sync automatically.
