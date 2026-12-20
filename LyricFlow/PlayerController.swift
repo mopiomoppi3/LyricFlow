@@ -576,6 +576,70 @@ final class PlayerController: ObservableObject {
         playFromQueue(queue[index + 1])
     }
 
+    /// "Play next" from a song row's menu: the track
+    /// goes right after the current one. A track
+    /// already in the queue is moved there instead of
+    /// duplicated (currentQueueIndex finds a track by
+    /// videoId, so a second copy would confuse every
+    /// queue lookup). The track that is already
+    /// playing is left alone. With nothing playing,
+    /// the track simply starts, as its own queue.
+    /// While shuffling, originalQueue gets the same
+    /// move, so turning shuffle off keeps the track
+    /// next instead of dropping it to the end.
+    func playNextAfterCurrent(_ track: Track, library: LibraryStore) {
+        self.library = library
+        guard let current = currentTrack else {
+            select(track, library: library, queue: [track])
+            return
+        }
+        guard track.videoId != current.videoId else { return }
+        queue.removeAll { $0.videoId == track.videoId }
+        if let index = currentQueueIndex {
+            queue.insert(track, at: index + 1)
+        } else {
+            queue = [current, track]
+        }
+        if shuffleEnabled {
+            originalQueue.removeAll { $0.videoId == track.videoId }
+            if let index = originalQueue.firstIndex(where: { $0.videoId == current.videoId }) {
+                originalQueue.insert(track, at: index + 1)
+            } else {
+                originalQueue.append(track)
+            }
+        }
+    }
+
+    /// "Add to queue" from a song row's menu: the
+    /// track goes to the end of the queue. A track
+    /// already queued is moved to the end rather
+    /// than duplicated, for the same videoId-lookup
+    /// reason as above; the playing track is left
+    /// alone. With nothing playing the track becomes
+    /// a one-song queue without starting playback,
+    /// and with a current track missing from the
+    /// queue the queue is rebuilt as [current, track]
+    /// so the added song really does follow.
+    func addToQueue(_ track: Track, library: LibraryStore) {
+        self.library = library
+        guard let current = currentTrack else {
+            queue = [track]
+            if shuffleEnabled { originalQueue = [track] }
+            return
+        }
+        guard track.videoId != current.videoId else { return }
+        if currentQueueIndex == nil {
+            queue = [current, track]
+        } else {
+            queue.removeAll { $0.videoId == track.videoId }
+            queue.append(track)
+        }
+        if shuffleEnabled {
+            originalQueue.removeAll { $0.videoId == track.videoId }
+            originalQueue.append(track)
+        }
+    }
+
     // MARK: - Shuffle / repeat (the history panel's pills)
 
     func toggleShuffle() {

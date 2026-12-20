@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.99
+
+- Search result song rows now match the artist and album pages: a favourited song shows the small filled star overlaid in the row's left margin instead of a star button at the right edge, and the right edge carries an ellipsis menu with Play Next, Add to Queue, Add to Favourites / Remove from Favourites, and Share Song. Play Next puts the song right after the current one (moving it there if it is already queued, and starting it if nothing is playing); Add to Queue puts it at the end of the queue (again moving rather than duplicating). Both keep the pre-shuffle order in step, so turning shuffle off does not lose the placement. Song rows on every other screen keep the star button, and album/artist rows in search are unchanged.
+- 検索結果の曲行がアーティストページやアルバムページと同じ形になった。お気に入りの曲は右端の星ボタンではなく、行の左マージンに小さい塗り星が表示され、右端には三点リーダーのメニューが付いた。メニューからは「次に再生」「キューに追加」「お気に入りに追加／お気に入りから削除」「曲を共有」ができる。「次に再生」は今の曲の直後に差し込み（既にキューにある曲は重複させず移動し、何も再生していないときはその曲の再生を始める）、「キューに追加」はキューの末尾に入れる（こちらも重複させず移動）。どちらもシャッフル前の順序にも反映されるので、シャッフルを切っても位置が失われない。他の画面の曲行は今まで通り星ボタンで、検索結果のアルバム行・アーティスト行もそのまま。
+
 ## v16.98
 
 - The lyric after the interlude dots no longer jerks midway as it comes in. The dots slot used to start collapsing on its own when the finale ended (0.08s before the next line), and then the scroller's exit collapse restarted the same curve from the top when the line took the focus, so the incoming lyric rose, jerked, and rose again. The slot now stays open until the scroller drives the one collapse at the line's start (with a fallback collapse if the follow flip is held while dragging), and the finishing scroll swap lands as the collapse ends instead of after a still pause. The finale contraction's shape, spacing and timing, and the middle dot's fixed position, are unchanged.

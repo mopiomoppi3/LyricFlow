@@ -3056,7 +3056,7 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(spacing: 0) {
                 if let top = topSong {
-                    SongRow(track: top, queue: results)
+                    SongRow(track: top, queue: results, isSearchResult: true)
                         .padding(.vertical, 5)
                     Divider()
                         .padding(.leading, 64)
@@ -3159,7 +3159,7 @@ struct SearchView: View {
     private func resultsList(_ tracks: [Track]) -> some View {
         VStack(spacing: 0) {
             ForEach(tracks) { track in
-                SongRow(track: track, queue: tracks)
+                SongRow(track: track, queue: tracks, isSearchResult: true)
                     .padding(.vertical, 5)
                 Divider()
                     .padding(.leading, 64)

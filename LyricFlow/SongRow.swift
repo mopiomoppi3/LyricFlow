@@ -49,6 +49,14 @@ struct ArtworkImage<Placeholder: View>: View {
 struct SongRow: View {
     var track: Track
     var queue: [Track] = []
+    /// Search-tab variant: a favourited track shows
+    /// the small filled star overlaid in the left
+    /// margin (the artist/album pages' marker)
+    /// instead of the star button at the right edge,
+    /// and the right edge carries an ellipsis menu
+    /// (play next / add to queue / favourite / share).
+    /// Every other screen keeps the star button.
+    var isSearchResult: Bool = false
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @State private var resolvedArtwork: String?
@@ -72,13 +80,54 @@ struct SongRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Button {
-                library.toggleFavorite(track)
-            } label: {
-                Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
-                    .foregroundStyle(library.isFavorite(track) ? Color.accentColor : Color.secondary)
+            if isSearchResult {
+                Menu {
+                    Button {
+                        player.playNextAfterCurrent(track, library: library)
+                    } label: {
+                        Label("次に再生", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    Button {
+                        player.addToQueue(track, library: library)
+                    } label: {
+                        Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
+                    }
+                    Button {
+                        library.toggleFavorite(track)
+                    } label: {
+                        Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
+                    }
+                    if let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                        ShareLink(item: channelURL) {
+                            Label("曲を共有", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 44)
+                        .contentShape(Rectangle())
+                }
+            } else {
+                Button {
+                    library.toggleFavorite(track)
+                } label: {
+                    Image(systemName: library.isFavorite(track) ? "star.fill" : "star")
+                        .foregroundStyle(library.isFavorite(track) ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+        }
+        // The search list is inset 16pt, so the
+        // artist page's -14 offset keeps the star
+        // inside the screen without moving the row.
+        .overlay(alignment: .leading) {
+            if isSearchResult, library.isFavorite(track) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.primary)
+                    .offset(x: -14)
+            }
         }
         .contentShape(Rectangle())
         // Greyed-out (Premium-only) tracks dug out of
