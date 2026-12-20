@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.84
+
+- Reverted the v16.83 lyrics-icon glyph enlargement at the user's request: the active glyph is back to 24pt semibold, with the 40pt disc unchanged.
+- ユーザーの依頼でv16.83の歌詞アイコン拡大を取り消し、オン時のグリフを24pt semiboldに戻した。40ptの円はそのまま。
+
 ## v16.83
 
 - The lyrics icon itself no longer looks smaller in lyrics mode: the filled glyph renders optically smaller than the outline glyph at the same 24pt (about 17pt wide vs 23pt in the device screenshot), so the active glyph is now 31pt to match the off state visually. The 40pt disc, position and other buttons are unchanged.

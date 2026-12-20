@@ -1309,14 +1309,13 @@ struct PlayerView: View {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 40, height: 40)
-                            // The filled glyph renders optically
-                            // smaller than the outline one at the
-                            // same point size (device screenshot:
-                            // ~17pt wide vs ~23pt off), so it is
-                            // set larger to match the off state
-                            // visually. The 40pt disc is unchanged.
+                            // Same 24pt glyph as the off state
+                            // below, so the button does not
+                            // shrink when lyrics mode turns on;
+                            // the disc grows to keep a rim
+                            // around the full-size glyph.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 31, weight: .semibold))
+                                .font(.system(size: 24, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
