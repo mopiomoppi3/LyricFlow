@@ -1017,9 +1017,17 @@ struct PlayerView: View {
                         // wide the capsule clip ate the
                         // whole fill and the bar looked
                         // empty (the user's report,
-                        // 2026-12-08).
+                        // 2026-12-08). The minimum width
+                        // is fixed at the thick bar's
+                        // height, not the current one:
+                        // tied to barHeight, the nub
+                        // shrank from 14 to 7 points wide
+                        // when the finger lifted and the
+                        // bar thinned, so the white part
+                        // visibly moved (the user's
+                        // report, 2026-12-20).
                         .frame(width: shownVolume > 0
-                               ? max(geo.size.width * CGFloat(shownVolume), barHeight)
+                               ? max(geo.size.width * CGFloat(shownVolume), 14)
                                : 0, height: barHeight)
                 }
                 .frame(height: barHeight)
@@ -1050,8 +1058,26 @@ struct PlayerView: View {
                             }
                             isVolumeScrubbing = true
                             let fraction = min(max(value.location.x / geo.size.width, 0), 1)
-                            volumeDragFraction = Double(fraction)
-                            player.setOutputVolume(Double(fraction))
+                            // The system volume moves in
+                            // 1/16 steps, so a finger
+                            // position under half a step
+                            // rounded to silence: the
+                            // fill showed while dragging
+                            // and vanished on release,
+                            // looking exactly like zero
+                            // volume (the user's report,
+                            // 2026-12-20). Any position
+                            // off the left edge therefore
+                            // means at least one step,
+                            // and the fill shows that
+                            // effective value, so release
+                            // changes nothing. Only the
+                            // left edge itself is zero.
+                            let effective = fraction > 0
+                                ? max(Double(fraction), 1.0 / 16.0)
+                                : 0
+                            volumeDragFraction = effective
+                            player.setOutputVolume(effective)
                         }
                         .onEnded { _ in
                             pokeControls()
