@@ -3,8 +3,8 @@
   "identifier": "com.lyricflow.source",
   "subtitle": "LyricFlow公式ソース",
   "description": "YouTube Musicクライアント「LyricFlow」のSideStore / AltStore用ソースです。ここからインストールとアップデートができます。",
-  "iconURL": "https://raw.githubusercontent.com/mopiomoppi3/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-  "website": "https://github.com/mopiomoppi3/LyricFlow",
+  "iconURL": "https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "website": "https://github.com/nununununununununununununu/LyricFlow",
   "tintColor": "FF2D55",
   "featuredApps": [
     "com.lyricflow.app"
@@ -13,10 +13,10 @@
     {
       "name": "LyricFlow",
       "bundleIdentifier": "com.lyricflow.app",
-      "developerName": "mopiomoppi3",
+      "developerName": "nununununununununununununu",
       "subtitle": "歌詞表示にこだわったYouTube Musicクライアント",
       "localizedDescription": "LyricFlowは、同期歌詞の表示にこだわったYouTube Musicクライアントです。翻訳、イコライザ、Sing（ボーカル分離）、年間リプレイなどに対応しています。未署名IPAのため、SideStore / AltStoreで自分のApple IDを使って署名・インストールしてください。iOS 17.0以降が必要です。",
-      "iconURL": "https://raw.githubusercontent.com/mopiomoppi3/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "FF2D55",
       "screenshotURLs": [],
       "versions": [
@@ -24,7 +24,7 @@
           "version": "16.85",
           "date": "2026-12-20T06:01:10Z",
           "localizedDescription": "LyricFlow v16.85",
-          "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
           "size": 14714231,
           "minOSVersion": "17.0"
         },
@@ -32,7 +32,7 @@
           "version": "16.82",
           "date": "2026-12-20T05:37:01Z",
           "localizedDescription": "LyricFlow v16.82",
-          "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
           "size": 14714236,
           "minOSVersion": "17.0"
         },
@@ -40,7 +40,7 @@
           "version": "16.76",
           "date": "2026-12-20T13:44:35+09:00",
           "localizedDescription": "アップデート確認とSideStore／AltStoreソースを追加しました。起動時に新しいバージョンがあるとポップアップでお知らせします。",
-          "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
           "size": 14706524,
           "minOSVersion": "17.0"
         }
