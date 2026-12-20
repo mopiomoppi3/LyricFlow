@@ -3390,18 +3390,16 @@ struct ArtistPageView: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // The hero sits in the scroll flow and
-                    // scrolls away with the page, exactly
-                    // as in the Apple Music
-                    // recording: the photo leaves the
-                    // screen and is gone. (v2.64 pinned it
-                    // behind the content with a progressive
-                    // blur — a misread of the recording;
-                    // the pinned layer also sat below the
-                    // safe area, pushing the photo far
-                    // down the screen with a large empty
-                    // band above it. The reports,
-                    //.)
+                    // The hero photo travels with the
+                    // page for the first stretch of the
+                    // scroll, then pins in place while
+                    // the content keeps moving over it,
+                    // blurring and fading out as it goes
+                    // (the request). The name / play
+                    // block and everything below stay in
+                    // the scroll flow as before; only
+                    // the photo layer is pinned (see
+                    // hero(width:)).
                     ZStack(alignment: .bottom) {
                         hero(width: geo.size.width)
                         if let page {
@@ -3737,8 +3735,38 @@ struct ArtistPageView: View {
     private func hero(width: CGFloat) -> some View {
         // The photo goes all the way to the top edge,
         // no tint band above it.
+        //
+        // Scroll behaviour (the request): for the
+        // first 72 pt of scrolling the photo moves
+        // with the page; past that it pins where it
+        // is (the offset cancels the further scroll)
+        // and, over the next 260 pt, gradually blurs
+        // and fades away under the content scrolling
+        // over it. The fade starts part-way through
+        // the blur so the photo is seen to blur
+        // before it disappears, and the slight scale
+        // keeps the blur's transparent edges off
+        // screen. visualEffect reads the layout
+        // position in the scroll view, so the offset
+        // it applies does not feed back into the
+        // measurement, and no scroll state is kept.
         heroPhoto(width: width)
             .frame(width: width, height: heroPhotoHeight(width: width))
+            .visualEffect { content, proxy in
+                let scrolled = max(0, -proxy.frame(in: .scrollView).minY)
+                let pinned = max(0, scrolled - 72)
+                let progress = min(1, pinned / 260)
+                let fade = max(0, (progress - 0.35) / 0.65)
+                return content
+                    .scaleEffect(1 + progress * 0.08)
+                    .blur(radius: progress * 24)
+                    .opacity(Double(1 - fade))
+                    .offset(y: pinned)
+            }
+            // The pinned, fading photo sits behind the
+            // content scrolling over it; it must never
+            // take touches meant for that content.
+            .allowsHitTesting(false)
     }
 
     private func maskStops(from start: Double) -> some View {

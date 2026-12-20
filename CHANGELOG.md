@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.96
+
+- Artist page scrolling now treats the hero photo the way the user asked: for the first stretch of the scroll the photo moves with the page, then it pins in place while the content keeps scrolling over it, gradually blurring and fading away. The name/logo, play row and everything below scroll as before; only the photo (including artist motion artwork) is pinned, blurred and faded.
+- アーティストページのスクロールで、アー写の動きを依頼通りにした。最初の少しの間はアー写もページと一緒に動き、途中からアー写の位置は固定されて、コンテンツだけがその上をスクロールしながら、アー写は段々ぼかされて消えていく。名前／ロゴ・再生ボタンとそれより下は今まで通りスクロールし、固定・ぼかし・フェードがかかるのはアー写（アーティスト用モーションアートワーク含む）だけ。
+
 ## v16.95
 
 - Artist pages now play Apple Music's artist motion artwork in the hero when the artist has one. The artist page already fetched the logo, photo and biography from Apple Music but never read the embedded videoArtwork (motionArtistSquare1x1 / Fullscreen16x9 / Wide16x9), so artists such as FRUITS ZIPPER — whose Apple Music page carries all three — showed a still photo. The square variant is preferred, the existing blur/tint dissolve stays on top, and the motion artwork setting (off) is honoured. Artists without motion artwork are unchanged.
