@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.89
+
+- Weakened the favourite star's glow (white shadow 0.45/5pt + 0.25/10pt to 0.22/3pt + 0.12/6pt) and made only the bottom three player buttons 3pt larger (lyrics/list/AirPlay 20 to 23pt, lyrics active glyph 23 to 26pt, list active glyph 16 to 19pt, active discs 34 to 37pt, AirPods 24 to 27pt, headphones 22 to 25pt, Bluetooth glyph 26x20 to 29x23). The non-lyrics background is also more saturated and less grey like Apple Music's (saturation boosted before the white lift, which was washing the colour out); lyrics mode is unchanged.
+- お気に入りの星の発光を弱めた（白い影 0.45/5pt＋0.25/10pt から 0.22/3pt＋0.12/6pt）。下の3ボタンだけ3pt大きくした（歌詞・リスト・AirPlay 20から23pt、歌詞のオン時グリフ 23から26pt、リストのオン時グリフ 16から19pt、オン時の円 34から37pt、AirPods 24から27pt、ヘッドフォン 22から25pt、Bluetoothグリフ 26x20から29x23）。歌詞モードでないときの背景も、Apple Musicみたいに彩度を上げて灰色っぽさを減らした（白寄りに持ち上げる前に彩度を上げ、白で色が洗い流されないようにした）。歌詞モードはそのまま。
+
 ## v16.88
 
 - Reverted all of v16.78's button/seek changes: bottom three buttons back to pre-v16.78 size and weight (lyrics/list/AirPlay 20pt medium, AirPods 24pt, headphones 22pt, Bluetooth glyph 26x20, active discs 34pt, list active glyph 16pt, opacity 0.8; the lyrics active glyph stays 23pt so its filled bubble matches the 20pt outline glyph's visible size on/off), previous/next back to 28pt medium, play/pause back to 52, and the seek/volume bars back to 7pt resting / 14pt held with the 0.95 white fill. The brighter background (v16.78/v16.79) and the star glow (v16.80) stay.

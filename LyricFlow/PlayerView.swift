@@ -1308,22 +1308,22 @@ struct PlayerView: View {
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
-                                .frame(width: 34, height: 34)
-                            // 23pt so the filled glyph's visible
-                            // bubble matches the 20pt outline
+                                .frame(width: 37, height: 37)
+                            // 26pt so the filled glyph's visible
+                            // bubble matches the 23pt outline
                             // glyph below (the fill renders
                             // optically smaller at equal point
                             // size), keeping on/off the same
                             // visible size at the pre-v16.78 scale.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 23, weight: .medium))
+                                .font(.system(size: 26, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 23, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
@@ -1352,12 +1352,12 @@ struct PlayerView: View {
                     // embedded image of their own AirPods
                     // used until v1.97).
                     Image(systemName: resolvedAirpodsSymbol)
-                        .font(.system(size: 24, weight: .medium))
+                        .font(.system(size: 27, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsWired {
                     Image(systemName: "headphones")
-                        .font(.system(size: 22, weight: .medium))
+                        .font(.system(size: 25, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsBluetooth {
@@ -1366,11 +1366,11 @@ struct PlayerView: View {
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 26, height: 20)
+                        .frame(width: 29, height: 23)
                         .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: 23, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 }
@@ -1402,23 +1402,23 @@ struct PlayerView: View {
                         // Same disc as the lyrics button's
                         // active state (the user's request:
                         // same size, same colour) — a pale
-                        // translucent 34pt disc with the
+                        // translucent 37pt disc with the
                         // glyph cut out of it. (It used to be
                         // a solid white disc filling the
                         // whole 44pt frame.)
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
-                                .frame(width: 34, height: 34)
+                                .frame(width: 37, height: 37)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 19, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 23, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
@@ -2262,8 +2262,8 @@ private struct PlayerMenuCluster: View, Equatable {
                         // Apple Music's star glows very slightly;
                         // a soft white shadow reproduces that
                         // without a visible halo.
-                        .shadow(color: .white.opacity(0.45), radius: 5)
-                        .shadow(color: .white.opacity(0.25), radius: 10)
+                        .shadow(color: .white.opacity(0.22), radius: 3)
+                        .shadow(color: .white.opacity(0.12), radius: 6)
                 }
             }
             Menu {
@@ -2613,12 +2613,23 @@ struct PlayerBackgroundView: View {
         base.getHue(&baseHue, saturation: &baseSaturation,
                     brightness: &baseBrightness, alpha: &baseAlpha)
         let lift: CGFloat = baseBrightness > 0.45 ? 0.30 : 0.10
+        // Lightening toward white also washes the colour
+        // out toward grey (the lilac side-by-side: Apple
+        // Music stays a saturated purple, ours went
+        // grey-lilac), so boost saturation before the
+        // lift, outside lyrics mode only.
+        let saturatedBase = UIColor(
+            hue: baseHue,
+            saturation: min(baseSaturation * 1.6, 0.85),
+            brightness: baseBrightness,
+            alpha: baseAlpha
+        )
         return ZStack {
             LinearGradient(
                 colors: softened ? [
-                    Color(base.lightened(by: lift)),
-                    Color(base.lightened(by: lift * 0.65)),
-                    Color(base.lightened(by: lift * 0.25))
+                    Color(saturatedBase.lightened(by: lift)),
+                    Color(saturatedBase.lightened(by: lift * 0.65)),
+                    Color(saturatedBase.lightened(by: lift * 0.25))
                 ] : [
                     Color(base.darkened(by: 0.08)),
                     Color(base),
