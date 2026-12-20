@@ -1454,30 +1454,10 @@ struct PlayerView: View {
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
-                            // Keep the bubble's outline in the
-                            // active state too: with only the
-                            // filled glyph cut out, the outline
-                            // the off state has vanished and
-                            // the icon looked a different size
-                            // on/off (the user's point). But
-                            // the ring must not stand out as a
-                            // brighter frame inside the disc
-                            // (the user's close-up, twice):
-                            // erase the ring from the disc,
-                            // then draw it back at the disc's
-                            // own opacity (white 0.5), so over
-                            // the erased ring it composites
-                            // over the background to exactly
-                            // the disc's colour. The outline
-                            // keeps the glyph's outer size
-                            // without a visible frame.
-                            Image(systemName: "quote.bubble")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.black)
-                                .blendMode(.destinationOut)
-                            Image(systemName: "quote.bubble")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.5))
+                            // No outline ring around the
+                            // cut-out glyph (the user's
+                            // request: try it without the
+                            // frame, disc size unchanged).
                         }
                         .compositingGroup()
                     } else {

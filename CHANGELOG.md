@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.07
+
+- The lyrics button's active state lost the outline ring around its cut-out glyph, as a trial. The pale disc (34pt, white 0.5), the glyph (quote.bubble.fill, 20pt semibold, cut out with destinationOut), the 44pt button frame, and the off state's outline glyph are all unchanged; only the two outline layers that were erased from the disc and drawn back at the disc's opacity are gone, so the disc now carries just the glyph-shaped hole. Without the ring the glyph may read slightly smaller than the off state, which keeps its outline.
+- 歌詞ボタンのオン状態で、切り抜かれたグリフの周りにあった輪郭の枠を試しに消した。薄い円（34pt、白0.5）、グリフ（quote.bubble.fill、20pt semibold、destinationOutで切り抜き）、44ptのボタン枠、オフ状態の輪郭グリフはすべてそのままで、円から消して円と同じ濃さで描き戻していた輪郭の2レイヤーだけを無くした。円にはグリフの形の穴だけが残る。枠が無い分、輪郭のあるオフ状態よりグリフが少し小さく見える可能性がある。
+
 ## v17.06
 
 - The lyrics provider credit ("Lyrics: ...") is now off by default. The "歌詞の提供元を表示" setting starts off on a fresh install or when it was never touched; anyone who explicitly turned it on keeps it on, because the stored value wins over the new default. The toggle, its wording and place in Settings, and the credit's look are unchanged, and backups behave as before: an unset value is omitted from the backup file and importing one never turns the credit on by itself.
