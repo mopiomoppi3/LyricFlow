@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.90
+
+- The lyrics button in lyrics mode is no longer bigger than outside it: the active filled glyph is now exactly the same 23pt as the off-state outline glyph (it was 26pt, optically compensated, which the user found too big). The disc, position and other buttons are unchanged.
+- 歌詞モードの歌詞ボタンが、歌詞モードでないときより大きくならないようにした。オン時の塗りグリフをオフ時の輪郭グリフと同じ23ptちょうどにした（今までは見た目補正で26ptだったが、大きすぎるとのこと）。円・位置・他のボタンはそのまま。
+
 ## v16.89
 
 - Weakened the favourite star's glow (white shadow 0.45/5pt + 0.25/10pt to 0.22/3pt + 0.12/6pt) and made only the bottom three player buttons 3pt larger (lyrics/list/AirPlay 20 to 23pt, lyrics active glyph 23 to 26pt, list active glyph 16 to 19pt, active discs 34 to 37pt, AirPods 24 to 27pt, headphones 22 to 25pt, Bluetooth glyph 26x20 to 29x23). The non-lyrics background is also more saturated and less grey like Apple Music's (saturation boosted before the white lift, which was washing the colour out); lyrics mode is unchanged.

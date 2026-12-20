@@ -1309,14 +1309,13 @@ struct PlayerView: View {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 37, height: 37)
-                            // 26pt so the filled glyph's visible
-                            // bubble matches the 23pt outline
-                            // glyph below (the fill renders
-                            // optically smaller at equal point
-                            // size), keeping on/off the same
-                            // visible size at the pre-v16.78 scale.
+                            // Same 23pt as the outline glyph
+                            // below, exactly — the user found
+                            // the optically-compensated 26pt
+                            // too big in lyrics mode and asked
+                            // for the off size as-is.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 26, weight: .medium))
+                                .font(.system(size: 23, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
