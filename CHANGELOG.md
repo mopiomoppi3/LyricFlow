@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.80
+
+- The favourite star in the player now glows very slightly like Apple Music's, via a soft white shadow; size, position and the lyrics-header star are unchanged.
+- プレイヤーのお気に入りの星が、Apple Musicみたいにほんの少し発光するようにした（柔らかい白い影）。大きさ・位置と、歌詞ヘッダーの星はそのまま。
+
 ## v16.79
 
 - Brighter player background like Apple Music: outside lyrics mode the background gradient now lifts the cover colour toward a bright pastel when the cover is already light (the lilac side-by-side), with the black wash/overlay nearly removed; dark covers get only a small lift so they stay dark, and lyrics mode is unchanged.

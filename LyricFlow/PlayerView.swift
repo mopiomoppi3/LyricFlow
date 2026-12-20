@@ -2253,6 +2253,11 @@ private struct PlayerMenuCluster: View, Equatable {
                     Image(systemName: isFavorite ? "star.fill" : "star")
                         .font(.system(size: 21))
                         .foregroundStyle(.white)
+                        // Apple Music's star glows very slightly;
+                        // a soft white shadow reproduces that
+                        // without a visible halo.
+                        .shadow(color: .white.opacity(0.45), radius: 5)
+                        .shadow(color: .white.opacity(0.25), radius: 10)
                 }
             }
             Menu {
