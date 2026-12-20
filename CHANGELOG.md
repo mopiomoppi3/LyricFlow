@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.82
+
+- The lyrics button no longer shrinks in lyrics mode: its active glyph was 19pt inside a 34pt disc while the off state is 24pt, so turning lyrics on visibly made it smaller. The active glyph is now the same 24pt semibold as the off state, with the disc grown to 40pt to keep a rim around it. Position and the other bottom buttons are unchanged.
+- 歌詞モードにすると歌詞ボタンが小さくなるのを修正。オン時は34ptの円の中に19ptのグリフで、オフ時の24ptより目に見えて小さくなっていた。オン時のグリフもオフ時と同じ24pt semiboldにし、円は縁が残るよう40ptに大きくした。位置と他の下のボタンはそのまま。
+
 ## v16.81
 
 - EQ custom presets no longer vanish after an update, and EQ changes apply immediately. Presets saved by older builds could lack newer fields, which made the whole preset list fail to decode (and saving a new preset then overwrote the old ones); decoding is now tolerant per-field, presets are stored in both UserDefaults (flushed on save) and an atomically-written Application Support file, and load merges/heals both copies. The audio tap re-read EQ settings only every 256 buffers (seconds of delay); a defaults-change observer now refreshes a shared snapshot and the tap applies it on the next buffer.
