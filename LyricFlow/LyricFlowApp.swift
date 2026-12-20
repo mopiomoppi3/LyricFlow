@@ -1,4 +1,8 @@
 import SwiftUI
+import UserNotifications
+#if os(iOS) && !targetEnvironment(macCatalyst)
+import BackgroundTasks
+#endif
 
 @main
 struct LyricFlowApp: App {
@@ -7,7 +11,10 @@ struct LyricFlowApp: App {
     @State private var pendingBackup: LyricFlowBackup?
     @State private var importMessage: String?
     @State private var availableUpdate: UpdateChecker.Release?
+    @State private var lastAlertedUpdateVersion: String?
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         // Artwork is all AsyncImage over the shared
@@ -105,7 +112,37 @@ struct LyricFlowApp: App {
                     // without a retry the tab icons
                     // stay on the grey default forever
                     await InnertubeClient.shared.fetchYouTubeAccount()
-                    availableUpdate = await UpdateChecker.checkForUpdate()
+                    // First launch with the notification
+                    // toggle on (its default) asks for
+                    // permission once; after that the
+                    // system remembers the answer.
+                    await UpdateChecker.requestNotificationAuthorizationIfNeeded()
+                    UpdateChecker.scheduleBackgroundCheck()
+                    if let update = await UpdateChecker.checkForUpdate() {
+                        lastAlertedUpdateVersion = update.version
+                        availableUpdate = update
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        // Returning to the app re-checks
+                        // (throttled inside), so a release
+                        // published while the app sat in
+                        // the background is noticed without
+                        // a relaunch. The same version is
+                        // not alerted twice in one session:
+                        // "あとで" means later, not every
+                        // time the app comes forward.
+                        Task {
+                            if let update = await UpdateChecker.checkForUpdateOnForegroundReturn(),
+                               update.version != lastAlertedUpdateVersion {
+                                lastAlertedUpdateVersion = update.version
+                                availableUpdate = update
+                            }
+                        }
+                    } else if phase == .background {
+                        UpdateChecker.scheduleBackgroundCheck()
+                    }
                 }
         }
 
@@ -126,6 +163,12 @@ enum UpdateChecker {
     }
 
     static let skippedVersionKey = "skippedUpdateVersion"
+    static let notificationsEnabledKey = "updateNotificationsEnabled"
+    private static let lastNotifiedVersionKey = "lastNotifiedUpdateVersion"
+    private static let lastForegroundCheckKey = "lastForegroundUpdateCheckAt"
+    /// Must match BGTaskSchedulerPermittedIdentifiers
+    /// in Info.plist.
+    static let backgroundTaskIdentifier = "com.lyricflow.app.update-check"
     private static let latestReleaseAPI =
         URL(string: "https://api.github.com/repos/nununununununununununununu/LyricFlow/releases/latest")!
 
@@ -159,5 +202,189 @@ enum UpdateChecker {
             if x != y { return x > y }
         }
         return false
+    }
+
+    // MARK: - Update notifications
+
+    /// The Settings toggle, on unless turned off.
+    static var notificationsEnabled: Bool {
+        UserDefaults.standard.object(forKey: notificationsEnabledKey) as? Bool ?? true
+    }
+
+    /// Asks for notification permission when the toggle
+    /// is on and the system has not been asked yet.
+    /// Called on first launch and when the toggle is
+    /// turned on in Settings; a no-op after the user
+    /// has answered either way.
+    static func requestNotificationAuthorizationIfNeeded() async {
+        guard notificationsEnabled else { return }
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .notDetermined else { return }
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+    }
+
+    /// Foreground-return check, throttled so flipping
+    /// between apps does not hit the GitHub API every
+    /// time. Launch and background checks are not
+    /// throttled.
+    static func checkForUpdateOnForegroundReturn() async -> Release? {
+        let now = Date().timeIntervalSince1970
+        let last = UserDefaults.standard.double(forKey: lastForegroundCheckKey)
+        guard now - last >= 30 * 60 else { return nil }
+        UserDefaults.standard.set(now, forKey: lastForegroundCheckKey)
+        return await checkForUpdate()
+    }
+
+    /// Posts a local notification for a newly found
+    /// release, once per version. Skipped versions
+    /// never reach here (checkForUpdate filters them).
+    /// While the app is in the foreground the existing
+    /// alert is what the user sees, so no notification
+    /// is stacked on top of it; the notification is
+    /// for when the check ran in the background (or
+    /// the app is inactive). Tapping it opens the
+    /// release page (AppDelegate handles the tap).
+    static func notifyIfNeeded(for release: Release) async {
+        guard notificationsEnabled,
+              UserDefaults.standard.string(forKey: lastNotifiedVersionKey) != release.version
+        else { return }
+        let state = await MainActor.run { UIApplication.shared.applicationState }
+        guard state != .active else { return }
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized
+                || settings.authorizationStatus == .provisional
+                || settings.authorizationStatus == .ephemeral
+        else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "LyricFlow v\(release.version)が公開されています"
+        content.body = "タップしてリリースページを開き、アップデートしてください。"
+        content.sound = .default
+        content.userInfo = ["releaseURL": release.url.absoluteString]
+        let request = UNNotificationRequest(
+            identifier: "lyricflow-update-\(release.version)",
+            content: content,
+            trigger: nil)
+        do {
+            try await center.add(request)
+            UserDefaults.standard.set(release.version, forKey: lastNotifiedVersionKey)
+        } catch {
+            // Not recorded as notified, so a later check
+            // can try again.
+        }
+    }
+
+    // MARK: - Background refresh
+
+    /// Registers the BGAppRefreshTask handler. Called
+    /// from AppDelegate before launch finishes, as
+    /// BGTaskScheduler requires. iOS only: Catalyst
+    /// has no BackgroundTasks, and its foreground
+    /// checks still apply.
+    static func registerBackgroundCheck() {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: backgroundTaskIdentifier,
+            using: nil
+        ) { task in
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            // Always queue the next run first, so the
+            // chain survives even if this run expires.
+            scheduleBackgroundCheck()
+            let completion = BackgroundTaskCompletion(task: refreshTask)
+            let work = Task {
+                if let update = await checkForUpdate() {
+                    await notifyIfNeeded(for: update)
+                }
+                completion.finish(success: true)
+            }
+            refreshTask.expirationHandler = {
+                work.cancel()
+                completion.finish(success: false)
+            }
+        }
+        #endif
+    }
+
+    /// Queues the next background check. The earliest
+    /// begin date is a request, not a promise: iOS
+    /// decides when (or whether) the task actually
+    /// runs, based on how the app is used, battery,
+    /// and system load, so the notification can lag
+    /// well behind the release. That is inherent to
+    /// BGAppRefreshTask; the launch/foreground checks
+    /// are the prompt path.
+    static func scheduleBackgroundCheck() {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        let request = BGAppRefreshTaskRequest(identifier: backgroundTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+        #endif
+    }
+}
+
+#if os(iOS) && !targetEnvironment(macCatalyst)
+/// setTaskCompleted must be called exactly once even
+/// when the expiration handler races the work task.
+private final class BackgroundTaskCompletion: @unchecked Sendable {
+    private let task: BGAppRefreshTask
+    private let lock = NSLock()
+    private var finished = false
+
+    init(task: BGAppRefreshTask) {
+        self.task = task
+    }
+
+    func finish(success: Bool) {
+        lock.lock()
+        let alreadyFinished = finished
+        finished = true
+        lock.unlock()
+        guard !alreadyFinished else { return }
+        task.setTaskCompleted(success: success)
+    }
+}
+#endif
+
+/// Owns the two things SwiftUI's App lifecycle does
+/// not cover: registering the background refresh task
+/// before launch finishes, and opening the release
+/// page when an update notification is tapped.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        UpdateChecker.registerBackgroundCheck()
+        UpdateChecker.scheduleBackgroundCheck()
+        return true
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let urlString = response.notification.request.content.userInfo["releaseURL"] as? String,
+           let url = URL(string: urlString) {
+            UIApplication.shared.open(url)
+        }
+        completionHandler()
+    }
+
+    /// A notification that lands while the app is in
+    /// the foreground is not presented as a banner:
+    /// the in-app update alert covers that case.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([])
     }
 }

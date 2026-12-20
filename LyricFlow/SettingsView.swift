@@ -52,6 +52,7 @@ struct SettingsView: View {
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @AppStorage(AppSettings.geminiApiKeyKey) private var geminiApiKey: String = ""
     @AppStorage(AppSettings.geminiModelKey) private var geminiModel: String = AppSettings.geminiDefaultModel
+    @AppStorage(UpdateChecker.notificationsEnabledKey) private var updateNotifications: Bool = true
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
@@ -326,6 +327,12 @@ struct SettingsView: View {
                 Button("データを読み込む") {
                     showImporter = true
                 }
+                Toggle("アップデート通知", isOn: $updateNotifications)
+                    .onChange(of: updateNotifications) { _, on in
+                        if on {
+                            Task { await UpdateChecker.requestNotificationAuthorizationIfNeeded() }
+                        }
+                    }
                 HStack {
                     Text("バージョン")
                     Spacer()
@@ -335,7 +342,7 @@ struct SettingsView: View {
             } header: {
                 Text("データと情報")
             } footer: {
-                Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。")
+                Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。アップデート通知をオンにすると、新しいバージョンが公開されたときに通知でお知らせします。確認はアプリの起動時・復帰時とバックグラウンドで定期的に行いますが、バックグラウンドでの実行時刻はiOSが決めるため、公開直後に届くとは限りません。")
             }
         }
         .navigationTitle("データと情報")
@@ -523,7 +530,7 @@ struct SettingsView: View {
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
-                        if matches("データ 情報 書き出し 読み込み キャッシュ") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("データ 情報 書き出し 読み込み キャッシュ 通知 アップデート") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
                         if matches("詳細 アカウント 音質 ソース スクロブリング ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
                         if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
                     }

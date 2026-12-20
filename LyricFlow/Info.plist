@@ -42,6 +42,11 @@
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
+        <string>fetch</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>com.lyricflow.app.update-check</string>
     </array>
     <key>UILaunchStoryboardName</key>
     <string></string>
