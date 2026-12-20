@@ -21,6 +21,14 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "16.82",
+          "date": "2026-12-20T05:37:01Z",
+          "localizedDescription": "LyricFlow v16.82",
+          "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "size": 14714236,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "16.76",
           "date": "2026-12-20T13:44:35+09:00",
           "localizedDescription": "アップデート確認とSideStore／AltStoreソースを追加しました。起動時に新しいバージョンがあるとポップアップでお知らせします。",
