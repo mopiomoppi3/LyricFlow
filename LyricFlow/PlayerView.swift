@@ -2591,12 +2591,23 @@ struct PlayerBackgroundView: View {
 
     var body: some View {
         let base = dominantColor
+        // Apple Music lifts a light cover's colour into a
+        // bright pastel background (the lilac side-by-side);
+        // a dark cover stays dark. Lift by how bright the
+        // base already is, outside lyrics mode only.
+        var baseHue: CGFloat = 0
+        var baseSaturation: CGFloat = 0
+        var baseBrightness: CGFloat = 0
+        var baseAlpha: CGFloat = 0
+        base.getHue(&baseHue, saturation: &baseSaturation,
+                    brightness: &baseBrightness, alpha: &baseAlpha)
+        let lift: CGFloat = baseBrightness > 0.45 ? 0.30 : 0.10
         return ZStack {
             LinearGradient(
                 colors: softened ? [
-                    Color(base.lightened(by: 0.14)),
-                    Color(base.lightened(by: 0.05)),
-                    Color(base.darkened(by: 0.16))
+                    Color(base.lightened(by: lift)),
+                    Color(base.lightened(by: lift * 0.65)),
+                    Color(base.lightened(by: lift * 0.25))
                 ] : [
                     Color(base.darkened(by: 0.08)),
                     Color(base),
@@ -2637,8 +2648,8 @@ struct PlayerBackgroundView: View {
             LinearGradient(
                 colors: [
                     Color.black.opacity(softened ? 0.0 : 0.10),
-                    Color.black.opacity(softened ? 0.02 : 0.18),
-                    Color.black.opacity(softened ? 0.08 : 0.36)
+                    Color.black.opacity(softened ? 0.01 : 0.18),
+                    Color.black.opacity(softened ? 0.04 : 0.36)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -2648,7 +2659,7 @@ struct PlayerBackgroundView: View {
         .saturation(bgSaturation)
         // Lyrics mode sits a little darker (darken,
         // not desaturate — the user's standing call).
-        .overlay(Color.black.opacity(softened ? 0.03 : 0.24))
+        .overlay(Color.black.opacity(softened ? 0.0 : 0.24))
         .allowsHitTesting(false)
         // (A no-op onChange writing @State at audio
         // level rate used to invalidate the whole

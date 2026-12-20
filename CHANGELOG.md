@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.79
+
+- Brighter player background like Apple Music: outside lyrics mode the background gradient now lifts the cover colour toward a bright pastel when the cover is already light (the lilac side-by-side), with the black wash/overlay nearly removed; dark covers get only a small lift so they stay dark, and lyrics mode is unchanged.
+- プレイヤーの背景をApple Musicみたいに明るくした。歌詞モードでないとき、ジャケ写が明るい場合は背景色を明るいパステル寄りに持ち上げ（ライラックの並べ比べ）、黒の被せはほぼ無くした。暗いジャケ写は少しだけ持ち上げて暗いままにし、歌詞モードはそのまま。
+
 ## v16.78
 
 - Player matched closer to Apple Music from the side-by-side: the bottom three buttons (lyrics, route/AirPlay, list) are larger and semibold (24pt, active glyph 19pt; AirPods/headphones/Bluetooth route glyphs scaled to match), previous/next grew from 28pt medium to 34pt semibold and play/pause from 52 to 56, the seek and volume bars rest thinner (7 to 4.5pt, 12pt while held) with a softer white fill, and the non-lyrics background is brighter (lighter gradient stops, much weaker black wash/overlay) so the artwork shadow and artist name no longer sink into a dark background. Lyrics-mode background darkness is unchanged.
