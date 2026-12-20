@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.86
+
+- Sing no longer layers a delayed vocal over the original or sounds hollow/weird. The tap subtracted the separated stem at a guessed offset before its alignment search had locked, so an unverified stem was layered over the mix; now the simple mode covers playback until alignment locks, and the lock itself requires proof that subtracting at that shift actually reduces energy (a bare correlation peak on periodic music can be a pitch-period alias). The correlation score is normalised by the covered frames' own energy and measured over a longer segment, the subtraction gain is capped near 1 (calibration fits up to 1.5 over-subtracted accompaniment leakage), and the stem slew limiter — a nonlinear distortion that left residue on every loud/high vocal sample — is removed.
+- Singでボーカルが重なって聞こえたり、音が変になったりする問題を修正。今までは位置合わせが確定する前から推測の位置で分離ステムを引いていたため、ずれたボーカルが元の音に重なっていた。これからは位置合わせが確定するまで簡易モードで再生し、確定の条件も「その位置で引くと実際にエネルギーが減ること」の証明を必須にした（周期的な音楽では相関の山がピッチ周期の別名になることがある）。相関の計算はカバー済みフレーム自身のエネルギーで正規化し、より長い区間で測るようにした。引き算のゲインは1付近で上限を付け（校正の1.5倍までは伴奏の漏れまで引きすぎていた）、ステムのスルーリミッタ（大きな／高いボーカルサンプルごとに残響を残す非線形歪み）は外した。
+
 ## v16.85
 
 - Lyrics button icon is now the same visible size on and off, without enlarging the button overall: the filled glyph renders optically smaller than the 24pt outline glyph, so only the glyph inside the disc is set to 28pt. The 40pt disc, 44pt button frame, position and other buttons are unchanged.

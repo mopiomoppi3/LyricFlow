@@ -1052,7 +1052,7 @@ final class PlayerController: ObservableObject {
                                             rightOut: &box.stemSearchR,
                                             covered: &box.stemSearchCovered)
                                         if searchRMS != nil {
-                                            let seg = min(frameCount, 1024)
+                                            let seg = min(frameCount, 2048)
                                             var origE = 0.0
                                             for i in 0..<seg {
                                                 let li = i * frameStride
@@ -1061,7 +1061,7 @@ final class PlayerController: ObservableObject {
                                             }
                                             if origE > 1e-6 {
                                                 func corrAt(_ shift: Int) -> Double {
-                                                    var dot = 0.0, stemE = 0.0, cov = 0
+                                                    var dot = 0.0, stemE = 0.0, covOrigE = 0.0, cov = 0
                                                     for i in 0..<seg {
                                                         let idx = i + margin + shift
                                                         guard idx >= 0, idx < searchCount,
@@ -1072,14 +1072,21 @@ final class PlayerController: ObservableObject {
                                                             + Double(box.stemSearchR[idx])) / 2
                                                         dot += o * v
                                                         stemE += v * v
+                                                        covOrigE += o * o
                                                         cov += 1
                                                     }
                                                     guard cov > seg / 2, stemE > 0.04 * origE else { return -1 }
+                                                    // Normalise by the covered
+                                                    // frames' own energy, not the
+                                                    // whole segment's: uncovered
+                                                    // frames deflated the score
+                                                    // and the lock often never
+                                                    // happened.
                                                     // Slight bias to small
                                                     // offsets: periodic music
                                                     // correlates at pitch
                                                     // multiples too.
-                                                    return dot / (origE * stemE).squareRoot()
+                                                    return dot / (covOrigE * stemE).squareRoot()
                                                         - Double(abs(shift)) / Double(margin) * 0.02
                                                 }
                                                 var bestShift = 0
@@ -1088,20 +1095,45 @@ final class PlayerController: ObservableObject {
                                                 while shift <= margin {
                                                     let c = corrAt(shift)
                                                     if c > bestCorr { bestCorr = c; bestShift = shift }
-                                                    shift += 16
+                                                    shift += 32
                                                 }
                                                 if bestCorr > 0 {
-                                                    let lo = max(-margin, bestShift - 16)
-                                                    let hi = min(margin, bestShift + 16)
+                                                    let lo = max(-margin, bestShift - 32)
+                                                    let hi = min(margin, bestShift + 32)
                                                     for cand in lo...hi {
                                                         let c = corrAt(cand)
                                                         if c > bestCorr { bestCorr = c; bestShift = cand }
                                                     }
                                                 }
-                                                if bestCorr > 0.25 {
-                                                    box.singStemOffsetFrames = bestShift
-                                                    box.singAlignLocked = true
-                                                    box.singStemTrust = 1
+                                                // Lock only when subtracting at
+                                                // this shift demonstrably
+                                                // reduces energy; a bare
+                                                // correlation peak on periodic
+                                                // music can be a pitch-period
+                                                // alias whose subtraction layers
+                                                // a delayed vocal (the weird,
+                                                // overlapping sound reported
+                                                // 2026-12-20).
+                                                if bestCorr > 0.18 {
+                                                    var resE = 0.0, baseE = 0.0, covN = 0
+                                                    let g = Double(snapshot.gain)
+                                                    for i in 0..<seg {
+                                                        let idx = i + margin + bestShift
+                                                        guard idx >= 0, idx < searchCount,
+                                                              box.stemSearchCovered[idx] else { continue }
+                                                        let li = i * frameStride
+                                                        let oL = Double(l[li]), oR = Double(r[li])
+                                                        let aL = oL - g * Double(box.stemSearchL[idx])
+                                                        let aR = oR - g * Double(box.stemSearchR[idx])
+                                                        baseE += oL * oL + oR * oR
+                                                        resE += aL * aL + aR * aR
+                                                        covN += 1
+                                                    }
+                                                    if covN > seg / 2, baseE > 0, resE < baseE * 0.98 {
+                                                        box.singStemOffsetFrames = bestShift
+                                                        box.singAlignLocked = true
+                                                        box.singStemTrust = 1
+                                                    }
                                                 }
                                             }
                                         }
@@ -1183,7 +1215,14 @@ final class PlayerController: ObservableObject {
                                 }
                             }
                         }
-                        let stemTrusted = box.singStemTrust > 0.35
+                        // Until the alignment search locks, the stem's
+                        // position against the playback timeline is
+                        // unverified; subtracting it at a guessed
+                        // offset layers a delayed vocal over the
+                        // original. The simple mode covers the
+                        // playhead until the lock lands.
+                        let stemTrusted = box.singAlignLocked
+                            && box.singStemTrust > 0.35
                         var coveredFrames = 0
                         for i in 0..<frameCount {
                             let li = i * frameStride
@@ -1232,17 +1271,15 @@ final class PlayerController: ObservableObject {
                             // that subtraction turns into
                             // crackle. A real vocal sample
                             // never moves this fast.
-                            var stemL = Double(box.stemScratchL[i])
-                            var stemR = Double(box.stemScratchR[i])
-                            if covered {
-                                stemL = box.singPrevStemL
-                                    + min(max(stemL - box.singPrevStemL, -0.25), 0.25)
-                                stemR = box.singPrevStemR
-                                    + min(max(stemR - box.singPrevStemR, -0.25), 0.25)
-                                box.singPrevStemL = stemL
-                                box.singPrevStemR = stemR
-                            }
-                            let remove = (1 - level) * Double(snapshot.gain)
+                            // No slew limiting: clipping the
+                            // stem's slope is a nonlinear
+                            // distortion, so subtraction left a
+                            // residue of every loud/high vocal
+                            // sample. Chunk seams are already
+                            // crossfaded in the stem write.
+                            let stemL = Double(box.stemScratchL[i])
+                            let stemR = Double(box.stemScratchR[i])
+                            let remove = (1 - level) * min(max(Double(snapshot.gain), 0.5), 1.05)
                             let aiL = originalL - remove * stemL
                             let aiR = originalR - remove * stemR
                             let blend = box.singAIBlend
