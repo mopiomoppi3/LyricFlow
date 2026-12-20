@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.78
+
+- Player matched closer to Apple Music from the side-by-side: the bottom three buttons (lyrics, route/AirPlay, list) are larger and semibold (24pt, active glyph 19pt; AirPods/headphones/Bluetooth route glyphs scaled to match), previous/next grew from 28pt medium to 34pt semibold and play/pause from 52 to 56, the seek and volume bars rest thinner (7 to 4.5pt, 12pt while held) with a softer white fill, and the non-lyrics background is brighter (lighter gradient stops, much weaker black wash/overlay) so the artwork shadow and artist name no longer sink into a dark background. Lyrics-mode background darkness is unchanged.
+- 本家との並べ比べに合わせてプレイヤーを寄せた。下の3ボタン（歌詞・出力先／AirPlay・リスト）を大きく太くし（24pt semibold、オン時のグリフ19pt、AirPods／ヘッドフォン／Bluetoothの出力先グリフも合わせて拡大）、前／次は28pt mediumから34pt semibold、再生／一時停止は52から56に。シークバーと音量バーは通常時を細くし（7から4.5pt、長押し時は12pt）、白の塗りも柔らかくした。歌詞モードでないときの背景は明るくして（グラデーションを明るく、黒の被せを大幅に弱めた）、ジャケ写の影とアーティスト名が暗い背景に沈まないようにした。歌詞モードの背景の暗さはそのまま。
+
 ## v16.77
 
 - Fixed lyric lines folding at every space even when the whole line fits on one row (Yes! 東京 showed ようこそ / ここは / yes 東京 in three rows and おのおの / のスタイルで with the particle stranded at a row start), which also made the Gemini line breaks look ignored. A line that fits now stays one row, space-break rows go through the particle repair, and Gemini is now asked about lines of 11+ characters instead of 14+ (11-13 character lines already wrap at the default size and were never sent; the break cache is v3 so cached songs are asked once more). The title/artist marquee edge fade now scales with its viewport instead of a fixed 30pt at both ends, which ate over a third of the lyrics header's narrow title slot and made a long artist name look clipped into the star/menu.

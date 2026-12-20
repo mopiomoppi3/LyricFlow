@@ -946,13 +946,13 @@ struct PlayerView: View {
                 player.playPrevious()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 28, weight: .medium))
+                    .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 52, hitSize: 64) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 56, hitSize: 64) {
                 player.togglePlayPause()
             }
             Spacer()
@@ -960,7 +960,7 @@ struct PlayerView: View {
                 player.playNext()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 28, weight: .medium))
+                    .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 44, height: 44)
@@ -987,7 +987,7 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = volumeBarThick ? 14 : 7
+                let barHeight: CGFloat = volumeBarThick ? 12 : 4.5
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
@@ -999,7 +999,7 @@ struct PlayerView: View {
                         .fill(Color.white.opacity(0.25))
                         .frame(height: barHeight)
                     Rectangle()
-                        .fill(Color.white.opacity(0.95))
+                        .fill(Color.white.opacity(0.75))
                         // A hair of volume still shows a
                         // full round nub: at a few points
                         // wide the capsule clip ate the
@@ -1310,15 +1310,15 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 19, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.8))
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.9))
                     }
                 }
                 .frame(width: 44, height: 44)
@@ -1346,12 +1346,12 @@ struct PlayerView: View {
                     // embedded image of their own AirPods
                     // used until v1.97).
                     Image(systemName: resolvedAirpodsSymbol)
-                        .font(.system(size: 24))
+                        .font(.system(size: 27, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
                 } else if outputIsWired {
                     Image(systemName: "headphones")
-                        .font(.system(size: 22))
+                        .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
                 } else if outputIsBluetooth {
@@ -1360,12 +1360,12 @@ struct PlayerView: View {
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(.white.opacity(0.9))
-                        .frame(width: 26, height: 20)
+                        .frame(width: 30, height: 23)
                         .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
                         .frame(width: 44, height: 44)
                 }
             }
@@ -1405,15 +1405,15 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 19, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.8))
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.9))
                     }
                 }
                 .frame(width: 44, height: 44)
@@ -2360,7 +2360,7 @@ private struct ProgressSection: View {
     var body: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = seekBarThick ? 14 : 7
+                let barHeight: CGFloat = seekBarThick ? 12 : 4.5
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -2372,7 +2372,7 @@ private struct ProgressSection: View {
                     // more, the bar grows to twice its
                     // resting thickness (also requested).
                     Rectangle()
-                        .fill(Color.white.opacity(0.95))
+                        .fill(Color.white.opacity(0.75))
                         .frame(width: progressFraction > 0
                                ? max(geo.size.width * progressFraction, barHeight)
                                : 0, height: barHeight)
@@ -2593,7 +2593,11 @@ struct PlayerBackgroundView: View {
         let base = dominantColor
         return ZStack {
             LinearGradient(
-                colors: [
+                colors: softened ? [
+                    Color(base.lightened(by: 0.14)),
+                    Color(base.lightened(by: 0.05)),
+                    Color(base.darkened(by: 0.16))
+                ] : [
                     Color(base.darkened(by: 0.08)),
                     Color(base),
                     Color(base.darkened(by: 0.45))
@@ -2633,8 +2637,8 @@ struct PlayerBackgroundView: View {
             LinearGradient(
                 colors: [
                     Color.black.opacity(softened ? 0.0 : 0.10),
-                    Color.black.opacity(softened ? 0.06 : 0.18),
-                    Color.black.opacity(softened ? 0.22 : 0.36)
+                    Color.black.opacity(softened ? 0.02 : 0.18),
+                    Color.black.opacity(softened ? 0.08 : 0.36)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -2644,7 +2648,7 @@ struct PlayerBackgroundView: View {
         .saturation(bgSaturation)
         // Lyrics mode sits a little darker (darken,
         // not desaturate — the user's standing call).
-        .overlay(Color.black.opacity(softened ? 0.18 : 0.24))
+        .overlay(Color.black.opacity(softened ? 0.03 : 0.24))
         .allowsHitTesting(false)
         // (A no-op onChange writing @State at audio
         // level rate used to invalidate the whole
