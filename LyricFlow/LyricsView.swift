@@ -2922,6 +2922,21 @@ final class ManualTranslationStore: ObservableObject {
         persist()
     }
 
+    /// Replaces a track's whole entry set at once
+    /// (the editor's shift operations, which move
+    /// many lines' translations together). Keys
+    /// handed in are stored as they stand, explicit
+    /// blanks included.
+    func replaceTrackEntries(_ newEntries: [String: String], videoId: String) {
+        guard !videoId.isEmpty else { return }
+        if newEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = newEntries
+        }
+        persist()
+    }
+
     func clear(videoId: String) {
         entries.removeValue(forKey: videoId)
         persist()

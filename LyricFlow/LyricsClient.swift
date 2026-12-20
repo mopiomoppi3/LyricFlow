@@ -2215,3 +2215,179 @@ final class GeminiLineBreakClient {
         return result
     }
 }
+
+/// Aligns a pasted official translation onto the
+/// lyric lines with Gemini (the user's request,
+/// 2026-12-20). Official translations are poetic:
+/// they do not correspond to the original line by
+/// line, word order and content spill across
+/// neighbouring lines, and a lyric line may have
+/// no translation line of its own because its
+/// meaning is folded into the previous translation
+/// line. So the model is asked to judge where each
+/// chunk of meaning starts and ends across the
+/// whole song and to group freely -- several lyric
+/// lines against several translation lines -- never
+/// to force a one-to-one match. The answer is a
+/// list of groups covering both lists in order;
+/// the app validates that coverage strictly
+/// (order, no skips, no duplicates) before showing
+/// it in the paste preview, but that validation
+/// only guarantees the result can be displayed and
+/// saved, not that the correspondence is right --
+/// the preview stays hand-adjustable either way.
+/// Same key/model settings and retry manners as
+/// the line-break client above.
+enum GeminiTranslationAligner {
+    struct Group: Equatable {
+        var lyrics: [Int]
+        var translation: [Int]
+    }
+
+    enum Failure: Error {
+        case noKey
+        case quota
+        case rejected(Int)
+        case network
+        case invalidAnswer
+
+        var message: String {
+            switch self {
+            case .noKey:
+                return "Gemini APIキーが設定されていません。設定の「歌詞」ページでAPIキーを入力してください。"
+            case .quota:
+                return "Geminiの利用上限に達しているため、対応付けできませんでした。時間をおいて再度お試しください。"
+            case .rejected(let status):
+                return "Geminiへのリクエストが拒否されました（HTTP \(status)）。APIキーとモデル名をご確認ください。"
+            case .network:
+                return "Geminiに接続できませんでした。通信環境をご確認のうえ、再度お試しください。"
+            case .invalidAnswer:
+                return "Geminiの回答を対応付けとして採用できませんでした。プレビューは変更されていません。"
+            }
+        }
+    }
+
+    static func align(lyrics: [String],
+                      translation: [String]) async -> Result<[Group], Failure> {
+        let apiKey = (UserDefaults.standard.string(forKey: AppSettings.geminiApiKeyKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else { return .failure(.noKey) }
+        guard !lyrics.isEmpty, !translation.isEmpty else { return .failure(.invalidAnswer) }
+        let modelSetting = (UserDefaults.standard.string(forKey: AppSettings.geminiModelKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = modelSetting.isEmpty ? AppSettings.geminiDefaultModel : modelSetting
+
+        let lyricListing = lyrics.enumerated()
+            .map { "L\($0.offset): \($0.element)" }.joined(separator: "\n")
+        let translationListing = translation.enumerated()
+            .map { "T\($0.offset): \($0.element)" }.joined(separator: "\n")
+        let prompt = """
+        You align a song's lyric lines with the lines of its official Japanese translation, so the translation can be shown under the lyrics.
+        The translation is poetic, not a line-by-line literal rendering: word order and content spill across neighbouring lines, phrases are rearranged, and the two lists do not correspond one line to one line. Do not look for an exact meaning match for each single line.
+        Instead, read both lists as a whole song and judge where each chunk of meaning starts and ends in each list, then group the lines by those chunks.
+        Hard rules:
+        - A group pairs one or more consecutive lyric lines with one or more consecutive translation lines that carry the same chunk of meaning.
+        - Group freely: several lyric lines against one translation line, one lyric line against several translation lines, and several against several are all normal. Never force a one-to-one split where the meaning does not divide that way.
+        - A lyric line may have no translation line of its own because its meaning is already folded into the previous translation line. In that case group that lyric line together with the previous lyric line(s) against that one translation line; do not shift every later translation line up by one to compensate.
+        - Likewise, a translation line may carry meaning that belongs to the lyric line before or after it; let the group boundaries follow the meaning, not the line counts.
+        - The groups, taken in order, must cover every lyric line exactly once and every translation line exactly once, in order, with no skips, duplicates, or reversals.
+        - Repeated lyric lines (a chorus) are separate occurrences: align each occurrence where it stands in the flow of the song.
+        Answer with JSON only, in exactly this shape: {"groups":[{"lyrics":[0,1],"translation":[0]},{"lyrics":[2],"translation":[1,2]}]}
+        Lyric lines:
+        \(lyricListing)
+        Translation lines:
+        \(translationListing)
+        """
+        let encodedModel = model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? model
+        var components = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")
+        components?.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+        guard let url = components?.url else { return .failure(.network) }
+        let body: [String: Any] = [
+            "contents": [["parts": [["text": prompt]]]],
+            "generationConfig": ["temperature": 0, "responseMimeType": "application/json"]
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            return .failure(.network)
+        }
+
+        // Same manners as the line-break client:
+        // transient 500/503s are retried, a 429
+        // (quota) or another 4xx (bad key/model)
+        // fails straight away, with the reason kept
+        // for the sheet to show.
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = bodyData
+            request.timeoutInterval = 30
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse else { continue }
+            if http.statusCode == 500 || http.statusCode == 503 { continue }
+            if http.statusCode == 429 {
+                AppLog.log("和訳対応付けAI: クォータ上限のため失敗")
+                return .failure(.quota)
+            }
+            guard http.statusCode == 200 else {
+                AppLog.log("和訳対応付けAI: HTTP \(http.statusCode) のため失敗")
+                return .failure(.rejected(http.statusCode))
+            }
+            guard let groups = parseGroups(data: data),
+                  validated(groups: groups,
+                            lyricCount: lyrics.count,
+                            translationCount: translation.count) else {
+                AppLog.log("和訳対応付けAI: 応答が検証を通らず不採用")
+                return .failure(.invalidAnswer)
+            }
+            AppLog.log("和訳対応付けAI: \(groups.count)グループの対応付けを取得")
+            return .success(groups)
+        }
+        AppLog.log("和訳対応付けAI: 取得できず失敗")
+        return .failure(.network)
+    }
+
+    /// The structural check: groups must cover both
+    /// lists completely, in order, exactly once
+    /// each -- no skips, duplicates, or reversals,
+    /// and no empty group. This guarantees the
+    /// result can be dealt onto the preview and
+    /// saved; it cannot guarantee the poetic
+    /// correspondence itself is right.
+    static func validated(groups: [Group], lyricCount: Int, translationCount: Int) -> Bool {
+        guard !groups.isEmpty else { return false }
+        guard groups.allSatisfy({ !$0.lyrics.isEmpty && !$0.translation.isEmpty }) else {
+            return false
+        }
+        return groups.flatMap(\.lyrics) == Array(0..<lyricCount)
+            && groups.flatMap(\.translation) == Array(0..<translationCount)
+    }
+
+    private static func parseGroups(data: Data) -> [Group]? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let responseCandidates = json["candidates"] as? [[String: Any]],
+              let content = responseCandidates.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else { return nil }
+        var text = parts.compactMap { $0["text"] as? String }.joined()
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```") {
+            text = text.replacingOccurrences(of: "```json", with: "")
+                .replacingOccurrences(of: "```", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        struct Answer: Decodable {
+            struct RawGroup: Decodable {
+                var lyrics: [Int]
+                var translation: [Int]
+            }
+            var groups: [RawGroup]
+        }
+        guard let answerData = text.data(using: .utf8),
+              let answer = try? JSONDecoder().decode(Answer.self, from: answerData) else {
+            return nil
+        }
+        return answer.groups.map { Group(lyrics: $0.lyrics, translation: $0.translation) }
+    }
+}

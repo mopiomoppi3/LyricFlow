@@ -2685,6 +2685,10 @@ struct ManualTranslationEditorView: View {
     @State private var rememberedText: [String: String] = [:]
     @State private var confirmDeleteAll = false
     @State private var showBulkPaste = false
+    /// A shift waiting for its confirmation: the
+    /// line it starts at and which way the
+    /// translations after it move.
+    @State private var pendingShift: ShiftPlan?
     @FocusState private var focusedLine: Int?
 
     init(track: Track, lines: [(index: Int?, text: String)]) {
@@ -2717,6 +2721,15 @@ struct ManualTranslationEditorView: View {
                         }
                         Toggle("この行は和訳を表示しない", isOn: blankBinding(for: line.text))
                             .font(.subheadline)
+                        Menu("和訳をずらす") {
+                            Button("ここに空白を入れて、以降の和訳を1行ずらす") {
+                                pendingShift = shiftPlan(from: offset, down: true)
+                            }
+                            Button("空白を詰めて、以降の和訳を1行繰り上げる") {
+                                pendingShift = shiftPlan(from: offset, down: false)
+                            }
+                        }
+                        .font(.subheadline)
                     }
                     .padding(.vertical, 2)
                 }
@@ -2749,6 +2762,25 @@ struct ManualTranslationEditorView: View {
                 }
             }
         }
+        .confirmationDialog(
+            pendingShift?.title ?? "",
+            isPresented: Binding(get: { pendingShift != nil },
+                                 set: { if !$0 { pendingShift = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("ずらす", role: .destructive) {
+                if let plan = pendingShift {
+                    store.replaceTrackEntries(plan.resultingEntries,
+                                              videoId: track.videoId)
+                    drafts = plan.resultingEntries
+                    rememberedText = [:]
+                }
+                pendingShift = nil
+            }
+            Button("キャンセル", role: .cancel) { pendingShift = nil }
+        } message: {
+            Text(pendingShift?.message ?? "")
+        }
         .confirmationDialog("この曲の手動和訳をすべて削除しますか？", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
             Button("すべて削除", role: .destructive) {
                 store.clear(videoId: track.videoId)
@@ -2756,6 +2788,120 @@ struct ManualTranslationEditorView: View {
             }
             Button("キャンセル", role: .cancel) {}
         }
+    }
+
+    /// One shift operation, worked out in full
+    /// before it runs so the confirmation can say
+    /// exactly what will happen -- including a
+    /// translation falling off the end and what
+    /// repeated lines do to the result.
+    struct ShiftPlan {
+        var title: String
+        var message: String
+        var resultingEntries: [String: String]
+    }
+
+    /// Builds the plan for shifting from one line.
+    /// Down: the line becomes an explicit blank and
+    /// every later line takes the translation the
+    /// line before it had, so a translation pasted
+    /// one line too early (its line's meaning
+    /// folded into the previous official
+    /// translation line) lands back on its own
+    /// line. Up: the line's entry goes away and
+    /// every later line takes the next line's
+    /// translation. Values are worked out per
+    /// occurrence, then folded back into the
+    /// text-keyed store first-occurrence-wins, the
+    /// same rule as the paste preview: a repeated
+    /// line shows its first occurrence's result
+    /// everywhere, which the confirmation spells
+    /// out when it bites.
+    private func shiftPlan(from offset: Int, down: Bool) -> ShiftPlan {
+        let current = store.entries[track.videoId] ?? [:]
+        let keys = lines.map { ManualTranslationStore.lineKey($0.text) }
+        // The value each occurrence would hold:
+        // nil = no entry (automatic shows),
+        // "" = explicit blank, otherwise the text.
+        var intended: [String?] = keys.map { current[$0] }
+        var lostText: String?
+        if down {
+            if let last = intended.last ?? nil,
+               !last.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                lostText = last
+            }
+            if offset < intended.count {
+                for index in stride(from: intended.count - 1, through: offset + 1, by: -1) {
+                    intended[index] = intended[index - 1]
+                }
+                intended[offset] = ""
+            }
+        } else {
+            if offset < intended.count {
+                if let removed = intended[offset],
+                   !removed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    lostText = removed
+                }
+                for index in offset..<(intended.count - 1) {
+                    intended[index] = intended[index + 1]
+                }
+                intended[intended.count - 1] = nil
+            }
+        }
+        // Fold back by key, first occurrence wins.
+        // Entries for lines not on screen (a provider
+        // change left them behind) are kept as they
+        // are.
+        var resulting = current
+        var decided: Set<String> = []
+        for (index, key) in keys.enumerated() where !decided.contains(key) {
+            decided.insert(key)
+            if let value = intended[index] {
+                resulting[key] = value
+            } else {
+                resulting.removeValue(forKey: key)
+            }
+        }
+        // Repeated lines whose occurrences do not
+        // all land on the same value: the first
+        // occurrence's result is what every
+        // occurrence will show.
+        var occurrences: [String: [Int]] = [:]
+        for (index, key) in keys.enumerated() {
+            occurrences[key, default: []].append(index)
+        }
+        var repeatedAffected: [String] = []
+        for (key, indices) in occurrences where indices.count > 1 {
+            let values = indices.map { intended[$0] }
+            if values.contains(where: { $0 != (values.first ?? nil) }) {
+                repeatedAffected.append(lines[indices[0]].text)
+            }
+        }
+        // A translation that survives somewhere in
+        // the result after all (a repeated last
+        // line, say) is not lost.
+        if let lost = lostText,
+           resulting.values.contains(lost) {
+            lostText = nil
+        }
+        var notes: [String] = []
+        if down {
+            notes.append("この行を空白にし、以降の行の手動和訳を1行ずつ後ろへずらします。")
+        } else {
+            notes.append("この行の手動和訳を取り除き、以降の行の手動和訳を1行ずつ繰り上げます。")
+        }
+        if let lostText {
+            notes.append("「\(lostText)」は入る行がなくなり、削除されます。")
+        }
+        if !repeatedAffected.isEmpty {
+            let example = repeatedAffected.sorted().first ?? ""
+            notes.append("同じ歌詞行の繰り返し（「\(example)」など\(repeatedAffected.count)種類）は和訳を共有しているため、最初の出現箇所の結果がすべての出現箇所に表示されます。")
+        }
+        return ShiftPlan(
+            title: down ? "ここに空白を入れて、以降の和訳を1行ずらしますか？"
+                        : "空白を詰めて、以降の和訳を1行繰り上げますか？",
+            message: notes.joined(separator: "\n"),
+            resultingEntries: resulting)
     }
 
     private func placeholder(for line: (index: Int?, text: String)) -> String {
@@ -2843,6 +2989,22 @@ struct ManualTranslationBulkPasteView: View {
     /// translations themselves, so every occurrence
     /// of a repeated line merges together.
     @State private var mergedKeys: Set<String> = []
+    /// How many pasted lines one lyric line takes,
+    /// by line key, when it takes more than one
+    /// (a Gemini alignment group of one lyric line
+    /// against several translation lines: they are
+    /// joined with a newline into that line's
+    /// hand-written translation). Keyed like the
+    /// translations, so repeated lines share it.
+    @State private var pastedCountByKey: [String: Int] = [:]
+    @State private var aligning = false
+    @State private var alignMessage: String?
+    @State private var alignFailed = false
+    @AppStorage(AppSettings.geminiApiKeyKey) private var geminiApiKey: String = ""
+
+    private var hasGeminiKey: Bool {
+        !geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     /// The pasted lines that count: non-blank, trimmed.
     private var pastedLines: [String] {
@@ -2862,12 +3024,25 @@ struct ManualTranslationBulkPasteView: View {
         for (offset, line) in lines.enumerated() {
             let key = ManualTranslationStore.lineKey(line.text)
             if mergedKeys.contains(key) { continue }
+            let take = max(pastedCountByKey[key] ?? 1, 1)
             if pointer < pastedLines.count {
-                result[offset] = pastedLines[pointer]
-                pointer += 1
+                let end = min(pointer + take, pastedLines.count)
+                result[offset] = pastedLines[pointer..<end].joined(separator: "\n")
             }
+            pointer += take
         }
         return result
+    }
+
+    /// How many pasted lines the current alignment
+    /// can take in: one per unmerged lyric line,
+    /// more where a line takes several.
+    private var pastedCapacity: Int {
+        lines.reduce(0) { sum, line in
+            let key = ManualTranslationStore.lineKey(line.text)
+            if mergedKeys.contains(key) { return sum }
+            return sum + max(pastedCountByKey[key] ?? 1, 1)
+        }
     }
 
     /// How many lyric lines are merged away.
@@ -2899,10 +3074,41 @@ struct ManualTranslationBulkPasteView: View {
                 Section {
                     TextEditor(text: $pastedText)
                         .frame(minHeight: 180)
+                        .onChange(of: pastedText) { _, _ in
+                            // The multi-line takes came
+                            // from an alignment of the
+                            // previous text; they do not
+                            // carry over to a new paste.
+                            // Merged marks stay, visible
+                            // and adjustable in the
+                            // preview.
+                            pastedCountByKey = [:]
+                            alignMessage = nil
+                        }
+                    Button {
+                        runAlignment()
+                    } label: {
+                        HStack {
+                            Text("Geminiで対応付け")
+                            if aligning {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(pastedLines.isEmpty || aligning || !hasGeminiKey)
+                    if let alignMessage {
+                        Text(alignMessage)
+                            .foregroundStyle(alignFailed ? Color.red : Color.secondary)
+                    }
                 } header: {
                     Text("和訳を貼り付け")
                 } footer: {
-                    Text("空行は無視されます。同じ歌詞行の繰り返しは、最初に割り当てられた和訳を共有します。")
+                    if hasGeminiKey {
+                        Text("空行は無視されます。同じ歌詞行の繰り返しは、最初に割り当てられた和訳を共有します。「Geminiで対応付け」を押すと、歌詞と貼り付けた和訳がGeminiへ送信され、意味のまとまりごとに対応付けした結果がプレビューに反映されます。公式対訳は原詞と行の対応が一致しない場合があるため、結果は目安として、プレビューで調整してください。")
+                    } else {
+                        Text("空行は無視されます。同じ歌詞行の繰り返しは、最初に割り当てられた和訳を共有します。「Geminiで対応付け」を使うには、設定の「歌詞」ページでGemini APIキーを入力してください。")
+                    }
                 }
                 Section {
                     LabeledContent("歌詞", value: "\(lines.count)行")
@@ -2910,11 +3116,11 @@ struct ManualTranslationBulkPasteView: View {
                     if mergedCount > 0 {
                         LabeledContent("前の行とまとめる", value: "\(mergedCount)行")
                     }
-                    if pastedLines.count > lines.count - mergedCount {
-                        Text("貼り付けのほうが\(pastedLines.count - (lines.count - mergedCount))行多いため、多い分は入りません。")
+                    if pastedLines.count > pastedCapacity {
+                        Text("貼り付けのほうが\(pastedLines.count - pastedCapacity)行多いため、多い分は入りません。")
                             .foregroundStyle(.secondary)
-                    } else if pastedLines.count < lines.count - mergedCount {
-                        Text("貼り付けのほうが\((lines.count - mergedCount) - pastedLines.count)行少ないため、足りない行は今のままになります。")
+                    } else if pastedLines.count < pastedCapacity {
+                        Text("貼り付けのほうが\(pastedCapacity - pastedLines.count)行少ないため、足りない行は今のままになります。")
                             .foregroundStyle(.secondary)
                     } else if !pastedLines.isEmpty {
                         Text("行数が合っています。")
@@ -2953,6 +3159,58 @@ struct ManualTranslationBulkPasteView: View {
                     }
                     .disabled(pastedLines.isEmpty)
                 }
+            }
+        }
+    }
+
+    /// Asks Gemini to align the paste onto the
+    /// lyric lines by chunks of meaning and folds
+    /// the answer into the preview's own terms:
+    /// lyric lines after the first in a group are
+    /// merged (saved as blanks), and a first line
+    /// whose group holds several translation lines
+    /// takes them all, joined with a newline. The
+    /// preview therefore shows exactly what
+    /// applying would save, repeated lines share
+    /// their marks as everywhere else here, and
+    /// the hand adjustment below keeps working on
+    /// top of the result. Nothing is saved until
+    /// the user applies.
+    private func runAlignment() {
+        guard !aligning, !pastedLines.isEmpty else { return }
+        aligning = true
+        alignMessage = nil
+        let lyrics = lines.map(\.text)
+        let translation = pastedLines
+        Task { @MainActor in
+            let result = await GeminiTranslationAligner.align(
+                lyrics: lyrics, translation: translation)
+            aligning = false
+            switch result {
+            case .success(let groups):
+                var merged: Set<String> = []
+                var takes: [String: Int] = [:]
+                for group in groups {
+                    guard let first = group.lyrics.first,
+                          lines.indices.contains(first) else { continue }
+                    for offset in group.lyrics.dropFirst()
+                    where lines.indices.contains(offset) {
+                        merged.insert(ManualTranslationStore.lineKey(lines[offset].text))
+                    }
+                    if group.translation.count > 1 {
+                        let key = ManualTranslationStore.lineKey(lines[first].text)
+                        if takes[key] == nil {
+                            takes[key] = group.translation.count
+                        }
+                    }
+                }
+                mergedKeys = merged
+                pastedCountByKey = takes
+                alignFailed = false
+                alignMessage = "対応付けをプレビューに反映しました。公式対訳は原詞と行の対応が一致しない場合があるため、内容をご確認のうえ調整してください。"
+            case .failure(let failure):
+                alignFailed = true
+                alignMessage = failure.message
             }
         }
     }
