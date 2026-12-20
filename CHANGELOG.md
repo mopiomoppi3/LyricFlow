@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.83
+
+- The lyrics icon itself no longer looks smaller in lyrics mode: the filled glyph renders optically smaller than the outline glyph at the same 24pt (about 17pt wide vs 23pt in the device screenshot), so the active glyph is now 31pt to match the off state visually. The 40pt disc, position and other buttons are unchanged.
+- 歌詞モードで歌詞アイコン自体が小さく見えるのを修正。塗りのグリフは同じ24ptでも輪郭のグリフより小さく描かれる（実機スクリーンショットで幅約17pt対23pt）ため、オン時のグリフを31ptにしてオフ時と見た目の大きさを合わせた。40ptの円・位置・他のボタンはそのまま。
+
 ## v16.82
 
 - The lyrics button no longer shrinks in lyrics mode: its active glyph was 19pt inside a 34pt disc while the off state is 24pt, so turning lyrics on visibly made it smaller. The active glyph is now the same 24pt semibold as the off state, with the disc grown to 40pt to keep a rim around it. Position and the other bottom buttons are unchanged.
