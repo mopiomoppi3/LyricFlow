@@ -178,16 +178,19 @@ struct PlayerView: View {
                             volumeRow.offset(y: isShortScreen(geo: geo) ? 8 : 18)
                             bottomRow.offset(y: isShortScreen(geo: geo) ? 8 : 18)
                         }
-                        // +16 while a route name shows:
-                        // the name is an overlay hanging
-                        // 15 pt below the bottom row, and
-                        // this container's clip cut it off
-                        // entirely (the user's report,
+                        // Extra height while a route name
+                        // shows: the name is an overlay
+                        // hanging below the bottom row,
+                        // and this container's clip cut it
+                        // off entirely (the user's report,
                         // 2026-12-09) — the extra height
                         // opens the space it lives in
                         // without moving any content (the
-                        // frame is top-aligned).
-                        .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : 16), alignment: .top)
+                        // frame is top-aligned). 22/17
+                        // since v16.97, when the name moved
+                        // down to centre it in the row's
+                        // bottom padding.
+                        .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : (isShortScreen(geo: geo) ? 17 : 22)), alignment: .top)
                         .clipped()
                         .overlay(alignment: .topTrailing) {
                             if showLyrics && !controlsHidden {
@@ -1337,29 +1340,30 @@ struct PlayerView: View {
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
-                            // Keep the bubble's outline visible
-                            // in the active state too: with only
-                            // the filled glyph cut out, the
-                            // outline the off state has vanished
-                            // and the icon looked a different
-                            // size on/off (the user's point).
-                            // Erase the outline's ring from the
-                            // disc first, then draw the same
-                            // outline glyph back: where the ring
-                            // lay over the pale disc it picked
-                            // up the disc's white and looked
-                            // more opaque than the off state;
-                            // over the erased ring the white
-                            // 0.8 composites over the background
-                            // exactly as it does when off, so
-                            // the outline's opacity matches.
+                            // Keep the bubble's outline in the
+                            // active state too: with only the
+                            // filled glyph cut out, the outline
+                            // the off state has vanished and
+                            // the icon looked a different size
+                            // on/off (the user's point). But
+                            // the ring must not stand out as a
+                            // brighter frame inside the disc
+                            // (the user's close-up, twice):
+                            // erase the ring from the disc,
+                            // then draw it back at the disc's
+                            // own opacity (white 0.5), so over
+                            // the erased ring it composites
+                            // over the background to exactly
+                            // the disc's colour. The outline
+                            // keeps the glyph's outer size
+                            // without a visible frame.
                             Image(systemName: "quote.bubble")
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                             Image(systemName: "quote.bubble")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.8))
+                                .foregroundStyle(Color.white.opacity(0.5))
                         }
                         .compositingGroup()
                     } else {
@@ -1421,13 +1425,20 @@ struct PlayerView: View {
                 // the route button, only while the
                 // output is external; an overlay so
                 // the frozen row layout never moves.
+                // Centred in the row's bottom padding
+                // band (20pt, 10pt on short screens)
+                // so the spacing above and below the
+                // name is equal: the ~12pt-tall text
+                // hangs 16pt (11pt short) below the
+                // button frame, leaving the same gap
+                // on both sides of it.
                 if let shownRouteName {
                     Text(shownRouteName)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
                         .frame(width: 130)
-                        .offset(y: 10)
+                        .offset(y: isShortScreenHeight ? 11 : 16)
                         .allowsHitTesting(false)
                 }
             }

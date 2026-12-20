@@ -1,5 +1,12 @@
 # Changelog
 
+## v16.97
+
+- The lyrics button's outline no longer stands out as a bright frame inside the pale active disc. The ring is now drawn back at the disc's own opacity (white 0.5, after erasing it from the disc), so it composites to exactly the disc's colour: the glyph keeps the same outer size on and off, but there is no visible frame. Size, position and the other buttons are unchanged.
+- 歌詞モードの歌詞ボタンで、外枠が薄い円の中で明るい枠として浮いて見えないようにした。外枠を円から切り抜いたうえで、円そのものと同じ不透明度（白0.5）で描き戻すので、円とまったく同じ色に重なる。オン／オフでアイコンの外側の大きさは同じままで、枠だけが見えなくなる。大きさ・位置・他のボタンはそのまま。
+- The connected device's name under the route button now sits centred in the bottom row's padding band, so the spacing above and below the name is equal. The row layout itself does not move.
+- 出力先ボタンの下のデバイス名を、下の行の余白の真ん中に置いて、名前の上下の間隔を同じにした。行の配置自体は動かない。
+
 ## v16.96
 
 - Artist page scrolling now treats the hero photo the way the user asked: for the first stretch of the scroll the photo moves with the page, then it pins in place while the content keeps scrolling over it, gradually blurring and fading away. The name/logo, play row and everything below scroll as before; only the photo (including artist motion artwork) is pinned, blurred and faded.
