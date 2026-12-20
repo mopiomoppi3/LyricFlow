@@ -24,7 +24,7 @@
           "version": "16.92",
           "date": "2026-12-20T09:57:46Z",
           "localizedDescription": "LyricFlow v16.92",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.92/LyricFlow-v16.92.ipa",
           "size": 14716212,
           "minOSVersion": "17.0"
         },
@@ -32,7 +32,7 @@
           "version": "16.91",
           "date": "2026-12-20T09:53:13Z",
           "localizedDescription": "LyricFlow v16.91",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.91/LyricFlow-v16.91.ipa",
           "size": 14714398,
           "minOSVersion": "17.0"
         },
@@ -40,7 +40,7 @@
           "version": "16.90",
           "date": "2026-12-20T09:39:28Z",
           "localizedDescription": "LyricFlow v16.90",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.90/LyricFlow-v16.90.ipa",
           "size": 14714421,
           "minOSVersion": "17.0"
         },
@@ -48,7 +48,7 @@
           "version": "16.88",
           "date": "2026-12-20T08:36:36Z",
           "localizedDescription": "LyricFlow v16.88",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.88/LyricFlow-v16.88.ipa",
           "size": 14714139,
           "minOSVersion": "17.0"
         },
@@ -56,7 +56,7 @@
           "version": "16.87",
           "date": "2026-12-20T07:44:45Z",
           "localizedDescription": "LyricFlow v16.87",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.87/LyricFlow-v16.87.ipa",
           "size": 14714088,
           "minOSVersion": "17.0"
         },
@@ -64,7 +64,7 @@
           "version": "16.85",
           "date": "2026-12-20T06:01:10Z",
           "localizedDescription": "LyricFlow v16.85",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.85/LyricFlow-v16.85.ipa",
           "size": 14714231,
           "minOSVersion": "17.0"
         },
@@ -72,7 +72,7 @@
           "version": "16.82",
           "date": "2026-12-20T05:37:01Z",
           "localizedDescription": "LyricFlow v16.82",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.82/LyricFlow-v16.82.ipa",
           "size": 14714236,
           "minOSVersion": "17.0"
         },
@@ -80,7 +80,7 @@
           "version": "16.76",
           "date": "2026-12-20T13:44:35+09:00",
           "localizedDescription": "アップデート確認とSideStore／AltStoreソースを追加しました。起動時に新しいバージョンがあるとポップアップでお知らせします。",
-          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa",
+          "downloadURL": "https://github.com/nununununununununununununu/LyricFlow/releases/download/v16.76/LyricFlow-v16.76.ipa",
           "size": 14706524,
           "minOSVersion": "17.0"
         }
