@@ -118,7 +118,7 @@ enum UpdateChecker {
 
     static let skippedVersionKey = "skippedUpdateVersion"
     private static let latestReleaseAPI =
-        URL(string: "https://api.github.com/repos/mopiomoppi3/LyricFlow/releases/latest")!
+        URL(string: "https://api.github.com/repos/nununununununununununununu/LyricFlow/releases/latest")!
 
     static func checkForUpdate() async -> Release? {
         guard let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else {

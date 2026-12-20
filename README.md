@@ -94,16 +94,30 @@ and an error log for diagnostics.
 
 ## Install
 
-There is no App Store release. Builds are produced by GitHub Actions as
-an unsigned IPA:
+There is no App Store release. Download the unsigned IPA from
+[GitHub Releases](https://github.com/nununununununununununununu/LyricFlow/releases/latest)
+(no GitHub account needed):
 
-1. Open the [Actions](https://github.com/mopiomoppi3/LyricFlow/actions)
-   tab and choose the latest successful **Build unsigned IPA** run.
-2. Download the **LyricFlow-unsigned** artifact and unzip it.
-3. Sign and install the IPA with a sideloading tool (iloader, SideStore,
-   AltStore, …) using your own Apple ID.
+**[Download LyricFlow.ipa](https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa)**
+
+Then sign and install it with a sideloading tool (iloader, SideStore,
+AltStore, …) using your own Apple ID.
+
+### SideStore / AltStore source
+
+Add this source in SideStore or AltStore to install and update LyricFlow
+from inside the app:
+
+```
+https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/altstore.json
+```
 
 Requires an iPhone on iOS 17.0 or later.
+
+Development builds between releases are produced by GitHub Actions as
+the **LyricFlow-unsigned** artifact on the
+[Actions](https://github.com/nununununununununununununu/LyricFlow/actions) tab
+(downloading artifacts requires a GitHub login).
 
 ## Building
 

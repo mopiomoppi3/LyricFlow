@@ -1716,7 +1716,7 @@ enum SingEngine {
     private static func downloadReleasePackage(_ model: SingModel,
                                                progress: @escaping (Double) async -> Void) async throws -> URL {
         guard let zipURL = URL(string:
-            "https://github.com/mopiomoppi3/LyricFlow/releases/download/sing-models/\(model.packageName).zip") else {
+            "https://github.com/nununununununununununununu/LyricFlow/releases/download/sing-models/\(model.packageName).zip") else {
             throw SingError.modelDownload
         }
         let (data, response) = try await URLSession.shared.data(from: zipURL)

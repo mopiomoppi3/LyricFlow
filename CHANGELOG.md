@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.87
+
+- Updated every GitHub reference from the old username to the new one (`nununununununununununununu`): the in-app update check, the Sing model download URL, the SideStore / AltStore source (`altstore.json`, including developer name, icon, website and download URLs), and the README (which now also links the Releases download and the SideStore source). No behaviour change.
+- GitHubの旧ユーザー名への参照を全部新しい名前（`nununununununununununununu`）に更新した。アプリ内のアップデート確認、Singモデルのダウンロード先、SideStore／AltStoreソース（`altstore.json`の開発者名・アイコン・ウェブサイト・ダウンロードURL）、README（ReleasesからのダウンロードとSideStoreソースの案内も追加）。動作の変更はない。
+
 ## v16.86
 
 - Sing no longer layers a delayed vocal over the original or sounds hollow/weird. The tap subtracted the separated stem at a guessed offset before its alignment search had locked, so an unverified stem was layered over the mix; now the simple mode covers playback until alignment locks, and the lock itself requires proof that subtracting at that shift actually reduces energy (a bare correlation peak on periodic music can be a pitch-period alias). The correlation score is normalised by the covered frames' own energy and measured over a longer segment, the subtraction gain is capped near 1 (calibration fits up to 1.5 over-subtracted accompaniment leakage), and the stem slew limiter — a nonlinear distortion that left residue on every loud/high vocal sample — is removed.

@@ -93,16 +93,30 @@ LyricsPlus、LRCLIB、YouTube Musicの順に取得を試み、提供元と
 
 ## インストール
 
-App Store版はありません。ビルドはGitHub Actionsで未署名IPAとして
-生成されます。
+App Store版はありません。未署名IPAは
+[GitHub Releases](https://github.com/nununununununununununununu/LyricFlow/releases/latest)
+からダウンロードできます（GitHubアカウントは不要です）。
 
-1. [Actions](https://github.com/mopiomoppi3/LyricFlow/actions)タブから、
-   最新の成功した**Build unsigned IPA**の実行を開きます。
-2. **LyricFlow-unsigned**の成果物をダウンロードして展開します。
-3. iloader、SideStore、AltStoreなどのサイドロードツールで、自分の
-   Apple IDを使って署名・インストールします。
+**[LyricFlow.ipaをダウンロード](https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa)**
+
+iloader、SideStore、AltStoreなどのサイドロードツールで、自分の
+Apple IDを使って署名・インストールしてください。
+
+### SideStore / AltStore ソース
+
+SideStoreやAltStoreに次のソースを追加すると、アプリ内から
+LyricFlowのインストールとアップデートができます。
+
+```
+https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/altstore.json
+```
 
 対応環境はiOS 17.0以降のiPhoneです。
+
+リリース間の開発ビルドは、GitHub Actionsの
+[Actions](https://github.com/nununununununununununununu/LyricFlow/actions)タブに
+**LyricFlow-unsigned**の成果物として生成されます（成果物の
+ダウンロードにはGitHubへのログインが必要です）。
 
 ## ビルド
 
