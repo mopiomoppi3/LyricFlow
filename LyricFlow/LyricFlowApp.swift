@@ -26,8 +26,17 @@ struct LyricFlowApp: App {
                 .environmentObject(player)
                 .environmentObject(library)
                 .onOpenURL { url in
-                    // A backup file shared to the app
-                    //:
+                    // Only file URLs are backup imports.
+                    // SideStore/AltStore's Open button
+                    // launches the app through the
+                    // sidestore-<bundle-id>:// (or
+                    // altstore-…) scheme they embed at
+                    // resign time; treating that scheme
+                    // URL as a backup file made every
+                    // Open from SideStore show the
+                    // "couldn't read this file" alert.
+                    guard url.isFileURL else { return }
+                    // A backup file shared to the app:
                     // decode it and ask before replacing
                     // the current data, same as the
                     // Settings import.

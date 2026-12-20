@@ -1,5 +1,14 @@
 # Changelog
 
+## v16.94
+
+- Opening LyricFlow from SideStore no longer shows the "couldn't read this file" data alert. SideStore's Open button launches the app through the sidestore-<bundle-id>:// scheme it embeds when resigning, and the app treated every incoming URL as a backup file to import; only file URLs are treated as backup imports now, and scheme URLs are ignored.
+- Credit lines no longer show up as lyrics. Providers write credits in shapes the matcher missed (English "Produced by X" with no colon, combined "作詞・作曲：X", bracketed "【作詞】X", Korean 작사/작곡/편곡, space-separated "作詞 X"), and Musixmatch/PetitLyrics/LRCLIB/YouTube lyrics kept credits that were not in the first few lines. The matcher now covers those shapes, credit lines are dropped wherever they appear for every provider, and the composer's name is still kept for the end-of-lyrics credits line.
+- The lyrics button's outline now has the same opacity on and off: the outline's ring is erased from the pale active disc before the white outline is drawn back, so it composites over the background exactly as it does in the off state instead of picking up the disc's white. The lyrics and list buttons are also one weight bolder (medium to semibold, on and off); size, position and the route button are unchanged.
+- SideStoreからLyricFlowを開いたときに「このファイルは読み込めませんでした」のデータ警告が出ないようにした。SideStoreのOpenは再署名時に埋め込まれる sidestore-<bundle-id>:// スキームでアプリを起動するが、今までは来たURLを全部バックアップファイルとして読み込もうとしていた。これからはファイルURLだけをバックアップ読み込みとして扱い、スキームURLは無視する。
+- クレジット行が歌詞として表示されないようにした。プロバイダのクレジット表記には今までの判定で漏れる形（コロンのない英語の「Produced by X」、合体した「作詞・作曲：X」、括弧付きの「【作詞】X」、韓国語の작사/작곡/편곡、空白区切りの「作詞 X」）があり、Musixmatch／プチリリ／LRCLIB／YouTubeの歌詞では冒頭数行以外にあるクレジットが残っていた。判定をそれらの形まで広げ、どのプロバイダでもクレジット行は場所を問わず落とすようにした。作曲者名は歌詞末尾のクレジット行用に今まで通り拾う。
+- 歌詞ボタンの外枠の不透明度をオン／オフで同じにした。オン時は外枠の輪を薄い円から切り抜いてから白い外枠を描き戻すので、円の白を拾って濃く見えず、オフ時と同じく背景の上にそのまま重なる。あわせて歌詞ボタンとリストボタンを一段太くした（mediumからsemibold、オン／オフ両方）。大きさ・位置と真ん中の出力先ボタンはそのまま。
+
 ## v16.93
 
 - Sing is now labelled as a beta feature. The Sing row in Settings carries a flask icon and a "beta" badge, and the Sing settings page opens with the same beta notice. The first time Sing is turned on, a popup explains that it is a beta feature (vocals may remain, sound quality may change, simple mode may be used, and the first use downloads a model and takes time to separate) before Sing starts; cancelling does not start Sing and the notice is shown again next time, while accepting shows it only once.

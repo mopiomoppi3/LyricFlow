@@ -1334,7 +1334,7 @@ struct PlayerView: View {
                             // below, exactly — the user asked
                             // for the off size as-is.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 20, weight: .medium))
+                                .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                             // Keep the bubble's outline visible
@@ -1343,17 +1343,28 @@ struct PlayerView: View {
                             // outline the off state has vanished
                             // and the icon looked a different
                             // size on/off (the user's point).
-                            // The same outline glyph, same size
-                            // and colour as the off state, drawn
-                            // back over the cut-out.
+                            // Erase the outline's ring from the
+                            // disc first, then draw the same
+                            // outline glyph back: where the ring
+                            // lay over the pale disc it picked
+                            // up the disc's white and looked
+                            // more opaque than the off state;
+                            // over the erased ring the white
+                            // 0.8 composites over the background
+                            // exactly as it does when off, so
+                            // the outline's opacity matches.
                             Image(systemName: "quote.bubble")
-                                .font(.system(size: 20, weight: .medium))
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(Color.black)
+                                .blendMode(.destinationOut)
+                            Image(systemName: "quote.bubble")
+                                .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color.white.opacity(0.8))
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
@@ -1441,14 +1452,14 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }

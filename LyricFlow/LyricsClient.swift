@@ -5,15 +5,63 @@ import CryptoKit
 /// Credit-block lines (作词 / 作曲 / 編曲 …) that providers prepend
 /// to lyrics. They are not sung lines, so they never display as
 /// lyrics; the composer's name is kept for the end-of-lyrics
-/// credits line.
-private let creditPrefixes = ["作词", "作曲", "编曲", "編曲", "制作人", "製作人", "词", "曲", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by", "Guitar", "Bass", "Drums", "Piano", "Keyboard", "Chorus Arrange", "Chorus", "Arrange", "Arrangement", "Vocal", "Vocals", "Mix", "Mastering", "Recording", "Programming", "Strings", "Brass", "作詞", "編曲者"]
+/// credits line. Providers write these in many shapes — with or
+/// without a colon ("Produced by X", "作詞 X"), combined
+/// ("作詞・作曲：X"), bracketed ("【作詞】X"), in Korean
+/// (작사/작곡/편곡) as well as Japanese/Chinese/English — and
+/// every shape that slipped through showed up as a lyric line
+/// (the user's report), so the matcher covers them all.
+private let creditPrefixes = ["作詞・作曲", "作詞/作曲", "作詞／作曲", "作詞&作曲", "作詞＆作曲", "作詞作曲", "作曲・編曲", "作詞者", "作曲者", "編曲者", "作词", "作曲", "编曲", "編曲", "制作人", "製作人", "監製", "监制", "混音", "母帶", "母带", "錄音", "录音", "和聲", "和声", "吉他", "貝斯", "贝斯", "鍵盤", "键盘", "弦樂", "弦乐", "作詞", "作詩", "歌詞", "制作", "プロデュース", "コーラス", "작사", "작곡", "편곡", "프로듀싱", "프로듀서", "词", "曲", "Words and Music by", "Music and Lyrics by", "Lyrics and Music by", "Lyrics & Music by", "Music & Lyrics by", "Written & Produced by", "Produced & Written by", "Composed & Arranged by", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by", "Music by", "Words by", "Mixed by", "Mastered by", "Recorded by", "Engineered by", "Additional Production by", "Vocal Production by", "Composers", "Lyricists", "Producers", "Songwriters", "Songwriter", "Composer", "Lyricist", "Producer", "Executive Producer", "Arranger", "Credits", "Credit", "Guitar", "Bass", "Drums", "Piano", "Keyboard", "Chorus Arrange", "Chorus", "Arrange", "Arrangement", "Vocal", "Vocals", "Mix", "Mastering", "Recording", "Programming", "Strings", "Brass"]
+
+/// The line with any leading bracket decoration removed, so
+/// "【作詞】X" and "[Produced by] X" match their labels.
+private func creditLineText(_ trimmed: String) -> String {
+    var text = trimmed
+    while let first = text.first, "【[（(『「".contains(first) {
+        text = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
+    }
+    return text
+}
 
 private func creditName(in trimmed: String, prefix: String) -> String? {
-    guard trimmed.hasPrefix(prefix) else { return nil }
-    let rest = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-    guard rest.hasPrefix("：") || rest.hasPrefix(":") else { return nil }
-    let name = String(rest.dropFirst()).trimmingCharacters(in: .whitespaces)
-    return name.isEmpty ? nil : name
+    let text = creditLineText(trimmed)
+    guard text.lowercased().hasPrefix(prefix.lowercased()) else { return nil }
+    let rest = String(text.dropFirst(prefix.count))
+    var trimmedRest = rest.trimmingCharacters(in: .whitespaces)
+    // A closing bracket after the label ("【作詞】X",
+    // "[Produced by] X") is decoration, not part of the name.
+    var hadClosingBracket = false
+    while let first = trimmedRest.first, "】]）)".contains(first) {
+        hadClosingBracket = true
+        trimmedRest = String(trimmedRest.dropFirst()).trimmingCharacters(in: .whitespaces)
+    }
+    if trimmedRest.hasPrefix("：") || trimmedRest.hasPrefix(":") {
+        let name = String(trimmedRest.dropFirst()).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+    // "【作詞】X": the bracket itself separates label and
+    // name. CJK/Korean labels only, so an English section
+    // header like "[Chorus] la la la" stays a lyric line.
+    if hadClosingBracket,
+       prefix.unicodeScalars.contains(where: { !$0.isASCII }) {
+        return trimmedRest.isEmpty ? nil : trimmedRest
+    }
+    // English "... by X" credits carry no colon.
+    if prefix.lowercased().hasSuffix(" by") {
+        return trimmedRest.isEmpty ? nil : trimmedRest
+    }
+    // CJK/Korean labels separated by a space or dash
+    // ("作詞 X", "작사 X") carry no colon either. Single-
+    // character labels (词/曲) still require the colon, so
+    // a sung line starting with those characters is safe.
+    if prefix.count >= 2,
+       prefix.unicodeScalars.contains(where: { !$0.isASCII }),
+       let first = rest.first,
+       first == " " || first == "　" || first == "\t" || first == "-" {
+        let name = trimmedRest.trimmingCharacters(in: CharacterSet(charactersIn: "-–— "))
+        return name.isEmpty ? nil : name
+    }
+    return nil
 }
 
 private func isCreditLine(_ trimmed: String) -> Bool {
@@ -21,7 +69,23 @@ private func isCreditLine(_ trimmed: String) -> Bool {
 }
 
 private func composerName(in trimmed: String) -> String? {
-    creditName(in: trimmed, prefix: "作曲")
+    // The composer label may sit inside a combined credit
+    // line ("作詞：X　作曲：Y", "作詞・作曲：X"), not only at
+    // its start.
+    let text = creditLineText(trimmed)
+    for label in ["作曲", "작곡", "Composed by", "Music by"] {
+        guard let range = text.range(of: label, options: .caseInsensitive),
+              let name = creditName(in: String(text[range.lowerBound...]), prefix: label)
+        else { continue }
+        // Cut a following credit segment ("Y　編曲：Z") off
+        // the name; the sanitiser would reject the colon.
+        let segments = name.components(separatedBy: "　")
+        if segments.count > 1, segments.dropFirst().contains(where: { $0.contains("：") || $0.contains(":") }) {
+            return segments[0].trimmingCharacters(in: .whitespaces)
+        }
+        return name
+    }
+    return nil
 }
 
 /// Lyrics from several providers, chosen by quality: a time-synced
@@ -186,17 +250,45 @@ final class LyricsClient {
             return false
         }
         var result = result
+        // Credit lines are never sung lines, wherever a
+        // provider puts them: QQ/LyricsPlus already drop
+        // them in their parsers, but Musixmatch, PetitLyrics,
+        // LRCLIB and YouTube plain lyrics reached the view
+        // with credits intact whenever they were not in the
+        // first few lines (or not in a shape isHeader knew).
+        // Drop them here for every provider, keeping the
+        // composer's name for the credits line. A result
+        // that is nothing but credits is left alone rather
+        // than emptied.
+        var extractedComposer: String? = nil
+        func noteComposer(_ text: String) {
+            if extractedComposer == nil {
+                extractedComposer = composerName(in: text)
+            }
+        }
         if var lines = result.syncedLines {
+            let kept = lines.filter {
+                !isCreditLine($0.text.trimmingCharacters(in: .whitespaces))
+            }
             var removed = 0
-            while removed < 6, let first = lines.first, isHeader(first.text) {
+            if !kept.isEmpty, kept.count < lines.count {
+                for line in lines where isCreditLine(line.text.trimmingCharacters(in: .whitespaces)) {
+                    noteComposer(line.text.trimmingCharacters(in: .whitespaces))
+                }
+                removed = lines.count - kept.count
+                lines = kept
+            }
+            var headerRemoved = 0
+            while headerRemoved < 6, let first = lines.first, isHeader(first.text) {
+                noteComposer(first.text.trimmingCharacters(in: .whitespaces))
                 lines.removeFirst()
-                removed += 1
+                headerRemoved += 1
             }
-            if removed == 0, lines.count >= 2, isSplitHeader(lines[0].text, lines[1].text) {
+            if headerRemoved == 0, lines.count >= 2, isSplitHeader(lines[0].text, lines[1].text) {
                 lines.removeFirst(2)
-                removed = 2
+                headerRemoved = 2
             }
-            if removed > 0 {
+            if removed + headerRemoved > 0 {
                 // Every parser establishes index == position,
                 // and the lyrics view addresses lines through
                 // the index field. Dropping lines here without
@@ -209,8 +301,18 @@ final class LyricsClient {
             result.syncedLines = lines
         }
         if var lines = result.plainLines {
+            let kept = lines.filter {
+                !isCreditLine($0.trimmingCharacters(in: .whitespaces))
+            }
+            if !kept.isEmpty, kept.count < lines.count {
+                for line in lines where isCreditLine(line.trimmingCharacters(in: .whitespaces)) {
+                    noteComposer(line.trimmingCharacters(in: .whitespaces))
+                }
+                lines = kept
+            }
             var removed = 0
             while removed < 6, let first = lines.first, isHeader(first) {
+                noteComposer(first.trimmingCharacters(in: .whitespaces))
                 lines.removeFirst()
                 removed += 1
             }
@@ -218,6 +320,9 @@ final class LyricsClient {
                 lines.removeFirst(2)
             }
             result.plainLines = lines
+        }
+        if result.composer == nil {
+            result.composer = sanitizedComposerName(extractedComposer)
         }
         return result
     }
