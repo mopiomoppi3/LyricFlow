@@ -34,6 +34,7 @@ struct LyricsView: View {
     @AppStorage("translationScale") private var translationScale: Double = 0.55
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @ObservedObject private var translationStore = TranslationStore.shared
+    @ObservedObject private var manualTranslations = ManualTranslationStore.shared
     @State private var translationConfig: Any?
 
     // The lyrics screen is intentionally dark in both appearance modes (like Apple Music lyrics).
@@ -220,7 +221,8 @@ struct LyricsView: View {
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
             onSeek: onSeek,
             timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset,
-            focusTopFraction: focusTopFraction
+            focusTopFraction: focusTopFraction,
+            trackId: track?.videoId ?? ""
         )
         .equatable()
         .id(track?.videoId ?? "")
@@ -231,10 +233,23 @@ struct LyricsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: fontSize * 0.8) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: lyricWeightName(for: line, base: fontWeightName))))
-                            .foregroundStyle(lyricsTextColor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line)
+                                .font(.system(size: fontSize, weight: AppSettings.fontWeight(for: lyricWeightName(for: line, base: fontWeightName))))
+                                .foregroundStyle(lyricsTextColor)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            // Plain lyrics have no automatic
+                            // translation; a hand-written one
+                            // still shows under its line when
+                            // translation is on.
+                            if showTranslation,
+                               let manual = manualTranslations.translation(videoId: track?.videoId ?? "", lineText: line) {
+                                Text(manual)
+                                    .font(.system(size: CGFloat(fontSize) * CGFloat(translationScale), weight: .medium))
+                                    .foregroundStyle(lyricsTextColor.opacity(translationOpacity))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                     // The composer credit closes plain
                     // lyrics too, in the same small style
@@ -990,6 +1005,9 @@ struct SyncedLyricsScroller: View, Equatable {
     /// Settings offset (resolved by LyricsView).
     var timingOffset: Double = 0
     var focusTopFraction: CGFloat? = nil
+    /// The current track's id, for looking up its
+    /// hand-written translations.
+    var trackId: String = ""
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
@@ -1000,6 +1018,7 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.map(\.aiBreaks) == rhs.lines.map(\.aiBreaks)
             && lhs.durationSeconds == rhs.durationSeconds
             && lhs.timingOffset == rhs.timingOffset
+            && lhs.trackId == rhs.trackId
             && lhs.player === rhs.player
     }
 
@@ -1011,6 +1030,7 @@ struct SyncedLyricsScroller: View, Equatable {
     @AppStorage("translationScale") private var translationScale: Double = 0.55
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @ObservedObject private var translationStore = TranslationStore.shared
+    @ObservedObject private var manualTranslations = ManualTranslationStore.shared
 
     @State private var followPos: Int = 0
     /// The scroll cascade (the real app's motion, copied
@@ -1226,6 +1246,46 @@ struct SyncedLyricsScroller: View, Equatable {
         return pos
     }
 
+    /// The translation shown under a line: the
+    /// hand-written one when there is one (even on a
+    /// line the automatic translation would skip,
+    /// such as an English-only line), else the
+    /// automatic one.
+    private func displayedTranslation(for line: LyricLine) -> String? {
+        if let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) {
+            return manual
+        }
+        return translationStore.map[line.index]
+    }
+
+    /// The reserved height of a line's translation
+    /// row, shared by the row layout and the scroll
+    /// advance so the two can never disagree. A line
+    /// the automatic translation covers reserves one
+    /// row even before the translation arrives, so
+    /// toggling or loading never shifts the focus; a
+    /// hand-written translation reserves as many rows
+    /// as its text needs at the translation size.
+    private func translationRowHeight(for line: LyricLine, contentWidth: CGFloat) -> CGFloat {
+        guard showTranslation else { return 0 }
+        let singleRow = CGFloat(fontSize) * CGFloat(translationScale + 0.15)
+        guard let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) else {
+            return needsTranslationText(line.text) ? singleRow : 0
+        }
+        let unit = CGFloat(fontSize) * CGFloat(translationScale)
+        guard unit > 0, contentWidth > 0 else { return singleRow }
+        var rows = 0
+        for paragraph in manual.split(separator: "\n", omittingEmptySubsequences: false) {
+            var width: CGFloat = 0
+            for character in paragraph {
+                width += (character.isASCII ? 0.6 : 1.05) * unit
+            }
+            rows += max(1, Int(ceil(width / contentWidth)))
+        }
+        rows = min(max(rows, 1), 6)
+        return singleRow + CGFloat(rows - 1) * unit * 1.25
+    }
+
     /// One flow item's vertical advance: a line takes
     /// its wrapped row count times the single-row height
     /// plus the inter-line spacing; the dots slot and
@@ -1234,7 +1294,8 @@ struct SyncedLyricsScroller: View, Equatable {
         if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
             let line = lines[lineIndex]
             let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks).count
-            let translationHeight: CGFloat = (showTranslation && needsTranslationText(line.text)) ? CGFloat(fontSize) * CGFloat(translationScale + 0.15) + 2 : 0
+            let reserved = translationRowHeight(for: line, contentWidth: contentWidth)
+            let translationHeight: CGFloat = reserved > 0 ? reserved + 2 : 0
             return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + 2 + translationHeight
         }
         return focusSlotHeight
@@ -1800,15 +1861,19 @@ struct SyncedLyricsScroller: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .leading)
         // Always reserve the translation row height so
         // toggling translation does not shift the focus.
-        let translated = translationStore.map[line.index]
+        // A hand-written translation wins over the
+        // automatic one and shows even on lines the
+        // automatic translation skips.
+        let manual = manualTranslations.translation(videoId: trackId, lineText: line.text)
+        let translated = displayedTranslation(for: line)
         return AnyView(VStack(alignment: .leading, spacing: 2) {
             base
             Text(translated ?? " ")
                 .font(.system(size: CGFloat(fontSize) * CGFloat(translationScale), weight: .medium))
                 .foregroundStyle(Color.white.opacity(translationOpacity))
-                .opacity(showTranslation && translated != nil && translated != line.text ? baseOpacity : 0)
+                .opacity(showTranslation && translated != nil && (manual != nil || translated != line.text) ? baseOpacity : 0)
                 .blur(radius: blurRadius)
-                .frame(height: (!showTranslation || !needsTranslationText(line.text)) ? 0 : CGFloat(fontSize) * CGFloat(translationScale + 0.15))
+                .frame(height: translationRowHeight(for: line, contentWidth: contentWidth), alignment: .topLeading)
         })
     }
 }
@@ -2709,4 +2774,112 @@ func needsTranslationText(_ text: String) -> Bool {
 final class TranslationStore: ObservableObject {
     static let shared = TranslationStore()
     @Published var map: [Int: String] = [:]
+}
+
+/// Hand-written translations (the user's request,
+/// 2026-12-20): a translation typed for a lyric line
+/// in the per-track lyrics settings, saved per track
+/// and shown ahead of the automatic translation.
+/// Lines are keyed by their text (whitespace
+/// collapsed), so a repeated chorus line shares one
+/// translation, and a provider change that keeps the
+/// same line text keeps its translation too. Stored
+/// as JSON in Documents, written atomically like the
+/// library file and the Gemini break cache.
+final class ManualTranslationStore: ObservableObject {
+    static let shared = ManualTranslationStore()
+
+    /// videoId -> line key -> translation text.
+    @Published private(set) var entries: [String: [String: String]] = [:]
+
+    private let fileURL: URL
+
+    private init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        fileURL = (docs ?? URL(fileURLWithPath: NSTemporaryDirectory()))
+            .appendingPathComponent("manual-translations.json")
+        if let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
+            entries = decoded
+        }
+    }
+
+    /// The key a lyric line is stored under: its text
+    /// with runs of whitespace collapsed to one space.
+    static func lineKey(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    func translation(videoId: String, lineText: String) -> String? {
+        guard !videoId.isEmpty,
+              let stored = entries[videoId]?[Self.lineKey(lineText)] else { return nil }
+        let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func count(videoId: String) -> Int {
+        entries[videoId]?.count ?? 0
+    }
+
+    /// Saves one line's translation; an empty (or
+    /// whitespace-only) text removes it, so the line
+    /// falls back to the automatic translation.
+    func set(_ text: String, videoId: String, lineText: String) {
+        guard !videoId.isEmpty else { return }
+        let key = Self.lineKey(lineText)
+        guard !key.isEmpty else { return }
+        var trackEntries = entries[videoId] ?? [:]
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            trackEntries.removeValue(forKey: key)
+        } else {
+            trackEntries[key] = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if trackEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = trackEntries
+        }
+        persist()
+    }
+
+    /// Applies a batch of line translations at once
+    /// (the paste-in editor). Only the lines handed
+    /// in are overwritten; every other saved line for
+    /// the track stays as it was.
+    func setMany(_ translations: [(lineText: String, text: String)], videoId: String) {
+        guard !videoId.isEmpty, !translations.isEmpty else { return }
+        var trackEntries = entries[videoId] ?? [:]
+        for item in translations {
+            let key = Self.lineKey(item.lineText)
+            guard !key.isEmpty else { continue }
+            let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                trackEntries.removeValue(forKey: key)
+            } else {
+                trackEntries[key] = trimmed
+            }
+        }
+        if trackEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = trackEntries
+        }
+        persist()
+    }
+
+    func clear(videoId: String) {
+        entries.removeValue(forKey: videoId)
+        persist()
+    }
+
+    func applyBackup(_ newEntries: [String: [String: String]]) {
+        entries = newEntries
+        persist()
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: fileURL, options: [.atomic])
+        }
+    }
 }

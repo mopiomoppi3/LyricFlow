@@ -269,7 +269,7 @@ struct PlayerView: View {
         }
         .sheet(isPresented: $showLyricsSettings) {
             if let track = player.currentTrack {
-                TrackLyricsSettingsView(track: track, currentProviderLabel: currentLyricsProviderLabel)
+                TrackLyricsSettingsView(track: track, currentProviderLabel: currentLyricsProviderLabel, lyricsState: lyricsState)
             }
         }
         .onAppear { refreshOutputName() }
@@ -2494,8 +2494,14 @@ private struct ProgressSection: View {
 struct TrackLyricsSettingsView: View {
     var track: Track
     var currentProviderLabel: String?
+    /// The lyrics currently on screen, handed over so
+    /// the hand-written translation editor edits the
+    /// exact lines being displayed instead of fetching
+    /// again and risking different lines.
+    var lyricsState: LyricsLoadState = .loading
 
     @ObservedObject private var prefs = LyricsPrefsStore.shared
+    @ObservedObject private var manualTranslations = ManualTranslationStore.shared
     @AppStorage(AppSettings.offsetKey) private var globalOffset: Double = 0
     @Environment(\.dismiss) private var dismiss
 
@@ -2511,6 +2517,27 @@ struct TrackLyricsSettingsView: View {
             get: { prefs.offset(for: track.videoId) ?? globalOffset },
             set: { prefs.setOffset($0, for: track.videoId) }
         )
+    }
+
+    /// The lines the translation editor works on:
+    /// every non-empty lyric line currently loaded,
+    /// synced or plain. Interlude dots are not lyric
+    /// lines, so they never appear here. The index is
+    /// the synced line's own index, used to look up
+    /// its automatic translation as a reference.
+    private var editableLines: [(index: Int?, text: String)] {
+        guard case .loaded(let result) = lyricsState else { return [] }
+        if let synced = result.syncedLines {
+            return synced
+                .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { (index: Optional($0.index), text: $0.text) }
+        }
+        if let plain = result.plainLines {
+            return plain
+                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { (index: nil, text: $0) }
+        }
+        return []
     }
 
     var body: some View {
@@ -2566,6 +2593,25 @@ struct TrackLyricsSettingsView: View {
                         }
                     }
                 }
+                Section {
+                    if editableLines.isEmpty {
+                        Text("歌詞が読み込まれていないため、和訳を編集できません。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        NavigationLink {
+                            ManualTranslationEditorView(track: track, lines: editableLines)
+                        } label: {
+                            Text("和訳を手動で編集")
+                        }
+                        if manualTranslations.count(videoId: track.videoId) > 0 {
+                            LabeledContent("手動和訳", value: "\(manualTranslations.count(videoId: track.videoId))行")
+                        }
+                    }
+                } header: {
+                    Text("和訳")
+                } footer: {
+                    Text("手動で入れた和訳は、自動翻訳より優先して表示されます。")
+                }
                 if prefs.provider(for: track.videoId) != nil || prefs.offset(for: track.videoId) != nil {
                     Section {
                         Button("この曲の設定をリセット", role: .destructive) {
@@ -2587,6 +2633,242 @@ struct TrackLyricsSettingsView: View {
     private func nudge(_ delta: Double) {
         let current = prefs.offset(for: track.videoId) ?? globalOffset
         prefs.setOffset(min(2, max(-2, current + delta)), for: track.videoId)
+    }
+}
+
+/// Hand-written translation editor (the user's
+/// request, 2026-12-20): every lyric line with a text
+/// box directly under it for that line's translation.
+/// Typing saves at once; clearing a box removes that
+/// line's hand-written translation so the automatic
+/// one shows again. Repeated lines share one
+/// translation (they are keyed by line text), so
+/// editing one occurrence updates the others. The
+/// automatic translation, when one has been fetched,
+/// sits in the box as the placeholder for reference.
+struct ManualTranslationEditorView: View {
+    var track: Track
+    var lines: [(index: Int?, text: String)]
+
+    @ObservedObject private var store = ManualTranslationStore.shared
+    @ObservedObject private var translationStore = TranslationStore.shared
+    @State private var drafts: [String: String]
+    @State private var confirmDeleteAll = false
+    @State private var showBulkPaste = false
+    @FocusState private var focusedLine: Int?
+
+    init(track: Track, lines: [(index: Int?, text: String)]) {
+        self.track = track
+        self.lines = lines
+        _drafts = State(initialValue: ManualTranslationStore.shared.entries[track.videoId] ?? [:])
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Button("まとめて貼り付け") {
+                    showBulkPaste = true
+                }
+            } footer: {
+                Text("和訳をまとめて貼り付けると、歌詞の行の順番に振り分けられます。")
+            }
+            Section {
+                ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(line.text)
+                        TextField(placeholder(for: line), text: binding(for: line.text), axis: .vertical)
+                            .lineLimit(1...5)
+                            .focused($focusedLine, equals: offset)
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text(track.title)
+            } footer: {
+                Text("空欄の行は自動翻訳が表示されます。同じ歌詞行の繰り返しは、同じ和訳を共有します。入力した和訳は自動で保存されます。")
+            }
+            if store.count(videoId: track.videoId) > 0 {
+                Section {
+                    Button("手動和訳をすべて削除", role: .destructive) {
+                        confirmDeleteAll = true
+                    }
+                }
+            }
+        }
+        .navigationTitle("和訳を手動で編集")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完了") { focusedLine = nil }
+            }
+        }
+        .sheet(isPresented: $showBulkPaste) {
+            ManualTranslationBulkPasteView(track: track, lines: lines, existing: drafts) { applied in
+                for (key, text) in applied {
+                    drafts[key] = text
+                }
+            }
+        }
+        .confirmationDialog("この曲の手動和訳をすべて削除しますか？", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            Button("すべて削除", role: .destructive) {
+                store.clear(videoId: track.videoId)
+                drafts = [:]
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
+    }
+
+    private func placeholder(for line: (index: Int?, text: String)) -> String {
+        if let index = line.index,
+           let automatic = translationStore.map[index],
+           !automatic.isEmpty, automatic != line.text {
+            return automatic
+        }
+        return "和訳を入力"
+    }
+
+    private func binding(for lineText: String) -> Binding<String> {
+        let key = ManualTranslationStore.lineKey(lineText)
+        return Binding(
+            get: { drafts[key] ?? "" },
+            set: { newValue in
+                drafts[key] = newValue
+                store.set(newValue, videoId: track.videoId, lineText: lineText)
+            }
+        )
+    }
+}
+
+/// Paste a whole translation at once (the user's
+/// follow-up request, 2026-12-20): the pasted text
+/// is split into lines (blank lines ignored) and
+/// dealt onto the lyric lines in order. A preview
+/// shows exactly which translation lands on which
+/// line before anything is applied; extra pasted
+/// lines are dropped, lyric lines past the end of
+/// the paste keep whatever they already have, and
+/// cancelling changes nothing. Repeated lyric lines
+/// share one translation, so the first assignment
+/// for a repeated line wins and the preview says so.
+struct ManualTranslationBulkPasteView: View {
+    var track: Track
+    var lines: [(index: Int?, text: String)]
+    /// The hand-written translations as they stand,
+    /// keyed by line key, for the preview.
+    var existing: [String: String]
+    /// Called with the applied line-key -> text pairs
+    /// after they have been saved.
+    var onApply: ([String: String]) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var pastedText = ""
+
+    /// The pasted lines that count: non-blank, trimmed.
+    private var pastedLines: [String] {
+        pastedText
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Line key -> translation to save. The first
+    /// assignment for a repeated lyric line wins.
+    private var assignments: [String: String] {
+        var result: [String: String] = [:]
+        for (offset, line) in lines.enumerated() where offset < pastedLines.count {
+            let key = ManualTranslationStore.lineKey(line.text)
+            if result[key] == nil {
+                result[key] = pastedLines[offset]
+            }
+        }
+        return result
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $pastedText)
+                        .frame(minHeight: 180)
+                } header: {
+                    Text("和訳を貼り付け")
+                } footer: {
+                    Text("空行は無視されます。同じ歌詞行の繰り返しは、最初に割り当てられた和訳を共有します。")
+                }
+                Section {
+                    LabeledContent("歌詞", value: "\(lines.count)行")
+                    LabeledContent("貼り付け", value: "\(pastedLines.count)行")
+                    if pastedLines.count > lines.count {
+                        Text("貼り付けのほうが\(pastedLines.count - lines.count)行多いため、多い分は入りません。")
+                            .foregroundStyle(.secondary)
+                    } else if pastedLines.count < lines.count {
+                        Text("貼り付けのほうが\(lines.count - pastedLines.count)行少ないため、足りない行は今のままになります。")
+                            .foregroundStyle(.secondary)
+                    } else if !pastedLines.isEmpty {
+                        Text("行数が合っています。")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("行数")
+                }
+                if !pastedLines.isEmpty {
+                    Section {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
+                            previewRow(offset: offset, line: line)
+                        }
+                    } header: {
+                        Text("プレビュー")
+                    } footer: {
+                        Text("割り当てられた行だけが上書きされ、割り当てられなかった行は今のままになります。")
+                    }
+                }
+            }
+            .navigationTitle("まとめて貼り付け")
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("適用する") {
+                        let applied = assignments
+                        ManualTranslationStore.shared.setMany(
+                            applied.map { (lineText: $0.key, text: $0.value) },
+                            videoId: track.videoId)
+                        onApply(applied)
+                        dismiss()
+                    }
+                    .disabled(pastedLines.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func previewRow(offset: Int, line: (index: Int?, text: String)) -> some View {
+        let key = ManualTranslationStore.lineKey(line.text)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(line.text)
+            if offset < pastedLines.count, let assigned = assignments[key] {
+                Text(assigned)
+                    .foregroundStyle(.secondary)
+                if pastedLines[offset] != assigned {
+                    Text("繰り返し行のため、最初の和訳を共有します。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let current = existing[key],
+                      !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("今のまま: \(current)")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("今のまま（自動翻訳）")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 /// The player's generated background: soft pools of

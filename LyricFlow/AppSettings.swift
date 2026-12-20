@@ -286,6 +286,10 @@ struct LyricFlowBackup: Codable {
     var searchHistory: [Track]
     var settings: SettingsBackup
     var lyricsPrefs: [String: LyricsPrefsStore.Entry]?
+    /// Hand-written translations, keyed by videoId
+    /// then line text. Optional so backups written
+    /// before they existed still import.
+    var manualTranslations: [String: [String: String]]?
     var youTubeCookies: [String: String]?
     var youTubeAccountName: String?
     var youTubeAvatarURL: String?
@@ -320,6 +324,7 @@ enum BackupManager {
                 airpodsIconChoice: defaults.string(forKey: AppSettings.airpodsIconKey)
             ),
             lyricsPrefs: LyricsPrefsStore.shared.entries,
+            manualTranslations: ManualTranslationStore.shared.entries,
             youTubeCookies: YouTubeAuth.shared.cookiesForBackup.isEmpty
                 ? nil : YouTubeAuth.shared.cookiesForBackup,
             youTubeAccountName: YouTubeAuth.shared.accountName,
@@ -374,6 +379,9 @@ enum BackupManager {
         if let v = s.airpodsIconChoice { defaults.set(v, forKey: AppSettings.airpodsIconKey) }
         if let prefs = backup.lyricsPrefs {
             LyricsPrefsStore.shared.applyBackup(prefs)
+        }
+        if let manual = backup.manualTranslations {
+            ManualTranslationStore.shared.applyBackup(manual)
         }
         if let cookies = backup.youTubeCookies, !cookies.isEmpty {
             YouTubeAuth.shared.save(cookies: cookies)
