@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.91
+
+- Reverted the bottom three player buttons' 3pt enlargement from v16.89 at the user's request: lyrics/list/AirPlay back to 20pt, the lyrics active glyph back to 20pt (still exactly the off size), the list active glyph back to 16pt, active discs back to 34pt, AirPods back to 24pt, headphones back to 22pt, Bluetooth glyph back to 26x20. The weaker star glow and the more saturated background from v16.89 stay.
+- ユーザーの依頼で、v16.89の下の3ボタンの3pt拡大を戻した。歌詞・リスト・AirPlayは20pt、歌詞のオン時グリフは20pt（オフと同じ大きさのまま）、リストのオン時グリフは16pt、オン時の円は34pt、AirPodsは24pt、ヘッドフォンは22pt、Bluetoothグリフは26x20に戻した。v16.89の星の発光を弱めたのと背景の彩度はそのまま。
+
 ## v16.90
 
 - The lyrics button in lyrics mode is no longer bigger than outside it: the active filled glyph is now exactly the same 23pt as the off-state outline glyph (it was 26pt, optically compensated, which the user found too big). The disc, position and other buttons are unchanged.

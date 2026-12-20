@@ -1308,21 +1308,19 @@ struct PlayerView: View {
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
-                                .frame(width: 37, height: 37)
-                            // Same 23pt as the outline glyph
-                            // below, exactly — the user found
-                            // the optically-compensated 26pt
-                            // too big in lyrics mode and asked
+                                .frame(width: 34, height: 34)
+                            // Same 20pt as the outline glyph
+                            // below, exactly — the user asked
                             // for the off size as-is.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 23, weight: .medium))
+                                .font(.system(size: 20, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 23, weight: .medium))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
@@ -1351,12 +1349,12 @@ struct PlayerView: View {
                     // embedded image of their own AirPods
                     // used until v1.97).
                     Image(systemName: resolvedAirpodsSymbol)
-                        .font(.system(size: 27, weight: .medium))
+                        .font(.system(size: 24, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsWired {
                     Image(systemName: "headphones")
-                        .font(.system(size: 25, weight: .medium))
+                        .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsBluetooth {
@@ -1365,11 +1363,11 @@ struct PlayerView: View {
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 29, height: 23)
+                        .frame(width: 26, height: 20)
                         .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
-                        .font(.system(size: 23, weight: .medium))
+                        .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 }
@@ -1401,23 +1399,23 @@ struct PlayerView: View {
                         // Same disc as the lyrics button's
                         // active state (the user's request:
                         // same size, same colour) — a pale
-                        // translucent 37pt disc with the
+                        // translucent 34pt disc with the
                         // glyph cut out of it. (It used to be
                         // a solid white disc filling the
                         // whole 44pt frame.)
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
-                                .frame(width: 37, height: 37)
+                                .frame(width: 34, height: 34)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 19, weight: .medium))
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 23, weight: .medium))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
