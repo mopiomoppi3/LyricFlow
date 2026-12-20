@@ -1,0 +1,57 @@
+name: Publish release IPA
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create as a draft release
+        type: boolean
+        default: false
+      prerelease:
+        description: Mark as a pre-release
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project LyricFlow.xcodeproj -scheme LyricFlow -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+      - name: Package IPA
+        id: package
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "build/Build/Products/Release-iphoneos/LyricFlow.app/Info.plist")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p Payload
+          cp -r "build/Build/Products/Release-iphoneos/LyricFlow.app" Payload/
+          zip -r "LyricFlow.ipa" Payload
+          cp "LyricFlow.ipa" "LyricFlow-v${VERSION}.ipa"
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          awk -v ver="## v$VERSION" '$0 == ver {found=1; next} found && /^## v/ {exit} found {print}' CHANGELOG.md > release-notes.md
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          gh release edit sing-models --repo "$GITHUB_REPOSITORY" --prerelease >/dev/null 2>&1 || true
+          ARGS=""
+          if [ "$DRAFT" = "true" ]; then ARGS="$ARGS --draft"; fi
+          if [ "$PRERELEASE" = "true" ]; then ARGS="$ARGS --prerelease"; fi
+          gh release create "v$VERSION" "LyricFlow.ipa" "LyricFlow-v${VERSION}.ipa" --repo "$GITHUB_REPOSITORY" --title "LyricFlow v$VERSION" --notes-file release-notes.md $ARGS
+      - name: Sync source
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          python3 -c "import json,os,pathlib,datetime; v=os.environ['VERSION']; p=pathlib.Path('altstore.json'); s=json.loads(p.read_text()); a=s['apps'][0]; e={'version':v,'date':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'localizedDescription':'LyricFlow v'+v,'downloadURL':'https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa','size':pathlib.Path('LyricFlow.ipa').stat().st_size,'minOSVersion':'17.0'}; a['versions']=[e]+[x for x in a.get('versions',[]) if x.get('version')!=v]; p.write_text(json.dumps(s,ensure_ascii=False,indent=2)+chr(10))"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore.json
+          git diff --cached --quiet || (git commit -m "Sync altstore.json [skip ci]" && git push)
