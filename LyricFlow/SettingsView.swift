@@ -34,7 +34,7 @@ struct SettingsView: View {
     @AppStorage("codec") private var codec = "AAC"
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
-    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
+    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = false
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"

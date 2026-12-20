@@ -28,7 +28,7 @@ struct LyricsView: View {
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
-    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
+    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = false
     @AppStorage(AppSettings.offsetKey) private var offset: Double = 0
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
@@ -1031,7 +1031,7 @@ struct SyncedLyricsScroller: View, Equatable {
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
     @AppStorage(AppSettings.fontWeightKey) private var fontWeightName: String = "semibold"
-    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = true
+    @AppStorage(AppSettings.showProviderKey) private var showProvider: Bool = false
     @AppStorage(AppSettings.showDotsKey) private var showDots: Bool = true
     @AppStorage("showTranslation") private var showTranslation: Bool = false
     @AppStorage("translationScale") private var translationScale: Double = 0.55

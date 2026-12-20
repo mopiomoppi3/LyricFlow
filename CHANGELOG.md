@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.06
+
+- The lyrics provider credit ("Lyrics: ...") is now off by default. The "歌詞の提供元を表示" setting starts off on a fresh install or when it was never touched; anyone who explicitly turned it on keeps it on, because the stored value wins over the new default. The toggle, its wording and place in Settings, and the credit's look are unchanged, and backups behave as before: an unset value is omitted from the backup file and importing one never turns the credit on by itself.
+- 歌詞の提供元表示（「Lyrics: ...」）がデフォルトでオフになった。「歌詞の提供元を表示」設定は、新規インストールや一度も触っていない場合にオフから始まる。明示的にオンにした場合は保存された値が新しいデフォルトより優先されるため、そのままオンが維持される。設定トグルの文言と置き場所、提供元表示の見た目はそのまま。バックアップの扱いも今まで通りで、未設定の値はバックアップファイルに含まれず、読み込んでも勝手にオンになることはない。
+
 ## v17.05
 
 - Swiping the full player closed no longer stutters. The drag recogniser's minimum distance dropped from 12 to 5 points and the gesture's first translation is subtracted, so the player starts moving from 0 instead of jumping by the recognition distance on the first frame. Releasing past the threshold no longer eases out over a fixed 0.3s to a fixed 900 points: the overlay springs down by the measured player height with an interpolating spring seeded with the finger's release velocity, so a flick keeps its momentum and a slow drag settles gently, and the overlay is only removed — in the same animation-disabled transaction that resets the offset — once it is fully below the screen, instead of after a fixed delay that could cut the motion or flash the player back. Short drags spring back carrying the release velocity too. Tapping the grab handle now runs exactly the same close animation as the swipe, instead of vanishing instantly. While dragging or closing, the background colour pools stop drifting and breathing and the lyrics' follow/blur/scale animations pause (the current line still tracks the clock, and colours and blur amounts do not change), so the offset animation is not competing for the frame budget. The overlay presentation, opening animation, layout and look are unchanged; it is still the custom ZStack overlay, not a sheet or full-screen cover.
