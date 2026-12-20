@@ -50,7 +50,7 @@ jobs:
         env:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
-          python3 -c "import json,os,pathlib,datetime; v=os.environ['VERSION']; p=pathlib.Path('altstore.json'); s=json.loads(p.read_text()); a=s['apps'][0]; e={'version':v,'date':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'localizedDescription':'LyricFlow v'+v,'downloadURL':'https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa','size':pathlib.Path('LyricFlow.ipa').stat().st_size,'minOSVersion':'17.0'}; a['versions']=[e]+[x for x in a.get('versions',[]) if x.get('version')!=v]; p.write_text(json.dumps(s,ensure_ascii=False,indent=2)+chr(10))"
+          python3 -c "import json,os,pathlib,datetime; v=os.environ['VERSION']; p=pathlib.Path('altstore.json'); s=json.loads(p.read_text()); a=s['apps'][0]; e={'version':v,'date':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'localizedDescription':'LyricFlow v'+v,'downloadURL':'https://github.com/nununununununununununununu/LyricFlow/releases/latest/download/LyricFlow.ipa','size':pathlib.Path('LyricFlow.ipa').stat().st_size,'minOSVersion':'17.0'}; a['versions']=[e]+[x for x in a.get('versions',[]) if x.get('version')!=v]; p.write_text(json.dumps(s,ensure_ascii=False,indent=2)+chr(10))"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add altstore.json
