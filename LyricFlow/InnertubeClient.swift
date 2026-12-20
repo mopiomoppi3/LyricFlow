@@ -2394,12 +2394,16 @@ enum AppleMusicArtistInfo {
         var bio: String = ""
         var genre: String = ""
         var imageURLString: String = ""
+        var motionURLString: String = ""
 
         var logoURL: URL? {
             logoURLString.isEmpty ? nil : URL(string: logoURLString)
         }
         var imageURL: URL? {
             imageURLString.isEmpty ? nil : URL(string: imageURLString)
+        }
+        var motionURL: URL? {
+            motionURLString.isEmpty ? nil : URL(string: motionURLString)
         }
         var hasBio: Bool { !bio.isEmpty }
     }
@@ -2417,7 +2421,7 @@ enum AppleMusicArtistInfo {
         // broken (see bioText), so every v4 entry has
         // an empty biography; bump to force a refetch
         // with the fixed extractor.
-        "amArtistInfo5:" + name.lowercased()
+        "amArtistInfo6:" + name.lowercased()
     }
 
     /// Artists whose cached entry has an empty
@@ -2495,6 +2499,8 @@ enum AppleMusicArtistInfo {
         if let logo = logoURLString(in: html) { info.logoURLString = logo }
         if let bio = bioText(in: html) { info.bio = bio }
         if let image = artistImageURLString(in: html) { info.imageURLString = image }
+        if let motion = artistMotionURLString(in: html) { info.motionURLString = motion }
+        AppLog.log("ArtistInfo \(artistName) motion=\(!info.motionURLString.isEmpty)")
         if info.bio.isEmpty {
             // Diagnostic (the report:
             // the biography button never appears even for
@@ -2591,6 +2597,31 @@ enum AppleMusicArtistInfo {
                     .replacingOccurrences(of: "{f}", with: "jpg")
             }
             searchFrom = hit.upperBound
+        }
+        return nil
+    }
+
+    /// Artist-page motion artwork: the page embeds it
+    /// under videoArtwork / wideVideoArtwork as
+    /// motionArtistSquare1x1 (preferred for the hero),
+    /// motionArtistFullscreen16x9 and
+    /// motionArtistWide16x9, each with a "video" HLS
+    /// URL. Verified on FRUITS ZIPPER's page, which
+    /// carries all three; the old code read only the
+    /// logo, photo and bio, so the hero stayed still.
+    private static func artistMotionURLString(in html: String) -> String? {
+        let unescaped = html
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "\\u002F", with: "/")
+            .replacingOccurrences(of: "\\u002f", with: "/")
+        for key in ["motionArtistSquare1x1", "motionArtistFullscreen16x9", "motionArtistWide16x9"] {
+            guard let keyRange = unescaped.range(of: key) else { continue }
+            let window = String(unescaped[keyRange.upperBound...].prefix(1200))
+            if let videoRange = window.range(of: "\"video\":\""),
+               let end = window[videoRange.upperBound...].firstIndex(of: "\"") {
+                let url = String(window[videoRange.upperBound..<end])
+                if url.contains(".m3u8") { return url }
+            }
         }
         return nil
     }

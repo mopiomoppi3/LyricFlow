@@ -3340,6 +3340,7 @@ struct ArtistPageView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("motionArtwork") private var motionMode = "wifi"
     @State private var page: ArtistPageData?
     @State private var failed = false
     /// The artist's Apple Music extras (custom name
@@ -3756,7 +3757,13 @@ struct ArtistPageView: View {
     private func heroPhoto(width: CGFloat) -> some View {
         let photoHeight = heroPhotoHeight(width: width)
         return ZStack(alignment: .bottom) {
-            heroImage(width: width, height: photoHeight)
+            if motionMode != "off", let motionURL = amInfo?.motionURL {
+                MotionVideoView(url: motionURL)
+                    .frame(width: width, height: photoHeight)
+                    .clipped()
+            } else {
+                heroImage(width: width, height: photoHeight)
+            }
             // The photo's own lower part blurs out
             // into the page: a second copy of the same
             // photo, blurred and masked to the lower

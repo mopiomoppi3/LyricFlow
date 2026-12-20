@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.95
+
+- Artist pages now play Apple Music's artist motion artwork in the hero when the artist has one. The artist page already fetched the logo, photo and biography from Apple Music but never read the embedded videoArtwork (motionArtistSquare1x1 / Fullscreen16x9 / Wide16x9), so artists such as FRUITS ZIPPER — whose Apple Music page carries all three — showed a still photo. The square variant is preferred, the existing blur/tint dissolve stays on top, and the motion artwork setting (off) is honoured. Artists without motion artwork are unchanged.
+- アーティストページのヒーローで、Apple Musicのアーティスト用モーションアートワークを再生するようにした。今まではロゴ・写真・バイオグラフィーだけ取得していて、埋め込まれたvideoArtwork（motionArtistSquare1x1／Fullscreen16x9／Wide16x9）を読んでいなかったため、FRUITS ZIPPERのようにApple Music側に動画があるアーティストでも静止画になっていた。正方形版を優先し、既存のぼかし＋グラデーションの溶け込みはそのまま上に重ね、モーションアートワーク設定（オフ）も尊重する。動画のないアーティストは今まで通り。
+
 ## v16.94
 
 - Opening LyricFlow from SideStore no longer shows the "couldn't read this file" data alert. SideStore's Open button launches the app through the sidestore-<bundle-id>:// scheme it embeds when resigning, and the app treated every incoming URL as a backup file to import; only file URLs are treated as backup imports now, and scheme URLs are ignored.
