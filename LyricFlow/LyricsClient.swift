@@ -1928,11 +1928,15 @@ final class GeminiLineBreakClient {
     private var cacheFileURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        // v3: the candidate threshold dropped from 14
-        // to 11 characters, so songs cached under v2
-        // (breaks for long lines only) are asked once
-        // more with the wider candidate set.
-        return docs.appendingPathComponent("gemini-line-breaks-v3.json")
+        // v4: the prompt and validation now balance
+        // rows by visual width (Latin letters count
+        // half) and keep short English phrases whole,
+        // so songs cached under v3 — where such lines
+        // were omitted or rejected — are asked once
+        // more under the new rules. (v3 had dropped
+        // the candidate threshold from 14 to 11
+        // characters.)
+        return docs.appendingPathComponent("gemini-line-breaks-v4.json")
     }
 
     private func loadDiskCacheLocked() -> [String: [String: [Int]]] {
@@ -1987,7 +1991,7 @@ final class GeminiLineBreakClient {
         let joined = lines.map(\.text).joined(separator: "\n")
         let digest = SHA256.hash(data: Data(joined.utf8))
         let hash = digest.map { String(format: "%02x", $0) }.joined()
-        let key = "v3|" + track.videoId + "|" + hash
+        let key = "v4|" + track.videoId + "|" + hash
 
         lock.lock()
         if let hit = loadDiskCacheLocked()[key] {
@@ -2048,13 +2052,15 @@ final class GeminiLineBreakClient {
         Hard rules (a break violating any of these is discarded):
         - A break position is the number of characters before the break, counting every character including spaces.
         - Every resulting row must be 5 to 12 characters. Never make a row of 1-4 characters.
-        - Rows must be balanced: the longest row may be at most 1.8x the shortest row. For a 19-character line break near 9-10, not at 12-13.
+        - Rows must be balanced by visual width: Latin letters are about half the width of Japanese characters, so a row containing English may hold more characters. The longest row may be at most 1.8x the shortest row, counting each Latin letter as half a character. For a 19-character Japanese line break near 9-10, not at 12-13.
         - Break at phrase boundaries. Never break immediately before a particle such as は, が, を, に, へ, と, も, の, で, て, から, まで, のに, けど.
         - Never split a word, and never split a repeated katakana word: キラキラ, ドキドキ, ワクワク must stay whole in one row.
+        - Never split a short English phrase: keep English word groups together in one row (by my side stays whole) and break before or after the phrase instead. A short English word must never end up as its own row.
         - One break for a line up to about 24 characters, two breaks only for longer lines.
         - Omit a line entirely if no break satisfies every rule.
         Examples:
         - Good: メリーゴーランドみたいに / キラキラ光って (break after に, repeated word intact, rows 12 and 7)
+        - Good: されど by my side / 不安 喝采 連帯 (English phrase intact; the first row has more characters but about the same visual width)
         - Bad: メリーゴーランドみたいにキ / ラキラ光って (splits キラキラ)
         - Bad: any break leaving a 1-2 character row such as キ on its own.
         Answer with JSON only, in exactly this shape: {"breaks":{"3":[9],"7":[8,17]}}
@@ -2125,15 +2131,32 @@ final class GeminiLineBreakClient {
         // song (Magic, 2026-12-18).
         guard sorted.allSatisfy({ $0 > 0 && $0 < chars.count }) else { return [] }
         let bounds = [0] + sorted + [chars.count]
-        var segments: [Int] = []
+        var segments: [Double] = []
         for i in 0..<(bounds.count - 1) {
-            let segment = chars[bounds[i]..<bounds[i + 1]]
-                .filter { !$0.isWhitespace }.count
-            guard (5...12).contains(segment) else { return [] }
-            segments.append(segment)
+            let row = chars[bounds[i]..<bounds[i + 1]]
+                .filter { !$0.isWhitespace }
+            guard (5...12).contains(row.count) else { return [] }
+            // Balance is judged by visual width, not
+            // raw character count: a Latin letter is
+            // about half a Japanese character wide, so
+            // されど by my side (11 characters) against
+            // 不安 喝采 連帯 (6) is balanced on screen
+            // even though 11/6 breaks the raw 1.8x cap
+            // and the natural break was discarded,
+            // dropping the line to the rule wrapping
+            // that stranded "by" on its own row.
+            let visual = row.reduce(0.0) { sum, ch in
+                let latin = ch.unicodeScalars.count == 1
+                    && ch.unicodeScalars.first.map {
+                        (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value)
+                            || (0x30...0x39).contains($0.value)
+                    } == true
+                return sum + (latin ? 0.5 : 1.0)
+            }
+            segments.append(visual)
         }
         if let lo = segments.min(), let hi = segments.max(),
-           Double(hi) > Double(lo) * 1.8 { return [] }
+           hi > lo * 1.8 { return [] }
         for offset in sorted {
             guard offset > 0, offset < chars.count else { return [] }
             if splitsRepeatedKatakana(chars: chars, at: offset) { return [] }

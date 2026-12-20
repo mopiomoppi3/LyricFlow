@@ -1,5 +1,12 @@
 # Changelog
 
+## v16.98
+
+- The lyric after the interlude dots no longer jerks midway as it comes in. The dots slot used to start collapsing on its own when the finale ended (0.08s before the next line), and then the scroller's exit collapse restarted the same curve from the top when the line took the focus, so the incoming lyric rose, jerked, and rose again. The slot now stays open until the scroller drives the one collapse at the line's start (with a fallback collapse if the follow flip is held while dragging), and the finishing scroll swap lands as the collapse ends instead of after a still pause. The finale contraction's shape, spacing and timing, and the middle dot's fixed position, are unchanged.
+- Line breaks no longer strand a short English word on its own row (されど / by / my side 不安 喝采 連帯 in ライラック). The space-break rule now never folds inside an English phrase, so by my side stays whole and the fold lands before or after the phrase; the orphan-row repair also checks middle rows, not just the first and last, and now runs on space-broken rows too. The Gemini line-break prompt and its validation now balance rows by visual width (Latin letters count as half a Japanese character) and keep short English phrases whole, instead of rejecting the natural break for its raw character count and dropping the line to the rule wrapping; the break cache was bumped so cached songs are asked once more under the new rules. Rows still may not start with a particle.
+- 間奏3点ドットのあとに歌詞が出てくるとき、途中でガクッとならなくなった。今までは最後の収縮が終わる時点（次の歌詞の0.08秒前）にドットのスロットが自前で潰れ始め、歌詞が来たときにスクローラー側のcollapseが同じカーブを最初からやり直していたため、入ってくる歌詞が上がって、ガクッとなって、また上がっていた。これからはスロットを開いたままにして、歌詞の開始でスクローラーが一度だけcollapseを駆動する（ドラッグ中でフォローが止まっている場合のフォールバックcollapse付き）。最後のスクロール差し替えも、止まった間を置かずcollapseの終わりに合わせた。最後の大きな収縮の形・間隔・タイミングと、真ん中のドットの位置固定はそのまま。
+- 短い英単語だけが1行に孤立する改行がなくなった（ライラックの「されど / by / my side 不安 喝采 連帯」）。スペース割りルールは英語のまとまりの中では折らなくなり、by my side は丸ごと1行に残って、折り返しはその前後に入る。孤立行の修理も最初と最後の行だけでなく真ん中の行を見るようになり、スペースで割った行にも通るようになった。Geminiの改行プロンプトと検証も、行のバランスを文字数ではなく見た目の幅で見るようになり（英字は日本語1文字の半分として数える）、短い英語のまとまりを割らない指示を入れた。自然な区切りが文字数の比率で却下されて通常ルールに落ちることがなくなる。改行キャッシュの版も上げたので、キャッシュ済みの曲も新しいルールで一度聞き直す。助詞で始まる行を作らないルールはそのまま。
+
 ## v16.97
 
 - The lyrics button's outline no longer stands out as a bright frame inside the pale active disc. The ring is now drawn back at the disc's own opacity (white 0.5, after erasing it from the disc), so it composites to exactly the disc's colour: the glyph keeps the same outer size on and off, but there is no visible frame. Size, position and the other buttons are unchanged.

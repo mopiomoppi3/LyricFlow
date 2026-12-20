@@ -562,13 +562,18 @@ private func particleFixed(_ rows: [String], font: UIFont, effectiveWidth: CGFlo
 }
 
 private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveWidth: CGFloat) -> [String] {
-    // Repair triggers: an orphan tail of one or two
-    // characters, or any break that falls INSIDE a word
+    // Repair triggers: an orphan row of one or two
+    // characters ANYWHERE in the rows — the middle
+    // counts too (されど / by / my side 不安 喝采 連帯,
+    // the screenshot: the space rule stranded the
+    // short English word between two breaks, and
+    // checking only the first and last rows let it
+    // through) — or any break that falls INSIDE a word
     // (精一杯 split as 精 / 一杯, あなた split as
     // あ / なた — the screenshots). Either one
     // replaces the rows with the word-balanced split,
     // provided that split is itself clean.
-    let orphanTail = rows.count > 1 && ((rows.last.map { sweepCharCount($0) <= 2 } ?? false) || (rows.first.map { sweepCharCount($0) <= 2 } ?? false))
+    let orphanRow = rows.count > 1 && rows.contains { sweepCharCount($0) <= 2 }
     // A row starting with a particle is the same
     // class of defect: だから split as だ / から
     //. The old
@@ -579,12 +584,13 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
     // together instead.
     let particleStart = rows.dropFirst().contains { startsWithParticle($0) }
     let midWord = breaksMidWord(rows: rows, text: text)
-    guard orphanTail || particleStart || midWord,
+    guard orphanRow || particleStart || midWord,
           let balanced = wordBalancedRows(text: text, font: font, effectiveWidth: effectiveWidth),
           balanced.count > 1
     else { return rows }
     if !midWord {
         guard let balancedLast = balanced.last, sweepCharCount(balancedLast) > 2,
+              !orphanRow || balanced.allSatisfy({ sweepCharCount($0) > 2 }),
               !breaksMidWord(rows: balanced, text: text)
         else { return rows }
     }
@@ -713,6 +719,14 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
 /// without whitespace, so further spaces do not pad
 /// the count. Nil when the line has no Japanese
 /// (kana or kanji) or no qualifying space.
+/// One exception: a space between two Latin words is
+/// never the break, so a short English phrase stays
+/// whole in one row (by my side, not by / my side —
+/// the screenshot, where the recursion stranded
+/// "by" as its own row). The fold then lands before
+/// or after the phrase; a phrase too wide for a row
+/// on its own still folds through the ordinary
+/// wrapping when its side is wrapped.
 private func japaneseSpaceBreak(text: String) -> (before: String, after: String, beforeCount: Int, afterStart: Int)? {
     let hasJapanese = text.unicodeScalars.contains { scalar in
         switch scalar.value {
@@ -733,6 +747,16 @@ private func japaneseSpaceBreak(text: String) -> (before: String, after: String,
         var j = i
         while j < chars.count, chars[j] == " " || chars[j] == "　" {
             j += 1
+        }
+        // A space inside an English phrase (Latin
+        // letter on both sides) is not a break.
+        func isLatinLetter(_ ch: Character) -> Bool {
+            ch.unicodeScalars.count == 1
+                && ch.unicodeScalars.first.map { (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value) } == true
+        }
+        if i > 0, j < chars.count, isLatinLetter(chars[i - 1]), isLatinLetter(chars[j]) {
+            i = j
+            continue
         }
         let before = String(chars[0..<i])
         let after = String(chars[j..<chars.count])
@@ -842,11 +866,15 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
             text: split.after,
             syllables: slicedSyllables(syllables, text: text, range: split.afterStart..<text.count),
             maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
-        // The space rows still go through the particle
-        // repair: a space right before の/は/… must not
-        // strand the particle at the next row's start.
+        // The space rows still go through the orphan
+        // and particle repairs: a space right before
+        // の/は/… must not strand the particle at the
+        // next row's start, and a short segment the
+        // recursion left as its own row (a two-letter
+        // English word between two spaces) must not
+        // survive just because it sits in the middle.
         let font = lyricUIFont(fontSize: fontSize, weightName: lyricWeightName(for: text, base: weightName))
-        return particleFixed(beforeRows + afterRows, font: font, effectiveWidth: fitWidth)
+        return particleFixed(widowFixed(beforeRows + afterRows, text: text, font: font, effectiveWidth: fitWidth), font: font, effectiveWidth: fitWidth)
     }
     // The single-font fallback helpers keep the
     // line-level weight (the whole line at the bumped
@@ -1065,7 +1093,12 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         dotsExitTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(0.92))
+            // Just past the 0.84s collapse curve, so the
+            // instant scroll swap lands as the motion
+            // ends instead of after a still pause in
+            // which any residual geometry mismatch
+            // showed as a separate hop.
+            try? await Task.sleep(for: .seconds(0.88))
             guard !Task.isCancelled, dotsExitPos == pos else { return }
             var tx = Transaction()
             tx.disablesAnimations = true
@@ -2265,6 +2298,18 @@ struct InterludeDotsView: View {
     /// it keeps reading the raw live time untouched).
     @State private var pulseAnchorPlayback: Double? = nil
     @State private var pulseAnchorWall: Date? = nil
+    /// Fallback for the natural forward exit: the
+    /// scroller drives the slot collapse when the
+    /// next line takes the focus, so this view must
+    /// not start its own collapse when the finale
+    /// ends 0.08s earlier — the two collapses ran
+    /// back to back, the second restarting the curve
+    /// mid-rise, and the incoming lyric jerked
+    /// (the report). The slot stays open until the
+    /// scroller takes over; this task only collapses
+    /// it if that never happens (the user is dragging
+    /// through the exit, so the follow flip is held).
+    @State private var collapseFallbackTask: Task<Void, Never>? = nil
     @Environment(\.scenePhase) private var scenePhase
 
     private var now: Double { clock.currentTime + timingOffset }
@@ -2566,13 +2611,51 @@ struct InterludeDotsView: View {
                 reanchorPulse()
             }
         }
+        .onChange(of: collapseProgress) { _, progress in
+            if progress != nil {
+                // The scroller has taken over the
+                // collapse: cancel the fallback and
+                // settle the fallback state now, so
+                // handing control back at the end of
+                // the exit does not reopen the slot.
+                collapseFallbackTask?.cancel()
+                collapseFallbackTask = nil
+                if !expandedTarget { expanded = false }
+            }
+        }
+        .onDisappear {
+            collapseFallbackTask?.cancel()
+            collapseFallbackTask = nil
+        }
         .onChange(of: expandedTarget) { _, target in
             if collapseProgress != nil {
                 // The scroller's exit owns the slot's
                 // height; just keep the fallback state
                 // correct for when it hands control back.
                 expanded = target
+            } else if !target, now >= finaleEnd, now <= end + 0.5 {
+                // Natural forward exit: the finale just
+                // ended and the next line takes the
+                // focus at `end`, where the scroller
+                // starts the one collapse. Starting
+                // this view's own collapse here as well
+                // made the incoming lyric rise, then
+                // jerk as the scroller's collapse
+                // restarted the curve (the report).
+                // Keep the slot open and only collapse
+                // it ourselves if the scroller never
+                // takes over.
+                collapseFallbackTask?.cancel()
+                collapseFallbackTask = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.35))
+                    guard !Task.isCancelled, !expandedTarget else { return }
+                    withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.84)) {
+                        expanded = false
+                    }
+                }
             } else {
+                collapseFallbackTask?.cancel()
+                collapseFallbackTask = nil
                 // The slot opens and closes on the SAME timing
                 // curve as the lyric scroll itself, and the dots
                 // only fade in or out.
