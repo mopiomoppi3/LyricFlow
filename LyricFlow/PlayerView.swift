@@ -946,13 +946,13 @@ struct PlayerView: View {
                 player.playPrevious()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(Color.white)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             Spacer()
-            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 56, hitSize: 64) {
+            PlayPauseMorphButton(isPlaying: player.isPlaying, color: .white, glyphSize: 52, hitSize: 64) {
                 player.togglePlayPause()
             }
             Spacer()
@@ -960,7 +960,7 @@ struct PlayerView: View {
                 player.playNext()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(Color.white)
                     .opacity(player.canPlayNext ? 1 : 0.3)
                     .frame(width: 44, height: 44)
@@ -987,7 +987,7 @@ struct PlayerView: View {
             // MPVolumeView below; hardware-button changes flow
             // back in through the controller's KVO.
             GeometryReader { geo in
-                let barHeight: CGFloat = volumeBarThick ? 12 : 4.5
+                let barHeight: CGFloat = volumeBarThick ? 14 : 7
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
@@ -999,7 +999,7 @@ struct PlayerView: View {
                         .fill(Color.white.opacity(0.25))
                         .frame(height: barHeight)
                     Rectangle()
-                        .fill(Color.white.opacity(0.75))
+                        .fill(Color.white.opacity(0.95))
                         // A hair of volume still shows a
                         // full round nub: at a few points
                         // wide the capsule clip ate the
@@ -1308,25 +1308,23 @@ struct PlayerView: View {
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.5))
-                                .frame(width: 40, height: 40)
-                            // 28pt so the filled glyph's visible
-                            // bubble matches the 24pt outline
+                                .frame(width: 34, height: 34)
+                            // 23pt so the filled glyph's visible
+                            // bubble matches the 20pt outline
                             // glyph below (the fill renders
                             // optically smaller at equal point
-                            // size). Only the glyph inside is
-                            // adjusted: the 40pt disc and the
-                            // 44pt button frame stay as they are,
-                            // so the button does not grow overall.
+                            // size), keeping on/off the same
+                            // visible size at the pre-v16.78 scale.
                             Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 28, weight: .semibold))
+                                .font(.system(size: 23, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.9))
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
                 .frame(width: 44, height: 44)
@@ -1354,26 +1352,26 @@ struct PlayerView: View {
                     // embedded image of their own AirPods
                     // used until v1.97).
                     Image(systemName: resolvedAirpodsSymbol)
-                        .font(.system(size: 27, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsWired {
                     Image(systemName: "headphones")
-                        .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 } else if outputIsBluetooth {
                     Image(uiImage: Self.bluetoothSpeakerImage)
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
-                        .foregroundStyle(.white.opacity(0.9))
-                        .frame(width: 30, height: 23)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 26, height: 20)
                         .frame(width: 44, height: 44)
                 } else {
                     Image(systemName: "airplayaudio")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
                         .frame(width: 44, height: 44)
                 }
             }
@@ -1413,15 +1411,15 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.5))
                                 .frame(width: 34, height: 34)
                             Image(systemName: "list.bullet")
-                                .font(.system(size: 19, weight: .semibold))
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.black)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     } else {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.9))
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.8))
                     }
                 }
                 .frame(width: 44, height: 44)
@@ -2373,7 +2371,7 @@ private struct ProgressSection: View {
     var body: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let barHeight: CGFloat = seekBarThick ? 12 : 4.5
+                let barHeight: CGFloat = seekBarThick ? 14 : 7
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.25))
@@ -2385,7 +2383,7 @@ private struct ProgressSection: View {
                     // more, the bar grows to twice its
                     // resting thickness (also requested).
                     Rectangle()
-                        .fill(Color.white.opacity(0.75))
+                        .fill(Color.white.opacity(0.95))
                         .frame(width: progressFraction > 0
                                ? max(geo.size.width * progressFraction, barHeight)
                                : 0, height: barHeight)

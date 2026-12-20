@@ -1,5 +1,10 @@
 # Changelog
 
+## v16.88
+
+- Reverted all of v16.78's button/seek changes: bottom three buttons back to pre-v16.78 size and weight (lyrics/list/AirPlay 20pt medium, AirPods 24pt, headphones 22pt, Bluetooth glyph 26x20, active discs 34pt, list active glyph 16pt, opacity 0.8; the lyrics active glyph stays 23pt so its filled bubble matches the 20pt outline glyph's visible size on/off), previous/next back to 28pt medium, play/pause back to 52, and the seek/volume bars back to 7pt resting / 14pt held with the 0.95 white fill. The brighter background (v16.78/v16.79) and the star glow (v16.80) stay.
+- v16.78のボタン／シークバーの変更を全部戻した。下の3ボタンはv16.78前の大きさと太さに（歌詞・リスト・AirPlay 20pt medium、AirPods 24pt、ヘッドフォン 22pt、Bluetoothグリフ 26x20、オン時の円 34pt、リストのオン時グリフ 16pt、不透明度0.8。歌詞のオン時グリフだけ、塗りの吹き出しが20ptの輪郭グリフとオン／オフで同じ見た目になるよう23ptのまま）。前／次は28pt medium、再生／一時停止は52、シークバーと音量バーは通常7pt／長押し14ptで白の塗り0.95に戻した。明るい背景（v16.78／v16.79）と星の発光（v16.80）はそのまま。
+
 ## v16.87
 
 - Updated every GitHub reference from the old username to the new one (`nununununununununununununu`): the in-app update check, the Sing model download URL, the SideStore / AltStore source (`altstore.json`, including developer name, icon, website and download URLs), and the README (which now also links the Releases download and the SideStore source). No behaviour change.
