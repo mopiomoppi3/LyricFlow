@@ -25,7 +25,7 @@
           "date": "2026-12-20T13:44:35+09:00",
           "localizedDescription": "アップデート確認とSideStore／AltStoreソースを追加しました。起動時に新しいバージョンがあるとポップアップでお知らせします。",
           "downloadURL": "https://github.com/mopiomoppi3/LyricFlow/releases/latest/download/LyricFlow.ipa",
-          "size": 14695010,
+          "size": 14706524,
           "minOSVersion": "17.0"
         }
       ],
