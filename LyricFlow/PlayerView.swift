@@ -1453,27 +1453,38 @@ struct PlayerView: View {
                         // Apple Music's active state (the
                         // user's reference image,
                         // 2026-12-21): a pale disc with the
-                        // filled bubble dark on top of it
-                        // and the quotes knocked out of
-                        // the bubble, so the disc colour
-                        // shows through them (中抜き).
-                        // quote.bubble.fill already renders
-                        // its quotes as transparent cut-outs
-                        // -- verified on the user's device
-                        // screenshot, where the quotes match
-                        // the disc exactly -- so the dark
-                        // glyph over the disc is the
-                        // knocked-out form as drawn. Disc
-                        // 34 and glyph 20pt, exactly the
-                        // off state's size, so the icon
-                        // does not change apparent size.
+                        // black bubble on top of it and the
+                        // quotes knocked out of that black
+                        // bubble, so the disc colour shows
+                        // through them (中抜き). Drawing
+                        // quote.bubble.fill dark over the
+                        // disc did not leave the quotes
+                        // hollow on the user's device, so
+                        // the bubble is its own compositing
+                        // group and the quote.opening glyph
+                        // erases the quote marks from that
+                        // black layer only; the disc sits
+                        // outside the group and stays
+                        // intact underneath. Disc 34 and
+                        // glyph 20pt, exactly the off
+                        // state's size, so the icon does
+                        // not change apparent size.
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.55))
                                 .frame(width: 34, height: 34)
-                            Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.black.opacity(0.75))
+                            ZStack {
+                                Image(systemName: "quote.bubble.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .symbolRenderingMode(.monochrome)
+                                    .foregroundStyle(Color.black.opacity(0.75))
+                                Image(systemName: "quote.opening")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Color.black)
+                                    .offset(y: -1)
+                                    .blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
                         }
                     } else {
                         Image(systemName: "quote.bubble")
