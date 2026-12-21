@@ -4,7 +4,7 @@
   "subtitle": "LyricFlow公式ソース",
   "description": "YouTube Musicクライアント「LyricFlow」のSideStore / AltStore用ソースです。ここからインストールとアップデートができます。",
   "iconURL": "https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-  "website": "https://github.com/nununununununununununununu/LyricFlow",
+  "website": "https://lyricflow.pages.dev/",
   "tintColor": "FF2D55",
   "featuredApps": [
     "com.lyricflow.app"
@@ -18,7 +18,15 @@
       "localizedDescription": "LyricFlowは、同期歌詞の表示にこだわったYouTube Musicクライアントです。翻訳、イコライザ、Sing（ボーカル分離）、年間リプレイなどに対応しています。未署名IPAのため、SideStore / AltStoreで自分のApple IDを使って署名・インストールしてください。iOS 17.0以降が必要です。",
       "iconURL": "https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/LyricFlow/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "FF2D55",
-      "screenshotURLs": [],
+      "screenshotURLs": [
+        "https://lyricflow.pages.dev/shots/lyrics.jpg",
+        "https://lyricflow.pages.dev/shots/home.jpg",
+        "https://lyricflow.pages.dev/shots/radio.jpg",
+        "https://lyricflow.pages.dev/shots/replay.jpg",
+        "https://lyricflow.pages.dev/shots/library.jpg",
+        "https://lyricflow.pages.dev/shots/search.jpg",
+        "https://lyricflow.pages.dev/shots/motion.jpg"
+      ],
       "versions": [
         {
           "version": "17.08",
