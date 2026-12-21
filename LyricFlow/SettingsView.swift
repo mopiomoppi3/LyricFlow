@@ -9,6 +9,9 @@ struct SettingsView: View {
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
+    @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
+    @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
+    @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
     @AppStorage("motionArtwork") private var motionArtwork = "wifi"
     @AppStorage("spatialAudio") private var spatialAudio = false
     @AppStorage("hiResAudio") private var hiResAudio = false
@@ -109,6 +112,17 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("検索タブを分ける", isOn: $separateSearchTab)
+                Picker("背景（歌詞モード）", selection: $bgStyleLyrics) {
+                    Text("今の背景").tag("current")
+                    Text("Lyricify現行").tag("lyricify")
+                    Text("Lyricify Classic").tag("lyricifyClassic")
+                }
+                Picker("背景（通常）", selection: $bgStyleNormal) {
+                    Text("今の背景").tag("current")
+                    Text("Lyricify現行").tag("lyricify")
+                    Text("Lyricify Classic").tag("lyricifyClassic")
+                }
+                Toggle("Lyricify背景の鼓動（歌詞モード）", isOn: $bgLyricifyPulse)
                 VStack(alignment: .leading) {
                     Text("背景の明るさ（歌詞モード）: \(Int(bgBrightnessLyrics * 100))%")
                     Slider(value: $bgBrightnessLyrics, in: -0.4...0.4, step: 0.02)
@@ -140,7 +154,7 @@ struct SettingsView: View {
             } header: {
                 Text("見た目")
             } footer: {
-                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。外観は「システム」のとき端末の設定に従います。")
+                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。背景は歌詞モードと通常で別々に選べます。Lyricify背景の鼓動は、歌詞モードでLyricify背景を選んだときに音に合わせて背景が脈打つ設定です。外観は「システム」のとき端末の設定に従います。")
             }
         }
         .navigationTitle("見た目")
@@ -525,7 +539,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.18), in: Capsule())
                     VStack(spacing: 0) {
-                        if matches("見た目 アクセントカラー 外観 アイコン") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・外観・アイコン") { settingsPage1 } }
+                        if matches("見た目 アクセントカラー 外観 アイコン 背景 Lyricify 鼓動 明るさ 彩度") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・背景・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
                         if matches("Sing ボーカル モデル 分離 カラオケ beta ベータ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量", beta: true) { SingSettingsView() } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }

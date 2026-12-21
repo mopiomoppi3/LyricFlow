@@ -3359,6 +3359,20 @@ struct PlayerBackgroundView: View {
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
+    /// Background style per mode: "current" (the pool /
+    /// gradient background), "lyricify" (modern), or
+    /// "lyricifyClassic". Both default to current.
+    @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
+    @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
+    @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
+
+    private var lyricifyVariant: LyricifyBackgroundVariant? {
+        switch softened ? bgStyleNormal : bgStyleLyrics {
+        case "lyricify": return .modern
+        case "lyricifyClassic": return .classic
+        default: return nil
+        }
+    }
 
     /// One wandering pool: which palette colour, home
     /// position as screen fractions, size relative to
@@ -3419,6 +3433,10 @@ struct PlayerBackgroundView: View {
             brightness: baseBrightness,
             alpha: baseAlpha
         )
+        // The Lyricify material has its own scrim, so
+        // the pool background's darkening overlays only
+        // apply when it is not showing.
+        let lyricifyActive = lyricifyVariant != nil && fallbackImage != nil
         return ZStack {
             LinearGradient(
                 colors: softened ? [
@@ -3433,23 +3451,24 @@ struct PlayerBackgroundView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            if softened, let fallbackImage {
-                // Outside lyrics mode the background is
-                // the Lyricify ordinary-mode material
-                // (rotating artwork layers under a wide
-                // blur). The gradient above stays as the
-                // fallback when there is no artwork or
-                // Metal is unavailable, and lyrics mode
-                // keeps the pool background below exactly
-                // as before.
+            if let lyricifyVariant, let fallbackImage {
+                // The Lyricify background selected for
+                // this mode. The gradient above stays as
+                // the fallback when there is no artwork
+                // or Metal is unavailable.
                 LyricifyBackgroundView(
                     image: fallbackImage,
                     trackId: trackId,
+                    variant: lyricifyVariant,
+                    lyricsMode: !softened,
+                    pulse: bgLyricifyPulse,
+                    audioLevel: animationsPaused
+                        ? Double(frozenAudioLevel) : clock.audioLevel,
                     paused: animationsPaused
                 )
                 .transition(.opacity)
             }
-            if !palette.isEmpty && !softened {
+            if !palette.isEmpty && !softened && lyricifyVariant == nil {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
@@ -3467,7 +3486,7 @@ struct PlayerBackgroundView: View {
                 .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
-            } else if !softened, let fallbackImage {
+            } else if !softened, lyricifyVariant == nil, let fallbackImage {
                 Image(uiImage: fallbackImage)
                     .resizable()
                     .scaledToFill()
@@ -3478,21 +3497,23 @@ struct PlayerBackgroundView: View {
                     .id(trackId)
                     .transition(.opacity)
             }
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(softened ? 0.0 : 0.10),
-                    Color.black.opacity(softened ? 0.01 : 0.18),
-                    Color.black.opacity(softened ? 0.04 : 0.36)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            if !lyricifyActive {
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(softened ? 0.0 : 0.10),
+                        Color.black.opacity(softened ? 0.01 : 0.18),
+                        Color.black.opacity(softened ? 0.04 : 0.36)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
         }
         .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
         .saturation(bgSaturation)
         // Lyrics mode sits a little darker (darken,
         // not desaturate — the user's standing call).
-        .overlay(Color.black.opacity(softened ? 0.0 : 0.24))
+        .overlay(Color.black.opacity(softened || lyricifyActive ? 0.0 : 0.24))
         .allowsHitTesting(false)
         // (A no-op onChange writing @State at audio
         // level rate used to invalidate the whole

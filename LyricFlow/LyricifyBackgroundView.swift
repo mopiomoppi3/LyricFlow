@@ -3,18 +3,21 @@
 //  LyricFlow
 //
 //  Ported from Lyricify Backgrounds
-//  (https://github.com/WXRIW/Lyricify-Backgrounds),
-//  "Apple Music Inspired - iOS" background, ordinary
-//  (non-lyrics) mode: three slowly rotating artwork
-//  layers, a wide separable Gaussian blur, and the
-//  saturation/scrim material treatment. The HLSL
-//  shader (AppleMusicIosBackground.hlsl) is translated
-//  to Metal Shading Language and the pass order and
-//  default parameters follow the WinUI renderer
-//  (AppleMusicIosRenderer.cs). The pinch mesh is not
-//  ported: in the original it belongs to lyrics mode
-//  only, and LyricFlow keeps its own lyrics-mode
-//  background.
+//  (https://github.com/WXRIW/Lyricify-Backgrounds):
+//  "Apple Music Inspired - iOS" and "Apple Music
+//  Inspired - iOS Classic". Three artwork layers
+//  rotate over an aspect-fill copy, under a wide
+//  separable Gaussian blur and the material treatment;
+//  in lyrics mode the blurred material is also drawn
+//  through the pinch mesh. The HLSL shaders
+//  (AppleMusicIosBackground.hlsl /
+//  AppleMusicIosClassicBackground.hlsl) are translated
+//  to Metal Shading Language, the mesh generation
+//  (AppleMusicIosMesh.cs, shared by both variants) to
+//  Swift, and the pass order and default parameters
+//  follow the WinUI renderers. The bass pulse uses
+//  LyricFlow's audio level with the original's
+//  image-scale formula (1 + 0.33 * power^2).
 //
 //  Copyright (c) the Lyricify Backgrounds contributors.
 //  Licensed under the Apache License, Version 2.0.
@@ -26,13 +29,23 @@ import SwiftUI
 import MetalKit
 import QuartzCore
 
-/// The Lyricify ordinary-mode background, drawn with
-/// Metal over whatever is behind it. If Metal or the
-/// shader is unavailable the view stays transparent
-/// and the existing gradient background shows through.
+enum LyricifyBackgroundVariant {
+    case modern
+    case classic
+}
+
+/// A Lyricify background drawn with Metal over
+/// whatever is behind it. If Metal or the shader is
+/// unavailable the view stays transparent and the
+/// existing background shows through.
 struct LyricifyBackgroundView: UIViewRepresentable {
     var image: UIImage
     var trackId: String
+    var variant: LyricifyBackgroundVariant
+    var lyricsMode: Bool
+    /// Bass pulse (lyrics mode only, user setting).
+    var pulse: Bool
+    var audioLevel: Double
     /// While the player is dragged closed, time stops
     /// advancing (same pause as the pool background).
     var paused: Bool
@@ -52,13 +65,19 @@ struct LyricifyBackgroundView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        context.coordinator.update(image: image, trackId: trackId, paused: paused)
+        context.coordinator.update(
+            image: image, trackId: trackId, variant: variant,
+            lyricsMode: lyricsMode, pulse: pulse,
+            audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
         return view
     }
 
     func updateUIView(_ view: MTKView, context: Context) {
-        context.coordinator.update(image: image, trackId: trackId, paused: paused)
+        context.coordinator.update(
+            image: image, trackId: trackId, variant: variant,
+            lyricsMode: lyricsMode, pulse: pulse,
+            audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
         if paused {
             // Render one frozen frame so artwork or size
@@ -73,6 +92,12 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     private let queue: MTLCommandQueue?
     private let pipelines: Pipelines?
 
+    private var variant: LyricifyBackgroundVariant = .modern
+    private var lyricsMode = false
+    private var pulse = false
+    private var audioLevel: Double = 0
+    private var paused = false
+
     private var currentArtwork: MTLTexture?
     private var previousArtwork: MTLTexture?
     private var lastImage: UIImage?
@@ -80,7 +105,6 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     private var transitionStart: Double = 0
     private var hasArtwork = false
 
-    private var paused = false
     private var animationTime: Double = 0
     private var lastTimestamp: Double = 0
 
@@ -90,16 +114,25 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     private var surfaceWidth = 0
     private var surfaceHeight = 0
 
-    // Defaults from AppleMusicIosRenderer.cs /
-    // AppleMusicIosBackgroundSettings: rotation scale
-    // 1, blur scale 1, ordinary blur sigma 80, kernel
-    // sigma 42.5, blur surfaces downsampled by
-    // 4 * max(1, 80 / 42.5), dark-appearance black
-    // scrim 0.4, dither strength 1, artwork crossfade
-    // 0.5s. The bass pulse only feeds the lyrics-mode
-    // image scale in the original (ordinary mode uses
-    // a scale of 1), so it is not part of this port.
-    private static let ordinaryBlurSigma: Float = 80
+    private var meshVertexBuffer: MTLBuffer?
+    private var meshIndexBuffer: MTLBuffer?
+    private var meshIndexCount = 0
+    private var meshIsVertical: Bool?
+    private var meshVariant: LyricifyBackgroundVariant?
+    // Random preset slot chosen once, like the
+    // original renderer: portrait resolves the slot
+    // to one of four meshes, landscape uses it as-is.
+    private let presetSlot = Int.random(in: 0..<5)
+
+    // Defaults from the WinUI renderers and the public
+    // settings: rotation scale 1, blur scale 1, modern
+    // blur sigma 80 ordinary / 42.5 lyrics, classic
+    // blur sigma 40, kernel sigma 42.5, blur surfaces
+    // downsampled by 4 * max(1, sigma / 42.5), dark
+    // black scrim 0.4, dither strength 1 (modern),
+    // artwork crossfade 0.5s, pinch texture scale 1
+    // portrait / 0.8 landscape, mesh subdivision 2
+    // (modern) / 3 (classic).
     private static let gaussianKernelSigma: Float = 42.5
     private static let blurSurfaceDownsample: Float = 4
     private static let blackScrimAlpha: Float = 0.4
@@ -116,7 +149,15 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         super.init()
     }
 
-    func update(image: UIImage, trackId: String, paused: Bool) {
+    func update(
+        image: UIImage, trackId: String,
+        variant: LyricifyBackgroundVariant, lyricsMode: Bool,
+        pulse: Bool, audioLevel: Double, paused: Bool
+    ) {
+        self.variant = variant
+        self.lyricsMode = lyricsMode
+        self.pulse = pulse
+        self.audioLevel = audioLevel
         self.paused = paused
         guard let device else { return }
         let imageChanged = lastImage !== image
@@ -167,8 +208,15 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        // Surfaces are (re)created lazily in draw from
-        // the drawable size.
+        // Surfaces and mesh are (re)created lazily in
+        // draw from the drawable size.
+    }
+
+    private var blurSigma: Float {
+        switch variant {
+        case .modern: return lyricsMode ? 42.5 : 80
+        case .classic: return 40
+        }
     }
 
     func draw(in view: MTKView) {
@@ -191,14 +239,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         guard let rotationSurface, let horizontalBlurSurface, let verticalBlurSurface
         else { return }
 
+        let isVertical = outputHeight >= outputWidth
+        if lyricsMode {
+            ensureMesh(device: device, isVertical: isVertical)
+        }
+
         let aspect = Float(outputWidth) / Float(outputHeight)
         let viewScale = aspect >= 1
             ? SIMD2<Float>(1, aspect)
             : SIMD2<Float>(1 / aspect, 1)
-        // Same blur-scale conversion as the original:
-        // sigma * downsample, mapped through the
-        // downsampled surface size over the output size.
-        let targetSigma = Self.ordinaryBlurSigma * Self.blurSurfaceDownsample
+        let targetSigma = blurSigma * Self.blurSurfaceDownsample
         let blurScale = SIMD2<Float>(
             targetSigma * Float(rotationSurface.width)
                 / (Float(outputWidth) * Self.gaussianKernelSigma),
@@ -212,6 +262,20 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         } else {
             transitionMix = 1
         }
+        // Bass pulse: the original derives the image
+        // scale from smoothed spectrum power as
+        // 1 + 0.33 * power^2 (pulse scale 1). Here the
+        // power is LyricFlow's audio level through the
+        // same smootherstep the original applies.
+        var imageScale: Float = 1
+        if lyricsMode, pulse, !paused {
+            let level = Float(min(max(audioLevel, 0), 1))
+            let power = level * level * level
+                * (level * (level * 6 - 15) + 10)
+            imageScale = 1 + 0.33 * power * power
+        }
+        let pinchTextureScale: Float = isVertical ? 1 : 0.8
+        let pinchTextureOffset = (1 - pinchTextureScale) * 0.5
         var uniforms = Uniforms(
             time: Float(animationTime),
             transitionMix: transitionMix,
@@ -219,8 +283,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             blackScrimAlpha: Self.blackScrimAlpha,
             ditherStrength: 1,
             blurScale: blurScale,
-            imageScale: 1,
-            rotationScale: 1)
+            imageScale: imageScale,
+            rotationScale: 1,
+            variant: variant == .classic ? 1 : 0,
+            lyricsMode: lyricsMode ? 1 : 0,
+            pinchTransform: SIMD4<Float>(
+                pinchTextureScale, pinchTextureScale,
+                pinchTextureOffset, pinchTextureOffset),
+            darkAppearanceMix: 1)
 
         guard let commandBuffer = queue.makeCommandBuffer() else { return }
 
@@ -257,7 +327,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             textures: [horizontalBlurSurface],
             instanceCount: 1)
 
-        // Material pass to the drawable.
+        // Material pass to the drawable; in lyrics mode
+        // the pinch mesh is drawn over it.
         outputDescriptor.colorAttachments[0].loadAction = .clear
         outputDescriptor.colorAttachments[0].clearColor =
             MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
@@ -267,6 +338,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentTexture(verticalBlurSurface, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+            if lyricsMode, let meshVertexBuffer, let meshIndexBuffer, meshIndexCount > 0 {
+                encoder.setRenderPipelineState(pipelines.pinch)
+                encoder.setVertexBuffer(meshVertexBuffer, offset: 0, index: 1)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: meshIndexCount,
+                    indexType: .uint16,
+                    indexBuffer: meshIndexBuffer,
+                    indexBufferOffset: 0)
+            }
             encoder.endEncoding()
         }
 
@@ -303,8 +384,11 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     private func ensureSurfaces(device: MTLDevice, outputWidth: Int, outputHeight: Int) {
-        let maximumKernelScale = max(
-            1, Self.ordinaryBlurSigma / Self.gaussianKernelSigma)
+        // Sized for the widest blur (modern ordinary,
+        // sigma 80) so variant/mode switches do not
+        // reallocate; the blur scale conversion keeps
+        // each sigma exact at this size.
+        let maximumKernelScale = max(1, Float(80) / Self.gaussianKernelSigma)
         let downsample = Self.blurSurfaceDownsample * maximumKernelScale
         let width = max(1, Int(Float(outputWidth) / downsample))
         let height = max(1, Int(Float(outputHeight) / downsample))
@@ -327,6 +411,27 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         return device.makeTexture(descriptor: descriptor)
     }
 
+    private func ensureMesh(device: MTLDevice, isVertical: Bool) {
+        guard meshIsVertical != isVertical || meshVariant != variant
+                || meshVertexBuffer == nil else { return }
+        meshIsVertical = isVertical
+        meshVariant = variant
+        let presetIndex = isVertical
+            ? LyricifyMesh.resolvePortraitPreset(slot: presetSlot)
+            : presetSlot
+        let mesh = LyricifyMesh.create(
+            presetIndex: presetIndex,
+            isVertical: isVertical,
+            subdivisionLevels: variant == .classic ? 3 : 2)
+        meshVertexBuffer = device.makeBuffer(
+            bytes: mesh.vertices,
+            length: mesh.vertices.count * MemoryLayout<Float>.stride)
+        meshIndexBuffer = device.makeBuffer(
+            bytes: mesh.indices,
+            length: mesh.indices.count * MemoryLayout<UInt16>.stride)
+        meshIndexCount = mesh.indices.count
+    }
+
     private struct Uniforms {
         var time: Float
         var transitionMix: Float
@@ -336,6 +441,10 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         var blurScale: SIMD2<Float>
         var imageScale: Float
         var rotationScale: Float
+        var variant: Float
+        var lyricsMode: Float
+        var pinchTransform: SIMD4<Float>
+        var darkAppearanceMix: Float
     }
 
     private struct Pipelines {
@@ -344,6 +453,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         var blurHorizontal: MTLRenderPipelineState
         var blurVertical: MTLRenderPipelineState
         var material: MTLRenderPipelineState
+        var pinch: MTLRenderPipelineState
 
         private static var cached: Pipelines?
         private static var cacheFailed = false
@@ -383,6 +493,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                     format: .rgba16Float),
                   let material = pipeline(
                     vertex: "fullscreenVertex", fragment: "materialFragment",
+                    format: .bgra8Unorm),
+                  let pinch = pipeline(
+                    vertex: "pinchVertex", fragment: "materialFragment",
                     format: .bgra8Unorm)
             else {
                 cacheFailed = true
@@ -393,16 +506,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 rotation: rotation,
                 blurHorizontal: blurHorizontal,
                 blurVertical: blurVertical,
-                material: material)
+                material: material,
+                pinch: pinch)
             cached = pipelines
             return pipelines
         }
     }
 
-    // Translated from AppleMusicIosBackground.hlsl
-    // (ordinary-mode entry points: ArtworkFillVertex,
-    // RotationVertex/RotationPixel, BlurHorizontalPixel,
-    // BlurVerticalPixel, OrdinaryMaterialPixel).
+    // Translated from AppleMusicIosBackground.hlsl and
+    // AppleMusicIosClassicBackground.hlsl; the variant
+    // uniform selects the classic branches.
     private static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
@@ -416,6 +529,10 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         float2 blurScale;
         float imageScale;
         float rotationScale;
+        float variant;
+        float lyricsMode;
+        float4 pinchTransform;
+        float darkAppearanceMix;
     };
 
     struct QuadOutput {
@@ -444,33 +561,12 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             sine * value.x + cosine * value.y);
     }
 
-    static float2 modelTranslation(uint instanceId) {
-        if (instanceId == 1) {
-            return float2(-0.25, 0.15);
-        }
-        if (instanceId == 2) {
-            return float2(0.7, 0.7);
-        }
-        return float2(0.0, 0.0);
-    }
-
-    static float modelScale(uint instanceId) {
-        // Use one dominant layer and two smaller supporting layers.
-        if (instanceId == 0) {
-            return 1.4;
-        }
-        return 0.7;
-    }
-
-    static float rotationTimeScale(uint instanceId) {
-        // Distinct periods keep the three layers from moving in lockstep.
-        if (instanceId == 1) {
-            return 70.0;
-        }
-        if (instanceId == 2) {
-            return 90.0;
-        }
-        return 120.0;
+    static float2 rotateClockwise(float2 value, float angle) {
+        float sine = sin(angle);
+        float cosine = cos(angle);
+        return float2(
+            cosine * value.x + sine * value.y,
+            -sine * value.x + cosine * value.y);
     }
 
     vertex QuadOutput rotationVertex(
@@ -479,23 +575,46 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         constant Uniforms &uniforms [[buffer(0)]])
     {
         const float twoPi = 6.2831853071795864769;
-        float angle = uniforms.time * uniforms.rotationScale * twoPi /
-            rotationTimeScale(instanceId);
+        bool classic = uniforms.variant > 0.5;
+        float timeScale = classic
+            ? (instanceId == 1 ? 90.0 : (instanceId == 2 ? 70.0 : 120.0))
+            : (instanceId == 1 ? 70.0 : (instanceId == 2 ? 90.0 : 120.0));
+        float angle = uniforms.time * uniforms.rotationScale * twoPi / timeScale;
 
-        // Apply one local rotation per model. The third model inherits the
-        // first model's rotation while the second remains independent. The
-        // model scale precedes translation, and the view aspect transform
-        // precedes the parent rotation.
         float2 position = quadPosition(vertexId);
         float2 uv = float2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5);
-        position = rotateCounterClockwise(position, angle);
-        position *= modelScale(instanceId);
-        position += modelTranslation(instanceId);
-        position *= uniforms.viewScale;
-        if (instanceId == 2) {
-            float parentAngle = uniforms.time * uniforms.rotationScale * twoPi /
-                rotationTimeScale(0);
-            position = rotateCounterClockwise(position, parentAngle);
+        if (classic) {
+            // Compose each model from clockwise rotation, 1.8x scale, and
+            // translation. The second model passes through the same
+            // rotation again to create its nested motion.
+            float2 translation = instanceId == 1
+                ? float2(-0.5, 0.7)
+                : (instanceId == 2 ? float2(-0.95, -0.7) : float2(0.0, 0.0));
+            position = rotateClockwise(position, angle);
+            position *= 1.8;
+            position += translation * 1.8;
+            if (instanceId == 1) {
+                position = rotateClockwise(position, angle);
+            }
+            position *= uniforms.viewScale;
+        } else {
+            // Apply one local rotation per model. The third model inherits
+            // the first model's rotation while the second remains
+            // independent. The model scale precedes translation, and the
+            // view aspect transform precedes the parent rotation.
+            float2 translation = instanceId == 1
+                ? float2(-0.25, 0.15)
+                : (instanceId == 2 ? float2(0.7, 0.7) : float2(0.0, 0.0));
+            float scale = instanceId == 0 ? 1.4 : 0.7;
+            position = rotateCounterClockwise(position, angle);
+            position *= scale;
+            position += translation;
+            position *= uniforms.viewScale;
+            if (instanceId == 2) {
+                float parentAngle = uniforms.time * uniforms.rotationScale
+                    * twoPi / 120.0;
+                position = rotateCounterClockwise(position, parentAngle);
+            }
         }
         position *= uniforms.imageScale;
         return makeQuad(position, uv);
@@ -519,6 +638,45 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         return makeQuad(position, uv);
     }
 
+    struct PinchVertex {
+        float2 from;
+        float2 to;
+        float2 uv;
+    };
+
+    vertex QuadOutput pinchVertex(
+        uint vertexId [[vertex_id]],
+        constant Uniforms &uniforms [[buffer(0)]],
+        device const PinchVertex *vertices [[buffer(1)]])
+    {
+        const float pi = 3.14159265358979323846;
+        const float meshWarpTimeScale = 5.0;
+        float phase = acos(sin(uniforms.time * pi / meshWarpTimeScale)) / pi;
+        float mixValue;
+        if (uniforms.variant > 0.5) {
+            float inversePhase = 1.0 - phase;
+            mixValue =
+                3.0 * inversePhase * inversePhase * phase * 0.18 +
+                3.0 * inversePhase * phase * phase * 0.82 +
+                phase * phase * phase;
+        } else {
+            mixValue = phase * phase * (3.0 - 2.0 * phase);
+        }
+        PinchVertex vertex = vertices[vertexId];
+        float2 warpedPosition = mix(vertex.from, vertex.to, mixValue);
+        float2 uv = vertex.uv * uniforms.pinchTransform.xy
+            + uniforms.pinchTransform.zw;
+        return makeQuad(warpedPosition, uv);
+    }
+
+    static float3 applyClassicSaturation(float3 color, float saturation)
+    {
+        // Half-precision Rec. 601 weights preserve the classic response.
+        float luma = dot(
+            color, float3(0.300048828125, 0.58984375, 0.1099853515625));
+        return float3(luma) + (color - float3(luma)) * saturation;
+    }
+
     fragment float4 rotationFragment(
         QuadOutput input [[stage_in]],
         texture2d<float> current [[texture(0)]],
@@ -530,6 +688,10 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         float3 currentColor = current.sample(clampSampler, input.uv).rgb;
         float3 previousColor = previous.sample(clampSampler, input.uv).rgb;
         float3 color = mix(previousColor, currentColor, uniforms.transitionMix);
+        if (uniforms.variant > 0.5) {
+            // Apply the first saturation pass before the blur.
+            color = applyClassicSaturation(color, 1.3);
+        }
         return float4(color, 1.0);
     }
 
@@ -645,15 +807,6 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             blueColumn * color.b;
     }
 
-    static float3 applyTreatedMaterial(float3 color, float blackScrimAlpha)
-    {
-        // Reduce saturation before the final composition pass.
-        color = applySaturation(color, 1.4);
-        color = clamp(color, -0.752941, 1.25098);
-        color = applySaturation(color, 0.70);
-        return mix(color, float3(0.0), blackScrimAlpha);
-    }
-
     fragment float4 materialFragment(
         QuadOutput input [[stage_in]],
         texture2d<float> source [[texture(0)]],
@@ -663,7 +816,30 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             coord::normalized, address::clamp_to_edge, filter::linear);
         float4 sample = source.sample(clampSampler, input.uv);
         float3 color = sample.rgb / max(sample.a, 1.0 / 65535.0);
-        color = applyTreatedMaterial(color, uniforms.blackScrimAlpha);
+
+        if (uniforms.variant > 0.5) {
+            if (uniforms.lyricsMode > 0.5) {
+                // Second saturation boost for the lyrics treatment, a 25%
+                // black scrim, and separate light/dark branches.
+                color = min(
+                    applyClassicSaturation(color, 2.0),
+                    float3(0.998046875));
+                float3 blackMixed = color * 0.75;
+                float3 lightAppearance = blackMixed + 0.08;
+                float3 darkAppearance = blackMixed * 0.90 + 0.10 - 0.20;
+                color = mix(
+                    lightAppearance, darkAppearance,
+                    uniforms.darkAppearanceMix);
+            }
+            // Preserve the full black-to-white output range.
+            return float4(clamp(color, 0.0, 1.0), 1.0);
+        }
+
+        // Reduce saturation before the final composition pass.
+        color = applySaturation(color, 1.4);
+        color = clamp(color, -0.752941, 1.25098);
+        color = applySaturation(color, 0.70);
+        color = mix(color, float3(0.0), uniforms.blackScrimAlpha);
 
         // Half-LSB noise reduces banding when the result is quantized.
         float dither = fract(
@@ -674,4 +850,457 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         return float4(clamp(color, 0.07, 0.97), 1.0);
     }
     """
+}
+
+/// Port of AppleMusicIosMesh.cs (identical presets in
+/// the classic variant): Catmull-Clark subdivision of
+/// the preset control grids into pinch-mesh vertices.
+enum LyricifyMesh {
+    static func resolvePortraitPreset(slot: Int) -> Int {
+        switch min(max(slot, 0), 4) {
+        case 0: return 0
+        case 1: return 1
+        case 2, 3: return 2
+        default: return 3
+        }
+    }
+
+    /// Vertices are flat [from.x, from.y, to.x, to.y,
+    /// uv.x, uv.y] to match the shader struct.
+    static func create(
+        presetIndex: Int, isVertical: Bool, subdivisionLevels: Int
+    ) -> (vertices: [Float], indices: [UInt16]) {
+        let presets = isVertical ? portraitPresets : landscapePresets
+        let preset = presets[min(max(presetIndex, 0), presets.count - 1)]
+        let controlPointCount = isVertical ? 6 : 9
+        var from = toGrid(preset.from, count: controlPointCount)
+        var to = toGrid(preset.to, count: controlPointCount)
+        for _ in 0..<subdivisionLevels {
+            from = subdivide(from)
+            to = subdivide(to)
+        }
+        let rows = from.count
+        let columns = from[0].count
+        var vertices: [Float] = []
+        vertices.reserveCapacity(rows * columns * 6)
+        for row in 0..<rows {
+            let v = 1 - Float(row) / Float(rows - 1)
+            for column in 0..<columns {
+                let u = Float(column) / Float(columns - 1)
+                let f = from[row][column] * 2 - SIMD2<Float>(1, 1)
+                let t = to[row][column] * 2 - SIMD2<Float>(1, 1)
+                vertices.append(contentsOf: [f.x, f.y, t.x, t.y, u, v])
+            }
+        }
+        var indices: [UInt16] = []
+        for row in 0..<(rows - 1) {
+            for column in 0..<(columns - 1) {
+                let bottomLeft = UInt16(row * columns + column)
+                let bottomRight = bottomLeft + 1
+                let topLeft = bottomLeft + UInt16(columns)
+                let topRight = topLeft + 1
+                indices.append(contentsOf: [
+                    bottomLeft, topLeft, topRight,
+                    topRight, bottomRight, bottomLeft,
+                ])
+            }
+        }
+        return (vertices, indices)
+    }
+
+    private static func toGrid(
+        _ points: [SIMD2<Float>], count: Int
+    ) -> [[SIMD2<Float>]] {
+        (0..<count).map { row in
+            (0..<count).map { column in points[row * count + column] }
+        }
+    }
+
+    // A structured-grid Catmull-Clark step. Boundary
+    // corners remain sharp, boundary curves use the
+    // cubic 1/8, 6/8, 1/8 rule, and interior points use
+    // the standard (F + 2R + P) / 4 update.
+    private static func subdivide(
+        _ source: [[SIMD2<Float>]]
+    ) -> [[SIMD2<Float>]] {
+        let rows = source.count
+        let columns = source[0].count
+        var facePoints = [[SIMD2<Float>]](
+            repeating: [SIMD2<Float>](repeating: .zero, count: columns - 1),
+            count: rows - 1)
+        for row in 0..<(rows - 1) {
+            for column in 0..<(columns - 1) {
+                facePoints[row][column] =
+                    (source[row][column] + source[row][column + 1]
+                        + source[row + 1][column]
+                        + source[row + 1][column + 1]) / 4
+            }
+        }
+        var result = [[SIMD2<Float>]](
+            repeating: [SIMD2<Float>](repeating: .zero, count: columns * 2 - 1),
+            count: rows * 2 - 1)
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let boundaryRow = row == 0 || row == rows - 1
+                let boundaryColumn = column == 0 || column == columns - 1
+                let point = source[row][column]
+                if boundaryRow && boundaryColumn {
+                    result[row * 2][column * 2] = point
+                } else if boundaryRow {
+                    result[row * 2][column * 2] =
+                        (source[row][column - 1] + point * 6
+                            + source[row][column + 1]) / 8
+                } else if boundaryColumn {
+                    result[row * 2][column * 2] =
+                        (source[row - 1][column] + point * 6
+                            + source[row + 1][column]) / 8
+                } else {
+                    let faceAverage =
+                        (facePoints[row - 1][column - 1]
+                            + facePoints[row - 1][column]
+                            + facePoints[row][column - 1]
+                            + facePoints[row][column]) / 4
+                    let edgeAverage =
+                        ((point + source[row - 1][column]) / 2
+                            + (point + source[row + 1][column]) / 2
+                            + (point + source[row][column - 1]) / 2
+                            + (point + source[row][column + 1]) / 2) / 4
+                    result[row * 2][column * 2] =
+                        (faceAverage + edgeAverage * 2 + point) / 4
+                }
+            }
+        }
+        for row in 0..<rows {
+            for column in 0..<(columns - 1) {
+                let first = source[row][column]
+                let second = source[row][column + 1]
+                result[row * 2][column * 2 + 1] =
+                    row == 0 || row == rows - 1
+                        ? (first + second) / 2
+                        : (first + second + facePoints[row - 1][column]
+                            + facePoints[row][column]) / 4
+            }
+        }
+        for row in 0..<(rows - 1) {
+            for column in 0..<columns {
+                let first = source[row][column]
+                let second = source[row + 1][column]
+                result[row * 2 + 1][column * 2] =
+                    column == 0 || column == columns - 1
+                        ? (first + second) / 2
+                        : (first + second + facePoints[row][column - 1]
+                            + facePoints[row][column]) / 4
+            }
+        }
+        for row in 0..<(rows - 1) {
+            for column in 0..<(columns - 1) {
+                result[row * 2 + 1][column * 2 + 1] = facePoints[row][column]
+            }
+        }
+        return result
+    }
+
+    private struct Preset {
+        var from: [SIMD2<Float>]
+        var to: [SIMD2<Float>]
+    }
+
+    private static var portraitPresets: [Preset] {
+        [
+            Preset(from: preset0From, to: preset0To),
+            Preset(from: preset1From, to: preset1To),
+            Preset(from: preset2From, to: preset2To),
+            Preset(from: preset3From, to: preset3To),
+        ]
+    }
+
+    private static var landscapePresets: [Preset] {
+        let identity = identityGrid(count: 9)
+        return [
+            Preset(from: identity, to: landscapePreset0To),
+            Preset(from: identity, to: landscapePreset1To),
+            Preset(from: identity, to: landscapePreset2To),
+            Preset(from: identity, to: landscapePreset3To),
+            Preset(from: identity, to: landscapePreset4To),
+        ]
+    }
+
+    private static func identityGrid(count: Int) -> [SIMD2<Float>] {
+        let denominator = Float(count - 1)
+        return (0..<count).flatMap { row in
+            (0..<count).map { column in
+                SIMD2<Float>(Float(column) / denominator, Float(row) / denominator)
+            }
+        }
+    }
+
+    private static let preset0From: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.6, 0), SIMD2(0.8, 0), SIMD2(1, 0),
+        SIMD2(0, 0.2), SIMD2(-0.0933, 0.4), SIMD2(0.4, 0.2),
+        SIMD2(0.6, 0.2), SIMD2(0.3653, 0.1335), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.4232, 0.359), SIMD2(0.3429, 0.5349),
+        SIMD2(0.6, 0.4), SIMD2(0.832, 0.4148), SIMD2(1, 0.4),
+        SIMD2(0, 0.6), SIMD2(0.2, 0.6), SIMD2(0.2293, 0.7775),
+        SIMD2(0.7829, 0.5595), SIMD2(0.6514, 0.7302), SIMD2(1, 0.6),
+        SIMD2(0, 0.8), SIMD2(0.2, 0.8), SIMD2(0.28, 0.9195),
+        SIMD2(0.4773, 0.8), SIMD2(0.8, 0.8), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.6514, 1.1073), SIMD2(0.4, 1),
+        SIMD2(1, 1.0317), SIMD2(1, 1.1302), SIMD2(1, 1),
+    ]
+
+    private static let preset0To: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.6, 0), SIMD2(0.8, 0), SIMD2(1, 0),
+        SIMD2(0, 0.2), SIMD2(-0.0933, 0.4), SIMD2(0.4, 0.2),
+        SIMD2(0.6, 0.2), SIMD2(0.8587, 0.2234), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.4526, 0.6053), SIMD2(0.3429, 0.5349),
+        SIMD2(0.6, 0.4), SIMD2(0.832, 0.4148), SIMD2(1, 0.4),
+        SIMD2(0, 0.6), SIMD2(0.2, 0.6), SIMD2(0.2293, 0.7775),
+        SIMD2(0.7829, 0.5595), SIMD2(0.6514, 0.7302), SIMD2(1, 0.6),
+        SIMD2(0, 0.8), SIMD2(0.2, 0.8), SIMD2(0.28, 0.9195),
+        SIMD2(0.4773, 0.8), SIMD2(0.8, 0.8), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.6514, 1.1073), SIMD2(0.4, 1),
+        SIMD2(1, 1.0317), SIMD2(1, 1.1302), SIMD2(1, 1),
+    ]
+
+    private static let preset1From: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.6, 0), SIMD2(0.8, 0), SIMD2(1, 0),
+        SIMD2(0, 0.2), SIMD2(0.3265, 0.3839), SIMD2(0.4, 0.2),
+        SIMD2(0.462, 0.3424), SIMD2(0.683, 0.2797), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.2, 0.4), SIMD2(0.4, 0.4),
+        SIMD2(0.6, 0.4903), SIMD2(0.6574, 0.4903), SIMD2(1.1357, 0.4),
+        SIMD2(-0.1173, 0.4597), SIMD2(0.3771, 0.4384), SIMD2(0.6415, 0.5947),
+        SIMD2(0.8254, 0.6935), SIMD2(0.9334, 0.5862), SIMD2(1, 0.6),
+        SIMD2(-0.0437, 0.6533), SIMD2(0.2, 0.6618), SIMD2(0.683, 0.7362),
+        SIMD2(0.8139, 0.833), SIMD2(0.9104, 0.8085), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.2, 1), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1, 1),
+    ]
+
+    private static let preset1To: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.6, 0), SIMD2(0.8, 0), SIMD2(1, 0),
+        SIMD2(0, 0.2), SIMD2(0.2437, 0.4392), SIMD2(0.4, 0.2),
+        SIMD2(0.462, 0.3424), SIMD2(0.683, 0.2797), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.1494, 0.4787), SIMD2(0.4, 0.5063),
+        SIMD2(0.6966, 0.516), SIMD2(0.8139, 0.4478), SIMD2(1.1357, 0.4),
+        SIMD2(-0.1173, 0.4597), SIMD2(0.2437, 0.6085), SIMD2(0.6414, 0.5756),
+        SIMD2(0.8254, 0.6935), SIMD2(0.9334, 0.5862), SIMD2(1, 0.6),
+        SIMD2(-0.0437, 0.6533), SIMD2(0.2, 0.6618), SIMD2(0.683, 0.7362),
+        SIMD2(0.8139, 0.833), SIMD2(0.9104, 0.8085), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.2, 1), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1, 1),
+    ]
+
+    private static let preset2From: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.7465, -0.0935), SIMD2(0.9702, -0.0872), SIMD2(1.5935, -0.0308),
+        SIMD2(-0.1675, 0.2878), SIMD2(0.7185, 0.3087), SIMD2(0.5952, 0.0728),
+        SIMD2(0.7823, 0.0815), SIMD2(0.9318, 0.301), SIMD2(1.1369, 0.3756),
+        SIMD2(0, 0.4), SIMD2(0.3295, 0.4607), SIMD2(0.7823, 0.3087),
+        SIMD2(0.7465, 0.365), SIMD2(0.9514, 0.4305), SIMD2(1.1514, 0.4424),
+        SIMD2(0, 0.6), SIMD2(0.2, 0.6), SIMD2(0.3295, 0.4424),
+        SIMD2(0.5703, 0.5), SIMD2(0.7887, 0.4847), SIMD2(1, 0.6),
+        SIMD2(0, 0.8), SIMD2(0.2414, 0.7926), SIMD2(0.0418, 0.7303),
+        SIMD2(0.5952, 0.4688), SIMD2(0.9433, 0.6929), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.2, 1), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1, 1),
+    ]
+
+    private static let preset2To: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.2, 0), SIMD2(0.4, 0),
+        SIMD2(0.7465, -0.0935), SIMD2(0.9702, -0.0872), SIMD2(1.5935, -0.0308),
+        SIMD2(-0.1675, 0.2878), SIMD2(0.5414, 0.2825), SIMD2(0.5952, 0.0728),
+        SIMD2(0.7823, 0.0815), SIMD2(0.9318, 0.301), SIMD2(1.1369, 0.3756),
+        SIMD2(0, 0.4), SIMD2(0.2881, 0.4479), SIMD2(0.7823, 0.3087),
+        SIMD2(0.8363, 0.3661), SIMD2(0.9514, 0.4305), SIMD2(1.1514, 0.4424),
+        SIMD2(0, 0.6), SIMD2(0.177, 0.6), SIMD2(0.4, 0.4775),
+        SIMD2(0.5703, 0.5), SIMD2(0.7887, 0.4847), SIMD2(1, 0.6),
+        SIMD2(0, 0.8), SIMD2(0.2414, 0.7926), SIMD2(0.1499, 0.7324),
+        SIMD2(0.5952, 0.5623), SIMD2(0.9433, 0.6929), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.2, 1), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1, 1),
+    ]
+
+    private static let preset3From: [SIMD2<Float>] = [
+        SIMD2(-0.2351, -0.0967), SIMD2(0.2135, -0.1414), SIMD2(0.9221, -0.0908),
+        SIMD2(0.9221, -0.0685), SIMD2(1.3027, 0.0253), SIMD2(1.2351, 0.1786),
+        SIMD2(-0.3768, 0.1851), SIMD2(0.2, 0.2), SIMD2(0.6615, 0.3146),
+        SIMD2(0.9543, 0), SIMD2(0.6969, 0.1911), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.2, 0.4), SIMD2(0.0776, 0.2318),
+        SIMD2(0.6, 0.4), SIMD2(0.6615, 0.3851), SIMD2(1, 0.4),
+        SIMD2(0, 0.6), SIMD2(0.1291, 0.6), SIMD2(0.4, 0.6),
+        SIMD2(0.4, 0.4304), SIMD2(0.4264, 0.5792), SIMD2(1.2029, 0.8188),
+        SIMD2(-0.1192, 1), SIMD2(0.6, 0.8), SIMD2(0.4264, 0.8104),
+        SIMD2(0.6, 0.8), SIMD2(0.8, 0.8), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.0776, 1.0283), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1.1868, 1.0283),
+    ]
+
+    private static let preset3To: [SIMD2<Float>] = [
+        SIMD2(-0.2351, -0.0967), SIMD2(0.2135, -0.1414), SIMD2(0.9221, -0.0908),
+        SIMD2(0.9221, -0.0685), SIMD2(1.3027, 0.0253), SIMD2(1.2351, 0.1786),
+        SIMD2(-0.3768, 0.1851), SIMD2(0.1839, 0.2), SIMD2(0.7034, 0.2952),
+        SIMD2(0.9543, 0), SIMD2(0.7775, 0.3339), SIMD2(1, 0.2),
+        SIMD2(0, 0.4), SIMD2(0.0357, 0.5369), SIMD2(0.0776, 0.2318),
+        SIMD2(0.6, 0.4), SIMD2(0.6615, 0.3851), SIMD2(1, 0.4),
+        SIMD2(0, 0.6), SIMD2(0.2, 0.6878), SIMD2(0.4, 0.6),
+        SIMD2(0.5, 0.5896), SIMD2(0.6454, 0.6878), SIMD2(1.2029, 0.8188),
+        SIMD2(-0.1192, 1), SIMD2(0.6193, 0.9027), SIMD2(0.4264, 0.8104),
+        SIMD2(0.6, 0.8), SIMD2(0.8, 0.8), SIMD2(1, 0.8),
+        SIMD2(0, 1), SIMD2(0.0776, 1.0283), SIMD2(0.4, 1),
+        SIMD2(0.6, 1), SIMD2(0.8, 1), SIMD2(1.1868, 1.0283),
+    ]
+
+    private static let landscapePreset0To: [SIMD2<Float>] = [
+        SIMD2(-0.2292, -0.0529), SIMD2(-0.0402, -0.127), SIMD2(0.1116, -0.3122),
+        SIMD2(0.0923, -0.336), SIMD2(1.1205, -0.164), SIMD2(1.0089, -0.0635),
+        SIMD2(1.1205, -0.0529), SIMD2(1.1116, -0.0899), SIMD2(1.1979, -0.0741),
+        SIMD2(-0.2202, 0.2685), SIMD2(0.0238, 0.1435), SIMD2(0.0997, 0.0933),
+        SIMD2(0.0774, 0.1091), SIMD2(0.75, 0.0933), SIMD2(0.7738, 0.1091),
+        SIMD2(0.7991, 0.1435), SIMD2(1.2798, 0.088), SIMD2(1.1801, 0.1435),
+        SIMD2(-0.1667, 0.3611), SIMD2(0.0432, 0.25), SIMD2(0.1116, 0.25),
+        SIMD2(0.0923, 0.2791), SIMD2(0.5387, 0.2791), SIMD2(0.5908, 0.3161),
+        SIMD2(0.625, 0.3161), SIMD2(0.9896, 0.2791), SIMD2(1.0893, 0.2341),
+        SIMD2(-0.1176, 0.4544), SIMD2(0.0625, 0.3909), SIMD2(0.1503, 0.4418),
+        SIMD2(0.1637, 0.4306), SIMD2(0.4836, 0.3909), SIMD2(0.6161, 0.4544),
+        SIMD2(0.6458, 0.4544), SIMD2(0.7411, 0.3909), SIMD2(1.064, 0.338),
+        SIMD2(-0.0625, 0.5344), SIMD2(0.0997, 0.5159), SIMD2(0.2664, 0.5721),
+        SIMD2(0.2589, 0.5721), SIMD2(0.4836, 0.5344), SIMD2(0.7113, 0.5344),
+        SIMD2(0.7411, 0.5344), SIMD2(0.7991, 0.5159), SIMD2(1.0461, 0.5),
+        SIMD2(-0.0402, 0.6574), SIMD2(0.375, 0.713), SIMD2(0.3929, 0.6574),
+        SIMD2(0.375, 0.625), SIMD2(0.5, 0.6038), SIMD2(0.7991, 0.5721),
+        SIMD2(0.808, 0.625), SIMD2(0.875, 0.625), SIMD2(1.0461, 0.6435),
+        SIMD2(-0.0298, 0.7685), SIMD2(0.3586, 0.9041), SIMD2(0.4063, 0.8003),
+        SIMD2(0.4568, 0.75), SIMD2(0.625, 0.6574), SIMD2(0.8616, 0.67),
+        SIMD2(0.8408, 0.713), SIMD2(0.8943, 0.7288), SIMD2(1.1265, 0.8214),
+        SIMD2(-0.0402, 0.9041), SIMD2(0.2589, 1.0152), SIMD2(0.4747, 0.9676),
+        SIMD2(0.4568, 0.8882), SIMD2(0.7411, 0.8538), SIMD2(0.8616, 0.8538),
+        SIMD2(0.8408, 0.875), SIMD2(0.9211, 0.9438), SIMD2(1.1116, 0.9676),
+        SIMD2(-0.0625, 1.0979), SIMD2(0.0238, 1.2196), SIMD2(0.3304, 1.0688),
+        SIMD2(0.375, 1), SIMD2(0.7887, 1.0556), SIMD2(0.8408, 1.0556),
+        SIMD2(0.875, 1.0688), SIMD2(0.9435, 1.0688), SIMD2(1.0893, 1.2196),
+    ]
+
+    private static let landscapePreset1To: [SIMD2<Float>] = [
+        SIMD2(-0.1726, -0.1984), SIMD2(0.0551, -0.2593), SIMD2(0.2158, -0.2593),
+        SIMD2(0.3839, -0.1984), SIMD2(0.5119, -0.1984), SIMD2(0.6473, -0.1243),
+        SIMD2(0.744, -0.2698), SIMD2(1.0179, -0.4259), SIMD2(1.2515, -0.2698),
+        SIMD2(0, 0.0562), SIMD2(0.125, 0.1971), SIMD2(0.2381, 0.2679),
+        SIMD2(0.375, 0.2917), SIMD2(0.5, 0.2202), SIMD2(0.625, 0.125),
+        SIMD2(0.8467, -0.1111), SIMD2(1, -0.1528), SIMD2(1.1042, 0.0146),
+        SIMD2(-0.0193, 0.0357), SIMD2(0.125, 0.1766), SIMD2(0.25, 0.25),
+        SIMD2(0.375, 0.3082), SIMD2(0.5, 0.25), SIMD2(0.625, 0.1766),
+        SIMD2(0.7887, 0.0146), SIMD2(0.9598, -0.0648), SIMD2(1.0551, -0.0172),
+        SIMD2(0, 0.3353), SIMD2(0.125, 0.3896), SIMD2(0.2167, 0.3444),
+        SIMD2(0.375, 0.3231), SIMD2(0.5119, 0.3772), SIMD2(0.625, 0.3353),
+        SIMD2(0.7768, 0.1025), SIMD2(0.9464, 0.0562), SIMD2(1.0685, 0.1647),
+        SIMD2(-0.0521, 0.5192), SIMD2(0.125, 0.4471), SIMD2(0.2229, 0.3824),
+        SIMD2(0.375, 0.3444), SIMD2(0.5119, 0.3933), SIMD2(0.6577, 0.4353),
+        SIMD2(0.75, 0.4677), SIMD2(0.8601, 0.4353), SIMD2(1.1473, 0.2345),
+        SIMD2(-0.0402, 0.6442), SIMD2(0.125, 0.5192), SIMD2(0.2277, 0.4),
+        SIMD2(0.375, 0.3664), SIMD2(0.5119, 0.4074), SIMD2(0.6577, 0.4677),
+        SIMD2(0.75, 0.5), SIMD2(0.8527, 0.4471), SIMD2(1.128, 0.2345),
+        SIMD2(-0.0253, 0.7718), SIMD2(0.1116, 0.5675), SIMD2(0.2339, 0.4353),
+        SIMD2(0.3708, 0.4219), SIMD2(0.5148, 0.4353), SIMD2(0.6726, 0.5),
+        SIMD2(0.7649, 0.578), SIMD2(0.8601, 0.5357), SIMD2(1.1622, 0.3082),
+        SIMD2(-0.0253, 0.9041), SIMD2(0.0982, 0.7718), SIMD2(0.2381, 0.6872),
+        SIMD2(0.375, 0.6442), SIMD2(0.5119, 0.6442), SIMD2(0.6577, 0.6872),
+        SIMD2(0.8229, 0.7348), SIMD2(0.875, 0.875), SIMD2(1.2411, 1.1343),
+        SIMD2(-0.0521, 1.1005), SIMD2(0.0982, 1.0556), SIMD2(0.2277, 1.0556),
+        SIMD2(0.3557, 1.0556), SIMD2(0.5, 1.1587), SIMD2(0.625, 1.1799),
+        SIMD2(0.7649, 1.3677), SIMD2(0.8958, 1.4841), SIMD2(1.0685, 1.3519),
+    ]
+
+    private static let landscapePreset2To: [SIMD2<Float>] = [
+        SIMD2(-0.064, -0.1323), SIMD2(0.0893, -0.1614), SIMD2(0.25, -0.0608),
+        SIMD2(0.5729, -0.1614), SIMD2(0.6771, -0.1614), SIMD2(0.7292, -0.1614),
+        SIMD2(0.7634, -0.1217), SIMD2(0.875, -0.0608), SIMD2(1.0164, -0.0423),
+        SIMD2(-0.0714, 0.1091), SIMD2(0.2054, 0.0985), SIMD2(0.2292, 0.1091),
+        SIMD2(0.375, 0.125), SIMD2(0.5357, 0.2077), SIMD2(0.6131, 0.25),
+        SIMD2(0.6458, 0.125), SIMD2(0.75, -0.0284), SIMD2(1.0164, 0.1091),
+        SIMD2(-0.0565, 0.25), SIMD2(0.1696, 0.2077), SIMD2(0.1771, 0.2262),
+        SIMD2(0.2143, 0.2262), SIMD2(0.375, 0.1759), SIMD2(0.625, 0.2937),
+        SIMD2(0.6369, 0.3161), SIMD2(0.6652, 0.2262), SIMD2(1.0104, 0.2262),
+        SIMD2(-0.0565, 0.375), SIMD2(0.0997, 0.375), SIMD2(0.125, 0.375),
+        SIMD2(0.1771, 0.3882), SIMD2(0.3616, 0.2077), SIMD2(0.6131, 0.3406),
+        SIMD2(0.6548, 0.3406), SIMD2(0.7068, 0.375), SIMD2(1.0313, 0.3538),
+        SIMD2(-0.1429, 0.6058), SIMD2(0.1414, 0.5), SIMD2(0.1563, 0.5),
+        SIMD2(0.1949, 0.5), SIMD2(0.5193, 0.2937), SIMD2(0.6964, 0.4517),
+        SIMD2(0.7158, 0.4517), SIMD2(0.7902, 0.4841), SIMD2(1.0461, 0.4841),
+        SIMD2(-0.0714, 0.6753), SIMD2(0.2054, 0.625), SIMD2(0.2054, 0.625),
+        SIMD2(0.2292, 0.625), SIMD2(0.6131, 0.375), SIMD2(0.7158, 0.5298),
+        SIMD2(0.7634, 0.5456), SIMD2(0.8557, 0.625), SIMD2(1.0789, 0.625),
+        SIMD2(-0.0565, 0.8108), SIMD2(0.2143, 0.75), SIMD2(0.2292, 0.75),
+        SIMD2(0.25, 0.7315), SIMD2(0.6652, 0.6865), SIMD2(0.7634, 0.6462),
+        SIMD2(0.8095, 0.7077), SIMD2(0.8914, 0.75), SIMD2(1.0923, 0.75),
+        SIMD2(-0.0565, 0.9306), SIMD2(0.2054, 0.9067), SIMD2(0.2054, 0.9306),
+        SIMD2(0.2292, 0.9411), SIMD2(0.625, 0.875), SIMD2(0.7634, 0.7718),
+        SIMD2(0.8557, 0.8108), SIMD2(0.939, 0.8538), SIMD2(1.0789, 0.9306),
+        SIMD2(0, 1), SIMD2(-0.0714, 1.2169), SIMD2(0.125, 1.4021),
+        SIMD2(0.25, 1.0794), SIMD2(0.625, 1.0794), SIMD2(0.7902, 1.0794),
+        SIMD2(0.875, 1.0794), SIMD2(0.9509, 1.0582), SIMD2(1.0104, 1.0794),
+    ]
+
+    private static let landscapePreset3To: [SIMD2<Float>] = [
+        SIMD2(-0.2292, -0.3968), SIMD2(0.0699, -0.3439), SIMD2(0.2217, -0.1799),
+        SIMD2(0.3512, -0.1376), SIMD2(0.6533, -0.2407), SIMD2(0.6845, -0.164),
+        SIMD2(0.7753, -0.3148), SIMD2(0.9494, -0.3677), SIMD2(1.381, -0.5476),
+        SIMD2(-0.1711, 0.0827), SIMD2(-0.0387, -0.1263), SIMD2(0.25, 0.125),
+        SIMD2(0.2887, 0.125), SIMD2(0.5, 0.125), SIMD2(0.5565, 0.125),
+        SIMD2(0.7827, -0.0787), SIMD2(0.9182, -0.1799), SIMD2(1.2039, -0.0628),
+        SIMD2(-0.1057, 0.2209), SIMD2(0.0268, 0.1918), SIMD2(0.25, 0.25),
+        SIMD2(0.2679, 0.2844), SIMD2(0.2887, 0.2685), SIMD2(0.3958, 0.2844),
+        SIMD2(0.6771, 0.125), SIMD2(0.9702, 0.0542), SIMD2(1.2113, 0.1091),
+        SIMD2(-0.1176, 0.2983), SIMD2(0.1101, 0.33), SIMD2(0.25, 0.42),
+        SIMD2(0.317, 0.42), SIMD2(0.3571, 0.42), SIMD2(0.3958, 0.42),
+        SIMD2(0.6369, 0.2983), SIMD2(0.9107, 0.2844), SIMD2(1.2113, 0.33),
+        SIMD2(-0.1533, 0.375), SIMD2(0.1533, 0.375), SIMD2(0.2292, 0.42),
+        SIMD2(0.375, 0.5), SIMD2(0.4301, 0.5377), SIMD2(0.4583, 0.5377),
+        SIMD2(0.6845, 0.4735), SIMD2(0.811, 0.4735), SIMD2(1.1369, 0.463),
+        SIMD2(-0.0938, 0.5728), SIMD2(0.1533, 0.4054), SIMD2(0.3363, 0.5),
+        SIMD2(0.4167, 0.5377), SIMD2(0.5, 0.625), SIMD2(0.5476, 0.6991),
+        SIMD2(0.7887, 0.6118), SIMD2(0.8378, 0.588), SIMD2(1.1563, 0.5608),
+        SIMD2(-0.0789, 0.75), SIMD2(0.25, 0.5608), SIMD2(0.3958, 0.5608),
+        SIMD2(0.4732, 0.625), SIMD2(0.5402, 0.75), SIMD2(0.5967, 0.7976),
+        SIMD2(0.8839, 0.7361), SIMD2(0.8839, 0.7811), SIMD2(1.1563, 0.6389),
+        SIMD2(-0.1057, 0.9226), SIMD2(0.125, 0.875), SIMD2(0.2976, 0.875),
+        SIMD2(0.4464, 0.8882), SIMD2(0.5908, 0.9041), SIMD2(0.625, 0.875),
+        SIMD2(0.9702, 0.9041), SIMD2(1.0268, 1), SIMD2(1.1726, 1.0443),
+        SIMD2(-0.0387, 1.1138), SIMD2(0.0878, 1.1349), SIMD2(0.2292, 1.1138),
+        SIMD2(0.4301, 1.1852), SIMD2(0.625, 1.2804), SIMD2(0.625, 1.3254),
+        SIMD2(1.0372, 1.2328), SIMD2(0.9568, 1.2328), SIMD2(1.0938, 1.2328),
+    ]
+
+    private static let landscapePreset4To: [SIMD2<Float>] = [
+        SIMD2(-0.0952, -0.1561), SIMD2(0.0997, -0.1561), SIMD2(0.2396, -0.0847),
+        SIMD2(0.3586, -0.0608), SIMD2(0.4926, -0.0608), SIMD2(0.6086, -0.1561),
+        SIMD2(0.7426, -0.1772), SIMD2(0.8616, -0.1561), SIMD2(1.064, -0.2275),
+        SIMD2(-0.0521, 0.0933), SIMD2(-0.0521, 0.3062), SIMD2(0.2708, 0.375),
+        SIMD2(0.375, 0.3485), SIMD2(0.4926, 0.3062), SIMD2(0.625, 0.2335),
+        SIMD2(0.75, 0.125), SIMD2(0.875, -0.0337), SIMD2(1.064, -0.1772),
+        SIMD2(-0.125, 0.3611), SIMD2(0.0789, 0.5), SIMD2(0.2827, 0.4147),
+        SIMD2(0.3824, 0.375), SIMD2(0.4926, 0.33), SIMD2(0.625, 0.25),
+        SIMD2(0.75, 0.1812), SIMD2(0.8988, 0.0146), SIMD2(1.0804, -0.123),
+        SIMD2(-0.0952, 0.5119), SIMD2(0.1518, 0.5344), SIMD2(0.2827, 0.4683),
+        SIMD2(0.3824, 0.4147), SIMD2(0.4926, 0.375), SIMD2(0.625, 0.2851),
+        SIMD2(0.7589, 0.2163), SIMD2(0.8988, 0.2335), SIMD2(1.119, 0.4147),
+        SIMD2(-0.0521, 0.625), SIMD2(0.2827, 0.5344), SIMD2(0.2961, 0.5985),
+        SIMD2(0.3646, 0.5119), SIMD2(0.4926, 0.3995), SIMD2(0.6324, 0.3062),
+        SIMD2(0.7589, 0.2619), SIMD2(0.9286, 0.3062), SIMD2(1.1071, 0.4683),
+        SIMD2(-0.1399, 0.6938), SIMD2(0.2902, 0.5721), SIMD2(0.2604, 0.6759),
+        SIMD2(0.3586, 0.5344), SIMD2(0.5, 0.4286), SIMD2(0.6414, 0.33),
+        SIMD2(0.8006, 0.3062), SIMD2(0.9673, 0.375), SIMD2(1.119, 0.5985),
+        SIMD2(-0.0521, 0.7897), SIMD2(0.192, 0.8294), SIMD2(0.25, 0.75),
+        SIMD2(0.2708, 0.6759), SIMD2(0.5, 0.5119), SIMD2(0.7738, 0.5589),
+        SIMD2(0.8988, 0.7315), SIMD2(0.9286, 0.713), SIMD2(1.119, 0.75),
+        SIMD2(-0.0685, 0.9438), SIMD2(0.1518, 0.9438), SIMD2(0.1979, 0.875),
+        SIMD2(0.25, 0.957), SIMD2(0.5, 0.7718), SIMD2(0.7738, 0.7315),
+        SIMD2(0.936, 0.9755), SIMD2(1, 1.0205), SIMD2(1.1726, 0.957),
+        SIMD2(-0.0283, 1.0873), SIMD2(0.0997, 1.1561), SIMD2(0.125, 1.1799),
+        SIMD2(0.2604, 1.1243), SIMD2(0.4926, 1.0688), SIMD2(0.8006, 1.0873),
+        SIMD2(0.9167, 1.1376), SIMD2(1.0313, 1.2698), SIMD2(1.1548, 1.3228),
+    ]
 }
