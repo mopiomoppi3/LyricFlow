@@ -642,15 +642,53 @@ private func widowFixed(_ rows: [String], text: String, font: UIFont, effectiveW
 /// Rows always tile the line text, so cumulative row
 /// lengths give the break offsets; a break touching a
 /// space counts as clean.
-private func breaksMidWord(rows: [String], text: String) -> Bool {
-    guard rows.count > 1, rows.joined() == text else { return false }
+/// Word tokens that tile the text exactly. NLTokenizer
+/// skips punctuation and spaces, so its tokens alone do
+/// not join back into the line when it ends in ？ or
+/// carries a space -- and wordBalancedRows used to give
+/// up entirely then, leaving widowFixed with no repair
+/// for a line like ドキドキしていれるんでしょう？
+/// (the screenshot: ドキド / キしていれるんでしょ /
+/// う？). Gaps between tokens (punctuation, spaces)
+/// attach to the token before them, so the tokens
+/// always join into the original text.
+private func wordTokens(_ text: String) -> [String] {
     let tokenizer = NLTokenizer(unit: .word)
     tokenizer.string = text
-    var boundaries = Set<Int>()
+    var tokens: [String] = []
+    var cursor = text.startIndex
     tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-        boundaries.insert(text.distance(from: text.startIndex, to: range.lowerBound))
-        boundaries.insert(text.distance(from: text.startIndex, to: range.upperBound))
+        if cursor < range.lowerBound {
+            let gap = String(text[cursor..<range.lowerBound])
+            if tokens.isEmpty {
+                tokens.append(gap)
+            } else {
+                tokens[tokens.count - 1] += gap
+            }
+        }
+        tokens.append(String(text[range]))
+        cursor = range.upperBound
         return true
+    }
+    if cursor < text.endIndex {
+        let tail = String(text[cursor..<text.endIndex])
+        if tokens.isEmpty {
+            tokens.append(tail)
+        } else {
+            tokens[tokens.count - 1] += tail
+        }
+    }
+    return tokens
+}
+
+private func breaksMidWord(rows: [String], text: String) -> Bool {
+    guard rows.count > 1, rows.joined() == text else { return false }
+    var boundaries = Set<Int>()
+    var boundary = 0
+    for token in wordTokens(text) {
+        boundaries.insert(boundary)
+        boundary += token.count
+        boundaries.insert(boundary)
     }
     let chars = Array(text)
     var cumulative = 0
@@ -676,13 +714,7 @@ private func breaksMidWord(rows: [String], text: String) -> Bool {
 /// cannot segment the text, so the caller can fall back
 /// to plain TextKit folding.
 private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloat) -> [String]? {
-    let tokenizer = NLTokenizer(unit: .word)
-    tokenizer.string = text
-    var tokens: [String] = []
-    tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-        tokens.append(String(text[range]))
-        return true
-    }
+    let tokens = wordTokens(text)
     guard tokens.count > 1, tokens.joined() == text else { return nil }
     func width(of string: String) -> CGFloat {
         (string as NSString).size(withAttributes: [.font: font]).width
@@ -731,6 +763,18 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
             // break fits .
             if end < units.count, startsWithParticle(units[end]) {
                 score += 40
+            }
+            // Never strand an orphan: a break leaving
+            // one or two characters for everything
+            // after it (う？ on its own), or making
+            // this row itself that short, costs more
+            // than any balance gain.
+            if sweepCharCount(units[index..<end].joined()) <= 2 {
+                score += 60
+            }
+            if end < units.count,
+               sweepCharCount(units[end...].joined()) <= 2 {
+                score += 60
             }
             if score < bestScore {
                 bestScore = score
@@ -869,6 +913,26 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
                         break
                     }
                     rows.append(row)
+                }
+            }
+            // An AI set that is badly unbalanced or
+            // starts a row with a particle is not used
+            // either, whatever its source: the rule
+            // wrapping below (with its orphan and
+            // particle repairs) decides instead.
+            // Gemini's own validation is stricter
+            // still; this guards any set that reaches
+            // here another way.
+            if valid, rows.count > 1 {
+                let widths = rows.map {
+                    ($0 as NSString).size(withAttributes: [.font: font]).width
+                }
+                if let lo = widths.min(), let hi = widths.max(),
+                   lo > 0, hi > lo * 2.0 {
+                    valid = false
+                }
+                if rows.dropFirst().contains(where: { startsWithParticle($0) }) {
+                    valid = false
                 }
             }
             if valid, rows.count > 1 { return rows }

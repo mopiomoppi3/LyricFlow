@@ -1928,7 +1928,10 @@ final class GeminiLineBreakClient {
     private var cacheFileURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        // v4: the prompt and validation now balance
+        // v5: the prompt gained the ドキドキ example
+        // below, so songs cached under v4 are asked
+        // once more. v4: the prompt and validation
+        // now balance
         // rows by visual width (Latin letters count
         // half) and keep short English phrases whole,
         // so songs cached under v3 — where such lines
@@ -1936,7 +1939,7 @@ final class GeminiLineBreakClient {
         // more under the new rules. (v3 had dropped
         // the candidate threshold from 14 to 11
         // characters.)
-        return docs.appendingPathComponent("gemini-line-breaks-v4.json")
+        return docs.appendingPathComponent("gemini-line-breaks-v5.json")
     }
 
     private func loadDiskCacheLocked() -> [String: [String: [Int]]] {
@@ -1991,7 +1994,7 @@ final class GeminiLineBreakClient {
         let joined = lines.map(\.text).joined(separator: "\n")
         let digest = SHA256.hash(data: Data(joined.utf8))
         let hash = digest.map { String(format: "%02x", $0) }.joined()
-        let key = "v4|" + track.videoId + "|" + hash
+        let key = "v5|" + track.videoId + "|" + hash
 
         lock.lock()
         if let hit = loadDiskCacheLocked()[key] {
@@ -2061,7 +2064,9 @@ final class GeminiLineBreakClient {
         Examples:
         - Good: メリーゴーランドみたいに / キラキラ光って (break after に, repeated word intact, rows 12 and 7)
         - Good: されど by my side / 不安 喝采 連帯 (English phrase intact; the first row has more characters but about the same visual width)
+        - Good: ドキドキして / いれるんでしょう？ (ドキドキ intact, rows 7 and 8, punctuation stays with its row)
         - Bad: メリーゴーランドみたいにキ / ラキラ光って (splits キラキラ)
+        - Bad: ドキド / キしていれるんでしょ / う？ (splits ドキドキ and strands う？)
         - Bad: any break leaving a 1-2 character row such as キ on its own.
         Answer with JSON only, in exactly this shape: {"breaks":{"3":[9],"7":[8,17]}}
         Lines:
