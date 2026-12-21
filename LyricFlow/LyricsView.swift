@@ -3051,39 +3051,33 @@ struct InterludeDotsView: View {
         }
         // Pre-finale: the same geometry (middle dot
         // centre fixed, gaps breathing with the scale)
-        // drawn with transforms only, in a fixed-size
-        // slot. The old HStack re-ran layout every
-        // frame — spacing and offset are layout values,
-        // and at the contraction's slow speed each
-        // layout step landed on a whole point, so the
-        // shrink juddered (the report, again). Scale
-        // and offset are render transforms: they move
-        // sub-pixel and stay smooth. At the finale
-        // boundary the pulse is back at rest (scale 1,
-        // spacing 8), so both paths draw identical
-        // geometry and the hand-over is invisible.
-        let s = dotScale(at: liveNow)
-        let spacingNow = dotSpacing(at: liveNow)
-        // Centres matching the HStack geometry:
-        // middle fixed, sides breathing outward.
-        let centres: [CGFloat] = [25.5 - spacingNow, 36.5, 47.5 + spacingNow]
-        return AnyView(Color.clear
-            .frame(height: 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) {
-                ZStack(alignment: .leading) {
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 11, height: 11)
-                            .scaleEffect(s)
-                            .opacity(0.35 + 0.65 * lit(i, at: liveNow))
-                            .offset(x: centres[i] - 5.5)
-                    }
-                }
-                .frame(width: 80, height: 11, alignment: .leading)
-            }
-            .transaction { $0.animation = nil })
+        // as the finale's HStack, but the pulse runs
+        // as Core Animation on the compositor instead
+        // of being redrawn by SwiftUI every timeline
+        // frame. The transform-only SwiftUI version
+        // still juddered (the report: every
+        // contraction but the last is not smooth) --
+        // each frame's scale/offset waited on the main
+        // thread, which is also running the blurred
+        // lyric rows and the Metal background, so the
+        // slow contraction advanced in uneven steps
+        // while the fast finale masked them. CA
+        // interpolates the same cosine pulse on the
+        // render server at display rate regardless.
+        // At the finale boundary the pulse is back at
+        // rest (scale 1, spacing 8, all dots lit), so
+        // both paths draw identical geometry and the
+        // hand-over is invisible; the finale itself
+        // is drawn exactly as before above.
+        return AnyView(PulseDotsView(
+            start: start,
+            finaleStart: finaleStart,
+            pulseCycle: pulseCycle,
+            liveNow: liveNow,
+            isPlaying: player.isPlaying
+        )
+        .frame(width: 80, height: 11)
+        .frame(maxWidth: .infinity, alignment: .leading))
     }
 
     var body: some View {
@@ -3194,6 +3188,162 @@ struct InterludeDotsView: View {
     }
 }
 
+
+/// The pre-finale interlude pulse as three shape
+/// layers animated by Core Animation. The scale and
+/// side-dot positions follow the same cosine wave
+/// the SwiftUI version sampled (rest 1.0, peak 1.35,
+/// spacing 8 + 5.6 * wave, middle centre fixed at
+/// 36.5), and each dot's opacity ramps to full white
+/// in turn across the pre-finale span, exactly as
+/// `lit` computed it. Animations are (re)built only
+/// when the window, cycle or play state changes, or
+/// when the live position jumps (a seek); the
+/// per-frame timeline updates in between are no-ops,
+/// so nothing on the main thread paces the pulse.
+private struct PulseDotsView: UIViewRepresentable {
+    var start: Double
+    var finaleStart: Double
+    var pulseCycle: Double
+    var liveNow: Double
+    var isPlaying: Bool
+
+    func makeUIView(context: Context) -> PulseDotsUIView {
+        PulseDotsUIView()
+    }
+
+    func updateUIView(_ view: PulseDotsUIView, context: Context) {
+        view.update(start: start, finaleStart: finaleStart,
+                    pulseCycle: pulseCycle, liveNow: liveNow,
+                    isPlaying: isPlaying)
+    }
+}
+
+private final class PulseDotsUIView: UIView {
+    private let dots: [CAShapeLayer] = (0..<3).map { _ in CAShapeLayer() }
+    private var builtStart: Double?
+    private var builtFinaleStart: Double?
+    private var builtCycle: Double?
+    private var builtPlaying: Bool?
+    private var syncLiveNow: Double = 0
+    private var syncMediaTime: CFTimeInterval = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        for dot in dots {
+            dot.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 11, height: 11), transform: nil)
+            dot.bounds = CGRect(x: 0, y: 0, width: 11, height: 11)
+            dot.fillColor = UIColor.white.cgColor
+            dot.contentsScale = UIScreen.main.scale
+            layer.addSublayer(dot)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(start: Double, finaleStart: Double, pulseCycle: Double,
+                liveNow: Double, isPlaying: Bool) {
+        let mediaNow = CACurrentMediaTime()
+        let expected = (builtPlaying == true)
+            ? syncLiveNow + (mediaNow - syncMediaTime)
+            : syncLiveNow
+        let needsBuild = builtStart != start
+            || builtFinaleStart != finaleStart
+            || builtCycle != pulseCycle
+            || builtPlaying != isPlaying
+            || abs(liveNow - expected) > 0.25
+        guard needsBuild else { return }
+        builtStart = start
+        builtFinaleStart = finaleStart
+        builtCycle = pulseCycle
+        builtPlaying = isPlaying
+        syncLiveNow = liveNow
+        syncMediaTime = mediaNow
+
+        let span = max(finaleStart - start, 0.1)
+        let phase = min(max(liveNow - start, 0), span)
+        let waveNow = 0.5 - 0.5 * cos(phase / pulseCycle * 2 * Double.pi)
+        let scaleNow = 1.0 + 0.35 * waveNow
+        let centresNow: [Double] = [17.5 - 5.6 * waveNow, 36.5, 55.5 + 5.6 * waveNow]
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, dot) in dots.enumerated() {
+            dot.removeAllAnimations()
+            dot.position = CGPoint(x: centresNow[i], y: 5.5)
+            dot.transform = CATransform3DMakeScale(scaleNow, scaleNow, 1)
+            let litNow = min(max(phase / span * 3 - Double(i), 0), 1)
+            dot.opacity = Float(0.35 + 0.65 * litNow)
+        }
+        CATransaction.commit()
+
+        guard isPlaying, liveNow < finaleStart else { return }
+        let remaining = finaleStart - liveNow
+        // One pulse cycle of the cosine wave, sampled
+        // densely so linear interpolation between the
+        // samples is indistinguishable from the curve.
+        let samples = 60
+        var scaleValues: [NSNumber] = []
+        var leftValues: [NSNumber] = []
+        var rightValues: [NSNumber] = []
+        var keyTimes: [NSNumber] = []
+        for k in 0...samples {
+            let f = Double(k) / Double(samples)
+            let wave = 0.5 - 0.5 * cos(f * 2 * Double.pi)
+            scaleValues.append(NSNumber(value: 1.0 + 0.35 * wave))
+            leftValues.append(NSNumber(value: 17.5 - 5.6 * wave))
+            rightValues.append(NSNumber(value: 55.5 + 5.6 * wave))
+            keyTimes.append(NSNumber(value: f))
+        }
+        // Begin in the past by the position inside the
+        // current cycle, so the animation is already
+        // at the right phase on its first frame.
+        let cyclePhase = phase.truncatingRemainder(dividingBy: pulseCycle)
+        let begin = mediaNow - cyclePhase
+        let repeats = Float(remaining / pulseCycle)
+        for (i, dot) in dots.enumerated() {
+            let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
+            scaleAnim.values = scaleValues
+            scaleAnim.keyTimes = keyTimes
+            scaleAnim.duration = pulseCycle
+            scaleAnim.beginTime = begin
+            scaleAnim.repeatCount = repeats
+            scaleAnim.fillMode = .forwards
+            scaleAnim.isRemovedOnCompletion = false
+            dot.add(scaleAnim, forKey: "pulseScale")
+
+            if i != 1 {
+                let posAnim = CAKeyframeAnimation(keyPath: "position.x")
+                posAnim.values = i == 0 ? leftValues : rightValues
+                posAnim.keyTimes = keyTimes
+                posAnim.duration = pulseCycle
+                posAnim.beginTime = begin
+                posAnim.repeatCount = repeats
+                posAnim.fillMode = .forwards
+                posAnim.isRemovedOnCompletion = false
+                dot.add(posAnim, forKey: "pulsePosition")
+            }
+
+            // Whitening: this dot reaches full white
+            // when its third of the span completes.
+            let litFullAt = start + span * Double(i + 1) / 3
+            if liveNow < litFullAt {
+                let litNow = min(max(phase / span * 3 - Double(i), 0), 1)
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0.35 + 0.65 * litNow
+                fade.toValue = 1.0
+                fade.duration = litFullAt - liveNow
+                fade.beginTime = mediaNow
+                fade.fillMode = .forwards
+                fade.isRemovedOnCompletion = false
+                dot.add(fade, forKey: "pulseLit")
+            }
+        }
+    }
+}
 
 @available(iOS 18.0, macCatalyst 26.0, *)
 private struct TranslationModifier: ViewModifier {

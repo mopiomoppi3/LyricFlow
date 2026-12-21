@@ -2459,7 +2459,7 @@ private struct PlayerMenuCluster: View, Equatable {
                         .font(.system(size: 17))
                         .foregroundStyle(.white)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color.white.opacity(0.15)))
+                        .contentShape(Rectangle())
                 } else {
                     Image(systemName: isFavorite ? "star.fill" : "star")
                         .font(.system(size: 21))
@@ -2513,7 +2513,7 @@ private struct PlayerMenuCluster: View, Equatable {
                         .font(.system(size: 17))
                         .foregroundStyle(.white)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color.white.opacity(0.15)))
+                        .contentShape(Rectangle())
                 } else {
                     // A real hit area: the bare glyph
                     // is only a few points tall, so taps
