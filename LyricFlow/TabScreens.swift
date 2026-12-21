@@ -3985,12 +3985,22 @@ struct ArtistPageView: View {
                     .contentShape(Rectangle())
             }
         }
+        // Star spacing matches the album and
+        // search pages (the user's request,
+        // 2026-12-21): 4pt from the screen edge to
+        // the star and 4pt from the star to the
+        // artwork. This page is inset 20pt, so the
+        // row content shifts 2pt left (artwork at
+        // 18pt) and the roughly 10pt-wide star
+        // sits at -16 (left edge at 4pt, right
+        // edge at about 14pt).
+        .offset(x: -2)
         .overlay(alignment: .leading) {
             if library.isFavorite(track) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.white)
-                    .offset(x: -14)
+                    .offset(x: -16)
             }
         }
         .contentShape(Rectangle())
@@ -4949,10 +4959,27 @@ struct AlbumPageView: View {
                                       queue: track.unavailable ? [track] : playableTracks(page))
                     } label: {
                         HStack(spacing: 8) {
+                            // Leading-aligned so the
+                            // number's left edge sits
+                            // 4pt from the favourite
+                            // star's right edge (the
+                            // user's request,
+                            // 2026-12-21): the page is
+                            // inset 16pt, the 8pt star
+                            // in its 10pt marker frame
+                            // at -13 spans about
+                            // 4...12pt, and the number
+                            // starts at 16pt. Trailing
+                            // alignment left a wide,
+                            // digit-count-dependent gap
+                            // before one-digit numbers.
+                            // The frame width is
+                            // unchanged, so titles stay
+                            // where they were.
                             Text("\(index + 1)")
                                 .font(.system(size: 14))
                                 .foregroundStyle(secondaryText)
-                                .frame(width: 16, alignment: .trailing)
+                                .frame(width: 16, alignment: .leading)
                             Text(track.title)
                                 .font(.system(size: 16))
                                 .foregroundStyle(primaryText)

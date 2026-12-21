@@ -118,15 +118,23 @@ struct SongRow: View {
                 .buttonStyle(.plain)
             }
         }
-        // The search list is inset 16pt, so the
-        // artist page's -14 offset keeps the star
-        // inside the screen without moving the row.
+        // Star spacing (the user's request,
+        // 2026-12-21): 4pt from the screen edge to
+        // the star's left edge and 4pt from its
+        // right edge to the artwork, on every page
+        // that marks favourites this way. The
+        // search list is inset 16pt and the 10pt
+        // star is about 10pt wide, so the row
+        // content shifts 2pt right (artwork at
+        // 18pt) and the star sits at -12 (left edge
+        // at 4pt, right edge at about 14pt).
+        .offset(x: isSearchResult ? 2 : 0)
         .overlay(alignment: .leading) {
             if isSearchResult, library.isFavorite(track) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.primary)
-                    .offset(x: -14)
+                    .offset(x: -12)
             }
         }
         .contentShape(Rectangle())
