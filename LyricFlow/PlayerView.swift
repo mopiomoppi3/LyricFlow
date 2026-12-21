@@ -133,6 +133,11 @@ struct PlayerView: View {
                                     .frame(height: lyricsHeight(geo: geo))
                                     .frame(maxWidth: .infinity)
                                 }
+                                // Lyrics fade in while the
+                                // artwork shrinks (Apple Music
+                                // recording: faint at 1.8s,
+                                // solid by 1.9s).
+                                .transition(.opacity)
                             } else {
                                 let layout = artworkLayout(geo: geo)
                                 VStack(alignment: .center, spacing: 0) {
@@ -157,7 +162,7 @@ struct PlayerView: View {
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
-                        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showLyrics)
+                        .animation(.spring(response: 0.38, dampingFraction: 1.0), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
                             errorBanner(error)
@@ -740,7 +745,13 @@ struct PlayerView: View {
         .shadow(color: .black.opacity(small || motionActive ? 0 : 0.35), radius: small || motionActive ? 0 : 20, x: 0, y: small || motionActive ? 0 : 10)
         .scaleEffect(small ? 1.0 : (player.isPlaying ? 1.0 : 0.84))
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: player.isPlaying)
-        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
+        // Lyrics toggle follows the Apple Music recording
+        // (2026-12-21): the artwork's left edge stays pinned
+        // while it shrinks to the header square in about
+        // 0.4s with no overshoot, the title travelling with
+        // it. History keeps its own spring.
+        .animation(.spring(response: 0.38, dampingFraction: 1.0), value: showLyrics)
+        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
         // Hit testing is scoped to the artwork square
         // itself, BEFORE the padding / full-width frame
         // below: contentShape + tap + drag used to sit
@@ -854,7 +865,13 @@ struct PlayerView: View {
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
         .padding(.top, small ? 21 : bigTop)
-        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: small)
+        // Lyrics toggle follows the Apple Music recording
+        // (2026-12-21): the artwork's left edge stays pinned
+        // while it shrinks to the header square in about
+        // 0.4s with no overshoot, the title travelling with
+        // it. History keeps its own spring.
+        .animation(.spring(response: 0.38, dampingFraction: 1.0), value: showLyrics)
+        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
     }
 
     private var artworkPlaceholder: some View {
@@ -930,7 +947,7 @@ struct PlayerView: View {
             onArtist: { openArtist() },
             onAlbum: { openAlbum() },
             onLyrics: {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.spring(response: 0.38, dampingFraction: 1.0)) {
                     showHistory = false
                     showLyrics = true
                 }
@@ -1426,40 +1443,29 @@ struct PlayerView: View {
     private var bottomRow: some View {
         HStack {
             Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.spring(response: 0.38, dampingFraction: 1.0)) {
                     showHistory = false
                     showLyrics.toggle()
                 }
             } label: {
                 Group {
                     if showLyrics {
-                        // The real app's active state: a pale
-                        // translucent disc with the glyph CUT
-                        // OUT of it — the glyph is a hole the
-                        // player's background shows through,
-                        // not a black glyph painted on top
-                        // (the user's close-up: the black part
-                        // is本来切り抜かれている). The glyph
-                        // is drawn with destinationOut, which
-                        // erases its shape from the disc
-                        // inside the compositing group.
+                        // Apple Music's active state (the
+                        // user's screen recording,
+                        // 2026-12-21): a pale disc with the
+                        // filled bubble-and-quotes glyph
+                        // dark on top of it. Disc 34 and
+                        // glyph 20pt, exactly the off
+                        // state's size, so the icon does
+                        // not change apparent size.
                         ZStack {
                             Circle()
-                                .fill(Color.white.opacity(0.5))
+                                .fill(Color.white.opacity(0.55))
                                 .frame(width: 34, height: 34)
-                            // Same 20pt as the outline glyph
-                            // below, exactly — the user asked
-                            // for the off size as-is.
                             Image(systemName: "quote.bubble.fill")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.black)
-                                .blendMode(.destinationOut)
-                            // No outline ring around the
-                            // cut-out glyph (the user's
-                            // request: try it without the
-                            // frame, disc size unchanged).
+                                .foregroundStyle(Color.black.opacity(0.75))
                         }
-                        .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
                             .font(.system(size: 20, weight: .semibold))
