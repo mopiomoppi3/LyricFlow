@@ -1310,22 +1310,42 @@ struct SyncedLyricsScroller: View, Equatable {
         if manualTranslations.isBlank(videoId: trackId, lineText: line.text) {
             return 0
         }
-        let singleRow = CGFloat(fontSize) * CGFloat(translationScale + 0.15)
+        // One translation row is never shorter than
+        // the translation font's own line height: at
+        // large translation scales the old
+        // size-plus-0.15 formula fell below it and
+        // the text outgrew its reserved frame.
+        let translationFont = UIFont.systemFont(
+            ofSize: CGFloat(fontSize) * CGFloat(translationScale),
+            weight: .medium)
+        let singleRow = max(CGFloat(fontSize) * CGFloat(translationScale + 0.15),
+                            translationFont.lineHeight)
         guard let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) else {
             return needsTranslationText(line.text) ? singleRow : 0
         }
-        let unit = CGFloat(fontSize) * CGFloat(translationScale)
-        guard unit > 0, contentWidth > 0 else { return singleRow }
+        guard contentWidth > 0 else { return singleRow }
+        // Measure the hand-written text with the
+        // actual font instead of estimating character
+        // widths: the estimate over-counted rows for
+        // Japanese text (1.05em per character against
+        // a true 1em advance), reserving empty space
+        // the drawing never used.
         var rows = 0
         for paragraph in manual.split(separator: "\n", omittingEmptySubsequences: false) {
-            var width: CGFloat = 0
-            for character in paragraph {
-                width += (character.isASCII ? 0.6 : 1.05) * unit
+            if paragraph.isEmpty {
+                rows += 1
+                continue
             }
-            rows += max(1, Int(ceil(width / contentWidth)))
+            let measured = (String(paragraph) as NSString).boundingRect(
+                with: CGSize(width: contentWidth,
+                             height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin],
+                attributes: [.font: translationFont],
+                context: nil).height
+            rows += max(1, Int(ceil(measured / translationFont.lineHeight)))
         }
         rows = min(max(rows, 1), 6)
-        return singleRow + CGFloat(rows - 1) * unit * 1.25
+        return singleRow + CGFloat(rows - 1) * translationFont.lineHeight
     }
 
     /// One flow item's vertical advance: a line takes
@@ -1337,8 +1357,19 @@ struct SyncedLyricsScroller: View, Equatable {
             let line = lines[lineIndex]
             let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks).count
             let reserved = translationRowHeight(for: line, contentWidth: contentWidth)
-            let translationHeight: CGFloat = reserved > 0 ? reserved + 2 : 0
-            return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + 2 + translationHeight
+            // The drawn row is exactly: the wrapped
+            // lyric rows, the 2pt VStack gap, the
+            // translation frame at its reserved
+            // height, and the bottom spacing padding.
+            // The gap used to be counted twice here
+            // (the standalone +2 and another +2 folded
+            // into the translation height), so every
+            // line with a translation row advanced
+            // 2pt too far: the cascade carried the
+            // focus line 2pt above its fixed slot and
+            // the finishing scrollTo snapped it back
+            // down -- the jerk with translation on.
+            return CGFloat(rows) * (focusSlotHeight - spacing) + spacing + 2 + reserved
         }
         return focusSlotHeight
     }
@@ -1672,6 +1703,15 @@ struct SyncedLyricsScroller: View, Equatable {
                     }
                 }
             }
+            .onChange(of: showTranslation) { _, _ in
+                reanchorFocus(proxy: proxy, flow: flow)
+            }
+            .onChange(of: translationScale) { _, _ in
+                reanchorFocus(proxy: proxy, flow: flow)
+            }
+            .onChange(of: manualTranslations.entries[trackId]) { _, _ in
+                reanchorFocus(proxy: proxy, flow: flow)
+            }
             if showProvider {
                 Text("Lyrics: \(provider)")
                     .font(.caption)
@@ -1743,6 +1783,43 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     // MARK: - Manual scrolling
+
+    /// Puts the focus item back on its fixed slot
+    /// after the translation rows change height
+    /// (translation toggled, its size changed, a
+    /// hand-written translation edited): every line
+    /// above the focus grows or shrinks, so with the
+    /// scroll offset untouched the focus line is
+    /// displaced from its slot until the next line
+    /// change corrects it with a jerk. Runs on the
+    /// next runloop turn, once the new heights are
+    /// laid out, with animations disabled so the
+    /// correction itself does not travel. The
+    /// credits are never a scroll target, so a
+    /// credits focus anchors on the last line
+    /// instead, which keeps the credits where they
+    /// were relative to it.
+    private func reanchorFocus(proxy: ScrollViewProxy, flow: [FlowItem]) {
+        guard !interacting, !cascadeActive,
+              flow.indices.contains(followPos) else { return }
+        // A dots or credits focus is not itself the
+        // scroll anchor (entering the dots never
+        // scrolls; the credits never scroll), so
+        // anchor on the line before them, which is
+        // where the scroll already rests.
+        var target = followPos
+        while target > 0, flow[target].lineIndex == nil {
+            target -= 1
+        }
+        let targetId = flow[target].id
+        DispatchQueue.main.async {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                proxy.scrollTo(targetId, anchor: .top)
+            }
+        }
+    }
 
     private func scheduleSettle(proxy: ScrollViewProxy, flow: [FlowItem], delayNanoseconds: UInt64 = 2_500_000_000) {
         settleTask?.cancel()
