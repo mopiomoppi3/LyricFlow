@@ -1474,12 +1474,26 @@ struct PlayerView: View {
                                 .fill(Color.white.opacity(0.55))
                                 .frame(width: 34, height: 34)
                             ZStack {
+                                // The bubble reads clearly
+                                // black in the reference,
+                                // not washed grey, and the
+                                // knocked-out quotes are
+                                // small marks with tails,
+                                // not two round blobs: the
+                                // 10pt semibold cut-out
+                                // filled most of the bubble
+                                // on the user's device
+                                // (2026-12-21), so the
+                                // eraser glyph is 7.5pt
+                                // medium. Disc, bubble and
+                                // button sizes are
+                                // unchanged.
                                 Image(systemName: "quote.bubble.fill")
                                     .font(.system(size: 20, weight: .semibold))
                                     .symbolRenderingMode(.monochrome)
-                                    .foregroundStyle(Color.black.opacity(0.75))
+                                    .foregroundStyle(Color.black.opacity(0.88))
                                 Image(systemName: "quote.opening")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 7.5, weight: .medium))
                                     .foregroundStyle(Color.black)
                                     .offset(y: -1)
                                     .blendMode(.destinationOut)

@@ -237,7 +237,15 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
     private var blurSigma: Float {
         switch variant {
-        case .modern, .hybrid: return lyricsMode ? 42.5 : 80
+        case .modern: return lyricsMode ? 42.5 : 80
+        // The hybrid's pool field is already smooth, so
+        // the modern blur on top of it only averaged the
+        // pools back into one thin tone (the user's
+        // ANTENNA screenshot: a colourful cover over a
+        // near-uniform pale brown). Half the radius
+        // keeps the pools distinct; the mesh pattern
+        // and pool placement are unchanged.
+        case .hybrid: return lyricsMode ? 22 : 40
         case .classic: return 40
         }
     }
@@ -791,6 +799,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     // area. The blur and material passes and the
     // pinch mesh then treat it exactly like the
     // rotating layers, so the wave pattern stays.
+    static float3 hybridSaturate(float3 color, float saturation)
+    {
+        float luma = dot(
+            color, float3(0.2126, 0.7152, 0.0722));
+        return float3(luma)
+            + (color - float3(luma)) * saturation;
+    }
+
     static float3 hybridSample(
         texture2d<float> current,
         texture2d<float> previous,
@@ -860,11 +876,19 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             0.0, 1.7, 3.1, 4.4, 2.3, 5.2, 0.9
         };
 
-        float3 base = hybridSample(
+        // Pool and base colours are saturated before
+        // they mix, and the artwork-average base weighs
+        // far less than it did: averaging seven sampled
+        // colours over a strong average base washed a
+        // colourful cover out to a thin brown (the
+        // user's ANTENNA screenshot), the same reason
+        // the current background saturates its palette
+        // colours before drawing its pools.
+        float3 base = hybridSaturate(hybridSample(
             current, previous, float2(0.5, 0.5),
-            uniforms.transitionMix);
-        float3 colorSum = base * 0.55;
-        float weightSum = 0.55;
+            uniforms.transitionMix), 1.35);
+        float3 colorSum = base * 0.2;
+        float weightSum = 0.2;
         for (int index = 0; index < 7; index++) {
             float drift = twoPi * uniforms.time / periods[index]
                 + phases[index];
@@ -884,11 +908,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 (cosine * delta.x + sine * delta.y) / 1.45,
                 (-sine * delta.x + cosine * delta.y) / 0.85);
             float sigma = 0.34 * sizes[index] * aspect * breath;
-            float weight = exp(
+            // Squaring the falloff keeps each pool's
+            // colour purer near its home instead of
+            // averaging every pool everywhere; homes,
+            // sizes and orbits are untouched.
+            float falloff = exp(
                 -dot(local, local) / (2.0 * sigma * sigma));
-            float3 poolColor = hybridSample(
+            float weight = falloff * falloff;
+            float3 poolColor = hybridSaturate(hybridSample(
                 current, previous, samplePoints[index],
-                uniforms.transitionMix);
+                uniforms.transitionMix), 1.35);
             colorSum += poolColor * weight;
             weightSum += weight;
         }
@@ -1038,8 +1067,20 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // Reduce saturation before the final composition pass.
         color = applySaturation(color, 1.4);
         color = clamp(color, -0.752941, 1.25098);
-        color = applySaturation(color, 0.70);
-        color = mix(color, float3(0.0), uniforms.blackScrimAlpha);
+        if (uniforms.variant > 1.5) {
+            // Hybrid only: the modern treatment's second
+            // saturation cut and 0.4 scrim are tuned for
+            // the rotating artwork layers and thinned
+            // the pool field out (the user's report:
+            // the colours are too pale). Keep more of
+            // the colour and scrim less; the modern and
+            // classic treatments are unchanged.
+            color = applySaturation(color, 0.85);
+            color = mix(color, float3(0.0), 0.32);
+        } else {
+            color = applySaturation(color, 0.70);
+            color = mix(color, float3(0.0), uniforms.blackScrimAlpha);
+        }
 
         // Half-LSB noise reduces banding when the result is quantized.
         float dither = fract(
