@@ -118,23 +118,28 @@ struct SongRow: View {
                 .buttonStyle(.plain)
             }
         }
-        // Star spacing (the user's request,
-        // 2026-12-21): 4pt from the screen edge to
-        // the star's left edge and 4pt from its
-        // right edge to the artwork, on every page
-        // that marks favourites this way. The
-        // search list is inset 16pt and the 10pt
-        // star is about 10pt wide, so the row
-        // content shifts 2pt right (artwork at
-        // 18pt) and the star sits at -12 (left edge
-        // at 4pt, right edge at about 14pt).
-        .offset(x: isSearchResult ? 2 : 0)
+        // Star spacing: 4pt from the screen edge
+        // to the star's left edge and about 4pt
+        // from its right edge to the artwork. The
+        // star is the playlist page's size (the
+        // user's request, 2026-12-21: the top
+        // songs' and search results' favourite
+        // marks at the playlist page's size) --
+        // the right-edge star button there has no
+        // explicit font, so it draws at the body
+        // size, 17pt. The search list is inset
+        // 16pt, so the row content takes 9pt of
+        // leading padding (artwork at 25pt, the
+        // roughly 17pt-wide star spanning about
+        // 4...21pt) instead of an offset, which
+        // would push the ellipsis off the edge.
+        .padding(.leading, isSearchResult ? 9 : 0)
         .overlay(alignment: .leading) {
             if isSearchResult, library.isFavorite(track) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: 17))
                     .foregroundStyle(.primary)
-                    .offset(x: -12)
+                    .offset(x: -21)
             }
         }
         .contentShape(Rectangle())

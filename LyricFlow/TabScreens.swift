@@ -3999,22 +3999,28 @@ struct ArtistPageView: View {
                     .contentShape(Rectangle())
             }
         }
-        // Star spacing matches the album and
-        // search pages (the user's request,
-        // 2026-12-21): 4pt from the screen edge to
-        // the star and 4pt from the star to the
-        // artwork. This page is inset 20pt, so the
-        // row content shifts 2pt left (artwork at
-        // 18pt) and the roughly 10pt-wide star
-        // sits at -16 (left edge at 4pt, right
-        // edge at about 14pt).
-        .offset(x: -2)
+        // Star spacing matches the search page:
+        // 4pt from the screen edge to the star
+        // and about 4pt from the star to the
+        // artwork, at the playlist page's star
+        // size (the user's request, 2026-12-21:
+        // the top songs' and search results'
+        // favourite marks at the playlist page's
+        // size -- the body-size 17pt of its
+        // right-edge star button). This page is
+        // inset 20pt, so the row content takes
+        // 5pt of leading padding (artwork at
+        // 25pt, the roughly 17pt-wide star
+        // spanning about 4...21pt) instead of an
+        // offset, which would push the ellipsis
+        // off the edge.
+        .padding(.leading, 5)
         .overlay(alignment: .leading) {
             if library.isFavorite(track) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: 17))
                     .foregroundStyle(.white)
-                    .offset(x: -16)
+                    .offset(x: -21)
             }
         }
         .contentShape(Rectangle())
@@ -5343,13 +5349,21 @@ struct RadioView: View {
         // the featured-playlist search below rather
         // than substituting other mixes for the
         // personal ones.
-        if let personal = try? await InnertubeClient.shared.radioMixSections(),
-           !personal.isEmpty {
-            if Task.isCancelled { return }
-            sections = personal
-            loadError = nil
-            isLoading = false
-            return
+        do {
+            let personal = try await InnertubeClient.shared.radioMixSections()
+            if !personal.isEmpty {
+                if Task.isCancelled { return }
+                sections = personal
+                loadError = nil
+                isLoading = false
+                return
+            }
+            AppLog.log("ラジオ: mixed_for_youが空のため検索フォールバック")
+        } catch {
+            // The reason the personal mixes did not
+            // load stays in the in-app log instead
+            // of vanishing into the fallback.
+            AppLog.log("ラジオ: mixed_for_you取得失敗 \(error.localizedDescription) ログイン=\(YouTubeAuth.shared.isLoggedIn)")
         }
         // Fetch every section in parallel: six sequential
         // searches left the tab blank for as long as the

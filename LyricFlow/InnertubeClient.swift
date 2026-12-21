@@ -1096,6 +1096,15 @@ final class InnertubeClient {
            let bid = browseEndpoint["browseId"] as? String {
             browseId = bid
         }
+        // Mix cards navigate by watch-playlist
+        // instead of browse; the playlist page
+        // browses them under the VL spelling.
+        if browseId.isEmpty,
+           let nav = renderer["navigationEndpoint"] as? [String: Any],
+           let watch = nav["watchPlaylistEndpoint"] as? [String: Any],
+           let playlistId = watch["playlistId"] as? String, !playlistId.isEmpty {
+            browseId = playlistId.hasPrefix("VL") ? playlistId : "VL" + playlistId
+        }
         var thumbString = ""
         if let thumbRenderer = renderer["thumbnailRenderer"] as? [String: Any],
            let musicThumb = thumbRenderer["musicThumbnailRenderer"] as? [String: Any],
@@ -1244,7 +1253,16 @@ final class InnertubeClient {
     /// moved first; nothing is substituted when the
     /// account gets no personal mixes back.
     func radioMixSections() async throws -> [(String, [ReleaseItem])] {
-        let json = try await browse(browseId: "FEmusic_mixed_for_you")
+        // The page needs its params: browseId alone
+        // answers HTTP 401 even signed in (the
+        // report: signed in, yet the radio tab fell
+        // back to search). The params are the ones
+        // the web client's Mixed for you shelf
+        // carries.
+        var body = webRemixContext()
+        body["browseId"] = "FEmusic_mixed_for_you"
+        body["params"] = "ggMEgAKCBA%3D%3D"
+        let json = try await post(path: "browse", body: body)
         var sections: [(String, [ReleaseItem])] = []
         func items(from contents: [[String: Any]]) -> [ReleaseItem] {
             var out: [ReleaseItem] = []
@@ -1278,6 +1296,44 @@ final class InnertubeClient {
                 }
             }
             return out
+        }
+        // The signed-in page is one untitled grid
+        // of cards (My Mixes, the mood/category
+        // mixes, recaps), not titled carousels:
+        // grouping is by card title, Your Mixes
+        // first, then each category mix family in
+        // server order. Liked Music is an auto
+        // playlist, not a mix, and stays out.
+        var grids: [[String: Any]] = []
+        collectRenderers(json, key: "gridRenderer", into: &grids)
+        var gridItems: [ReleaseItem] = []
+        for grid in grids {
+            gridItems += items(from: grid["items"] as? [[String: Any]] ?? [])
+        }
+        if !gridItems.isEmpty {
+            func isYourMix(_ item: ReleaseItem) -> Bool {
+                item.title.contains("マイ ミックス") || item.title.contains("My Mix")
+                    || item.title.contains("スーパーミックス") || item.title.contains("Supermix")
+            }
+            var grouped: [(String, [ReleaseItem])] = []
+            let yours = gridItems.filter(isYourMix)
+            if !yours.isEmpty { grouped.append(("Your Mixes", yours)) }
+            for item in gridItems where !isYourMix(item) && item.browseId != "VLLM" {
+                // 01/02-style variants share one
+                // section under their base title.
+                var base = item.title
+                while let last = base.last, last.isNumber || last == " " {
+                    base.removeLast()
+                }
+                if base.isEmpty { base = item.title }
+                if let index = grouped.firstIndex(where: { $0.0 == base }) {
+                    grouped[index].1.append(item)
+                } else {
+                    grouped.append((base, [item]))
+                }
+            }
+            AppLog.log("ラジオ: FEmusic_mixed_for_you グリッド\(gridItems.count)件 \(grouped.count)セクション \(grouped.map { "\($0.0):\($0.1.count)" }.joined(separator: ", ")) ログイン=\(YouTubeAuth.shared.isLoggedIn)")
+            return grouped
         }
         var carousels: [[String: Any]] = []
         collectRenderers(json, key: "musicCarouselShelfRenderer", into: &carousels)
@@ -1313,7 +1369,7 @@ final class InnertubeClient {
                   first.1.contains(where: { $0.title.contains("マイ ミックス") || $0.title.contains("My Mix") }) {
             sections[0] = ("Your Mixes", first.1)
         }
-        AppLog.log("ラジオ: FEmusic_mixed_for_you \(sections.count)セクション \(sections.map { "\($0.0):\($0.1.count)" }.joined(separator: ", "))")
+        AppLog.log("ラジオ: FEmusic_mixed_for_you グリッドなし \(sections.count)セクション \(sections.map { "\($0.0):\($0.1.count)" }.joined(separator: ", "))")
         return sections
     }
 
@@ -2393,6 +2449,11 @@ final class YouTubeAuth: ObservableObject {
             request.setValue(authorizationHeader, forHTTPHeaderField: "Authorization")
         }
         request.setValue("0", forHTTPHeaderField: "X-Goog-AuthUser")
+        // The SAPISIDHASH is minted for this
+        // origin; the web client sends it as the
+        // Origin header too, and account-personal
+        // pages (mixed_for_you) check it.
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
     }
 }
 
