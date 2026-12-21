@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.09
+
+- The background outside lyrics mode is now a port of Lyricify Backgrounds' "Apple Music Inspired - iOS" ordinary mode (WXRIW/Lyricify-Backgrounds, Apache License 2.0; credited in Settings under データと情報 and in the source header). Three artwork layers rotate at different periods (120s/90s/70s, the third inheriting the first's rotation) over an aspect-fill copy, under the original's wide separable Gaussian blur (sigma 80, sigma-42.5 kernel, downsampled float surfaces) and its saturation/scrim material treatment with dithering, all with the original default parameters. The HLSL shader was translated to Metal and runs in an MTKView at 30fps; artwork crossfades over 0.5s on track change, and time stops while the player is dragged closed, like the pool background. Lyrics mode keeps the existing pool background exactly as before (the original's pinch mesh belongs to its lyrics mode, so it was not ported), and the bass pulse is not included because in the original it only feeds the lyrics-mode image scale. With no artwork, or if Metal is unavailable, the previous gradient background shows instead. The 背景の明るさ（通常）and 背景の彩度 settings still apply on top.
+- 歌詞モードでない時の背景が、Lyricify Backgroundsの「Apple Music Inspired - iOS」通常モードの移植になった（WXRIW/Lyricify-Backgrounds、Apache License 2.0。設定のデータと情報とソース先頭に帰属を明記）。ジャケットの3レイヤーがそれぞれ違う周期（120秒/90秒/70秒、3つ目は1つ目の回転を継承）で回転し、その下にアスペクトフィルしたコピーを敷き、元の広い分離型ガウスぼかし（シグマ80、シグマ42.5カーネル、縮小した浮動小数点サーフェス）と彩度・スクリムの色処理＋ディザを、元の既定パラメータのままかける。HLSLシェーダーはMetalに翻訳してMTKViewで30fps描画し、曲が変わるとジャケットが0.5秒でクロスフェードし、プレイヤーをドラッグで閉じる間はプール背景と同じく時間の進行が止まる。歌詞モードは今までのプール背景のままで一切変えていない（元のピンチメッシュは向こうの歌詞モード専用なので移植していない）。低音パルスも、元では歌詞モード側の画像スケールにだけ効くため入れていない。ジャケットが無い場合やMetalが使えない場合は、今までのグラデーション背景が出る。背景の明るさ（通常）と背景の彩度の設定はそのまま上に効く。
+
 ## v17.08
 
 - The unused "Last.fm トークン" and "ListenBrainz トークン" fields are gone from Settings (詳細設定), along with the "アカウントと連携" section that held only those two. They were only text fields: nothing in the app ever read either token, so entering one did nothing. The scrobbling search keyword for the 詳細設定 row went with them; no other setting moved.

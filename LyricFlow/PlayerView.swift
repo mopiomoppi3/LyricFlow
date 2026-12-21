@@ -3433,6 +3433,22 @@ struct PlayerBackgroundView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
+            if softened, let fallbackImage {
+                // Outside lyrics mode the background is
+                // the Lyricify ordinary-mode material
+                // (rotating artwork layers under a wide
+                // blur). The gradient above stays as the
+                // fallback when there is no artwork or
+                // Metal is unavailable, and lyrics mode
+                // keeps the pool background below exactly
+                // as before.
+                LyricifyBackgroundView(
+                    image: fallbackImage,
+                    trackId: trackId,
+                    paused: animationsPaused
+                )
+                .transition(.opacity)
+            }
             if !palette.isEmpty && !softened {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
@@ -3483,6 +3499,7 @@ struct PlayerBackgroundView: View {
         // background up to 20x/sec; removed.)
         .animation(animationsPaused ? nil : .easeInOut(duration: 0.6), value: dominantColor)
         .animation(animationsPaused ? nil : .easeInOut(duration: 0.6), value: trackId)
+        .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
         .onChange(of: animationsPaused) { _, paused in
             if paused { frozenAudioLevel = clock.audioLevel }
         }

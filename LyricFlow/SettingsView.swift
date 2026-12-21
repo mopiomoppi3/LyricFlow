@@ -337,6 +337,13 @@ struct SettingsView: View {
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
                         .foregroundStyle(.secondary)
                 }
+                HStack {
+                    Text("背景")
+                    Spacer()
+                    Text("Lyricify Backgrounds (Apache License 2.0)")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
             } header: {
                 Text("データと情報")
             } footer: {
