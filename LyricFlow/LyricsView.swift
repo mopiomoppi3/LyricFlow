@@ -1043,6 +1043,9 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.last?.time == rhs.lines.last?.time
             && lhs.lines.map(\.aiBreaks) == rhs.lines.map(\.aiBreaks)
             && lhs.lines.map(\.text) == rhs.lines.map(\.text)
+            && lhs.lines.map(\.endTime) == rhs.lines.map(\.endTime)
+            && lhs.lines.map { $0.syllables?.last.map { $0.time + $0.duration } }
+                == rhs.lines.map { $0.syllables?.last.map { $0.time + $0.duration } }
             && lhs.hiddenDotsBefore == rhs.hiddenDotsBefore
             && lhs.durationSeconds == rhs.durationSeconds
             && lhs.timingOffset == rhs.timingOffset
@@ -1062,6 +1065,17 @@ struct SyncedLyricsScroller: View, Equatable {
     @ObservedObject private var manualTranslations = ManualTranslationStore.shared
 
     @State private var followPos: Int = 0
+    /// Lines still singing while a later line has
+    /// already started (overlapping lines, the
+    /// user's request 2026-12-21): they keep the
+    /// full highlight alongside the focus line
+    /// until their sung end passes. Recomputed on
+    /// every clock tick and only stored when it
+    /// changes, so the list re-renders at the
+    /// overlap's start and end, not twenty times a
+    /// second. The scroll focus itself stays on
+    /// the later line, as before.
+    @State private var overlappingIndices: Set<Int> = []
     /// The scroll cascade (the real app's motion, copied
     /// at the request): the scroll
     /// itself still travels smoothly — every item moves
@@ -1582,6 +1596,8 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                 )
                 .onAppear {
+                    overlappingIndices = overlappingLineIndices(
+                        at: player.currentTime + timingOffset)
                     followPos = focusPos(for: player.currentTime + timingOffset, in: flow)
                     introLift = followPos == 0 ? introLiftAmount : 0
                     // Empty flow (synced lines stripped to
@@ -1714,6 +1730,10 @@ struct SyncedLyricsScroller: View, Equatable {
                 // ActiveSweepLine, so nothing highlights
                 // early; the line is simply in place and
                 // lit the moment its singing starts.
+                let overlap = overlappingLineIndices(at: t + timingOffset)
+                if overlap != overlappingIndices {
+                    overlappingIndices = overlap
+                }
                 let f = focusPos(for: t + timingOffset + 0.15, in: flow)
                 if f != followPos && !interacting {
                     // Exception: never leave a dots slot
@@ -1800,8 +1820,62 @@ struct SyncedLyricsScroller: View, Equatable {
         return span >= 8 ? line.time + span * 0.5 : nil
     }
 
+    /// The end the provider or the editor actually
+    /// measured for a line: a hand-set end, else
+    /// the syllable timing's sung end. Nil when
+    /// neither exists -- the end is then unknown
+    /// and derived from the next line instead, so
+    /// such a line can never be known to overlap.
+    private func sungEnd(at index: Int) -> Double? {
+        guard lines.indices.contains(index) else { return nil }
+        if let endTime = lines[index].endTime { return endTime }
+        if let syllables = lines[index].syllables, let last = syllables.last {
+            return last.time + last.duration
+        }
+        return nil
+    }
+
+    /// Lines whose measured sung end runs past a
+    /// later line's start, while both are singing:
+    /// the earlier line is still inside its window
+    /// and the later line has already started
+    /// (with the same 0.15s anticipation the focus
+    /// flip uses, so both light together). The
+    /// later line is the focus line and highlights
+    /// as before; these are the extra ones. A line
+    /// drops out the tick its sung end passes,
+    /// leaving the remaining line lit alone.
+    private func overlappingLineIndices(at adjusted: Double) -> Set<Int> {
+        var result: Set<Int> = []
+        for index in lines.indices {
+            guard let end = sungEnd(at: index),
+                  lines[index].time <= adjusted + 0.15,
+                  end > adjusted else { continue }
+            let overlapsLater = lines.indices.contains { later in
+                later > index
+                    && lines[later].time < end
+                    && lines[later].time <= adjusted + 0.15
+            }
+            if overlapsLater { result.insert(index) }
+        }
+        return result
+    }
+
     private func lineEnd(at index: Int) -> Double {
         guard lines.indices.contains(index) else { return durationSeconds }
+        // Overlapping lines: the measured sung end
+        // runs past the next line's start, and the
+        // sweep runs to that end alongside the next
+        // line's own sweep instead of being cut off
+        // where the next line begins. No dots can
+        // follow such a line (the gap after its end
+        // is not silence), so this never fights the
+        // dots derivation below.
+        if let end = sungEnd(at: index),
+           index + 1 < lines.count,
+           end > lines[index + 1].time {
+            return end
+        }
         // If an interlude follows this line, its sweep completes
         // exactly when the dots take over.
         if let dotsStart = interludeStart(after: index) {
@@ -1941,6 +2015,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // focus leaves it.
         let adjustedNow = player.currentTime + timingOffset
         let isCurrent = line.index == focusLineIndex
+            || overlappingIndices.contains(line.index)
         // When the credits take over after the last
         // line, only the last line's highlight goes
         // away: it does not shrink, blur or dim (the
@@ -3153,9 +3228,26 @@ struct CustomLyricEdit: Codable, Equatable {
     /// Optional, so v17.13 records decode unchanged.
     var startTime: Double?
     var endTime: Double?
+    /// A line the user added by hand (the + buttons
+    /// in the editor, 2026-12-21): it has no
+    /// provider line behind it, so it is stored
+    /// under its own stable key ("added" + a UUID)
+    /// with its text and start/end times in the
+    /// fields above, and `insertAfter` remembers
+    /// where in the editor it was inserted -- the
+    /// line key of the row above it, an added
+    /// line's key, or "" for before the first line.
+    /// Display ignores the anchor and inserts the
+    /// line by its start time, so a provider change
+    /// that orphans the anchor never loses the
+    /// line. Optional, so older records and
+    /// backups decode unchanged.
+    var added: Bool?
+    var insertAfter: String?
 
     var isEmpty: Bool {
-        deleted != true
+        added != true
+            && deleted != true
             && (text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
             && hideDotsBefore != true
             && startTime == nil
@@ -3175,6 +3267,12 @@ struct AppliedCustomLyrics {
     var lines: [LyricLine]
     var hiddenDotsBefore: Set<Int>
     var sourceOffsets: [Int]
+    /// Parallel to `lines`: the storage key where
+    /// the line is one the user added by hand, nil
+    /// for provider lines (whose sourceOffsets
+    /// entry is -1 for added lines). The editor
+    /// maps its added rows through this.
+    var addedKeys: [String?]
 }
 
 /// Hand-made corrections to synced lyrics, stored
@@ -3266,10 +3364,89 @@ final class CustomLyricsStore: ObservableObject {
         }
     }
 
+    /// This track's hand-added lines, oldest start
+    /// first, as (storage key, edit) pairs.
+    func addedLines(videoId: String) -> [(key: String, edit: CustomLyricEdit)] {
+        (entries[videoId] ?? [:])
+            .filter { $0.value.added == true }
+            .map { (key: $0.key, edit: $0.value) }
+            .sorted {
+                let a = $0.edit.startTime ?? 0
+                let b = $1.edit.startTime ?? 0
+                return a != b ? a < b : $0.key < $1.key
+            }
+    }
+
+    func addedEdit(videoId: String, key: String) -> CustomLyricEdit? {
+        entries[videoId]?[key]
+    }
+
+    /// Creates an empty hand-added line at the
+    /// given times and returns its storage key.
+    /// The text starts empty; an added line with
+    /// no text yet is kept in the editor but not
+    /// shown in the lyrics until it has words.
+    @discardableResult
+    func addLine(videoId: String, insertAfter: String,
+                 startTime: Double, endTime: Double) -> String {
+        let key = "added\u{1}" + UUID().uuidString
+        guard !videoId.isEmpty else { return key }
+        var trackEntries = entries[videoId] ?? [:]
+        trackEntries[key] = CustomLyricEdit(
+            text: "", startTime: max(0, startTime),
+            endTime: max(max(0, startTime) + 0.1, endTime),
+            added: true, insertAfter: insertAfter)
+        entries[videoId] = trackEntries
+        persist()
+        return key
+    }
+
+    func setAddedText(_ text: String, videoId: String, key: String) {
+        update(videoId: videoId, key: key) {
+            $0.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    func setAddedStartTime(_ time: Double, videoId: String, key: String) {
+        update(videoId: videoId, key: key) {
+            $0.startTime = max(0, (time * 10).rounded() / 10)
+        }
+    }
+
+    func setAddedEndTime(_ time: Double, videoId: String, key: String) {
+        update(videoId: videoId, key: key) {
+            $0.endTime = max(0, (time * 10).rounded() / 10)
+        }
+    }
+
+    func setAddedHideDotsBefore(_ hide: Bool, videoId: String, key: String) {
+        update(videoId: videoId, key: key) {
+            $0.hideDotsBefore = hide ? true : nil
+        }
+    }
+
+    /// Deleting an added line removes its record
+    /// outright; there is no provider line to
+    /// fall back to.
+    func removeAddedLine(videoId: String, key: String) {
+        guard var trackEntries = entries[videoId] else { return }
+        trackEntries.removeValue(forKey: key)
+        if trackEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = trackEntries
+        }
+        persist()
+    }
+
     private func update(videoId: String, line: LyricLine,
                         _ change: (inout CustomLyricEdit) -> Void) {
+        update(videoId: videoId, key: Self.lineKey(line), change)
+    }
+
+    private func update(videoId: String, key: String,
+                        _ change: (inout CustomLyricEdit) -> Void) {
         guard !videoId.isEmpty else { return }
-        let key = Self.lineKey(line)
         var trackEntries = entries[videoId] ?? [:]
         var edit = trackEntries[key] ?? CustomLyricEdit()
         change(&edit)
@@ -3311,14 +3488,24 @@ final class CustomLyricsStore: ObservableObject {
     /// wrong places.
     static func apply(lines: [LyricLine],
                       edits: [String: CustomLyricEdit]) -> AppliedCustomLyrics {
-        var result: [LyricLine] = []
-        var hidden: Set<Int> = []
-        var sourceOffsets: [Int] = []
-        // The original lines behind `result`, kept so
-        // the timing pass below can measure each
-        // override against the untouched line.
-        var originals: [LyricLine] = []
-        var timingEdits: [CustomLyricEdit?] = []
+        // One surviving row before renumbering: the
+        // line as displayed, the untouched line
+        // behind it (for the timing pass), its edit,
+        // where it sat in the provider list (-1 for
+        // a hand-added line) and its storage key
+        // when hand-added.
+        struct Row {
+            var line: LyricLine
+            var original: LyricLine
+            var edit: CustomLyricEdit?
+            var sourceOffset: Int
+            var addedKey: String?
+            var sequence: Int
+            var effectiveStart: Double {
+                edit?.startTime ?? original.time
+            }
+        }
+        var rows: [Row] = []
         for (offset, line) in lines.enumerated() {
             let edit = edits[lineKey(line)]
             if edit?.deleted == true { continue }
@@ -3330,19 +3517,66 @@ final class CustomLyricsStore: ObservableObject {
                 applied.syllables = nil
                 applied.aiBreaks = []
             }
-            if edit?.hideDotsBefore == true {
+            rows.append(Row(line: applied, original: line, edit: edit,
+                            sourceOffset: offset, addedKey: nil,
+                            sequence: offset))
+        }
+        // Hand-added lines join by their start time,
+        // wherever their editor anchor pointed: the
+        // anchor is editor bookkeeping only, so a
+        // provider change cannot lose the line. One
+        // with no text yet stays out of the lyrics
+        // (it would highlight a blank row) until
+        // words are typed in the editor.
+        let added = edits
+            .filter { $0.value.added == true && $0.value.deleted != true }
+            .sorted {
+                let a = $0.value.startTime ?? 0
+                let b = $1.value.startTime ?? 0
+                return a != b ? a < b : $0.key < $1.key
+            }
+        for (addedIndex, pair) in added.enumerated() {
+            let text = (pair.value.text ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let start = max(0, pair.value.startTime ?? 0)
+            let synthetic = LyricLine(index: 0, time: start, text: text)
+            rows.append(Row(line: synthetic, original: synthetic,
+                            edit: pair.value, sourceOffset: -1,
+                            addedKey: pair.key,
+                            sequence: lines.count + addedIndex))
+        }
+        // Time order, stable on ties: a provider
+        // line keeps its place ahead of an added
+        // line starting at the same instant.
+        rows.sort {
+            $0.effectiveStart != $1.effectiveStart
+                ? $0.effectiveStart < $1.effectiveStart
+                : $0.sequence < $1.sequence
+        }
+        var result: [LyricLine] = []
+        var hidden: Set<Int> = []
+        var sourceOffsets: [Int] = []
+        var addedKeys: [String?] = []
+        var originals: [LyricLine] = []
+        var timingEdits: [CustomLyricEdit?] = []
+        for row in rows {
+            var applied = row.line
+            if row.edit?.hideDotsBefore == true {
                 hidden.insert(result.count)
             }
             applied.index = result.count
             result.append(applied)
-            sourceOffsets.append(offset)
-            originals.append(line)
-            timingEdits.append(edit)
+            sourceOffsets.append(row.sourceOffset)
+            addedKeys.append(row.addedKey)
+            originals.append(row.original)
+            timingEdits.append(row.edit)
         }
         applyTiming(&result, originals: originals, edits: timingEdits)
         return AppliedCustomLyrics(lines: result,
                                    hiddenDotsBefore: hidden,
-                                   sourceOffsets: sourceOffsets)
+                                   sourceOffsets: sourceOffsets,
+                                   addedKeys: addedKeys)
     }
 
     /// Start/end overrides, clamped so the flow can
@@ -3351,8 +3585,11 @@ final class CustomLyricsStore: ObservableObject {
     /// start (the focus scan takes the last item
     /// whose start has passed, so an earlier or equal
     /// start would swallow the line before), and an
-    /// end stays at least 0.1s after its start and
-    /// no later than the next line's start. Syllable
+    /// end stays at least 0.1s after its start. An
+    /// end may run past the next line's start: that
+    /// is an overlapping line, and both highlight
+    /// together until the earlier end passes.
+    /// Syllable
     /// timing follows the line: a pure start move
     /// shifts every syllable by the same amount, and
     /// an end override stretches or squeezes them
@@ -3380,23 +3617,10 @@ final class CustomLyricsStore: ObservableObject {
             guard edit?.startTime != nil || edit?.endTime != nil else {
                 continue
             }
-            var end = edit?.endTime
-            if let requested = end {
-                var clamped = max(start + 0.1, requested)
-                if index + 1 < result.count {
-                    // The next line's start is not
-                    // clamped yet; its requested start
-                    // is the bound that matters here,
-                    // and the monotonic pass above
-                    // keeps it after this start.
-                    let nextStart = max(0, edits[index + 1]?.startTime
-                                        ?? originals[index + 1].time)
-                    if nextStart > start + 0.1 {
-                        clamped = min(clamped, nextStart)
-                    }
-                }
-                end = clamped
-            }
+            // No upper clamp against the next line:
+            // an end past its start is an overlap,
+            // sung and highlighted alongside it.
+            let end = edit?.endTime.map { max(start + 0.1, $0) }
             result[index].endTime = end
             guard let syllables = result[index].syllables,
                   let last = syllables.last else { continue }

@@ -1167,14 +1167,39 @@ private struct MacSyncedLyrics: View {
         return idx
     }
 
+    /// Lines still singing while a later line has
+    /// started (overlapping lines): lit alongside
+    /// the current line until their measured sung
+    /// end -- a hand-set end or the syllable
+    /// timing's end -- passes, matching the phone
+    /// scroller. The scroll target stays the
+    /// latest started line.
+    private var overlappingIndices: Set<Int> {
+        let t = player.clock.currentTime
+        var result: Set<Int> = []
+        for (i, line) in lines.enumerated() {
+            let end = line.endTime
+                ?? line.syllables?.last.map { $0.time + $0.duration }
+            guard let end, line.time <= t, end > t else { continue }
+            if lines.indices.contains(where: {
+                $0 > i && lines[$0].time < end && lines[$0].time <= t
+            }) {
+                result.insert(i)
+            }
+        }
+        return result
+    }
+
     var body: some View {
-        ScrollViewReader { proxy in
+        let overlapping = overlappingIndices
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                         Text(line.text.isEmpty ? "…" : line.text)
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(i == currentIndex
+                                             || overlapping.contains(i)
                                              ? Color.primary
                                              : Color.primary.opacity(0.32))
                             .frame(maxWidth: .infinity, alignment: .leading)

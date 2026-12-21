@@ -2766,32 +2766,44 @@ struct TrackLyricsSettingsView: View {
     }
 }
 
-/// Custom synced-lyrics editor (the user's request,
+/// Custom synced-lyrics editor (the user's requests,
 /// 2026-12-21): every synced line with its start
 /// time, a text box holding the line as displayed,
-/// a delete toggle, and -- only where interlude
-/// dots would actually be generated -- a toggle to
-/// suppress the dots before that line. Edits save
-/// at once, keyed by the line's time and original
-/// text, so repeated lines are corrected one
-/// occurrence at a time. Clearing a text box (or
-/// typing the original back) removes the
-/// correction. Start and end times step by 0.1s
-/// or 1s; stepping back to the original time
-/// removes the override. Adding lines is
-/// deliberately not editable here.
+/// start/end time steppers, a delete toggle, and --
+/// only where interlude dots would actually be
+/// generated -- a toggle to suppress the dots
+/// before that line. A slim + button sits between
+/// every pair of rows (and before the first and
+/// after the last) and inserts a hand-added line
+/// there, starting midway between its neighbours;
+/// added lines edit the same way and delete
+/// outright. Edits save at once. Provider lines
+/// are keyed by time and original text, so
+/// repeated lines are corrected one occurrence at
+/// a time; added lines carry their own stable key
+/// plus the row they were inserted after, which
+/// only fixes their place in this editor -- the
+/// lyrics themselves take them in by start time.
+/// Clearing a provider line's text box (or typing
+/// the original back) removes the correction.
+/// Times step by 0.1s or 1s; stepping a provider
+/// line back to its original time removes the
+/// override. An end time may run past the next
+/// line's start, making the two lines overlap and
+/// highlight together.
 struct CustomLyricsEditorView: View {
     var track: Track
     var lines: [LyricLine]
 
     @ObservedObject private var store = CustomLyricsStore.shared
-    /// The text as typed, keyed by line key. Kept
-    /// locally so clearing a box does not snap the
-    /// original text back mid-edit; the store only
-    /// ever holds a real correction.
+    /// The text as typed, keyed by line key (an
+    /// added line's storage key for added rows).
+    /// Kept locally so clearing a box does not snap
+    /// the original text back mid-edit; the store
+    /// only ever holds a real correction.
     @State private var drafts: [String: String]
     @State private var confirmResetAll = false
-    @FocusState private var focusedLine: Int?
+    @FocusState private var focusedKey: String?
 
     init(track: Track, lines: [LyricLine]) {
         self.track = track
@@ -2802,37 +2814,115 @@ struct CustomLyricsEditorView: View {
             initial[key] = CustomLyricsStore.shared
                 .edit(videoId: track.videoId, line: line)?.text ?? line.text
         }
+        for added in CustomLyricsStore.shared.addedLines(videoId: track.videoId) {
+            initial[added.key] = added.edit.text ?? ""
+        }
         _drafts = State(initialValue: initial)
     }
 
-    /// Original offsets before which dots would be
-    /// generated in the currently edited flow --
-    /// the lines that get the hide-dots toggle.
-    /// Worked out from the applied lines (deletions
-    /// and corrections included, suppression itself
+    /// One editor row: a provider line (with its
+    /// offset in the provider list) or a hand-added
+    /// line (with its storage key and edit).
+    private enum EditorItem: Identifiable {
+        case provider(offset: Int, line: LyricLine)
+        case added(key: String, edit: CustomLyricEdit)
+
+        var id: String {
+            switch self {
+            case .provider(_, let line):
+                return "provider:" + CustomLyricsStore.lineKey(line)
+            case .added(let key, _):
+                return "added:" + key
+            }
+        }
+
+        /// The key a line inserted after this row
+        /// anchors to.
+        var anchorKey: String {
+            switch self {
+            case .provider(_, let line):
+                return CustomLyricsStore.lineKey(line)
+            case .added(let key, _):
+                return key
+            }
+        }
+    }
+
+    /// Rows in editor order: provider lines in
+    /// their own order, each hand-added line right
+    /// after the row it was inserted after
+    /// (recursively, so lines added after added
+    /// lines stay put), head insertions first.
+    /// An added line whose anchor no longer exists
+    /// (the provider's lyrics changed) is appended
+    /// at the end rather than lost; it still shows
+    /// in the lyrics by its start time.
+    private var editorItems: [EditorItem] {
+        let added = store.addedLines(videoId: track.videoId)
+        var children: [String: [(key: String, edit: CustomLyricEdit)]] = [:]
+        for pair in added {
+            children[pair.edit.insertAfter ?? "", default: []].append(pair)
+        }
+        var result: [EditorItem] = []
+        var placed: Set<String> = []
+        func emitAdded(after anchor: String) {
+            for pair in children[anchor] ?? [] where !placed.contains(pair.key) {
+                placed.insert(pair.key)
+                result.append(.added(key: pair.key, edit: pair.edit))
+                emitAdded(after: pair.key)
+            }
+        }
+        emitAdded(after: "")
+        for (offset, line) in lines.enumerated() {
+            result.append(.provider(offset: offset, line: line))
+            emitAdded(after: CustomLyricsStore.lineKey(line))
+        }
+        for pair in added where !placed.contains(pair.key) {
+            placed.insert(pair.key)
+            result.append(.added(key: pair.key, edit: pair.edit))
+            emitAdded(after: pair.key)
+        }
+        return result
+    }
+
+    /// Rows before which dots would be generated in
+    /// the currently edited flow -- the rows that
+    /// get the hide-dots toggle, as provider
+    /// offsets and added-line keys. Worked out from
+    /// the applied lines (deletions, corrections
+    /// and added lines included, suppression itself
     /// ignored), so hiding dots never hides the
     /// toggle that undoes it.
-    private var dotsToggleOffsets: Set<Int> {
+    private var dotsToggleRows: (offsets: Set<Int>, addedKeys: Set<String>) {
         let applied = store.applied(lines: lines, videoId: track.videoId)
         let positions = CustomLyricsStore.dotsWouldGenerateBefore(applied.lines)
-        return Set(positions.compactMap { position in
-            applied.sourceOffsets.indices.contains(position)
-                ? applied.sourceOffsets[position] : nil
-        })
+        var offsets: Set<Int> = []
+        var addedKeys: Set<String> = []
+        for position in positions {
+            guard applied.lines.indices.contains(position) else { continue }
+            if let key = applied.addedKeys[position] {
+                addedKeys.insert(key)
+            } else if applied.sourceOffsets.indices.contains(position) {
+                offsets.insert(applied.sourceOffsets[position])
+            }
+        }
+        return (offsets, addedKeys)
     }
 
     var body: some View {
-        let dotsOffsets = dotsToggleOffsets
+        let items = editorItems
+        let dotsRows = dotsToggleRows
         return Form {
             Section {
-                ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
-                    row(offset: offset, line: line,
-                        showsDotsToggle: dotsOffsets.contains(offset))
+                insertButton(at: 0, in: items)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(item, showsDotsToggle: showsDotsToggle(item, in: dotsRows))
+                    insertButton(at: index + 1, in: items)
                 }
             } header: {
                 Text(track.title)
             } footer: {
-                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。開始時刻と終了時刻は0.1秒・1秒単位で調整でき、元の時刻に戻すと上書きは取り消されます。前の行より前や次の行より後ろなど、順番が逆転する時刻は、表示が壊れないよう自動で収まる範囲に調整されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。")
+                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。行と行の間の「＋」で新しい行を追加できます。追加した行は、文字を入力すると歌詞に表示されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。開始時刻と終了時刻は0.1秒・1秒単位で調整でき、元の時刻に戻すと上書きは取り消されます。終了時刻を次の行の開始時刻より後ろにすると、その間は2つの行が同時にハイライトされます。順番が逆転する開始時刻は、表示が壊れないよう自動で収まる範囲に調整されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。追加した行は、取得元が変わっても開始時刻の位置に表示されます。")
             }
             if store.count(videoId: track.videoId) > 0 {
                 Section {
@@ -2848,7 +2938,7 @@ struct CustomLyricsEditorView: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("完了") { focusedLine = nil }
+                Button("完了") { focusedKey = nil }
             }
         }
         .confirmationDialog("この曲のカスタム編集をすべてリセットしますか？",
@@ -2862,16 +2952,127 @@ struct CustomLyricsEditorView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("削除した行、修正した文字、間奏ドットの非表示指定、開始時刻と終了時刻の変更がすべて元に戻ります。")
+            Text("追加した行、削除した行、修正した文字、間奏ドットの非表示指定、開始時刻と終了時刻の変更がすべて元に戻ります。")
+        }
+    }
+
+    private func showsDotsToggle(
+        _ item: EditorItem,
+        in dotsRows: (offsets: Set<Int>, addedKeys: Set<String>)
+    ) -> Bool {
+        switch item {
+        case .provider(let offset, _):
+            return dotsRows.offsets.contains(offset)
+        case .added(let key, _):
+            return dotsRows.addedKeys.contains(key)
+        }
+    }
+
+    /// The slim + row between two editor rows (also
+    /// before the first and after the last, so a
+    /// line can be added to the intro or the
+    /// outro). Kept to one short row with hairlines
+    /// either side so the list does not grow
+    /// cramped again.
+    @ViewBuilder
+    private func insertButton(at index: Int, in items: [EditorItem]) -> some View {
+        HStack(spacing: 10) {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.25))
+                .frame(height: 0.5)
+            Button {
+                insertLine(at: index, in: items)
+            } label: {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .accessibilityLabel("ここに行を追加する")
+            Rectangle()
+                .fill(Color.secondary.opacity(0.25))
+                .frame(height: 0.5)
+        }
+        .padding(.vertical, 1)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+    }
+
+    /// Inserts an added line at a position in the
+    /// editor order: midway between the neighbours'
+    /// starts, ending where the next line starts.
+    /// At the head it starts halfway to the first
+    /// line; at the tail it starts where the last
+    /// line ends and runs three seconds.
+    private func insertLine(at index: Int, in items: [EditorItem]) {
+        let previous = index > 0 ? items[index - 1] : nil
+        let next = index < items.count ? items[index] : nil
+        let start: Double
+        let end: Double
+        switch (previous, next) {
+        case let (previous?, next?):
+            let previousStart = effectiveStart(of: previous)
+            let nextStart = effectiveStart(of: next)
+            start = (previousStart + nextStart) / 2
+            end = max(start + 0.1, nextStart)
+        case let (nil, next?):
+            let nextStart = effectiveStart(of: next)
+            start = nextStart > 0.2 ? nextStart / 2 : 0
+            end = max(start + 0.1, nextStart)
+        case let (previous?, nil):
+            start = effectiveEnd(of: previous)
+            end = start + 3
+        case (nil, nil):
+            start = 0
+            end = 3
+        }
+        let roundedStart = (start * 10).rounded() / 10
+        let roundedEnd = max(roundedStart + 0.1, (end * 10).rounded() / 10)
+        let key = store.addLine(videoId: track.videoId,
+                                insertAfter: previous?.anchorKey ?? "",
+                                startTime: roundedStart,
+                                endTime: roundedEnd)
+        drafts[key] = ""
+        focusedKey = key
+    }
+
+    private func effectiveStart(of item: EditorItem) -> Double {
+        switch item {
+        case .provider(_, let line):
+            return effectiveStart(line, store.edit(videoId: track.videoId, line: line))
+        case .added(_, let edit):
+            return edit.startTime ?? 0
+        }
+    }
+
+    private func effectiveEnd(of item: EditorItem) -> Double {
+        switch item {
+        case .provider(let offset, let line):
+            return effectiveEnd(offset: offset, line: line,
+                                edit: store.edit(videoId: track.videoId, line: line))
+        case .added(_, let edit):
+            return edit.endTime ?? (edit.startTime ?? 0) + 3
         }
     }
 
     @ViewBuilder
-    private func row(offset: Int, line: LyricLine,
-                     showsDotsToggle: Bool) -> some View {
+    private func row(_ item: EditorItem, showsDotsToggle: Bool) -> some View {
+        switch item {
+        case .provider(let offset, let line):
+            providerRow(offset: offset, line: line,
+                        showsDotsToggle: showsDotsToggle)
+        case .added(let key, let edit):
+            addedRow(key: key, edit: edit,
+                     showsDotsToggle: showsDotsToggle)
+        }
+    }
+
+    @ViewBuilder
+    private func providerRow(offset: Int, line: LyricLine,
+                             showsDotsToggle: Bool) -> some View {
         let edit = store.edit(videoId: track.videoId, line: line)
         let deleted = edit?.deleted == true
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(timeText(effectiveStart(line, edit)))
                     .font(.subheadline)
@@ -2887,7 +3088,7 @@ struct CustomLyricsEditorView: View {
             TextField(line.text.isEmpty ? "（空行）" : line.text,
                       text: textBinding(for: line), axis: .vertical)
                 .lineLimit(1...3)
-                .focused($focusedLine, equals: offset)
+                .focused($focusedKey, equals: CustomLyricsStore.lineKey(line))
                 .disabled(deleted)
                 .opacity(deleted ? 0.4 : 1)
             if let corrected = edit?.text, corrected != line.text {
@@ -2913,13 +3114,58 @@ struct CustomLyricsEditorView: View {
             }
             Toggle("この行を削除する", isOn: deletedBinding(for: line))
                 .font(.subheadline)
+                .padding(.vertical, 2)
             if showsDotsToggle, !deleted {
                 Toggle("この行の前の間奏ドットを表示しない",
                        isOn: hideDotsBinding(for: line))
                     .font(.subheadline)
+                    .padding(.vertical, 2)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func addedRow(key: String, edit: CustomLyricEdit,
+                          showsDotsToggle: Bool) -> some View {
+        let start = edit.startTime ?? 0
+        let end = edit.endTime ?? start + 3
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(timeText(start))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Text("追加した行")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                Spacer()
+            }
+            TextField("歌詞を入力してください",
+                      text: addedTextBinding(for: key), axis: .vertical)
+                .lineLimit(1...3)
+                .focused($focusedKey, equals: key)
+            timeStepper(title: "開始時刻", value: start, original: start) { newValue in
+                store.setAddedStartTime(newValue, videoId: track.videoId, key: key)
+            }
+            timeStepper(title: "終了時刻", value: end, original: end) { newValue in
+                store.setAddedEndTime(newValue, videoId: track.videoId, key: key)
+            }
+            if showsDotsToggle {
+                Toggle("この行の前の間奏ドットを表示しない",
+                       isOn: addedHideDotsBinding(for: key))
+                    .font(.subheadline)
+                    .padding(.vertical, 2)
+            }
+            Button("この追加行を削除する", role: .destructive) {
+                if focusedKey == key { focusedKey = nil }
+                drafts.removeValue(forKey: key)
+                store.removeAddedLine(videoId: track.videoId, key: key)
+            }
+            .font(.subheadline)
+            .padding(.vertical, 2)
+        }
+        .padding(.vertical, 8)
     }
 
     /// The start the line currently plays at: the
@@ -2960,27 +3206,36 @@ struct CustomLyricsEditorView: View {
         return String(format: "%d:%04.1f", minutes, rest)
     }
 
-    /// One time row: -1s / -0.1s, the time (marked
-    /// when it differs from the original), +0.1s /
-    /// +1s. The value never steps below zero.
+    /// One time row: -1 / -0.1, the time (marked
+    /// when it differs from the original), +0.1 /
+    /// +1, all in seconds. The step labels carry
+    /// no unit and the buttons are a fixed width
+    /// with one line each: with "秒" attached they
+    /// wrapped to two lines and swelled into
+    /// circles that crowded the whole row (the
+    /// user's screenshot). The value never steps
+    /// below zero.
     @ViewBuilder
     private func timeStepper(title: String, value: Double,
                              original: Double,
                              onChange: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(title)
                 .font(.subheadline)
-            Spacer()
-            stepButton("-1秒") { onChange(max(0, value - 1)) }
-            stepButton("-0.1秒") { onChange(max(0, value - 0.1)) }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 4)
+            stepButton("-1") { onChange(max(0, value - 1)) }
+            stepButton("-0.1") { onChange(max(0, value - 0.1)) }
             Text(timeText(value))
                 .font(.subheadline)
                 .monospacedDigit()
+                .lineLimit(1)
                 .foregroundStyle(abs(value - original) < 0.05
                                  ? Color.secondary : Color.accentColor)
-                .frame(minWidth: 58)
-            stepButton("+0.1秒") { onChange(value + 0.1) }
-            stepButton("+1秒") { onChange(value + 1) }
+                .frame(minWidth: 52)
+            stepButton("+0.1") { onChange(value + 0.1) }
+            stepButton("+1") { onChange(value + 1) }
         }
     }
 
@@ -2988,8 +3243,12 @@ struct CustomLyricsEditorView: View {
                             action: @escaping () -> Void) -> some View {
         Button(label, action: action)
             .font(.caption)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .frame(minWidth: 42)
+            .accessibilityLabel("\(label)秒")
     }
 
     private func textBinding(for line: LyricLine) -> Binding<String> {
@@ -2999,6 +3258,16 @@ struct CustomLyricsEditorView: View {
             set: { newValue in
                 drafts[key] = newValue
                 store.setText(newValue, videoId: track.videoId, line: line)
+            }
+        )
+    }
+
+    private func addedTextBinding(for key: String) -> Binding<String> {
+        Binding(
+            get: { drafts[key] ?? store.addedEdit(videoId: track.videoId, key: key)?.text ?? "" },
+            set: { newValue in
+                drafts[key] = newValue
+                store.setAddedText(newValue, videoId: track.videoId, key: key)
             }
         )
     }
@@ -3014,6 +3283,13 @@ struct CustomLyricsEditorView: View {
         Binding(
             get: { store.edit(videoId: track.videoId, line: line)?.hideDotsBefore == true },
             set: { store.setHideDotsBefore($0, videoId: track.videoId, line: line) }
+        )
+    }
+
+    private func addedHideDotsBinding(for key: String) -> Binding<Bool> {
+        Binding(
+            get: { store.addedEdit(videoId: track.videoId, key: key)?.hideDotsBefore == true },
+            set: { store.setAddedHideDotsBefore($0, videoId: track.videoId, key: key) }
         )
     }
 }
