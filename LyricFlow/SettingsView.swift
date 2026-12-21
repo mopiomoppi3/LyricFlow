@@ -119,6 +119,7 @@ struct SettingsView: View {
                     Text("Lyricify Classic").tag("lyricifyClassic")
                     Text("ハイブリッド").tag("hybrid")
                     Text("AMLL風").tag("amll")
+                    Text("自動").tag("auto")
                 }
                 Picker("背景（通常）", selection: $bgStyleNormal) {
                     Text("今の背景").tag("current")
@@ -126,6 +127,7 @@ struct SettingsView: View {
                     Text("Lyricify Classic").tag("lyricifyClassic")
                     Text("ハイブリッド").tag("hybrid")
                     Text("AMLL風").tag("amll")
+                    Text("自動").tag("auto")
                 }
                 Toggle("背景の鼓動（歌詞モード）", isOn: $bgLyricifyPulse)
                 VStack(alignment: .leading) {
@@ -159,7 +161,7 @@ struct SettingsView: View {
             } header: {
                 Text("見た目")
             } footer: {
-                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。背景は歌詞モードと通常で別々に選べます。背景の鼓動は、歌詞モードでLyricify背景、ハイブリッド背景、AMLL風背景のいずれかを選んだときに音に合わせて背景が脈打つ設定です。ハイブリッド背景は、Lyricifyのうねる模様のまま、色を今の背景のように散らして配置する背景です。AMLL風背景は、ジャケット自体をゆっくりうねるメッシュでゆがませる背景です。外観は「システム」のとき端末の設定に従います。")
+                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。背景は歌詞モードと通常で別々に選べます。「自動」は、色が多くコントラストの強いジャケットでは今の背景を、それ以外ではハイブリッド背景を使います。背景の鼓動は、歌詞モードでLyricify背景、ハイブリッド背景、AMLL風背景のいずれかを選んだときに音に合わせて背景が脈打つ設定です。ハイブリッド背景は、Lyricifyのうねる模様のまま、色を今の背景のように散らして配置する背景です。AMLL風背景は、ジャケット自体をゆっくりうねるメッシュでゆがませる背景です。外観は「システム」のとき端末の設定に従います。")
             }
         }
         .navigationTitle("見た目")
@@ -545,7 +547,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.18), in: Capsule())
                     VStack(spacing: 0) {
-                        if matches("見た目 アクセントカラー 外観 アイコン 背景 Lyricify ハイブリッド AMLL 鼓動 明るさ 彩度") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・背景・外観・アイコン") { settingsPage1 } }
+                        if matches("見た目 アクセントカラー 外観 アイコン 背景 自動 Lyricify ハイブリッド AMLL 鼓動 明るさ 彩度") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・背景・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
                         if matches("Sing ボーカル モデル 分離 カラオケ beta ベータ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量", beta: true) { SingSettingsView() } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }

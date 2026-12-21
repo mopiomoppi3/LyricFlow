@@ -2452,24 +2452,20 @@ private struct PlayerMenuCluster: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: inHeader ? 12 : 14) {
+        HStack(spacing: 14) {
             Button(action: onFavorite) {
-                if inHeader {
-                    Image(systemName: isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                } else {
-                    Image(systemName: isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 21))
-                        .foregroundStyle(.white)
-                        // Apple Music's star glows very slightly;
-                        // a soft white shadow reproduces that
-                        // without a visible halo.
-                        .shadow(color: .white.opacity(0.22), radius: 3)
-                        .shadow(color: .white.opacity(0.12), radius: 6)
-                }
+                // Same size in the lyrics header as in
+                // ordinary mode (the user's report:
+                // they shrank in lyrics mode), and no
+                // disc behind either glyph.
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 21))
+                    .foregroundStyle(.white)
+                    // Apple Music's star glows very slightly;
+                    // a soft white shadow reproduces that
+                    // without a visible halo.
+                    .shadow(color: .white.opacity(0.22), radius: 3)
+                    .shadow(color: .white.opacity(0.12), radius: 6)
             }
             Menu {
                 ControlGroup {
@@ -2508,25 +2504,18 @@ private struct PlayerMenuCluster: View, Equatable {
                     Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
                 }
             } label: {
-                if inHeader {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                } else {
-                    // A real hit area: the bare glyph
-                    // is only a few points tall, so taps
-                    // beside the dots missed and the
-                    // button read as dead outside lyrics
-                    // mode (the user's report,
-                    // 2026-12-09).
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 21))
-                        .foregroundStyle(.white)
-                        .frame(width: 30, height: 40)
-                        .contentShape(Rectangle())
-                }
+                // A real hit area: the bare glyph
+                // is only a few points tall, so taps
+                // beside the dots missed and the
+                // button read as dead outside lyrics
+                // mode (the user's report,
+                // 2026-12-09). Same size and hit area
+                // in the lyrics header.
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 40)
+                    .contentShape(Rectangle())
             }
         }
     }
@@ -3881,6 +3870,12 @@ struct PlayerBackgroundView: View {
     @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
     @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
     @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
+    /// "auto" measures the cover: a colourful,
+    /// high-contrast cover keeps the current
+    /// background, everything else uses hybrid
+    /// (the user's call). Measured once per track.
+    @State private var autoUseCurrent: Bool?
+    @State private var autoMeasuredTrackId: String?
 
     private var lyricifyVariant: LyricifyBackgroundVariant? {
         switch softened ? bgStyleNormal : bgStyleLyrics {
@@ -3888,8 +3883,59 @@ struct PlayerBackgroundView: View {
         case "lyricifyClassic": return .classic
         case "hybrid": return .hybrid
         case "amll": return .amll
+        case "auto": return autoUseCurrent == false ? .hybrid : nil
         default: return nil
         }
+    }
+
+    private func measureAutoStyle() {
+        guard autoMeasuredTrackId != trackId else { return }
+        guard let fallbackImage else { return }
+        autoMeasuredTrackId = trackId
+        autoUseCurrent = Self.coverIsColourful(fallbackImage)
+    }
+
+    /// Vivid-pixel share and mean saturation of a
+    /// 32x32 downsample. ANTENNA measures about
+    /// 0.75 vivid / 0.50 mean saturation, breakfast
+    /// about 0.06 / 0.11, so the thresholds sit
+    /// between them.
+    private static func coverIsColourful(_ image: UIImage) -> Bool {
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let cgImage = image.cgImage,
+              let context = CGContext(
+                data: &pixels, width: side, height: side,
+                bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return false }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var vivid = 0
+        var saturationSum = 0.0
+        var hueBins = Set<Int>()
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Double(pixels[i]) / 255
+            let g = Double(pixels[i + 1]) / 255
+            let b = Double(pixels[i + 2]) / 255
+            let mx = max(r, g, b), mn = min(r, g, b)
+            let saturation = mx == 0 ? 0 : (mx - mn) / mx
+            saturationSum += saturation
+            if saturation > 0.35, mx > 0.2 {
+                vivid += 1
+                var hue: Double
+                if mx == r { hue = (g - b) / (mx - mn) }
+                else if mx == g { hue = 2 + (b - r) / (mx - mn) }
+                else { hue = 4 + (r - g) / (mx - mn) }
+                if hue < 0 { hue += 6 }
+                hueBins.insert(Int(hue * 2) % 12)
+            }
+        }
+        let count = Double(side * side)
+        let vividShare = Double(vivid) / count
+        let meanSaturation = saturationSum / count
+        return vividShare >= 0.35
+            || (meanSaturation >= 0.28 && hueBins.count >= 4)
     }
 
     /// One wandering pool: which palette colour, home
@@ -4042,6 +4088,9 @@ struct PlayerBackgroundView: View {
         .onChange(of: animationsPaused) { _, paused in
             if paused { frozenAudioLevel = clock.audioLevel }
         }
+        .onAppear { measureAutoStyle() }
+        .onChange(of: trackId) { _, _ in measureAutoStyle() }
+        .onChange(of: fallbackImage) { _, _ in measureAutoStyle() }
     }
 
     private func poolView(_ pool: Pool, in size: CGSize, at t: Double) -> some View {
