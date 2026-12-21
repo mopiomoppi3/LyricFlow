@@ -1065,16 +1065,19 @@ struct SyncedLyricsScroller: View, Equatable {
     @ObservedObject private var manualTranslations = ManualTranslationStore.shared
 
     @State private var followPos: Int = 0
-    /// Lines still singing while a later line has
-    /// already started (overlapping lines, the
-    /// user's request 2026-12-21): they keep the
-    /// full highlight alongside the focus line
-    /// until their sung end passes. Recomputed on
-    /// every clock tick and only stored when it
-    /// changes, so the list re-renders at the
-    /// overlap's start and end, not twenty times a
-    /// second. The scroll focus itself stays on
-    /// the later line, as before.
+    /// Every line taking part in an overlap right
+    /// now (the user's requests 2026-12-21): the
+    /// earlier line still singing past a later
+    /// line's start, and that later line too, so
+    /// both keep the full highlight together.
+    /// Recomputed on every clock tick and only
+    /// stored when it changes, so the list
+    /// re-renders at the overlap's start and end,
+    /// not twenty times a second. While an
+    /// overlap runs the scroll does not move: the
+    /// focus stays on the earliest overlapping
+    /// line and only travels on once that line's
+    /// sung end passes and the overlap clears.
     @State private var overlappingIndices: Set<Int> = []
     /// The scroll cascade (the real app's motion, copied
     /// at the request): the scroll
@@ -1598,7 +1601,9 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onAppear {
                     overlappingIndices = overlappingLineIndices(
                         at: player.currentTime + timingOffset)
-                    followPos = focusPos(for: player.currentTime + timingOffset, in: flow)
+                    let ordinaryPos = focusPos(
+                        for: player.currentTime + timingOffset, in: flow)
+                    followPos = overlapHeldPos(ordinaryPos, in: flow) ?? ordinaryPos
                     introLift = followPos == 0 ? introLiftAmount : 0
                     // Empty flow (synced lines stripped to
                     // nothing) crashed here on open.
@@ -1735,7 +1740,26 @@ struct SyncedLyricsScroller: View, Equatable {
                     overlappingIndices = overlap
                 }
                 let f = focusPos(for: t + timingOffset + 0.15, in: flow)
-                if f != followPos && !interacting {
+                if f > followPos && !interacting,
+                   let held = overlapHeldPos(f, in: flow), held < f {
+                    // Overlapping lines: no scroll
+                    // while the earlier line is still
+                    // singing past the later one's
+                    // start. The focus stays where it
+                    // is (or lands on the earliest
+                    // overlapping line when a seek
+                    // jumped into the overlap), both
+                    // lines highlight together below
+                    // the slot, and the ordinary
+                    // cascade only runs on the tick
+                    // the overlap clears -- the
+                    // earlier line's sung end -- with
+                    // the usual travel curve, so the
+                    // release does not jerk.
+                    if held > followPos {
+                        followPos = held
+                    }
+                } else if f != followPos && !interacting {
                     // Exception: never leave a dots slot
                     // while the dots are still vanishing.
                     // The finale ends 0.08s before the
@@ -1835,30 +1859,63 @@ struct SyncedLyricsScroller: View, Equatable {
         return nil
     }
 
-    /// Lines whose measured sung end runs past a
-    /// later line's start, while both are singing:
-    /// the earlier line is still inside its window
-    /// and the later line has already started
-    /// (with the same 0.15s anticipation the focus
-    /// flip uses, so both light together). The
-    /// later line is the focus line and highlights
-    /// as before; these are the extra ones. A line
-    /// drops out the tick its sung end passes,
-    /// leaving the remaining line lit alone.
+    /// Every line taking part in an overlap at
+    /// this moment: an earlier line whose
+    /// measured sung end runs past a later line's
+    /// start while both are singing, and that
+    /// later line itself. Starts are judged with
+    /// the same 0.15s anticipation the focus flip
+    /// uses, so both lines light together where
+    /// the later one would have taken the focus.
+    /// A later line whose own measured end has
+    /// already passed drops back out even while
+    /// the earlier line sings on; a later line
+    /// with no measured end counts only while it
+    /// is the latest line started, since past
+    /// that its end is derived from the next
+    /// line's start. Each line drops out the
+    /// tick its sung end passes.
     private func overlappingLineIndices(at adjusted: Double) -> Set<Int> {
+        let latestStarted = lines.indices.last {
+            lines[$0].time <= adjusted + 0.15
+        }
         var result: Set<Int> = []
         for index in lines.indices {
             guard let end = sungEnd(at: index),
                   lines[index].time <= adjusted + 0.15,
                   end > adjusted else { continue }
-            let overlapsLater = lines.indices.contains { later in
-                later > index
-                    && lines[later].time < end
-                    && lines[later].time <= adjusted + 0.15
+            for later in lines.indices where later > index
+                && lines[later].time < end
+                && lines[later].time <= adjusted + 0.15 {
+                let laterStillSinging = sungEnd(at: later)
+                    .map { $0 > adjusted } ?? (later == latestStarted)
+                guard laterStillSinging else { continue }
+                result.insert(index)
+                result.insert(later)
             }
-            if overlapsLater { result.insert(index) }
         }
         return result
+    }
+
+    /// Where the scroll focus rests while an
+    /// overlap runs, given where it would
+    /// ordinarily go: the earliest overlapping
+    /// line's position, never ahead of the
+    /// ordinary focus and never behind where the
+    /// focus already sits -- so opening or
+    /// seeking into an overlap lands on the
+    /// earlier line, playback holds still for
+    /// the whole overlap, and a focus already
+    /// past the earliest line (opened mid-overlap
+    /// before this rule, or seeked there by hand)
+    /// simply stays put instead of scrolling
+    /// back. Nil when no overlap holds the
+    /// focus back.
+    private func overlapHeldPos(_ ordinary: Int, in flow: [FlowItem]) -> Int? {
+        guard let earliest = overlappingIndices.min(),
+              let earliestPos = flow.firstIndex(where: { $0.lineIndex == earliest }),
+              earliestPos < ordinary else { return nil }
+        return min(max(earliestPos, followPos), ordinary)
     }
 
     private func lineEnd(at index: Int) -> Double {
@@ -1946,7 +2003,16 @@ struct SyncedLyricsScroller: View, Equatable {
             try? await Task.sleep(nanoseconds: delayNanoseconds)
             if Task.isCancelled { return }
             interacting = false
-            followPos = focusPos(for: player.currentTime + timingOffset, in: items)
+            // Settling back during an overlap
+            // returns to the held line, not the
+            // later one: the no-scroll rule covers
+            // the settle too, and the release
+            // cascade runs when the overlap clears.
+            overlappingIndices = overlappingLineIndices(
+                at: player.currentTime + timingOffset)
+            let ordinaryPos = focusPos(
+                for: player.currentTime + timingOffset, in: items)
+            followPos = overlapHeldPos(ordinaryPos, in: items) ?? ordinaryPos
             if flow.indices.contains(followPos) {
                 withAnimation(scrollAnimation) {
                     proxy.scrollTo(flow[followPos].id, anchor: .top)
@@ -2022,7 +2088,15 @@ struct SyncedLyricsScroller: View, Equatable {
         // instruction, reversing
         // the recede added in v2.67). The line before
         // interlude dots still recedes as before.
-        var rawDistance = abs(line.index - referenceLineIndex)
+        // Appearance distances count from the
+        // latest line taking part in an overlap,
+        // not the held focus: the lines below the
+        // pair keep exactly the blur and dimming
+        // they would have had if the focus had
+        // travelled to the later line as before.
+        let appearanceReference = max(
+            referenceLineIndex, overlappingIndices.max() ?? referenceLineIndex)
+        var rawDistance = abs(line.index - appearanceReference)
         if focusLineIndex == nil, line.index == referenceLineIndex {
             // The line just before the dots/credits: it has
             // finished, so it takes the passed-line distance
@@ -2035,8 +2109,8 @@ struct SyncedLyricsScroller: View, Equatable {
         // same distance: they used to keep nearly the
         // presence of a line about to be sung, which
         // read as the finished line still being lit
-        let alreadySung = !isCurrent && (line.index < referenceLineIndex
-            || (focusLineIndex == nil && line.index == referenceLineIndex))
+        let alreadySung = !isCurrent && (line.index < appearanceReference
+            || (focusLineIndex == nil && line.index == appearanceReference))
         let appearanceDistance = distance + (alreadySung ? 1 : 0)
         // While one is scrolling by hand (and
         // during the settle window after), the blur comes
@@ -2128,6 +2202,11 @@ struct SyncedLyricsScroller: View, Equatable {
         .blur(radius: blurRadius)
         .scaleEffect(scale, anchor: .leading)
         .animation(followAnimation, value: followPos)
+        // Becoming (or stopping being) current
+        // through an overlap does not move the
+        // focus, so the undim/unblur needs its
+        // own trigger or it would snap.
+        .animation(followAnimation, value: isCurrent)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Always reserve the translation row height so
         // toggling translation does not shift the focus.
@@ -2150,6 +2229,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // 2026-12-20): same animation, same
                 // trigger as the base line above.
                 .animation(followAnimation, value: followPos)
+                .animation(followAnimation, value: isCurrent)
                 .frame(height: translationRowHeight(for: line, contentWidth: contentWidth), alignment: .topLeading)
         })
     }

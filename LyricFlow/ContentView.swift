@@ -1172,8 +1172,7 @@ private struct MacSyncedLyrics: View {
     /// the current line until their measured sung
     /// end -- a hand-set end or the syllable
     /// timing's end -- passes, matching the phone
-    /// scroller. The scroll target stays the
-    /// latest started line.
+    /// scroller.
     private var overlappingIndices: Set<Int> {
         let t = player.clock.currentTime
         var result: Set<Int> = []
@@ -1188,6 +1187,22 @@ private struct MacSyncedLyrics: View {
             }
         }
         return result
+    }
+
+    /// Where the panel scrolls to: while an
+    /// overlap runs it stays on the earliest
+    /// overlapping line -- no scroll for the
+    /// whole overlap, matching the phone -- and
+    /// only travels on to the current line once
+    /// that line's sung end passes and the
+    /// overlap clears. A chain of overlaps steps
+    /// one line at a time as each clears.
+    private var scrollIndex: Int {
+        if let earliest = overlappingIndices.min(),
+           earliest < currentIndex {
+            return earliest
+        }
+        return currentIndex
     }
 
     var body: some View {
@@ -1211,13 +1226,13 @@ private struct MacSyncedLyrics: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 24)
             }
-            .onChange(of: currentIndex) { _, idx in
+            .onChange(of: scrollIndex) { _, idx in
                 withAnimation(.easeInOut(duration: 0.35)) {
                     proxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.3))
                 }
             }
             .onAppear {
-                proxy.scrollTo(currentIndex, anchor: UnitPoint(x: 0.5, y: 0.3))
+                proxy.scrollTo(scrollIndex, anchor: UnitPoint(x: 0.5, y: 0.3))
             }
         }
         .onAppear { clockHolder.attach(player.clock) }
