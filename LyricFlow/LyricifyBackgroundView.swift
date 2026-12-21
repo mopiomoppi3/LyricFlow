@@ -26,13 +26,17 @@
 //  The AMLL-style variant is LyricFlow's own
 //  implementation inspired by Apple Music-like
 //  Lyrics (AMLL, https://github.com/Steve-xmh/
-//  applemusic-like-lyrics) by SteveXMH: the artwork
-//  itself is warped by a slowly drifting mesh, with
-//  AMLL's colour-treatment order (contrast down,
-//  saturation up, contrast up, brightness down,
-//  then blur) and a vignette plus dither finish.
-//  No AMLL code or preset tables are copied; the
-//  mesh motion here is an original sine-field warp.
+//  applemusic-like-lyrics) by SteveXMH, following
+//  the same processing flow as AMLL's mesh-gradient
+//  renderer: the artwork is shrunk to a 32x32
+//  canvas, colour-treated there (contrast down,
+//  saturation up, contrast up, brightness down),
+//  box-blurred on that small canvas, then drawn
+//  through a static warped mesh while the texture
+//  itself slowly rotates underneath, finished with
+//  a vignette and dither. No AMLL code or preset
+//  tables are copied; the mesh warp and all code
+//  here are LyricFlow's own.
 //
 //  Copyright (c) the Lyricify Backgrounds contributors.
 //  Licensed under the Apache License, Version 2.0.
@@ -141,6 +145,11 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
     private var currentArtwork: MTLTexture?
     private var previousArtwork: MTLTexture?
+    // The AMLL-style variant's own artwork: the cover
+    // shrunk to 32x32, colour-treated and box-blurred
+    // on that small canvas (see makeAmllTexture).
+    private var currentAmllArtwork: MTLTexture?
+    private var previousAmllArtwork: MTLTexture?
     private var lastImage: UIImage?
     private var lastTrackId: String?
     private var transitionStart: Double = 0
@@ -212,14 +221,18 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         guard let texture = Self.makeTexture(image: image, device: device) else {
             return
         }
+        let amllTexture = Self.makeAmllTexture(image: image, device: device)
         if hasArtwork {
             previousArtwork = currentArtwork
+            previousAmllArtwork = currentAmllArtwork
             transitionStart = animationTime
         } else {
             previousArtwork = texture
+            previousAmllArtwork = amllTexture
             hasArtwork = true
         }
         currentArtwork = texture
+        currentAmllArtwork = amllTexture
     }
 
     private static func makeTexture(image: UIImage, device: MTLDevice) -> MTLTexture? {
@@ -251,6 +264,119 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         return texture
     }
 
+    /// The AMLL-style artwork texture, following
+    /// AMLL's processing flow with LyricFlow's own
+    /// code: shrink the cover to a 32x32 canvas
+    /// first, so its colours are averaged before
+    /// anything else happens, colour-treat that
+    /// small canvas (contrast 0.4, saturation 3.0
+    /// with Rec. 601 luma, contrast 1.7, brightness
+    /// 0.75, clamped to bytes), then box-blur it
+    /// (radius 2, four passes). Treating the 160px
+    /// artwork instead left a colourful cover's
+    /// stripes standing as saturated bands (the
+    /// user's ANTENNA screenshot); on the averaged
+    /// canvas the same numbers land melted and calm,
+    /// and a cover with few colours keeps its hue
+    /// instead of crushing to grey.
+    private static func makeAmllTexture(
+        image: UIImage, device: MTLDevice
+    ) -> MTLTexture? {
+        guard let cgImage = image.cgImage else { return nil }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(
+            data: &pixels,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .low
+        context.draw(
+            cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        // Bytes are B, G, R, A (premultipliedFirst,
+        // little-endian). The treatment works on the
+        // colour channels in 0...255, like a canvas.
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            var blue = Float(pixels[index])
+            var green = Float(pixels[index + 1])
+            var red = Float(pixels[index + 2])
+            red = (red - 128) * 0.4 + 128
+            green = (green - 128) * 0.4 + 128
+            blue = (blue - 128) * 0.4 + 128
+            let luma = red * 0.3 + green * 0.59 + blue * 0.11
+            red = luma + (red - luma) * 3.0
+            green = luma + (green - luma) * 3.0
+            blue = luma + (blue - luma) * 3.0
+            red = (red - 128) * 1.7 + 128
+            green = (green - 128) * 1.7 + 128
+            blue = (blue - 128) * 1.7 + 128
+            pixels[index] = UInt8(min(max(blue * 0.75, 0), 255))
+            pixels[index + 1] = UInt8(min(max(green * 0.75, 0), 255))
+            pixels[index + 2] = UInt8(min(max(red * 0.75, 0), 255))
+            pixels[index + 3] = 255
+        }
+        // Separable box blur, radius 2, four passes,
+        // edges clamped -- the melt that makes the
+        // small canvas read as one colour field.
+        let radius = 2
+        for _ in 0..<4 {
+            var blurred = pixels
+            for y in 0..<side {
+                for x in 0..<side {
+                    var sum = [Float](repeating: 0, count: 4)
+                    for offset in -radius...radius {
+                        let sampleX = min(max(x + offset, 0), side - 1)
+                        let base = (y * side + sampleX) * 4
+                        for channel in 0..<4 {
+                            sum[channel] += Float(pixels[base + channel])
+                        }
+                    }
+                    let base = (y * side + x) * 4
+                    for channel in 0..<4 {
+                        blurred[base + channel] =
+                            UInt8(sum[channel] / Float(radius * 2 + 1))
+                    }
+                }
+            }
+            pixels = blurred
+            for y in 0..<side {
+                for x in 0..<side {
+                    var sum = [Float](repeating: 0, count: 4)
+                    for offset in -radius...radius {
+                        let sampleY = min(max(y + offset, 0), side - 1)
+                        let base = (sampleY * side + x) * 4
+                        for channel in 0..<4 {
+                            sum[channel] += Float(pixels[base + channel])
+                        }
+                    }
+                    let base = (y * side + x) * 4
+                    for channel in 0..<4 {
+                        blurred[base + channel] =
+                            UInt8(sum[channel] / Float(radius * 2 + 1))
+                    }
+                }
+            }
+            pixels = blurred
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: side, height: side,
+            mipmapped: false)
+        descriptor.usage = [.shaderRead]
+        guard let texture = device.makeTexture(descriptor: descriptor)
+        else { return nil }
+        texture.replace(
+            region: MTLRegionMake2D(0, 0, side, side),
+            mipmapLevel: 0,
+            withBytes: pixels,
+            bytesPerRow: side * 4)
+        return texture
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         // Surfaces and mesh are (re)created lazily in
         // draw from the drawable size.
@@ -267,17 +393,11 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // keeps the pools distinct; the mesh pattern
         // and pool placement are unchanged.
         case .hybrid: return lyricsMode ? 22 : 40
-        // AMLL shrinks the artwork to a 32x32 canvas
-        // before treating it, then box-blurs that
-        // (radius 2, four passes -- about sigma 2.8
-        // of 32 pixels, near 9% of the width), so the
-        // colours arrive already averaged and melted.
-        // Sigma 28 here (about 6% of a phone's width)
-        // left the cover's rainbow stripe standing as
-        // separate saturated bands (the user's ANTENNA
-        // screenshot: the pattern, shape and colours
-        // all run wild). Sigma 40 matches AMLL's
-        // effective radius as a fraction of the width.
+        // The AMLL-style variant does not use these
+        // blur passes at all: its artwork arrives
+        // pre-blurred from the 32x32 canvas (see
+        // makeAmllTexture) and is drawn straight
+        // through its mesh. The value is unused.
         case .amll: return 40
         case .classic: return 40
         }
@@ -400,18 +520,49 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         guard let commandBuffer = queue.makeCommandBuffer() else { return }
 
         if variant == .amll {
-            // Treated-artwork pass: the cover itself,
-            // colour-treated in AMLL's order, aspect-
-            // filled with a slow drift. The blur passes
-            // and the drifting mesh finish it.
-            encodePass(
-                commandBuffer: commandBuffer,
-                target: rotationSurface,
-                pipeline: pipelines.amllArtwork,
-                uniforms: &uniforms,
-                textures: [currentArtwork, previousArtwork ?? currentArtwork],
-                instanceCount: 1)
-        } else if variant == .hybrid {
+            // AMLL's flow end to end: the pre-treated,
+            // pre-blurred 32x32 artwork drawn straight
+            // through the static warped mesh, with the
+            // texture slowly rotating underneath it in
+            // the fragment shader. No rotation layers,
+            // no Gaussian blur passes, no material
+            // saturation cut or scrim on top -- those
+            // were what made it read as a bright
+            // rainbow instead of Apple Music's calm.
+            outputDescriptor.colorAttachments[0].loadAction = .clear
+            outputDescriptor.colorAttachments[0].clearColor =
+                MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            if let currentAmllArtwork,
+               let amllMeshVertexBuffer, let amllMeshIndexBuffer,
+               amllMeshIndexCount > 0,
+               let encoder = commandBuffer.makeRenderCommandEncoder(
+                   descriptor: outputDescriptor) {
+                encoder.setRenderPipelineState(pipelines.amllMesh)
+                encoder.setVertexBytes(
+                    &uniforms,
+                    length: MemoryLayout<Uniforms>.stride, index: 0)
+                encoder.setFragmentBytes(
+                    &uniforms,
+                    length: MemoryLayout<Uniforms>.stride, index: 0)
+                encoder.setFragmentTexture(currentAmllArtwork, index: 0)
+                encoder.setFragmentTexture(
+                    previousAmllArtwork ?? currentAmllArtwork, index: 1)
+                encoder.setVertexBuffer(
+                    amllMeshVertexBuffer, offset: 0, index: 1)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: amllMeshIndexCount,
+                    indexType: .uint16,
+                    indexBuffer: amllMeshIndexBuffer,
+                    indexBufferOffset: 0)
+                encoder.endEncoding()
+            }
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+            return
+        }
+
+        if variant == .hybrid {
             // Pool pass instead of the rotating layers:
             // scattered colour pools sampled from the
             // artwork by area, so the colours never
@@ -468,23 +619,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentTexture(verticalBlurSurface, index: 0)
-            if variant == .amll,
-               let amllMeshVertexBuffer, let amllMeshIndexBuffer,
-               amllMeshIndexCount > 0 {
-                // The drifting mesh is the whole picture:
-                // its edges stay pinned, so it covers the
-                // screen without a flat pass underneath.
-                encoder.setRenderPipelineState(pipelines.amllMesh)
-                encoder.setVertexBuffer(amllMeshVertexBuffer, offset: 0, index: 1)
-                encoder.drawIndexedPrimitives(
-                    type: .triangle,
-                    indexCount: amllMeshIndexCount,
-                    indexType: .uint16,
-                    indexBuffer: amllMeshIndexBuffer,
-                    indexBufferOffset: 0)
-            } else {
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            }
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
             if (lyricsMode || variant == .hybrid) && variant != .amll,
                let meshVertexBuffer, let meshIndexBuffer, meshIndexCount > 0 {
                 encoder.setRenderPipelineState(pipelines.pinch)
@@ -580,20 +715,35 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         meshIndexCount = mesh.indices.count
     }
 
-    /// A plain grid for the AMLL-style warp; the
-    /// vertex shader displaces interior points with
-    /// slow sine fields and pins the edges.
+    /// The AMLL-style mesh: a static warp, baked
+    /// into the vertices once, the way AMLL's
+    /// control-point mesh never moves -- only the
+    /// texture drifts over it. The warp here is
+    /// LyricFlow's own: a few broad, fixed swells
+    /// with the edges pinned, so the mesh always
+    /// covers the screen and the colour field
+    /// melts instead of banding. (The first version
+    /// displaced vertices with travelling sine waves
+    /// every frame, which is what read as the
+    /// pattern and shape running wild.)
     private func ensureAmllMesh(device: MTLDevice) {
         guard amllMeshVertexBuffer == nil else { return }
-        let divisions = 32
+        let divisions = 48
         var vertices: [Float] = []
         vertices.reserveCapacity((divisions + 1) * (divisions + 1) * 4)
         for row in 0...divisions {
             let v = Float(row) / Float(divisions)
             for column in 0...divisions {
                 let u = Float(column) / Float(divisions)
+                let envelope = sin(Float.pi * u) * sin(Float.pi * v)
+                let warpX = envelope * (
+                    0.22 * sin(2 * Float.pi * (0.5 * v) + 0.6)
+                    + 0.10 * sin(2 * Float.pi * (0.5 * (u + v)) - 0.4))
+                let warpY = envelope * (
+                    0.20 * cos(2 * Float.pi * (0.5 * u) - 0.5)
+                    + 0.10 * cos(2 * Float.pi * (0.5 * (u - v)) + 0.3))
                 vertices.append(contentsOf: [
-                    u * 2 - 1, 1 - v * 2, u, v])
+                    u * 2 - 1 + warpX, 1 - v * 2 + warpY, u, v])
             }
         }
         var indices: [UInt16] = []
@@ -642,7 +792,6 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         var material: MTLRenderPipelineState
         var pinch: MTLRenderPipelineState
         var hybridPools: MTLRenderPipelineState
-        var amllArtwork: MTLRenderPipelineState
         var amllMesh: MTLRenderPipelineState
 
         private static var cached: Pipelines?
@@ -697,11 +846,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                   let hybridPools = pipeline(
                     vertex: "fullscreenVertex", fragment: "hybridFragment",
                     format: .rgba16Float),
-                  let amllArtwork = pipeline(
-                    vertex: "fullscreenVertex", fragment: "amllFragment",
-                    format: .rgba16Float),
                   let amllMesh = pipeline(
-                    vertex: "amllMeshVertex", fragment: "materialFragment",
+                    vertex: "amllMeshVertex", fragment: "amllMeshFragment",
                     format: .bgra8Unorm)
             else {
                 cacheFailed = true
@@ -715,7 +861,6 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 material: material,
                 pinch: pinch,
                 hybridPools: hybridPools,
-                amllArtwork: amllArtwork,
                 amllMesh: amllMesh)
             cached = pipelines
             return pipelines
@@ -1038,96 +1183,73 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         return float4(colorSum / weightSum, 1.0);
     }
 
-    // AMLL-style colour field (LyricFlow's own
-    // implementation inspired by AMLL's
-    // MeshGradientRenderer; no AMLL code or preset
-    // tables): the artwork itself, aspect-filled,
-    // slowly drifting, colour-treated in AMLL's
-    // order -- contrast 0.4, saturation with
-    // Rec. 601 luma, contrast 1.7, brightness --
-    // before the shared blur. The saturation and
-    // brightness sit below AMLL's 3.0 / 0.75: AMLL
-    // treats a 32x32 averaged canvas, while this
-    // treats the 160px artwork, so the same numbers
-    // pushed a colourful cover into a bright
-    // rainbow (the user's ANTENNA screenshot).
-    // 2.4 / 0.70 with the wider blur and a light
-    // scrim in the material pass lands calm and
-    // deep instead, and a cover with few colours
-    // keeps its saturation ratio rather than
-    // crushing to grey. The pulse zooms the
-    // sampling window with the same image scale the
-    // other variants use.
-    fragment float4 amllFragment(
-        QuadOutput input [[stage_in]],
-        texture2d<float> current [[texture(0)]],
-        texture2d<float> previous [[texture(1)]],
-        constant Uniforms &uniforms [[buffer(0)]])
-    {
-        constexpr sampler clampSampler(
-            coord::normalized, address::clamp_to_edge, filter::linear);
-        float2 uv = (input.uv - 0.5) / uniforms.viewScale + 0.5;
-        // Slow drift and a barely-there rotation so
-        // the cover never sits still; the mesh warp
-        // on top does the visible melting.
-        float driftAngle = 0.02 * sin(uniforms.time * 0.013);
-        float2 centered = (uv - 0.5) / (1.05 * uniforms.imageScale);
-        float cosine = cos(driftAngle);
-        float sine = sin(driftAngle);
-        centered = float2(
-            cosine * centered.x - sine * centered.y,
-            sine * centered.x + cosine * centered.y);
-        centered += 0.015 * float2(
-            sin(uniforms.time * 0.011),
-            cos(uniforms.time * 0.009));
-        uv = centered + 0.5;
-        float3 color = mix(
-            previous.sample(clampSampler, uv).rgb,
-            current.sample(clampSampler, uv).rgb,
-            uniforms.transitionMix);
-        color = (color - 0.5) * 0.4 + 0.5;
-        float luma = dot(color, float3(0.3, 0.59, 0.11));
-        color = float3(luma) + (color - float3(luma)) * 2.4;
-        color = (color - 0.5) * 1.7 + 0.5;
-        color *= 0.70;
-        return float4(color, 1.0);
-    }
-
+    // AMLL-style mesh (LyricFlow's own code,
+    // following AMLL's processing flow): the mesh
+    // itself is static -- its warp is baked into the
+    // vertices -- and is stretched past the screen
+    // edges by the aspect scale, so the warped
+    // colour field always covers the display. All
+    // motion is the texture slowly rotating under
+    // the mesh in the fragment shader below.
     struct AmllMeshVertex {
         float2 position;
         float2 uv;
     };
 
-    // Original slow sine-field warp (not AMLL's
-    // control-point presets): two travelling waves
-    // per axis, pinned at the edges so the mesh
-    // always covers the screen.
     vertex QuadOutput amllMeshVertex(
         uint vertexId [[vertex_id]],
         constant Uniforms &uniforms [[buffer(0)]],
         device const AmllMeshVertex *vertices [[buffer(1)]])
     {
-        const float pi = 3.14159265358979323846;
         AmllMeshVertex meshVertex = vertices[vertexId];
-        float2 position = meshVertex.position;
-        float2 uv = meshVertex.uv;
-        float edgePin = sin(pi * uv.x) * sin(pi * uv.y);
-        float time = uniforms.time;
-        // AMLL's mesh is a static control-point warp;
-        // only the texture drifts over it. The first
-        // version here displaced vertices by up to
-        // 0.16 of the half-screen per axis on top of
-        // the sampling drift, which read as the whole
-        // pattern running wild (the user's report).
-        // A third of that amplitude, longer waves and
-        // about half the speed keeps a gentle melt.
-        float2 warp = float2(
-            0.035 * sin(uv.y * 2.6 + time * 0.055)
-                + 0.02 * sin((uv.x + uv.y) * 3.9 - time * 0.04),
-            0.035 * cos(uv.x * 2.3 - time * 0.05)
-                + 0.02 * cos((uv.x - uv.y) * 3.5 + time * 0.035));
-        position += warp * edgePin;
-        return makeQuad(position, uv);
+        float2 position = meshVertex.position * uniforms.viewScale;
+        return makeQuad(position, meshVertex.uv);
+    }
+
+    // The artwork texture arrives already shrunk to
+    // 32x32, colour-treated and box-blurred on the
+    // CPU, so this pass only does AMLL's finish:
+    // rotate the sampling window slowly (one turn
+    // in about half a minute, mirrored at the edges
+    // so it never runs out), zoom it a little with
+    // the pulse, crossfade between covers, then the
+    // vignette (0.6 at the corners rising to 1.0
+    // near the centre) and dither. No saturation
+    // cut and no scrim: the treatment already
+    // happened on the small canvas.
+    fragment float4 amllMeshFragment(
+        QuadOutput input [[stage_in]],
+        texture2d<float> current [[texture(0)]],
+        texture2d<float> previous [[texture(1)]],
+        constant Uniforms &uniforms [[buffer(0)]])
+    {
+        constexpr sampler mirrorSampler(
+            coord::normalized, address::mirrored_repeat,
+            filter::linear);
+        float angle = uniforms.time * 0.2;
+        float cosine = cos(angle);
+        float sine = sin(angle);
+        float2 centered = input.uv - float2(0.2);
+        float2 rotated = float2(
+            cosine * centered.x - sine * centered.y,
+            sine * centered.x + cosine * centered.y);
+        float2 sampleUV = rotated / uniforms.imageScale + 0.5;
+        float mixAmount = 0.5 - 0.5 * cos(
+            3.14159265358979323846
+            * clamp(uniforms.transitionMix, 0.0, 1.0));
+        float3 color = mix(
+            previous.sample(mirrorSampler, sampleUV).rgb,
+            current.sample(mirrorSampler, sampleUV).rgb,
+            mixAmount);
+        float dist = distance(input.uv, float2(0.5));
+        float vignette = 1.0 - smoothstep(0.3, 0.8, dist);
+        color *= 0.6 + vignette * 0.4;
+        float dither = fract(
+            52.9829189 * fract(dot(
+                input.position.xy,
+                float2(0.06711056, 0.00583715)))) - 0.5;
+        color += dither * (uniforms.ditherStrength / 255.0);
+        return float4(clamp(color, 0.0, 1.0), 1.0);
     }
 
     // Normalized sigma-42.5 kernel with paired bilinear taps.
@@ -1267,27 +1389,6 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                     uniforms.darkAppearanceMix);
             }
             // Preserve the full black-to-white output range.
-            return float4(clamp(color, 0.0, 1.0), 1.0);
-        }
-
-        if (uniforms.variant > 2.5) {
-            // AMLL-style finish: the colour treatment
-            // already happened before the blur, so no
-            // saturation cut here. A light 0.15 scrim
-            // deepens the result toward Apple Music's
-            // calm (the un-scrimmed version read bright
-            // and rainbow on a colourful cover), then
-            // the vignette (0.6 at the corners rising
-            // to 1.0 near the centre) and dither.
-            color = mix(color, float3(0.0), 0.15);
-            float dist = distance(input.uv, float2(0.5));
-            float vignette = 1.0 - smoothstep(0.3, 0.8, dist);
-            color *= 0.6 + vignette * 0.4;
-            float amllDither = fract(
-                52.9829189 * fract(dot(
-                    input.position.xy,
-                    float2(0.06711056, 0.00583715)))) - 0.5;
-            color += amllDither * (uniforms.ditherStrength / 255.0);
             return float4(clamp(color, 0.0, 1.0), 1.0);
         }
 
