@@ -76,6 +76,10 @@ final class InnertubeClient {
     static let shared = InnertubeClient()
     /// Set for one retry when HLS segments 404: pick a
     /// direct audio format instead of the manifest.
+    /// Callers that run alongside playback (the
+    /// next-track prefetch) pass avoidHLS per call to
+    /// streamURL instead of touching this, so the
+    /// playing track's retry state is never shared.
     var avoidHLS = false
 
     private let apiKey = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
@@ -531,13 +535,13 @@ final class InnertubeClient {
         return best.videoId
     }
 
-    func streamURL(videoId: String) async throws -> ResolvedStream {
+    func streamURL(videoId: String, avoidHLS: Bool? = nil) async throws -> ResolvedStream {
         // First try: the visionOS client (the identity NewPipe uses and
         // BitChord's resolver puts first). Measured working with direct
         // URLs, no PO token and no range cap; it answers LOGIN_REQUIRED
         // from datacenter IPs but is tried first on device.
         var attemptLog: [String] = []
-        if let visionStream = try? await visionOSStreamURL(videoId: videoId) {
+        if let visionStream = try? await visionOSStreamURL(videoId: videoId, avoidHLS: avoidHLS) {
             lastStreamDiagnostic = "visionOS client (no token needed)"
             return visionStream
         }
@@ -549,7 +553,7 @@ final class InnertubeClient {
         //).
         if lastVisionOSNote.contains("LOGIN_REQUIRED") {
             await refreshVisitorData()
-            if let retryStream = try? await visionOSStreamURL(videoId: videoId) {
+            if let retryStream = try? await visionOSStreamURL(videoId: videoId, avoidHLS: avoidHLS) {
                 lastStreamDiagnostic = "visionOS client after visitorData refresh"
                 return retryStream
             }
@@ -650,7 +654,7 @@ final class InnertubeClient {
             }
             do {
                 let json = try await postTo(urlString: attempt.urlString, body: body, userAgent: attempt.userAgent)
-                if let picked = pickStream(from: json) {
+                if let picked = pickStream(from: json, avoidHLS: avoidHLS ?? self.avoidHLS) {
                     AppLog.log("\(attempt.label): playable URL obtained (token: \(sessionToken != nil ? "attached" : "none"), itag \(picked.itag.map(String.init) ?? "-"), \(picked.isHLS ? "HLS" : "direct")")
                     lastStreamDiagnostic = sessionToken != nil ? "PO tokens attached, client \(attempt.label)" : "No PO token (\(poDiagnostic))"
                     var finalURL = picked.url
@@ -710,7 +714,7 @@ final class InnertubeClient {
     /// headers and no API key. Returns the best direct audio/mp4 URL.
     private var lastVisionOSNote = "visionOS not tried"
 
-    private func visionOSStreamURL(videoId: String) async throws -> ResolvedStream? {
+    private func visionOSStreamURL(videoId: String, avoidHLS: Bool? = nil) async throws -> ResolvedStream? {
         // BitChord's resolver passes the session's visitor data with every
         // client that accepts it; without it visionOS now answers
         // LOGIN_REQUIRED ("Sign in to confirm you're not a bot").
@@ -761,7 +765,7 @@ final class InnertubeClient {
             lastVisionOSNote = "visionOS: playability \(status) \(reason)"
             return nil
         }
-        if let picked = pickStream(from: json) {
+        if let picked = pickStream(from: json, avoidHLS: avoidHLS) {
             lastVisionOSNote = "visionOS: OK"
             return ResolvedStream(url: picked.url, clientLabel: "VISIONOS", itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json), lengthSeconds: ResolvedStream.lengthSeconds(from: json))
         }
@@ -787,7 +791,7 @@ final class InnertubeClient {
     /// AVPlayer first (it is the iOS-native delivery and avoids the
     /// "cannot open" failures of raw files); otherwise the highest-bitrate
     /// direct audio/mp4 format.
-    private func pickStream(from json: [String: Any]) -> (url: URL, itag: Int?, mimeType: String?, isHLS: Bool)? {
+    private func pickStream(from json: [String: Any], avoidHLS: Bool? = nil) -> (url: URL, itag: Int?, mimeType: String?, isHLS: Bool)? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
         var candidates: [[String: Any]] = []
         if let formats = streaming["formats"] as? [[String: Any]] { candidates += formats }
@@ -818,7 +822,7 @@ final class InnertubeClient {
         if let chosen, let urlString = chosen["url"] as? String, let url = URL(string: urlString) {
             return (url, chosen["itag"] as? Int, chosen["mimeType"] as? String, false)
         }
-        if !avoidHLS, let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
+        if !(avoidHLS ?? self.avoidHLS), let hls = streaming["hlsManifestUrl"] as? String, let url = URL(string: hls) {
             return (url, nil, "application/vnd.apple.mpegurl", true)
         }
         return nil

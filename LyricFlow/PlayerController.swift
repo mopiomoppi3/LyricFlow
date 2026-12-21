@@ -334,6 +334,25 @@ final class PlayerController: ObservableObject {
     /// The queue's order before shuffling, so turning
     /// shuffle off restores it.
     private var originalQueue: [Track] = []
+    /// The next track, resolved and downloaded ahead
+    /// of time while the current one plays, so the
+    /// switch does not wait on stream resolution plus
+    /// a whole-song download (the minutes of silence
+    /// between songs). Keyed by the track's videoId;
+    /// the record carries the playback videoId (an MV
+    /// or Premium substitution may differ) and the
+    /// resolved length/loudness, so start() can
+    /// install the cached file without resolving
+    /// anything again.
+    private struct PrefetchedTrack {
+        let playId: String
+        let localURL: URL
+        let loudnessDb: Double?
+        let lengthSeconds: Double
+    }
+    private var prefetchedTracks: [String: PrefetchedTrack] = [:]
+    private var prefetchTask: Task<Void, Never>?
+    private var prefetchingVideoId: String?
     /// The crossfade's current gain multiplier (1 = full).
     private var fadeFactor: Double = 1
     /// Set when a track ended in a fade-out: the next
@@ -533,6 +552,13 @@ final class PlayerController: ObservableObject {
         }
         library.recordPlay(track)
         Task { await start(track: track) }
+        // Re-selecting the playing track only changes
+        // the queue, so the successor may have moved;
+        // a fresh start schedules its own prefetch at
+        // install time instead.
+        if currentTrack?.videoId == track.videoId {
+            schedulePrefetch()
+        }
     }
 
     // MARK: - Queue navigation
@@ -608,6 +634,7 @@ final class PlayerController: ObservableObject {
                 originalQueue.append(track)
             }
         }
+        schedulePrefetch()
     }
 
     /// "Add to queue" from a song row's menu: the
@@ -638,6 +665,7 @@ final class PlayerController: ObservableObject {
             originalQueue.removeAll { $0.videoId == track.videoId }
             originalQueue.append(track)
         }
+        schedulePrefetch()
     }
 
     // MARK: - Shuffle / repeat (the history panel's pills)
@@ -650,6 +678,7 @@ final class PlayerController: ObservableObject {
         } else {
             restoreOriginalQueue()
         }
+        schedulePrefetch()
     }
 
     /// Shuffles everything after the current track; the
@@ -677,6 +706,7 @@ final class PlayerController: ObservableObject {
         case .all: repeatMode = .one
         case .one: repeatMode = .off
         }
+        schedulePrefetch()
     }
 
     /// The end-of-item flow: repeat-one restarts the
@@ -871,15 +901,45 @@ final class PlayerController: ObservableObject {
         // independently of the stream, so the player never sits on black
         // just because playback failed.
         Task { await loadArtwork(for: track) }
+        // Prefetched while the previous track played:
+        // the file is already on disk with its length
+        // and loudness, so install it directly instead
+        // of resolving and downloading again. A retry
+        // (streamRetryCount > 0) or a forced restart
+        // bypasses the record and resolves afresh.
+        if !forceRestart, streamRetryCount == 0 {
+            if prefetchingVideoId == track.videoId, let prefetchTask {
+                // The prefetch for this very track is
+                // still running (skipped to early):
+                // waiting for it beats resolving and
+                // downloading the same file twice.
+                await prefetchTask.value
+            }
+            if currentTrack?.videoId == track.videoId,
+               let prefetched = prefetchedTracks[track.videoId],
+               FileManager.default.fileExists(atPath: prefetched.localURL.path) {
+                currentLoudnessDb = prefetched.loudnessDb
+                if prefetched.lengthSeconds > 0 {
+                    streamLengthSeconds = prefetched.lengthSeconds
+                    if abs(prefetched.lengthSeconds - duration) > 0.5 {
+                        AppLog.log("曲長: ストリーム実長 \(Int(prefetched.lengthSeconds))s (メタデータ \(track.durationSeconds)s)")
+                        duration = prefetched.lengthSeconds
+                    }
+                }
+                usedDownloadFallback = true
+                AppLog.log("先読み済みのため即再生")
+                install(AVPlayerItem(url: prefetched.localURL), localURL: prefetched.localURL, videoId: prefetched.playId)
+                return
+            }
+        }
         do {
             // An MV-sourced track plays its album audio
             // version instead when one exists, so the
             // synced lyrics line up (see InnertubeClient).
-            InnertubeClient.shared.avoidHLS = streamRetryCount >= 1
             var playId = await InnertubeClient.shared.playbackVideoId(for: track)
             let resolved: ResolvedStream
             do {
-                resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
             } catch {
                 // A Premium-only track that was not
                 // flagged as such (saved before the flag
@@ -890,7 +950,7 @@ final class PlayerController: ObservableObject {
                       substitute != playId
                 else { throw error }
                 playId = substitute
-                resolved = try await InnertubeClient.shared.streamURL(videoId: playId)
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
             }
             currentLoudnessDb = resolved.loudnessDb
             if resolved.lengthSeconds > 0 {
@@ -1577,6 +1637,11 @@ final class PlayerController: ObservableObject {
                     guard let self else { return }
                     // One retry through the URLSession download path; with a
                     // PO token on the URL the full file is served.
+                    if let track = self.currentTrack {
+                        // A prefetched file that fails to
+                        // play must not be offered again.
+                        self.prefetchedTracks[track.videoId] = nil
+                    }
                     if self.streamRetryCount < 2, let track = self.currentTrack {
                         // The manifest answered but a segment
                         // 404s: the minted URL went stale.
@@ -1629,6 +1694,115 @@ final class PlayerController: ObservableObject {
         isPlaying = true
         isLoading = false
         updateNowPlayingInfo()
+        // The current track is installed and playing;
+        // only now start fetching the next one, so the
+        // prefetch never competes with this track's own
+        // resolution/download.
+        schedulePrefetch()
+    }
+
+    // MARK: - Next-track prefetch
+
+    /// The track that starts when the current one
+    /// ends, as far as the queue knows: the queue
+    /// successor, or the repeat-all wrap to the head.
+    /// Repeat-one restarts the same item, and the
+    /// automix's pick is not known until the queue
+    /// runs out, so neither prefetches.
+    private var nextTrackForPrefetch: Track? {
+        guard let current = currentTrack, repeatMode != .one else { return nil }
+        if let index = currentQueueIndex, index + 1 < queue.count {
+            return queue[index + 1]
+        }
+        if repeatMode == .all, let first = queue.first,
+           first.videoId != current.videoId {
+            return first
+        }
+        return nil
+    }
+
+    /// Resolves and downloads the next track in the
+    /// background while the current one plays. Called
+    /// after every install and whenever the queue,
+    /// shuffle, or repeat mode changes the successor.
+    /// While the current track is still loading this
+    /// does nothing — install() calls it again once
+    /// playback is under way, so the prefetch never
+    /// slows the current track's start. A prefetch
+    /// for a track that is no longer next is
+    /// cancelled; a finished cache file simply stays.
+    /// Failures are silent: the ordinary start flow
+    /// resolves and downloads as before.
+    private func schedulePrefetch() {
+        guard currentTrack != nil, !isLoading, player.currentItem != nil else { return }
+        guard let next = nextTrackForPrefetch else {
+            prefetchTask?.cancel()
+            prefetchTask = nil
+            prefetchingVideoId = nil
+            return
+        }
+        if prefetchingVideoId == next.videoId { return }
+        if let done = prefetchedTracks[next.videoId],
+           FileManager.default.fileExists(atPath: done.localURL.path) {
+            prefetchTask?.cancel()
+            prefetchTask = nil
+            prefetchingVideoId = nil
+            return
+        }
+        prefetchTask?.cancel()
+        prefetchingVideoId = next.videoId
+        prefetchTask = Task { [weak self] in
+            await self?.prefetch(next)
+        }
+    }
+
+    private func prefetch(_ track: Track) async {
+        defer {
+            if prefetchingVideoId == track.videoId {
+                prefetchingVideoId = nil
+                prefetchTask = nil
+            }
+        }
+        do {
+            // The same resolution path as start(),
+            // Premium substitution included, but with
+            // avoidHLS pinned off for this call only:
+            // the retry state belongs to the playing
+            // track and must not leak into (or be
+            // overwritten by) the prefetch.
+            var playId = await InnertubeClient.shared.playbackVideoId(for: track)
+            let resolved: ResolvedStream
+            do {
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: false)
+            } catch {
+                guard error.localizedDescription.contains("Music Premium"),
+                      let substitute = await InnertubeClient.shared.premiumSubstitute(for: track),
+                      substitute != playId
+                else { throw error }
+                playId = substitute
+                resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: false)
+            }
+            if resolved.isHLS {
+                // An HLS manifest has no file to cache;
+                // start() resolves it again at switch
+                // time, as before.
+                AppLog.log("先読み: HLSのためキャッシュなし")
+                return
+            }
+            let localURL = try await Self.localPlaybackURL(
+                remoteURL: resolved.url, videoId: playId,
+                userAgent: InnertubeClient.mediaUserAgent(forClientLabel: resolved.clientLabel))
+            try Task.checkCancellation()
+            prefetchedTracks[track.videoId] = PrefetchedTrack(
+                playId: playId, localURL: localURL,
+                loudnessDb: resolved.loudnessDb,
+                lengthSeconds: resolved.lengthSeconds)
+            AppLog.log("先読み完了: \(track.title)")
+        } catch {
+            // Silent by design — no error surface; the
+            // switch falls back to resolving then.
+            AppLog.log("先読み失敗（通常再生に影響なし）: \(error.localizedDescription)")
+        }
     }
 
     private func startDownloadFallback(track: Track, remoteURL: URL) async {
@@ -1695,6 +1869,10 @@ final class PlayerController: ObservableObject {
         var data = Data()
         var total: Int? = nil
         while total == nil || data.count < total! {
+            // A cancelled prefetch stops between ranges
+            // instead of finishing a download nobody
+            // is waiting for.
+            try Task.checkCancellation()
             var request = URLRequest(url: remoteURL)
             request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("bytes=\(data.count)-\(data.count + chunk - 1)", forHTTPHeaderField: "Range")
@@ -1720,6 +1898,7 @@ final class PlayerController: ObservableObject {
         if data.count < 50_000 {
             throw InnertubeError.badResponse("Audio download suspiciously small (\(data.count) bytes)")
         }
+        try Task.checkCancellation()
         try? FileManager.default.removeItem(at: fileURL)
         try data.write(to: fileURL, options: .atomic)
         return fileURL
