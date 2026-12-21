@@ -1451,13 +1451,22 @@ struct PlayerView: View {
                 Group {
                     if showLyrics {
                         // Apple Music's active state (the
-                        // user's screen recording,
+                        // user's reference image,
                         // 2026-12-21): a pale disc with the
-                        // filled bubble-and-quotes glyph
-                        // dark on top of it. Disc 34 and
-                        // glyph 20pt, exactly the off
-                        // state's size, so the icon does
-                        // not change apparent size.
+                        // filled bubble dark on top of it
+                        // and the quotes knocked out of
+                        // the bubble, so the disc colour
+                        // shows through them (中抜き).
+                        // quote.bubble.fill already renders
+                        // its quotes as transparent cut-outs
+                        // -- verified on the user's device
+                        // screenshot, where the quotes match
+                        // the disc exactly -- so the dark
+                        // glyph over the disc is the
+                        // knocked-out form as drawn. Disc
+                        // 34 and glyph 20pt, exactly the
+                        // off state's size, so the icon
+                        // does not change apparent size.
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.55))
@@ -1474,6 +1483,20 @@ struct PlayerView: View {
                 }
                 .frame(width: 44, height: 44)
                 .opacity(hasLyrics ? 1 : 0.3)
+                // The icon itself swaps the instant it
+                // is tapped (the user's report,
+                // 2026-12-21: it felt laggy). The
+                // toggle runs inside the 0.38s lyrics
+                // spring, and a conditional swap
+                // inside an animated transaction
+                // crossfades on that spring, so the
+                // disc faded in slowly instead of
+                // appearing at once. Clearing the
+                // animation for this label only makes
+                // the icon change immediately while
+                // the title row and lyrics keep their
+                // spring exactly as before.
+                .transaction { $0.animation = nil }
             }
             .disabled(!hasLyrics)
             Spacer()
