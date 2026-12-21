@@ -108,6 +108,10 @@ struct LyricLine: Identifiable {
     /// Per-syllable timing when the provider has it (LyricsPlus);
     /// nil for line-synced sources like LRCLIB.
     var syllables: [LyricSyllable]? = nil
+    /// Hand-set end time from the custom synced-lyrics
+    /// editor; nil means the end is derived as usual
+    /// (next line's start, sung end, or dots start).
+    var endTime: Double? = nil
     /// AI-suggested wrap positions (character offsets
     /// where a row should fold), filled in after the
     /// lyrics load when a Gemini API key is set.

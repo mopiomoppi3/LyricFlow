@@ -1670,6 +1670,19 @@ struct SyncedLyricsScroller: View, Equatable {
                         proxy.scrollTo(flow[newValue].id, anchor: .top)
                     }
                 }
+                // Inside the ScrollViewReader, where
+                // `proxy` exists: translation row
+                // heights changing re-anchors the
+                // focus (see reanchorFocus).
+                .onChange(of: showTranslation) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
+                .onChange(of: translationScale) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
+                .onChange(of: manualTranslations.entries[trackId]) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
             }
             .onReceive(player.clock.$currentTime) { t in
                 // The follow runs 0.15s AHEAD of the clock:
@@ -1702,15 +1715,6 @@ struct SyncedLyricsScroller: View, Equatable {
                         followPos = f
                     }
                 }
-            }
-            .onChange(of: showTranslation) { _, _ in
-                reanchorFocus(proxy: proxy, flow: flow)
-            }
-            .onChange(of: translationScale) { _, _ in
-                reanchorFocus(proxy: proxy, flow: flow)
-            }
-            .onChange(of: manualTranslations.entries[trackId]) { _, _ in
-                reanchorFocus(proxy: proxy, flow: flow)
             }
             if showProvider {
                 Text("Lyrics: \(provider)")
@@ -1754,6 +1758,12 @@ struct SyncedLyricsScroller: View, Equatable {
         guard !hiddenDotsBefore.contains(index + 1) else { return nil }
         let line = lines[index]
         let next = lines[index + 1]
+        // A hand-set end is the sung end for this
+        // judgement too: the silence after it is what
+        // counts, syllable timing or not.
+        if let endTime = line.endTime {
+            return next.time - endTime >= 5 ? endTime : nil
+        }
         if let syllables = line.syllables, let last = syllables.last {
             let sungEnd = last.time + last.duration
             return next.time - sungEnd >= 5 ? sungEnd : nil
@@ -1768,6 +1778,13 @@ struct SyncedLyricsScroller: View, Equatable {
         // exactly when the dots take over.
         if let dotsStart = interludeStart(after: index) {
             return dotsStart
+        }
+        // A hand-set end ends the sweep there even
+        // when no dots follow (or they are hidden):
+        // the line stays up, fully swept, until the
+        // next line takes over.
+        if let endTime = lines[index].endTime {
+            return endTime
         }
         if index + 1 < lines.count {
             return lines[index + 1].time
@@ -3102,11 +3119,19 @@ struct CustomLyricEdit: Codable, Equatable {
     var deleted: Bool?
     var text: String?
     var hideDotsBefore: Bool?
+    /// Hand-set start/end times in seconds. The line
+    /// key still carries the ORIGINAL start time, so
+    /// moving a line never orphans its own edit.
+    /// Optional, so v17.13 records decode unchanged.
+    var startTime: Double?
+    var endTime: Double?
 
     var isEmpty: Bool {
         deleted != true
             && (text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
             && hideDotsBefore != true
+            && startTime == nil
+            && endTime == nil
     }
 }
 
@@ -3192,6 +3217,27 @@ final class CustomLyricsStore: ObservableObject {
         update(videoId: videoId, line: line) { $0.hideDotsBefore = hide ? true : nil }
     }
 
+    /// Saves a hand-set start time, rounded to the
+    /// editor's 0.1s step; handing the original time
+    /// back (within half a step) removes the
+    /// override, so the provider's timing returns.
+    func setStartTime(_ time: Double, videoId: String, line: LyricLine) {
+        let rounded = (time * 10).rounded() / 10
+        update(videoId: videoId, line: line) {
+            $0.startTime = abs(rounded - line.time) < 0.05 ? nil : max(0, rounded)
+        }
+    }
+
+    /// Same for the end time, against the end the
+    /// editor derived for the untouched line.
+    func setEndTime(_ time: Double, defaultEnd: Double,
+                    videoId: String, line: LyricLine) {
+        let rounded = (time * 10).rounded() / 10
+        update(videoId: videoId, line: line) {
+            $0.endTime = abs(rounded - defaultEnd) < 0.05 ? nil : max(0, rounded)
+        }
+    }
+
     private func update(videoId: String, line: LyricLine,
                         _ change: (inout CustomLyricEdit) -> Void) {
         guard !videoId.isEmpty else { return }
@@ -3240,6 +3286,11 @@ final class CustomLyricsStore: ObservableObject {
         var result: [LyricLine] = []
         var hidden: Set<Int> = []
         var sourceOffsets: [Int] = []
+        // The original lines behind `result`, kept so
+        // the timing pass below can measure each
+        // override against the untouched line.
+        var originals: [LyricLine] = []
+        var timingEdits: [CustomLyricEdit?] = []
         for (offset, line) in lines.enumerated() {
             let edit = edits[lineKey(line)]
             if edit?.deleted == true { continue }
@@ -3257,10 +3308,90 @@ final class CustomLyricsStore: ObservableObject {
             applied.index = result.count
             result.append(applied)
             sourceOffsets.append(offset)
+            originals.append(line)
+            timingEdits.append(edit)
         }
+        applyTiming(&result, originals: originals, edits: timingEdits)
         return AppliedCustomLyrics(lines: result,
                                    hiddenDotsBefore: hidden,
                                    sourceOffsets: sourceOffsets)
+    }
+
+    /// Start/end overrides, clamped so the flow can
+    /// never invert: starts stay at or after zero and
+    /// strictly after the previous surviving line's
+    /// start (the focus scan takes the last item
+    /// whose start has passed, so an earlier or equal
+    /// start would swallow the line before), and an
+    /// end stays at least 0.1s after its start and
+    /// no later than the next line's start. Syllable
+    /// timing follows the line: a pure start move
+    /// shifts every syllable by the same amount, and
+    /// an end override stretches or squeezes them
+    /// proportionally between the new start and end,
+    /// so the sweep keeps tracking the singing.
+    private static func applyTiming(_ result: inout [LyricLine],
+                                    originals: [LyricLine],
+                                    edits: [CustomLyricEdit?]) {
+        var previousStart: Double? = nil
+        var previousMoved = false
+        for index in result.indices {
+            let original = originals[index]
+            let edit = edits[index]
+            var start = max(0, edit?.startTime ?? original.time)
+            // Only an override can invert the flow;
+            // untouched lines keep the provider's
+            // times exactly, even where they tie.
+            if let previousStart, start <= previousStart,
+               edit?.startTime != nil || previousMoved {
+                start = previousStart + 0.1
+            }
+            result[index].time = start
+            previousStart = start
+            previousMoved = edit?.startTime != nil
+            guard edit?.startTime != nil || edit?.endTime != nil else {
+                continue
+            }
+            var end = edit?.endTime
+            if let requested = end {
+                var clamped = max(start + 0.1, requested)
+                if index + 1 < result.count {
+                    // The next line's start is not
+                    // clamped yet; its requested start
+                    // is the bound that matters here,
+                    // and the monotonic pass above
+                    // keeps it after this start.
+                    let nextStart = max(0, edits[index + 1]?.startTime
+                                        ?? originals[index + 1].time)
+                    if nextStart > start + 0.1 {
+                        clamped = min(clamped, nextStart)
+                    }
+                }
+                end = clamped
+            }
+            result[index].endTime = end
+            guard let syllables = result[index].syllables,
+                  let last = syllables.last else { continue }
+            let originalEnd = last.time + last.duration
+            if let end, originalEnd > original.time {
+                let scale = (end - start) / (originalEnd - original.time)
+                result[index].syllables = syllables.map { syllable in
+                    LyricSyllable(
+                        time: start + (syllable.time - original.time) * scale,
+                        duration: syllable.duration * scale,
+                        text: syllable.text)
+                }
+            } else {
+                let shift = start - original.time
+                if shift != 0 {
+                    result[index].syllables = syllables.map { syllable in
+                        LyricSyllable(time: syllable.time + shift,
+                                      duration: syllable.duration,
+                                      text: syllable.text)
+                    }
+                }
+            }
+        }
     }
 
     /// The positions in an applied line list before
@@ -3283,7 +3414,9 @@ final class CustomLyricsStore: ObservableObject {
             let line = lines[index]
             let next = lines[index + 1]
             let generates: Bool
-            if let syllables = line.syllables, let last = syllables.last {
+            if let endTime = line.endTime {
+                generates = next.time - endTime >= 5
+            } else if let syllables = line.syllables, let last = syllables.last {
                 generates = next.time - (last.time + last.duration) >= 5
             } else {
                 generates = next.time - line.time >= 8

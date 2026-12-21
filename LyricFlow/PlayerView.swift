@@ -2770,7 +2770,9 @@ struct TrackLyricsSettingsView: View {
 /// text, so repeated lines are corrected one
 /// occurrence at a time. Clearing a text box (or
 /// typing the original back) removes the
-/// correction. Start times and adding lines are
+/// correction. Start and end times step by 0.1s
+/// or 1s; stepping back to the original time
+/// removes the override. Adding lines is
 /// deliberately not editable here.
 struct CustomLyricsEditorView: View {
     var track: Track
@@ -2824,7 +2826,7 @@ struct CustomLyricsEditorView: View {
             } header: {
                 Text(track.title)
             } footer: {
-                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。")
+                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。開始時刻と終了時刻は0.1秒・1秒単位で調整でき、元の時刻に戻すと上書きは取り消されます。前の行より前や次の行より後ろなど、順番が逆転する時刻は、表示が壊れないよう自動で収まる範囲に調整されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。")
             }
             if store.count(videoId: track.videoId) > 0 {
                 Section {
@@ -2854,7 +2856,7 @@ struct CustomLyricsEditorView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("削除した行、修正した文字、間奏ドットの非表示指定がすべて元に戻ります。")
+            Text("削除した行、修正した文字、間奏ドットの非表示指定、開始時刻と終了時刻の変更がすべて元に戻ります。")
         }
     }
 
@@ -2865,7 +2867,7 @@ struct CustomLyricsEditorView: View {
         let deleted = edit?.deleted == true
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(Track.formatTime(line.time))
+                Text(timeText(effectiveStart(line, edit)))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -2889,6 +2891,20 @@ struct CustomLyricsEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if !deleted {
+                timeStepper(title: "開始時刻",
+                            value: effectiveStart(line, edit),
+                            original: line.time) { newValue in
+                    store.setStartTime(newValue, videoId: track.videoId, line: line)
+                }
+                timeStepper(title: "終了時刻",
+                            value: effectiveEnd(offset: offset, line: line, edit: edit),
+                            original: defaultEnd(offset: offset, line: line)) { newValue in
+                    store.setEndTime(newValue,
+                                     defaultEnd: defaultEnd(offset: offset, line: line),
+                                     videoId: track.videoId, line: line)
+                }
+            }
             Toggle("この行を削除する", isOn: deletedBinding(for: line))
                 .font(.subheadline)
             if showsDotsToggle, !deleted {
@@ -2898,6 +2914,76 @@ struct CustomLyricsEditorView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    /// The start the line currently plays at: the
+    /// hand-set override, else the provider's time.
+    private func effectiveStart(_ line: LyricLine,
+                                _ edit: CustomLyricEdit?) -> Double {
+        edit?.startTime ?? line.time
+    }
+
+    /// The end an untouched line sweeps to, mirroring
+    /// the scroller's derivation: the sung end with
+    /// syllable timing, else the next line's start,
+    /// else the track's length (or five seconds for
+    /// the last line when that is unknown). This is
+    /// the value stepping back to removes the
+    /// override.
+    private func defaultEnd(offset: Int, line: LyricLine) -> Double {
+        if let syllables = line.syllables, let last = syllables.last {
+            return last.time + last.duration
+        }
+        if offset + 1 < lines.count {
+            return lines[offset + 1].time
+        }
+        let duration = Double(track.durationSeconds)
+        return duration > line.time ? duration : line.time + 5
+    }
+
+    private func effectiveEnd(offset: Int, line: LyricLine,
+                              edit: CustomLyricEdit?) -> Double {
+        edit?.endTime ?? defaultEnd(offset: offset, line: line)
+    }
+
+    /// 分:秒.小数1桁, the editor's time format.
+    private func timeText(_ seconds: Double) -> String {
+        let clamped = max(0, seconds)
+        let minutes = Int(clamped) / 60
+        let rest = clamped - Double(minutes * 60)
+        return String(format: "%d:%04.1f", minutes, rest)
+    }
+
+    /// One time row: -1s / -0.1s, the time (marked
+    /// when it differs from the original), +0.1s /
+    /// +1s. The value never steps below zero.
+    @ViewBuilder
+    private func timeStepper(title: String, value: Double,
+                             original: Double,
+                             onChange: @escaping (Double) -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.subheadline)
+            Spacer()
+            stepButton("-1秒") { onChange(max(0, value - 1)) }
+            stepButton("-0.1秒") { onChange(max(0, value - 0.1)) }
+            Text(timeText(value))
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(abs(value - original) < 0.05
+                                 ? Color.secondary : Color.accentColor)
+                .frame(minWidth: 58)
+            stepButton("+0.1秒") { onChange(value + 0.1) }
+            stepButton("+1秒") { onChange(value + 1) }
+        }
+    }
+
+    private func stepButton(_ label: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(.caption)
+            .buttonStyle(.bordered)
+            .controlSize(.small)
     }
 
     private func textBinding(for line: LyricLine) -> Binding<String> {
