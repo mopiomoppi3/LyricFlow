@@ -3869,8 +3869,10 @@ struct PlayerBackgroundView: View {
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
     /// Background style per mode: "current" (the pool /
     /// gradient background), "lyricify" (modern),
-    /// "lyricifyClassic", or "hybrid" (mesh warp over
-    /// scattered pools). Both default to current.
+    /// "lyricifyClassic", "hybrid" (mesh warp over
+    /// scattered pools), or "amll" (the artwork
+    /// itself warped by a drifting mesh). Both
+    /// default to current.
     @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
     @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
     @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
@@ -3880,6 +3882,7 @@ struct PlayerBackgroundView: View {
         case "lyricify": return .modern
         case "lyricifyClassic": return .classic
         case "hybrid": return .hybrid
+        case "amll": return .amll
         default: return nil
         }
     }
