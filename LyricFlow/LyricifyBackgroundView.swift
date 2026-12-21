@@ -62,6 +62,12 @@ struct LyricifyBackgroundView: UIViewRepresentable {
         view.framebufferOnly = true
         view.preferredFramesPerSecond = 30
         view.enableSetNeedsDisplay = false
+        // The blur math below works in logical points
+        // (see draw), so the drawable must really be
+        // bounds * screen scale, not a 1x surface the
+        // system then stretches.
+        view.contentScaleFactor = UIScreen.main.scale
+        view.autoResizeDrawable = true
         view.isOpaque = false
         view.backgroundColor = .clear
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
@@ -245,10 +251,34 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         }
 
         let aspect = Float(outputWidth) / Float(outputHeight)
-        let viewScale = aspect >= 1
-            ? SIMD2<Float>(1, aspect)
-            : SIMD2<Float>(1 / aspect, 1)
+        // The classic renderer uses its own view scale
+        // (mirrored x, y = aspect); the modern one is
+        // aspect-fill. The port originally used the
+        // modern scale for both.
+        let viewScale: SIMD2<Float> = variant == .classic
+            ? SIMD2<Float>(-(aspect < 1 ? 1 / aspect : 1), aspect)
+            : (aspect >= 1
+                ? SIMD2<Float>(1, aspect)
+                : SIMD2<Float>(1 / aspect, 1))
+        // The original sigma is an absolute logical-pixel
+        // radius tuned on a desktop window (the demo
+        // preview is ~1200 logical px wide): the formula
+        // gives an effective sigma of 4 * sigma output
+        // pixels regardless of window size. On a phone
+        // (393pt wide) that same absolute radius covers
+        // three times the fraction of the width and the
+        // artwork colours mix into one flat tone (the
+        // user's norn screenshot: a colourful cover over
+        // a near-uniform brown). Scale the radius by the
+        // logical width against an 800pt reference, so a
+        // phone gets about half the desktop radius and
+        // the colour regions survive; wide windows keep
+        // the original value.
+        let logicalWidth = Float(outputWidth)
+            / Float(max(view.contentScaleFactor, 1))
+        let widthScale = min(1, logicalWidth / 800)
         let targetSigma = blurSigma * Self.blurSurfaceDownsample
+            * widthScale
         let blurScale = SIMD2<Float>(
             targetSigma * Float(rotationSurface.width)
                 / (Float(outputWidth) * Self.gaussianKernelSigma),
@@ -274,7 +304,12 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 * (level * (level * 6 - 15) + 10)
             imageScale = 1 + 0.33 * power * power
         }
-        let pinchTextureScale: Float = isVertical ? 1 : 0.8
+        // Classic always samples the central 0.8 of the
+        // backdrop (ClassicTextureScale); modern uses 1
+        // in portrait and 0.8 in landscape.
+        let pinchTextureScale: Float = variant == .classic
+            ? 0.8
+            : (isVertical ? 1 : 0.8)
         let pinchTextureOffset = (1 - pinchTextureScale) * 0.5
         var uniforms = Uniforms(
             time: Float(animationTime),
@@ -461,9 +496,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         static func shared(device: MTLDevice) -> Pipelines? {
             if let cached { return cached }
             if cacheFailed { return nil }
-            guard let library = try? device.makeLibrary(
-                source: shaderSource, options: nil)
-            else {
+            let library: MTLLibrary
+            do {
+                library = try device.makeLibrary(
+                    source: shaderSource, options: nil)
+            } catch {
+                // A silent fallback here looks exactly
+                // like "the background did not port":
+                // the pool gradient shows instead. Log
+                // it so a device failure is readable.
+                AppLog.log("Lyricify背景シェーダーのコンパイル失敗: \(error.localizedDescription)")
                 cacheFailed = true
                 return nil
             }
