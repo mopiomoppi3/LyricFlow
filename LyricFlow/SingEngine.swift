@@ -555,19 +555,24 @@ enum SingModel: String, CaseIterable, Identifiable {
         case .instHQ4: return 2560
         }
     }
-    /// Inst_HQ_4 predicts the accompaniment and
-    /// KARA_2 the accompaniment plus harmony, so for
-    /// both the stem to subtract is mix - output.
-    var predictsInstrumental: Bool { self == .kara2 || self == .instHQ4 }
-    /// UVR compensation applied to the primary stem
-    /// before deriving the secondary stem
-    /// (mix - compensate * output). Verified against
-    /// UVR model data (external review 2026-12-18):
-    /// Inst_HQ_4 primary = instrumental, 1.019;
-    /// KARA_2 output = everything except the lead
-    /// (instrumental + harmony), 1.065. The other
-    /// models' primary stem is the vocal itself, so
-    /// no derivation (and no compensation) applies.
+    /// Inst_HQ_4 predicts the accompaniment, so the
+    /// stem to subtract is mix - output. KARA_2 is
+    /// different: it takes an isolated VOCAL stem as
+    /// input and predicts the backing vocals, so the
+    /// lead is vocal - compensate * output, with the
+    /// vocal stem coming from a first separation
+    /// stage (9482). Feeding KARA_2 the full mix and
+    /// treating its output as accompaniment produced
+    /// a stem louder than the mix (RMS 0.334 on
+    /// Variety) whose subtraction layered a shifted
+    /// vocal over the original -- the chorus effect
+    /// reported 2026-12-21.
+    var predictsInstrumental: Bool { self == .instHQ4 }
+    /// UVR compensation applied before deriving the
+    /// secondary stem. Inst_HQ_4: mix - 1.019 *
+    /// instrumental. KARA_2: vocal - 1.065 * backing.
+    /// The other models' primary stem is the vocal
+    /// itself, so no derivation applies.
     var compensate: Float {
         switch self {
         case .kara2: return 1.065
@@ -1081,6 +1086,14 @@ enum SingEngine {
             // silence and never reaching the fallback.
             let mlModel = try await loadModel(model, onStatus: onStatus)
             guard isCurrent() else { return }
+            // KARA_2 needs a vocal stem to work on, so
+            // the lightweight vocal model runs first.
+            var stage1Model: MLModel? = nil
+            if model == .kara2 {
+                stage1Model = try await loadModel(.mdx9482, onStatus: onStatus)
+                guard isCurrent() else { return }
+                AppLog.log("Sing KARA_2 二段分離: 9482でボーカル分離後にハモリ分離")
+            }
             await onStatus(.separating(0))
             let mix = try decodeStereo44100(fileURL: fileURL, maxSeconds: model == .kara2 ? 480 : maxSeparationSeconds)
             if mix.left.isEmpty { throw SingError.decode }
@@ -1113,7 +1126,7 @@ enum SingEngine {
             // after calibration instead of held.
             var deferred = Set<Int>()
             var calibrationAttempts = 0
-            let separator = ChunkSeparator(model: mlModel, singModel: model)
+            let separator = ChunkSeparator(model: mlModel, singModel: model, stage1Model: stage1Model)
             while done.count < starts.count {
                 guard isCurrent() else { return }
                 let priority = prioritySample()
@@ -1875,7 +1888,7 @@ enum SingEngine {
         // guessed on an instrumental chunk, which made
         // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem7")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem8")
     }
 
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
@@ -1957,13 +1970,15 @@ enum SingEngine {
         // Drop older caches: stem5 and earlier hold
         // stems blended across the whole chunk overlap
         // with gains up to 4x, which layered a smeared
-        // vocal over the original (2026-12-18).
-        for file in files where ["stem2", "stem3", "stem4", "stem5", "stem6"]
+        // vocal over the original (2026-12-18); stem7
+        // KARA_2 caches hold stems made by feeding the
+        // full mix to a vocal-stem model (2026-12-21).
+        for file in files where ["stem2", "stem3", "stem4", "stem5", "stem6", "stem7"]
             .contains(file.pathExtension) {
             try? fm.removeItem(at: file)
         }
         var entries: [(url: URL, size: Int, date: Date)] = files
-            .filter { !["stem2", "stem3", "stem4", "stem5", "stem6"].contains($0.pathExtension) }
+            .filter { !["stem2", "stem3", "stem4", "stem5", "stem6", "stem7"].contains($0.pathExtension) }
             .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
@@ -1994,6 +2009,9 @@ enum SingError: Error {
 final class ChunkSeparator {
     private let model: MLModel
     private let singModel: SingModel
+    /// KARA_2 only: first-stage vocal separator
+    /// (9482) whose output feeds KARA_2.
+    private let stage1: ChunkSeparator?
     private let fftSetup: FFTSetup?
     private let dftForward: OpaquePointer?
     private let dftInverse: OpaquePointer?
@@ -2001,9 +2019,12 @@ final class ChunkSeparator {
     private var nFFT: Int { singModel.nFFT }
     private var dimF: Int { singModel.dimF }
 
-    init(model: MLModel, singModel: SingModel) {
+    init(model: MLModel, singModel: SingModel, stage1Model: MLModel? = nil) {
         self.model = model
         self.singModel = singModel
+        self.stage1 = stage1Model.map {
+            ChunkSeparator(model: $0, singModel: .mdx9482)
+        }
         if singModel.nFFT & (singModel.nFFT - 1) == 0 {
             fftSetup = vDSP_create_fftsetup(
                 vDSP_Length(log2(Double(singModel.nFFT))),
@@ -2029,6 +2050,71 @@ final class ChunkSeparator {
     }
 
     func separate(mix: SingEngine.StereoMix, start: Int) throws -> (left: [Float], right: [Float]) {
+        if singModel == .kara2 {
+            guard let stage1 else { throw SingError.inference }
+            // Stage 1: isolate the vocals from the mix.
+            let vocal = try stage1.separate(mix: mix, start: start)
+            // Stage 2: KARA_2 predicts the backing
+            // vocals from the vocal stem; the lead to
+            // subtract is what remains.
+            let backing = try separateSamples(
+                left: vocal.left, right: vocal.right)
+            var leadL = [Float](repeating: 0, count: vocal.left.count)
+            var leadR = [Float](repeating: 0, count: vocal.right.count)
+            for i in 0..<leadL.count {
+                leadL[i] = vocal.left[i] - backing.left[i] * singModel.compensate
+                leadR[i] = vocal.right[i] - backing.right[i] * singModel.compensate
+            }
+            return (leadL, leadR)
+        }
+        return try separateChunk(mix: mix, start: start)
+    }
+
+    /// Run the model on already-separated stereo
+    /// samples (one chunk, chunkSize long).
+    private func separateSamples(left: [Float], right: [Float])
+        throws -> (left: [Float], right: [Float]) {
+        func reflected(_ values: [Float], _ index: Int) -> Float {
+            let n = values.count
+            guard n > 1 else { return values.first ?? 0 }
+            let period = 2 * (n - 1)
+            var i = index % period
+            if i < 0 { i += period }
+            if i >= n { i = period - i }
+            return values[i]
+        }
+        return try runModel { channel, index in
+            reflected(channel == 0 ? left : right, index)
+        }
+    }
+
+    private func separateChunk(mix: SingEngine.StereoMix, start: Int)
+        throws -> (left: [Float], right: [Float]) {
+        let output = try runModel { channel, index in
+            self.sample(mix, channel: channel, at: start + index)
+        }
+        if singModel.predictsInstrumental {
+            // Output is the accompaniment; the stem to
+            // subtract is the vocal.
+            var left = output.left
+            var right = output.right
+            for i in 0..<left.count {
+                let pos = start + i
+                left[i] = mix.sample(channel: 0, at: pos)
+                    - left[i] * singModel.compensate
+                right[i] = mix.sample(channel: 1, at: pos)
+                    - right[i] * singModel.compensate
+            }
+            return (left, right)
+        }
+        return output
+    }
+
+    /// STFT -> model -> iSTFT for one chunk.
+    /// `sampleAt` gives chunk-relative samples
+    /// (negative / past-end indices are context).
+    private func runModel(sampleAt: (Int, Int) -> Float)
+        throws -> (left: [Float], right: [Float]) {
         let input = try MLMultiArray(
             shape: [1, 4, NSNumber(value: dimF), NSNumber(value: SingEngine.dimT)],
             dataType: .float16)
@@ -2040,10 +2126,10 @@ final class ChunkSeparator {
               fftSetup != nil || dftForward != nil else {
             throw SingError.inference
         }
-        pack(mix: mix, channel: 0, start: start, plane: 0,
-             strides: inStrides, into: pointer)
-        pack(mix: mix, channel: 1, start: start, plane: 2,
-             strides: inStrides, into: pointer)
+        pack(channel: 0, plane: 0,
+             strides: inStrides, into: pointer, sampleAt: sampleAt)
+        pack(channel: 1, plane: 2,
+             strides: inStrides, into: pointer, sampleAt: sampleAt)
         if singModel == .kara2 {
             // KARA_2's host contract zeroes bins 0-2.
             for plane in 0..<4 {
@@ -2075,19 +2161,8 @@ final class ChunkSeparator {
               fftSetup != nil || dftInverse != nil else {
             throw SingError.inference
         }
-        var left = unpack(plane: 0, strides: outStrides, from: outPointer)
-        var right = unpack(plane: 2, strides: outStrides, from: outPointer)
-        if singModel.predictsInstrumental {
-            // Output is accompaniment + harmony; the
-            // stem to subtract is the lead vocal only.
-            for i in 0..<left.count {
-                let pos = start + i
-                let mixL = mix.sample(channel: 0, at: pos)
-                let mixR = mix.sample(channel: 1, at: pos)
-                left[i] = mixL - left[i] * singModel.compensate
-                right[i] = mixR - right[i] * singModel.compensate
-            }
-        }
+        let left = unpack(plane: 0, strides: outStrides, from: outPointer)
+        let right = unpack(plane: 2, strides: outStrides, from: outPointer)
         return (left, right)
     }
 
@@ -2144,9 +2219,10 @@ final class ChunkSeparator {
         return Float(bitPattern: sign | UInt32(exp - 15 + 127) << 23 | frac << 13)
     }
 
-    private func pack(mix: SingEngine.StereoMix, channel: Int, start: Int, plane: Int,
+    private func pack(channel: Int, plane: Int,
                       strides: [Int],
-                      into pointer: UnsafeMutablePointer<UInt16>) {
+                      into pointer: UnsafeMutablePointer<UInt16>,
+                      sampleAt: (Int, Int) -> Float) {
         let n = nFFT
         var real = [Float](repeating: 0, count: n)
         var imag = [Float](repeating: 0, count: n)
@@ -2162,7 +2238,7 @@ final class ChunkSeparator {
         let contextCount = SingEngine.chunkSize + n
         var context = [Float](repeating: 0, count: contextCount)
         for i in 0..<contextCount {
-            context[i] = sample(mix, channel: channel, at: start - n / 2 + i)
+            context[i] = sampleAt(channel, -n / 2 + i)
         }
         for f in 0..<SingEngine.dimT {
             let base = f * SingEngine.hop

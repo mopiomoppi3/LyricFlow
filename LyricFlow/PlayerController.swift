@@ -1323,7 +1323,19 @@ final class PlayerController: ObservableObject {
                             _ = stemRMS
                             if cov > frameCount / 2, origE > 1e-6,
                                stemE > 0.04 * origE {
+                                // A vocal stem cannot be
+                                // louder than the mix it came
+                                // from. KARA_2 fed the full
+                                // mix produced exactly that
+                                // (stem RMS 0.334, 2026-12-21)
+                                // and subtracting it layered a
+                                // shifted vocal (chorus) while
+                                // Settings claimed AI was
+                                // applying. Treat it as a bad
+                                // stem so trust collapses and
+                                // the simple mode takes over.
                                 let good = aiE < origE * 0.995
+                                    && stemE < 1.44 * origE
                                 box.singStemTrust += 0.03
                                     * ((good ? 1.0 : 0.0) - box.singStemTrust)
                                 // A locked offset that stops
