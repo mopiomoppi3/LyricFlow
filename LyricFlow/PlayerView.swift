@@ -1461,8 +1461,8 @@ struct PlayerView: View {
                         // disc did not leave the quotes
                         // hollow on the user's device, so
                         // the bubble is its own compositing
-                        // group and the quote.opening glyph
-                        // erases the quote marks from that
+                        // group and the palette quote
+                        // layer is clear over that
                         // black layer only; the disc sits
                         // outside the group and stays
                         // intact underneath. Disc 34 and
@@ -1476,27 +1476,32 @@ struct PlayerView: View {
                             ZStack {
                                 // The bubble reads clearly
                                 // black in the reference,
-                                // not washed grey, and the
-                                // knocked-out quotes are
-                                // small marks with tails,
-                                // not two round blobs: the
-                                // 10pt semibold cut-out
-                                // filled most of the bubble
-                                // on the user's device
-                                // (2026-12-21), so the
-                                // eraser glyph is 7.5pt
-                                // medium. Disc, bubble and
-                                // button sizes are
+                                // not washed grey. The
+                                // symbol itself is used
+                                // as-is, in palette mode:
+                                // monochrome filled the
+                                // quote layer with the
+                                // same black as the
+                                // bubble, so the quotes
+                                // were not hollow, and
+                                // erasing with the
+                                // quote.opening glyph
+                                // came out lopsided (one
+                                // small comma, one oval
+                                // blob) on the user's
+                                // device. Palette gives
+                                // the bubble layer black
+                                // and the quote layer
+                                // clear, so the disc
+                                // shows through the
+                                // symbol's own quote
+                                // marks. Disc, bubble
+                                // and button sizes are
                                 // unchanged.
                                 Image(systemName: "quote.bubble.fill")
                                     .font(.system(size: 20, weight: .semibold))
-                                    .symbolRenderingMode(.monochrome)
-                                    .foregroundStyle(Color.black.opacity(0.88))
-                                Image(systemName: "quote.opening")
-                                    .font(.system(size: 7.5, weight: .medium))
-                                    .foregroundStyle(Color.black)
-                                    .offset(y: -1)
-                                    .blendMode(.destinationOut)
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(Color.black.opacity(0.88), Color.clear, Color.clear)
                             }
                             .compositingGroup()
                         }
