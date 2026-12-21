@@ -54,6 +54,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.geminiApiKeyKey) private var geminiApiKey: String = ""
     @AppStorage(AppSettings.geminiModelKey) private var geminiModel: String = AppSettings.geminiDefaultModel
     @AppStorage(UpdateChecker.notificationsEnabledKey) private var updateNotifications: Bool = true
+    @AppStorage(SeasonalGreeting.enabledKey) private var seasonalGreeting: Bool = true
     @EnvironmentObject private var library: LibraryStore
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
@@ -339,6 +340,7 @@ struct SettingsView: View {
                 Button("データを読み込む") {
                     showImporter = true
                 }
+                Toggle("季節の挨拶を表示", isOn: $seasonalGreeting)
                 Toggle("アップデート通知", isOn: $updateNotifications)
                     .onChange(of: updateNotifications) { _, on in
                         if on {
@@ -545,7 +547,7 @@ struct SettingsView: View {
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
-                        if matches("データ 情報 書き出し 読み込み キャッシュ 通知 アップデート") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("データ 情報 書き出し 読み込み キャッシュ 通知 アップデート 季節 挨拶 クリスマス 年明け") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
                         if matches("詳細 アカウント 音質 ソース ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
                         if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
                     }

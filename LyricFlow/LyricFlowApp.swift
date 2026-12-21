@@ -12,6 +12,7 @@ struct LyricFlowApp: App {
     @State private var importMessage: String?
     @State private var availableUpdate: UpdateChecker.Release?
     @State private var lastAlertedUpdateVersion: String?
+    @State private var seasonalGreeting: SeasonalGreeting?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -105,6 +106,37 @@ struct LyricFlowApp: App {
                     } ?? "")
                     }
                 }
+                .overlay(alignment: .top) {
+                    if let greeting = seasonalGreeting {
+                        SeasonalGreetingCard(greeting: greeting) {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                seasonalGreeting = nil
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .task(id: greeting.id) {
+                            // Fades on its own after a few
+                            // seconds; a tap dismisses it
+                            // sooner. Either way it is
+                            // marked shown for the day, so
+                            // it never nags twice.
+                            try? await Task.sleep(for: .seconds(5))
+                            guard !Task.isCancelled else { return }
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                seasonalGreeting = nil
+                            }
+                        }
+                    }
+                }
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: seasonalGreeting)
+                .onChange(of: availableUpdate == nil) { _, cleared in
+                    // The greeting waits behind the
+                    // update alert instead of stacking
+                    // on top of it.
+                    if cleared { maybeShowSeasonalGreeting() }
+                }
                 .task {
                     // Refresh the account name/avatar
                     // on every launch: the one fetch
@@ -121,6 +153,12 @@ struct LyricFlowApp: App {
                     if let update = await UpdateChecker.checkForUpdate() {
                         lastAlertedUpdateVersion = update.version
                         availableUpdate = update
+                    } else {
+                        // A short beat so the card slides
+                        // in over a settled first screen
+                        // rather than during launch.
+                        try? await Task.sleep(for: .seconds(0.6))
+                        maybeShowSeasonalGreeting()
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -138,6 +176,12 @@ struct LyricFlowApp: App {
                                update.version != lastAlertedUpdateVersion {
                                 lastAlertedUpdateVersion = update.version
                                 availableUpdate = update
+                            } else if availableUpdate == nil {
+                                // Coming back on a greeting
+                                // day (the app sat in the
+                                // background overnight)
+                                // still gets the card.
+                                maybeShowSeasonalGreeting()
                             }
                         }
                     } else if phase == .background {
@@ -146,6 +190,124 @@ struct LyricFlowApp: App {
                 }
         }
 
+    }
+
+    /// Shows today's seasonal greeting card, once per
+    /// day, when the date calls for one and nothing
+    /// modal is already up. The shown date is stored
+    /// so relaunching the same day stays quiet.
+    private func maybeShowSeasonalGreeting() {
+        guard SeasonalGreeting.enabled,
+              availableUpdate == nil,
+              pendingBackup == nil,
+              importMessage == nil,
+              seasonalGreeting == nil,
+              let greeting = SeasonalGreeting.forToday()
+        else { return }
+        let today = SeasonalGreeting.todayKey()
+        guard UserDefaults.standard.string(forKey: SeasonalGreeting.lastShownDayKey) != today
+        else { return }
+        UserDefaults.standard.set(today, forKey: SeasonalGreeting.lastShownDayKey)
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+            seasonalGreeting = greeting
+        }
+    }
+}
+
+/// A small seasonal hello on the days that call for
+/// one: Christmas Eve and Christmas Day, and the
+/// first three days of the new year, by the device's
+/// local calendar. Shown as a card that slides in at
+/// the top of the screen once a day and leaves on a
+/// tap or after a few seconds.
+enum SeasonalGreeting: Identifiable, Equatable {
+    case christmasEve
+    case christmas
+    case newYear
+
+    var id: String {
+        switch self {
+        case .christmasEve: return "christmasEve"
+        case .christmas: return "christmas"
+        case .newYear: return "newYear"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .christmasEve, .christmas: return "メリークリスマス"
+        case .newYear: return "あけましておめでとうございます"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .christmasEve: return "素敵なクリスマスイブをお過ごしください。"
+        case .christmas: return "素敵なクリスマスをお過ごしください。"
+        case .newYear: return "今年もLyricFlowをよろしくお願いします。"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .christmasEve, .christmas: return "tree.fill"
+        case .newYear: return "sunrise.fill"
+        }
+    }
+
+    static let enabledKey = "seasonalGreetingEnabled"
+    static let lastShownDayKey = "seasonalGreetingLastShownDay"
+
+    /// The Settings toggle, on unless turned off.
+    static var enabled: Bool {
+        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+    }
+
+    static func forToday(now: Date = Date()) -> SeasonalGreeting? {
+        let parts = Calendar.current.dateComponents([.month, .day], from: now)
+        switch (parts.month, parts.day) {
+        case (12, 24): return .christmasEve
+        case (12, 25): return .christmas
+        case (1, 1), (1, 2), (1, 3): return .newYear
+        default: return nil
+        }
+    }
+
+    /// Local yyyy-MM-dd, for the once-a-day record.
+    static func todayKey(now: Date = Date()) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        return String(format: "%04d-%02d-%02d",
+                      parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+/// The greeting card itself: icon, title and one
+/// line, on a material card at the top of the
+/// screen. Tapping it dismisses it.
+private struct SeasonalGreetingCard: View {
+    let greeting: SeasonalGreeting
+    let onTap: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: greeting.iconName)
+                .font(.title2)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(greeting.title)
+                    .font(.headline)
+                Text(greeting.message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture { onTap() }
     }
 }
 
