@@ -267,12 +267,18 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // keeps the pools distinct; the mesh pattern
         // and pool placement are unchanged.
         case .hybrid: return lyricsMode ? 22 : 40
-        // AMLL blurs the treated artwork lightly (its
-        // box blur runs on a small canvas); the mesh
-        // warp does the melting. A moderate sigma
-        // keeps cover detail from reading as a photo
-        // while the colours stay distinct.
-        case .amll: return 28
+        // AMLL shrinks the artwork to a 32x32 canvas
+        // before treating it, then box-blurs that
+        // (radius 2, four passes -- about sigma 2.8
+        // of 32 pixels, near 9% of the width), so the
+        // colours arrive already averaged and melted.
+        // Sigma 28 here (about 6% of a phone's width)
+        // left the cover's rainbow stripe standing as
+        // separate saturated bands (the user's ANTENNA
+        // screenshot: the pattern, shape and colours
+        // all run wild). Sigma 40 matches AMLL's
+        // effective radius as a fraction of the width.
+        case .amll: return 40
         case .classic: return 40
         }
     }
@@ -1037,9 +1043,19 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     // MeshGradientRenderer; no AMLL code or preset
     // tables): the artwork itself, aspect-filled,
     // slowly drifting, colour-treated in AMLL's
-    // order -- contrast 0.4, saturation 3.0 with
-    // Rec. 601 luma, contrast 1.7, brightness 0.75 --
-    // before the shared blur. The pulse zooms the
+    // order -- contrast 0.4, saturation with
+    // Rec. 601 luma, contrast 1.7, brightness --
+    // before the shared blur. The saturation and
+    // brightness sit below AMLL's 3.0 / 0.75: AMLL
+    // treats a 32x32 averaged canvas, while this
+    // treats the 160px artwork, so the same numbers
+    // pushed a colourful cover into a bright
+    // rainbow (the user's ANTENNA screenshot).
+    // 2.4 / 0.70 with the wider blur and a light
+    // scrim in the material pass lands calm and
+    // deep instead, and a cover with few colours
+    // keeps its saturation ratio rather than
+    // crushing to grey. The pulse zooms the
     // sampling window with the same image scale the
     // other variants use.
     fragment float4 amllFragment(
@@ -1054,16 +1070,16 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // Slow drift and a barely-there rotation so
         // the cover never sits still; the mesh warp
         // on top does the visible melting.
-        float driftAngle = 0.05 * sin(uniforms.time * 0.021);
-        float2 centered = (uv - 0.5) / (1.18 * uniforms.imageScale);
+        float driftAngle = 0.02 * sin(uniforms.time * 0.013);
+        float2 centered = (uv - 0.5) / (1.05 * uniforms.imageScale);
         float cosine = cos(driftAngle);
         float sine = sin(driftAngle);
         centered = float2(
             cosine * centered.x - sine * centered.y,
             sine * centered.x + cosine * centered.y);
-        centered += 0.04 * float2(
-            sin(uniforms.time * 0.017),
-            cos(uniforms.time * 0.013));
+        centered += 0.015 * float2(
+            sin(uniforms.time * 0.011),
+            cos(uniforms.time * 0.009));
         uv = centered + 0.5;
         float3 color = mix(
             previous.sample(clampSampler, uv).rgb,
@@ -1071,9 +1087,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             uniforms.transitionMix);
         color = (color - 0.5) * 0.4 + 0.5;
         float luma = dot(color, float3(0.3, 0.59, 0.11));
-        color = float3(luma) + (color - float3(luma)) * 3.0;
+        color = float3(luma) + (color - float3(luma)) * 2.4;
         color = (color - 0.5) * 1.7 + 0.5;
-        color *= 0.75;
+        color *= 0.70;
         return float4(color, 1.0);
     }
 
@@ -1097,11 +1113,19 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         float2 uv = meshVertex.uv;
         float edgePin = sin(pi * uv.x) * sin(pi * uv.y);
         float time = uniforms.time;
+        // AMLL's mesh is a static control-point warp;
+        // only the texture drifts over it. The first
+        // version here displaced vertices by up to
+        // 0.16 of the half-screen per axis on top of
+        // the sampling drift, which read as the whole
+        // pattern running wild (the user's report).
+        // A third of that amplitude, longer waves and
+        // about half the speed keeps a gentle melt.
         float2 warp = float2(
-            0.10 * sin(uv.y * 4.2 + time * 0.11)
-                + 0.06 * sin((uv.x + uv.y) * 6.3 - time * 0.07),
-            0.10 * cos(uv.x * 3.7 - time * 0.09)
-                + 0.06 * cos((uv.x - uv.y) * 5.6 + time * 0.06));
+            0.035 * sin(uv.y * 2.6 + time * 0.055)
+                + 0.02 * sin((uv.x + uv.y) * 3.9 - time * 0.04),
+            0.035 * cos(uv.x * 2.3 - time * 0.05)
+                + 0.02 * cos((uv.x - uv.y) * 3.5 + time * 0.035));
         position += warp * edgePin;
         return makeQuad(position, uv);
     }
@@ -1249,9 +1273,13 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         if (uniforms.variant > 2.5) {
             // AMLL-style finish: the colour treatment
             // already happened before the blur, so no
-            // saturation cut or scrim here -- just the
-            // vignette (0.6 at the corners rising to
-            // 1.0 near the centre) and dither.
+            // saturation cut here. A light 0.15 scrim
+            // deepens the result toward Apple Music's
+            // calm (the un-scrimmed version read bright
+            // and rainbow on a colourful cover), then
+            // the vignette (0.6 at the corners rising
+            // to 1.0 near the centre) and dither.
+            color = mix(color, float3(0.0), 0.15);
             float dist = distance(input.uv, float2(0.5));
             float vignette = 1.0 - smoothstep(0.3, 0.8, dist);
             color *= 0.6 + vignette * 0.4;
