@@ -1279,7 +1279,7 @@ private struct MixerSlider: View {
 /// embedded web views ("this browser may not be
 /// secure") — if that page appears, there is no way
 /// around it from inside the app.
-private struct YouTubeLoginView: View {
+struct YouTubeLoginView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

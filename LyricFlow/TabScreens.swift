@@ -5192,10 +5192,19 @@ private struct ScrollEdgeHiddenModifier: ViewModifier {
 struct RadioView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+    @AppStorage("radioLoginPromptDismissed") private var loginPromptDismissed = false
     @State private var sections: [(String, [ReleaseItem])] = []
     @State private var isLoading = true
     @State private var loadError: String?
     @State private var loadAttempt = 0
+    @State private var showLoginPrompt = false
+    @State private var showYouTubeLogin = false
+    // Once per launch, not on every visit to the tab:
+    // the personal mixes need the signed-in account,
+    // but the fallback mixes still work signed out,
+    // so the prompt explains rather than blocks.
+    private static var loginPromptShownThisLaunch = false
     // Section title, search query. The query is the plain
     // category word, not "…ミックス": YouTube Music's
     // official mixes no longer carry ミックス in their
@@ -5285,6 +5294,38 @@ struct RadioView: View {
         }
         .task(id: loadAttempt) {
             await load()
+        }
+        .onAppear {
+            guard !youTubeAuth.isLoggedIn,
+                  !loginPromptDismissed,
+                  !Self.loginPromptShownThisLaunch else { return }
+            Self.loginPromptShownThisLaunch = true
+            showLoginPrompt = true
+        }
+        .onChange(of: youTubeAuth.isLoggedIn) { _, isLoggedIn in
+            // Signing in from the prompt (or anywhere
+            // else) reloads the tab so Your Mixes
+            // replace the fallback mixes right away.
+            if isLoggedIn { loadAttempt += 1 }
+        }
+        .alert("ログインするとYour Mixesが使えます", isPresented: $showLoginPrompt) {
+            Button("ログインする") {
+                // Let the alert finish dismissing
+                // before the login sheet presents.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    showYouTubeLogin = true
+                }
+            }
+            Button("今後表示しない") {
+                loginPromptDismissed = true
+            }
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text("YouTubeにログインすると、あなた向けのYour Mixes（マイ ミックス）や、エネルギー ミックスなどのカテゴリミックスがラジオタブに表示されるようになります。ログインしなくても、公式プレイリストのミックスはそのままお聴きいただけます。")
+        }
+        .sheet(isPresented: $showYouTubeLogin) {
+            YouTubeLoginView()
         }
     }
 
