@@ -1490,9 +1490,9 @@ struct PlayerView: View {
                                 // small comma, one oval
                                 // blob) on the user's
                                 // device. Palette gives
-                                // the bubble layer black
-                                // and the quote layer
-                                // clear, so the disc
+                                // the quote layer clear
+                                // and the bubble layers
+                                // black, so the disc
                                 // shows through the
                                 // symbol's own quote
                                 // marks. Disc, bubble
@@ -1501,7 +1501,7 @@ struct PlayerView: View {
                                 Image(systemName: "quote.bubble.fill")
                                     .font(.system(size: 20, weight: .semibold))
                                     .symbolRenderingMode(.palette)
-                                    .foregroundStyle(Color.black.opacity(0.88), Color.clear, Color.clear)
+                                    .foregroundStyle(Color.clear, Color.black.opacity(0.88), Color.black.opacity(0.88))
                             }
                             .compositingGroup()
                         }
