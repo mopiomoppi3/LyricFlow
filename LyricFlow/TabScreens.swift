@@ -5210,7 +5210,10 @@ struct RadioView: View {
         ("エネルギーミックス", "エネルギー"),
         ("チルミックス", "チル"),
         ("ドライブミックス", "ドライブ"),
-        ("フォーカスミックス", "フォーカス")
+        ("フォーカスミックス", "フォーカス"),
+        ("気分が上がるミックス", "気分が上がる"),
+        ("リラックスミックス", "リラックス"),
+        ("パーティーミックス", "パーティー")
     ]
     var body: some View {
         ScrollView {
@@ -5288,6 +5291,25 @@ struct RadioView: View {
     private func load() async {
         isLoading = true
         loadError = nil
+        // The official tab's own source first (the
+        // user's screenshot, 2026-12-21): the
+        // personal mixes page, Your Mixes on top
+        // with the big cards, then the category
+        // mixes, same artwork and bylines. It needs
+        // the signed-in account (unauthenticated it
+        // returns HTTP 401, measured 2026-12-21);
+        // when it yields nothing, fall through to
+        // the featured-playlist search below rather
+        // than substituting other mixes for the
+        // personal ones.
+        if let personal = try? await InnertubeClient.shared.radioMixSections(),
+           !personal.isEmpty {
+            if Task.isCancelled { return }
+            sections = personal
+            loadError = nil
+            isLoading = false
+            return
+        }
         // Fetch every section in parallel: six sequential
         // searches left the tab blank for as long as the
         // slowest chain took, with no loading state.

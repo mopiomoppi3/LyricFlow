@@ -1220,9 +1220,101 @@ final class InnertubeClient {
                 subtitle: byline,
                 thumbnailURLString: thumbnailString(from: renderer)
             ))
-            if items.count >= 10 { break }
+            if items.count >= 20 { break }
         }
         return items
+    }
+
+    /// The personal mixes behind the official app's
+    /// Radio tab (the user's screenshot, 2026-12-21:
+    /// Your Mixes with マイ ミックス 1, 2… on top,
+    /// then エネルギー ミックス and the other
+    /// category mixes, each with its own generated
+    /// artwork and artist byline). They live on the
+    /// FEmusic_mixed_for_you browse page, which is
+    /// account-personal: measured 2026-12-21, an
+    /// unauthenticated request returns HTTP 401, and
+    /// the featured-playlist search the radio tab
+    /// used before returns no マイ ミックス at all
+    /// (six chart/editorial playlists). post()
+    /// applies the signed-in account's auth, so on a
+    /// signed-in device this returns the same
+    /// sections and cards as the official tab.
+    /// Sections keep server order with Your Mixes
+    /// moved first; nothing is substituted when the
+    /// account gets no personal mixes back.
+    func radioMixSections() async throws -> [(String, [ReleaseItem])] {
+        let json = try await browse(browseId: "FEmusic_mixed_for_you")
+        var sections: [(String, [ReleaseItem])] = []
+        func items(from contents: [[String: Any]]) -> [ReleaseItem] {
+            var out: [ReleaseItem] = []
+            var seen = Set<String>()
+            for content in contents {
+                if let renderer = content["musicTwoRowItemRenderer"] as? [String: Any],
+                   let item = parseTwoRowItem(renderer), !item.browseId.isEmpty,
+                   !seen.contains(item.browseId) {
+                    seen.insert(item.browseId)
+                    out.append(item)
+                } else if let renderer = content["musicResponsiveListItemRenderer"] as? [String: Any],
+                          let nav = renderer["navigationEndpoint"] as? [String: Any],
+                          let browse = nav["browseEndpoint"] as? [String: Any],
+                          let browseId = browse["browseId"] as? String, !browseId.isEmpty,
+                          !seen.contains(browseId),
+                          let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2 {
+                    func columnText(_ index: Int) -> String {
+                        guard let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
+                        return runText(column["text"] as? [String: Any])
+                    }
+                    let title = columnText(0)
+                    if !title.isEmpty {
+                        seen.insert(browseId)
+                        out.append(ReleaseItem(
+                            browseId: browseId,
+                            title: title,
+                            subtitle: columnText(1),
+                            thumbnailURLString: thumbnailString(from: renderer)
+                        ))
+                    }
+                }
+            }
+            return out
+        }
+        var carousels: [[String: Any]] = []
+        collectRenderers(json, key: "musicCarouselShelfRenderer", into: &carousels)
+        for carousel in carousels {
+            let header = (carousel["header"] as? [String: Any])?["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
+            let title = runText(header?["title"] as? [String: Any])
+            let shelfItems = items(from: carousel["contents"] as? [[String: Any]] ?? [])
+            if !title.isEmpty, !shelfItems.isEmpty {
+                sections.append((title, shelfItems))
+            }
+        }
+        if sections.isEmpty {
+            var shelves: [[String: Any]] = []
+            collectRenderers(json, key: "musicShelfRenderer", into: &shelves)
+            for shelf in shelves {
+                let title = runText(shelf["title"] as? [String: Any])
+                let shelfItems = items(from: shelf["contents"] as? [[String: Any]] ?? [])
+                if !title.isEmpty, !shelfItems.isEmpty {
+                    sections.append((title, shelfItems))
+                }
+            }
+        }
+        // Your Mixes on top, whatever order the page
+        // returns: the section whose title says so, or
+        // the one holding the マイ ミックス cards.
+        if let index = sections.firstIndex(where: { section in
+            section.0.contains("Your Mix") || section.0.contains("マイ ミックス")
+                || section.1.contains { $0.title.contains("マイ ミックス") || $0.title.contains("My Mix") }
+        }), index != 0 {
+            let yourMixes = sections.remove(at: index)
+            sections.insert(("Your Mixes", yourMixes.1), at: 0)
+        } else if let first = sections.first,
+                  first.1.contains(where: { $0.title.contains("マイ ミックス") || $0.title.contains("My Mix") }) {
+            sections[0] = ("Your Mixes", first.1)
+        }
+        AppLog.log("ラジオ: FEmusic_mixed_for_you \(sections.count)セクション \(sections.map { "\($0.0):\($0.1.count)" }.joined(separator: ", "))")
+        return sections
     }
 
     /// The tracks of a playlist page. Playlist rows carry
