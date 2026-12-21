@@ -270,13 +270,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // artwork colours mix into one flat tone (the
         // user's norn screenshot: a colourful cover over
         // a near-uniform brown). Scale the radius by the
-        // logical width against an 800pt reference, so a
-        // phone gets about half the desktop radius and
-        // the colour regions survive; wide windows keep
-        // the original value.
+        // logical width against the 1200pt width the
+        // original was tuned on, so a phone gets about a
+        // third of the desktop radius and the colour
+        // regions survive; wide windows keep the
+        // original value.
         let logicalWidth = Float(outputWidth)
             / Float(max(view.contentScaleFactor, 1))
-        let widthScale = min(1, logicalWidth / 800)
+        let widthScale = min(1, logicalWidth / 1200)
         let targetSigma = blurSigma * Self.blurSurfaceDownsample
             * widthScale
         let blurScale = SIMD2<Float>(
@@ -704,9 +705,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         } else {
             mixValue = phase * phase * (3.0 - 2.0 * phase);
         }
-        PinchVertex vertex = vertices[vertexId];
-        float2 warpedPosition = mix(vertex.from, vertex.to, mixValue);
-        float2 uv = vertex.uv * uniforms.pinchTransform.xy
+        PinchVertex meshVertex = vertices[vertexId];
+        float2 warpedPosition = mix(meshVertex.from, meshVertex.to, mixValue);
+        float2 uv = meshVertex.uv * uniforms.pinchTransform.xy
             + uniforms.pinchTransform.zw;
         return makeQuad(warpedPosition, uv);
     }
@@ -856,8 +857,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     {
         constexpr sampler clampSampler(
             coord::normalized, address::clamp_to_edge, filter::linear);
-        float4 sample = source.sample(clampSampler, input.uv);
-        float3 color = sample.rgb / max(sample.a, 1.0 / 65535.0);
+        float4 sampledColor = source.sample(clampSampler, input.uv);
+        float3 color = sampledColor.rgb / max(sampledColor.a, 1.0 / 65535.0);
 
         if (uniforms.variant > 0.5) {
             if (uniforms.lyricsMode > 0.5) {
