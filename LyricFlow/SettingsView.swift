@@ -28,8 +28,6 @@ struct SettingsView: View {
     @AppStorage("motionLightOff") private var motionLightOff = true
     @AppStorage("cacheLimitMB") private var cacheLimitMB = 1024.0
     @AppStorage("includeLocalMusic") private var includeLocalMusic = false
-    @AppStorage("lastfmToken") private var lastfmToken = ""
-    @AppStorage("listenBrainzToken") private var listenBrainzToken = ""
     @AppStorage("sourceClient") private var sourceClient = "visionOS"
     @AppStorage("codec") private var codec = "AAC"
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -458,10 +456,6 @@ struct SettingsView: View {
 
     @ViewBuilder private var settingsPage8: some View {
         Form {
-            Section("アカウントと連携") {
-                TextField("Last.fm トークン", text: $lastfmToken)
-                TextField("ListenBrainz トークン", text: $listenBrainzToken)
-            }
             Section("音質とソース") {
                 Picker("取得元クライアント", selection: $sourceClient) {
                     Text("visionOS").tag("visionOS"); Text("TVHTML5").tag("TVHTML5"); Text("IOS").tag("IOS")
@@ -531,7 +525,7 @@ struct SettingsView: View {
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
                         if matches("データ 情報 書き出し 読み込み キャッシュ 通知 アップデート") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
-                        if matches("詳細 アカウント 音質 ソース スクロブリング ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
+                        if matches("詳細 アカウント 音質 ソース ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
                         if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
                     }
                     .padding(.horizontal, 16)

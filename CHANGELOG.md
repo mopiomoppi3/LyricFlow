@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.08
+
+- The unused "Last.fm トークン" and "ListenBrainz トークン" fields are gone from Settings (詳細設定), along with the "アカウントと連携" section that held only those two. They were only text fields: nothing in the app ever read either token, so entering one did nothing. The scrobbling search keyword for the 詳細設定 row went with them; no other setting moved.
+- 設定（詳細設定）から、未使用だった「Last.fm トークン」と「ListenBrainz トークン」の入力欄を消し、その2つだけが入っていた「アカウントと連携」セクション自体も無くした。どちらも入力欄があるだけで、アプリのどこからもトークンは読まれておらず、入れても何も起きなかった。詳細設定行の検索キーワードにあった「スクロブリング」も合わせて外し、他の設定項目は動いていない。
+
 ## v17.07
 
 - The lyrics button's active state lost the outline ring around its cut-out glyph, as a trial. The pale disc (34pt, white 0.5), the glyph (quote.bubble.fill, 20pt semibold, cut out with destinationOut), the 44pt button frame, and the off state's outline glyph are all unchanged; only the two outline layers that were erased from the disc and drawn back at the disc's opacity are gone, so the disc now carries just the glyph-shaped hole. Without the ring the glyph may read slightly smaller than the off state, which keeps its outline.
