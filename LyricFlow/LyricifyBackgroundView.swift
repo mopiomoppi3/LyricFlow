@@ -269,15 +269,19 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // three times the fraction of the width and the
         // artwork colours mix into one flat tone (the
         // user's norn screenshot: a colourful cover over
-        // a near-uniform brown). Scale the radius by the
-        // logical width against the 1200pt width the
-        // original was tuned on, so a phone gets about a
-        // third of the desktop radius and the colour
-        // regions survive; wide windows keep the
-        // original value.
+        // a near-uniform brown). Scaling by the logical
+        // width against the full 1200pt tuning width
+        // overshot the other way once the shader
+        // actually drew (the user's Yes! Tokyo
+        // screenshot: hard-edged blue/orange/cyan pools,
+        // far more vivid than Apple Music's calm drift),
+        // so the reference is 600pt: a phone gets about
+        // two thirds of the desktop radius -- twice the
+        // blur of the 1200pt reference -- and windows
+        // 600pt or wider keep the original value.
         let logicalWidth = Float(outputWidth)
             / Float(max(view.contentScaleFactor, 1))
-        let widthScale = min(1, logicalWidth / 1200)
+        let widthScale = min(1, logicalWidth / 600)
         let targetSigma = blurSigma * Self.blurSurfaceDownsample
             * widthScale
         let blurScale = SIMD2<Float>(
