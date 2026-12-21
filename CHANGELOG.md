@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11
+
+- Build fix only: the mesh subdivision arithmetic in LyricifyBackgroundView.swift was split into type-annotated intermediate values, because the compiler could not type-check the chained SIMD expressions with nested subscripts and numeric literals in reasonable time (Actions build #689). The computed mesh is identical; no background look, parameter, or setting changed. Development build: not published as a release.
+- ビルド修正のみ。LyricifyBackgroundView.swiftのメッシュ細分化の計算式が、多次元配列の添字アクセスと数値リテラルを含むSIMD演算の連鎖でコンパイラの型推論が終わらずビルドが失敗していた（Actions #689）ため、型注釈付きの中間変数に分解した。計算結果は同一で、背景の見た目・パラメータ・設定は変わっていない。開発用ビルドのためリリース公開はしていない。
+
 ## v17.10
 
 - Both Lyricify backgrounds are now ported and selectable per mode. Settings → 見た目 gained 背景（歌詞モード）and 背景（通常）, each choosing between 今の背景, Lyricify現行 (Apple Music Inspired - iOS), and Lyricify Classic (iOS Classic), saved independently and both defaulting to 今の背景, so the look is unchanged until chosen. This replaces v17.09, which had put the modern background outside lyrics mode unconditionally. In lyrics mode the Lyricify backgrounds draw through the original pinch mesh (preset grids and Catmull-Clark subdivision ported from AppleMusicIosMesh.cs, random preset slot per renderer, subdivision 2 modern / 3 classic, warp period 5s); outside lyrics mode they are the rotating layers under the wide blur, as in the original. Classic keeps its own parameters: clockwise rotation, 1.8x layers, blur sigma 40, pre-blur saturation 1.3, and the classic lyrics material. A new Lyricify背景の鼓動（歌詞モード）toggle (default off) makes the lyrics-mode Lyricify background pulse with the audio level using the original image-scale formula (1 + 0.33 * power^2 through the same smootherstep); it does nothing for 今の背景 or outside lyrics mode. The pool background's darkening overlays do not stack on the Lyricify material, which has its own scrim; the per-mode brightness and saturation settings still apply. No artwork or no Metal falls back to the current background. Development build: not published as a release.

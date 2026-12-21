@@ -887,8 +887,12 @@ enum LyricifyMesh {
             let v = 1 - Float(row) / Float(rows - 1)
             for column in 0..<columns {
                 let u = Float(column) / Float(columns - 1)
-                let f = from[row][column] * 2 - SIMD2<Float>(1, 1)
-                let t = to[row][column] * 2 - SIMD2<Float>(1, 1)
+                let fromPoint: SIMD2<Float> = from[row][column]
+                let toPoint: SIMD2<Float> = to[row][column]
+                let f: SIMD2<Float> =
+                    fromPoint * Float(2) - SIMD2<Float>(1, 1)
+                let t: SIMD2<Float> =
+                    toPoint * Float(2) - SIMD2<Float>(1, 1)
                 vertices.append(contentsOf: [f.x, f.y, t.x, t.y, u, v])
             }
         }
@@ -930,10 +934,14 @@ enum LyricifyMesh {
             count: rows - 1)
         for row in 0..<(rows - 1) {
             for column in 0..<(columns - 1) {
-                facePoints[row][column] =
-                    (source[row][column] + source[row][column + 1]
-                        + source[row + 1][column]
-                        + source[row + 1][column + 1]) / 4
+                let topLeft: SIMD2<Float> = source[row][column]
+                let topRight: SIMD2<Float> = source[row][column + 1]
+                let bottomLeft: SIMD2<Float> = source[row + 1][column]
+                let bottomRight: SIMD2<Float> =
+                    source[row + 1][column + 1]
+                let cornerSum: SIMD2<Float> =
+                    topLeft + topRight + bottomLeft + bottomRight
+                facePoints[row][column] = cornerSum / Float(4)
             }
         }
         var result = [[SIMD2<Float>]](
@@ -943,53 +951,86 @@ enum LyricifyMesh {
             for column in 0..<columns {
                 let boundaryRow = row == 0 || row == rows - 1
                 let boundaryColumn = column == 0 || column == columns - 1
-                let point = source[row][column]
+                let point: SIMD2<Float> = source[row][column]
                 if boundaryRow && boundaryColumn {
                     result[row * 2][column * 2] = point
                 } else if boundaryRow {
-                    result[row * 2][column * 2] =
-                        (source[row][column - 1] + point * 6
-                            + source[row][column + 1]) / 8
+                    let left: SIMD2<Float> = source[row][column - 1]
+                    let right: SIMD2<Float> = source[row][column + 1]
+                    let weighted: SIMD2<Float> =
+                        left + point * Float(6) + right
+                    result[row * 2][column * 2] = weighted / Float(8)
                 } else if boundaryColumn {
-                    result[row * 2][column * 2] =
-                        (source[row - 1][column] + point * 6
-                            + source[row + 1][column]) / 8
+                    let above: SIMD2<Float> = source[row - 1][column]
+                    let below: SIMD2<Float> = source[row + 1][column]
+                    let weighted: SIMD2<Float> =
+                        above + point * Float(6) + below
+                    result[row * 2][column * 2] = weighted / Float(8)
                 } else {
-                    let faceAverage =
-                        (facePoints[row - 1][column - 1]
-                            + facePoints[row - 1][column]
-                            + facePoints[row][column - 1]
-                            + facePoints[row][column]) / 4
-                    let edgeAverage =
-                        ((point + source[row - 1][column]) / 2
-                            + (point + source[row + 1][column]) / 2
-                            + (point + source[row][column - 1]) / 2
-                            + (point + source[row][column + 1]) / 2) / 4
-                    result[row * 2][column * 2] =
-                        (faceAverage + edgeAverage * 2 + point) / 4
+                    let faceTopLeft: SIMD2<Float> =
+                        facePoints[row - 1][column - 1]
+                    let faceTopRight: SIMD2<Float> =
+                        facePoints[row - 1][column]
+                    let faceBottomLeft: SIMD2<Float> =
+                        facePoints[row][column - 1]
+                    let faceBottomRight: SIMD2<Float> =
+                        facePoints[row][column]
+                    let faceSum: SIMD2<Float> = faceTopLeft + faceTopRight
+                        + faceBottomLeft + faceBottomRight
+                    let faceAverage: SIMD2<Float> = faceSum / Float(4)
+                    let above: SIMD2<Float> = source[row - 1][column]
+                    let below: SIMD2<Float> = source[row + 1][column]
+                    let left: SIMD2<Float> = source[row][column - 1]
+                    let right: SIMD2<Float> = source[row][column + 1]
+                    let edgeTop: SIMD2<Float> =
+                        (point + above) / Float(2)
+                    let edgeBottom: SIMD2<Float> =
+                        (point + below) / Float(2)
+                    let edgeLeft: SIMD2<Float> =
+                        (point + left) / Float(2)
+                    let edgeRight: SIMD2<Float> =
+                        (point + right) / Float(2)
+                    let edgeSum: SIMD2<Float> =
+                        edgeTop + edgeBottom + edgeLeft + edgeRight
+                    let edgeAverage: SIMD2<Float> = edgeSum / Float(4)
+                    let weighted: SIMD2<Float> =
+                        faceAverage + edgeAverage * Float(2) + point
+                    result[row * 2][column * 2] = weighted / Float(4)
                 }
             }
         }
         for row in 0..<rows {
             for column in 0..<(columns - 1) {
-                let first = source[row][column]
-                let second = source[row][column + 1]
-                result[row * 2][column * 2 + 1] =
-                    row == 0 || row == rows - 1
-                        ? (first + second) / 2
-                        : (first + second + facePoints[row - 1][column]
-                            + facePoints[row][column]) / 4
+                let first: SIMD2<Float> = source[row][column]
+                let second: SIMD2<Float> = source[row][column + 1]
+                if row == 0 || row == rows - 1 {
+                    let pairSum: SIMD2<Float> = first + second
+                    result[row * 2][column * 2 + 1] = pairSum / Float(2)
+                } else {
+                    let faceAbove: SIMD2<Float> =
+                        facePoints[row - 1][column]
+                    let faceBelow: SIMD2<Float> = facePoints[row][column]
+                    let quadSum: SIMD2<Float> =
+                        first + second + faceAbove + faceBelow
+                    result[row * 2][column * 2 + 1] = quadSum / Float(4)
+                }
             }
         }
         for row in 0..<(rows - 1) {
             for column in 0..<columns {
-                let first = source[row][column]
-                let second = source[row + 1][column]
-                result[row * 2 + 1][column * 2] =
-                    column == 0 || column == columns - 1
-                        ? (first + second) / 2
-                        : (first + second + facePoints[row][column - 1]
-                            + facePoints[row][column]) / 4
+                let first: SIMD2<Float> = source[row][column]
+                let second: SIMD2<Float> = source[row + 1][column]
+                if column == 0 || column == columns - 1 {
+                    let pairSum: SIMD2<Float> = first + second
+                    result[row * 2 + 1][column * 2] = pairSum / Float(2)
+                } else {
+                    let faceLeft: SIMD2<Float> =
+                        facePoints[row][column - 1]
+                    let faceRight: SIMD2<Float> = facePoints[row][column]
+                    let quadSum: SIMD2<Float> =
+                        first + second + faceLeft + faceRight
+                    result[row * 2 + 1][column * 2] = quadSum / Float(4)
+                }
             }
         }
         for row in 0..<(rows - 1) {
