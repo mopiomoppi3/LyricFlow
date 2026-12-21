@@ -2263,6 +2263,15 @@ struct SyncedLyricsScroller: View, Equatable {
                 ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks).enumerated()), id: \.offset) { _, row in
                     weightedLyricText(row, size: CGFloat(fontSize), baseWeightName: weightName)
                         .foregroundStyle(Color.white)
+                        // Same one-row treatment as the
+                        // sweep layer: without it SwiftUI
+                        // re-wrapped a row that only just
+                        // fits, so the folding changed
+                        // when the highlight arrived
+                        // (breakfast: three rows before,
+                        // two while lit).
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.9)
                 }
             }
             .opacity(isCurrent ? 0 : 1)
