@@ -3854,8 +3854,9 @@ struct PlayerBackgroundView: View {
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
     /// Background style per mode: "current" (the pool /
-    /// gradient background), "lyricify" (modern), or
-    /// "lyricifyClassic". Both default to current.
+    /// gradient background), "lyricify" (modern),
+    /// "lyricifyClassic", or "hybrid" (mesh warp over
+    /// scattered pools). Both default to current.
     @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
     @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
     @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
@@ -3864,6 +3865,7 @@ struct PlayerBackgroundView: View {
         switch softened ? bgStyleNormal : bgStyleLyrics {
         case "lyricify": return .modern
         case "lyricifyClassic": return .classic
+        case "hybrid": return .hybrid
         default: return nil
         }
     }

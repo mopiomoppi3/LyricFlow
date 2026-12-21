@@ -15,7 +15,11 @@
 //  to Metal Shading Language, the mesh generation
 //  (AppleMusicIosMesh.cs, shared by both variants) to
 //  Swift, and the pass order and default parameters
-//  follow the WinUI renderers. The bass pulse uses
+//  follow the WinUI renderers. The hybrid variant
+//  is LyricFlow's own: it keeps the pinch mesh but
+//  replaces the rotating layers with scattered
+//  colour pools sampled from the artwork by area.
+//  The bass pulse uses
 //  LyricFlow's audio level with the original's
 //  image-scale formula (1 + 0.33 * power^2).
 //
@@ -32,6 +36,19 @@ import QuartzCore
 enum LyricifyBackgroundVariant {
     case modern
     case classic
+    /// LyricFlow's own hybrid (the user's request,
+    /// 2026-12-21): the Lyricify pinch-mesh warp --
+    /// including the one sharp diagonal wave -- over
+    /// colours scattered pool-style like the current
+    /// background instead of the rotating artwork
+    /// layers, whose colours stack into strata. Pool
+    /// colours are sampled from points spread evenly
+    /// over the artwork, so each colour's share
+    /// follows its area on the cover (a colour that
+    /// covers little of the artwork stays small, and
+    /// a cover with few colours stays natural), the
+    /// way the blurred artwork itself picks colours.
+    case hybrid
 }
 
 /// A Lyricify background drawn with Metal over
@@ -220,7 +237,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
     private var blurSigma: Float {
         switch variant {
-        case .modern: return lyricsMode ? 42.5 : 80
+        case .modern, .hybrid: return lyricsMode ? 42.5 : 80
         case .classic: return 40
         }
     }
@@ -246,7 +263,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         else { return }
 
         let isVertical = outputHeight >= outputWidth
-        if lyricsMode {
+        // The hybrid keeps the mesh warp in both modes:
+        // the wave pattern is the part the user liked.
+        if lyricsMode || variant == .hybrid {
             ensureMesh(device: device, isVertical: isVertical)
         }
 
@@ -325,7 +344,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             blurScale: blurScale,
             imageScale: imageScale,
             rotationScale: 1,
-            variant: variant == .classic ? 1 : 0,
+            variant: variant == .classic ? 1
+                : (variant == .hybrid ? 2 : 0),
             lyricsMode: lyricsMode ? 1 : 0,
             pinchTransform: SIMD4<Float>(
                 pinchTextureScale, pinchTextureScale,
@@ -334,23 +354,37 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
         guard let commandBuffer = queue.makeCommandBuffer() else { return }
 
-        // Rotation pass: aspect-fill copy underneath,
-        // then the three rotating layers instanced.
-        encodePass(
-            commandBuffer: commandBuffer,
-            target: rotationSurface,
-            pipeline: pipelines.artworkFill,
-            uniforms: &uniforms,
-            textures: [currentArtwork, previousArtwork ?? currentArtwork],
-            instanceCount: 1)
-        encodePass(
-            commandBuffer: commandBuffer,
-            target: rotationSurface,
-            pipeline: pipelines.rotation,
-            uniforms: &uniforms,
-            textures: [currentArtwork, previousArtwork ?? currentArtwork],
-            instanceCount: 3,
-            clear: false)
+        if variant == .hybrid {
+            // Pool pass instead of the rotating layers:
+            // scattered colour pools sampled from the
+            // artwork by area, so the colours never
+            // stack into the strata the rotation makes.
+            encodePass(
+                commandBuffer: commandBuffer,
+                target: rotationSurface,
+                pipeline: pipelines.hybridPools,
+                uniforms: &uniforms,
+                textures: [currentArtwork, previousArtwork ?? currentArtwork],
+                instanceCount: 1)
+        } else {
+            // Rotation pass: aspect-fill copy underneath,
+            // then the three rotating layers instanced.
+            encodePass(
+                commandBuffer: commandBuffer,
+                target: rotationSurface,
+                pipeline: pipelines.artworkFill,
+                uniforms: &uniforms,
+                textures: [currentArtwork, previousArtwork ?? currentArtwork],
+                instanceCount: 1)
+            encodePass(
+                commandBuffer: commandBuffer,
+                target: rotationSurface,
+                pipeline: pipelines.rotation,
+                uniforms: &uniforms,
+                textures: [currentArtwork, previousArtwork ?? currentArtwork],
+                instanceCount: 3,
+                clear: false)
+        }
 
         encodePass(
             commandBuffer: commandBuffer,
@@ -378,7 +412,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentTexture(verticalBlurSurface, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            if lyricsMode, let meshVertexBuffer, let meshIndexBuffer, meshIndexCount > 0 {
+            if lyricsMode || variant == .hybrid,
+               let meshVertexBuffer, let meshIndexBuffer, meshIndexCount > 0 {
                 encoder.setRenderPipelineState(pipelines.pinch)
                 encoder.setVertexBuffer(meshVertexBuffer, offset: 0, index: 1)
                 encoder.drawIndexedPrimitives(
@@ -494,6 +529,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         var blurVertical: MTLRenderPipelineState
         var material: MTLRenderPipelineState
         var pinch: MTLRenderPipelineState
+        var hybridPools: MTLRenderPipelineState
 
         private static var cached: Pipelines?
         private static var cacheFailed = false
@@ -543,7 +579,10 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                     format: .bgra8Unorm),
                   let pinch = pipeline(
                     vertex: "pinchVertex", fragment: "materialFragment",
-                    format: .bgra8Unorm)
+                    format: .bgra8Unorm),
+                  let hybridPools = pipeline(
+                    vertex: "fullscreenVertex", fragment: "hybridFragment",
+                    format: .rgba16Float)
             else {
                 cacheFailed = true
                 return nil
@@ -554,7 +593,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 blurHorizontal: blurHorizontal,
                 blurVertical: blurVertical,
                 material: material,
-                pinch: pinch)
+                pinch: pinch,
+                hybridPools: hybridPools)
             cached = pipelines
             return pipelines
         }
@@ -622,7 +662,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         constant Uniforms &uniforms [[buffer(0)]])
     {
         const float twoPi = 6.2831853071795864769;
-        bool classic = uniforms.variant > 0.5;
+        bool classic = uniforms.variant > 0.5 && uniforms.variant < 1.5;
         float timeScale = classic
             ? (instanceId == 1 ? 90.0 : (instanceId == 2 ? 70.0 : 120.0))
             : (instanceId == 1 ? 70.0 : (instanceId == 2 ? 90.0 : 120.0));
@@ -700,7 +740,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         const float meshWarpTimeScale = 5.0;
         float phase = acos(sin(uniforms.time * pi / meshWarpTimeScale)) / pi;
         float mixValue;
-        if (uniforms.variant > 0.5) {
+        if (uniforms.variant > 0.5 && uniforms.variant < 1.5) {
             float inversePhase = 1.0 - phase;
             mixValue =
                 3.0 * inversePhase * inversePhase * phase * 0.18 +
@@ -735,11 +775,124 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         float3 currentColor = current.sample(clampSampler, input.uv).rgb;
         float3 previousColor = previous.sample(clampSampler, input.uv).rgb;
         float3 color = mix(previousColor, currentColor, uniforms.transitionMix);
-        if (uniforms.variant > 0.5) {
+        if (uniforms.variant > 0.5 && uniforms.variant < 1.5) {
             // Apply the first saturation pass before the blur.
             color = applyClassicSaturation(color, 1.3);
         }
         return float4(color, 1.0);
+    }
+
+
+    // Hybrid colour field (LyricFlow's own, not from
+    // the Lyricify shaders): colour pools scattered
+    // like the current background's, each pool's
+    // colour sampled from a point spread evenly over
+    // the artwork so colour shares follow artwork
+    // area. The blur and material passes and the
+    // pinch mesh then treat it exactly like the
+    // rotating layers, so the wave pattern stays.
+    static float3 hybridSample(
+        texture2d<float> current,
+        texture2d<float> previous,
+        float2 uv,
+        float transitionMix)
+    {
+        constexpr sampler clampSampler(
+            coord::normalized, address::clamp_to_edge, filter::linear);
+        float3 color = float3(0.0);
+        float2 offsets[4] = {
+            float2(-0.07, -0.07), float2(0.07, -0.07),
+            float2(-0.07, 0.07), float2(0.07, 0.07)
+        };
+        for (int index = 0; index < 4; index++) {
+            float2 tapUv = clamp(uv + offsets[index], float2(0.02), float2(0.98));
+            color += mix(
+                previous.sample(clampSampler, tapUv).rgb,
+                current.sample(clampSampler, tapUv).rgb,
+                transitionMix);
+        }
+        return color * 0.25;
+    }
+
+    fragment float4 hybridFragment(
+        QuadOutput input [[stage_in]],
+        texture2d<float> current [[texture(0)]],
+        texture2d<float> previous [[texture(1)]],
+        constant Uniforms &uniforms [[buffer(0)]])
+    {
+        const float twoPi = 6.2831853071795864769;
+        float aspect = uniforms.viewScale.y / uniforms.viewScale.x;
+        float2 uv = (input.uv - 0.5) / uniforms.imageScale + 0.5;
+        float2 point = float2(uv.x * aspect, uv.y);
+
+        // Pool homes, sizes, angles, orbits and periods
+        // mirror the current background's pools; the
+        // sample points are spread over the artwork so
+        // no colour is picked larger than its area.
+        float2 homes[7] = {
+            float2(0.30, 0.85), float2(0.35, 0.20),
+            float2(0.90, 0.45), float2(0.80, 0.08),
+            float2(0.08, 0.55), float2(0.75, 0.70),
+            float2(0.15, 0.95)
+        };
+        float2 samplePoints[7] = {
+            float2(0.18, 0.82), float2(0.72, 0.18),
+            float2(0.30, 0.45), float2(0.88, 0.75),
+            float2(0.12, 0.25), float2(0.55, 0.88),
+            float2(0.45, 0.08)
+        };
+        float sizes[7] = {
+            1.15, 0.95, 1.0, 1.3, 1.2, 0.8, 0.85
+        };
+        float angles[7] = {
+            25.0, -30.0, 40.0, -15.0, 55.0, -45.0, 10.0
+        };
+        float2 orbits[7] = {
+            float2(0.16, 0.07), float2(0.20, 0.09),
+            float2(0.14, 0.11), float2(0.18, 0.06),
+            float2(0.15, 0.10), float2(0.22, 0.08),
+            float2(0.19, 0.05)
+        };
+        float periods[7] = {
+            72.0, 90.0, 63.0, 107.0, 82.0, 58.0, 96.0
+        };
+        float phases[7] = {
+            0.0, 1.7, 3.1, 4.4, 2.3, 5.2, 0.9
+        };
+
+        float3 base = hybridSample(
+            current, previous, float2(0.5, 0.5),
+            uniforms.transitionMix);
+        float3 colorSum = base * 0.55;
+        float weightSum = 0.55;
+        for (int index = 0; index < 7; index++) {
+            float drift = twoPi * uniforms.time / periods[index]
+                + phases[index];
+            float2 center = float2(
+                (homes[index].x + orbits[index].x * sin(drift)) * aspect,
+                homes[index].y + orbits[index].y * cos(drift * 0.83));
+            float breath = 1.0 + 0.10 * sin(
+                twoPi * uniforms.time / (periods[index] * 0.6)
+                + phases[index]);
+            float turn = (angles[index] + 24.0 * sin(
+                twoPi * uniforms.time / (periods[index] * 1.4)
+                + phases[index])) * 0.017453292519943295;
+            float2 delta = point - center;
+            float cosine = cos(turn);
+            float sine = sin(turn);
+            float2 local = float2(
+                (cosine * delta.x + sine * delta.y) / 1.45,
+                (-sine * delta.x + cosine * delta.y) / 0.85);
+            float sigma = 0.34 * sizes[index] * aspect * breath;
+            float weight = exp(
+                -dot(local, local) / (2.0 * sigma * sigma));
+            float3 poolColor = hybridSample(
+                current, previous, samplePoints[index],
+                uniforms.transitionMix);
+            colorSum += poolColor * weight;
+            weightSum += weight;
+        }
+        return float4(colorSum / weightSum, 1.0);
     }
 
     // Normalized sigma-42.5 kernel with paired bilinear taps.
@@ -864,7 +1017,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         float4 sampledColor = source.sample(clampSampler, input.uv);
         float3 color = sampledColor.rgb / max(sampledColor.a, 1.0 / 65535.0);
 
-        if (uniforms.variant > 0.5) {
+        if (uniforms.variant > 0.5 && uniforms.variant < 1.5) {
             if (uniforms.lyricsMode > 0.5) {
                 // Second saturation boost for the lyrics treatment, a 25%
                 // black scrim, and separate light/dark branches.
