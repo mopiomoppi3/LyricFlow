@@ -1134,7 +1134,26 @@ struct SyncedLyricsScroller: View, Equatable {
         dotsExitTask?.cancel()
         dotsExitPos = pos
         dotsExitProgress = 0
-        withAnimation(scrollAnimation) {
+        // Forward, the lyric used to arrive late: the
+        // flip off the dots was held to the line's
+        // exact start (no 0.15s anticipation like an
+        // ordinary line change) and the slot then took
+        // the full 0.84s scroll curve to close, so the
+        // line only settled about 0.88s after it
+        // started singing, against about 0.51s for an
+        // ordinary change (0.66s travel starting 0.15s
+        // early). The dots themselves are already gone
+        // by then -- the finale ends 0.08s before the
+        // line -- so only the invisible slot's collapse
+        // is retimed: the flip now happens as the
+        // finale ends (see the clock handler) and the
+        // collapse runs 0.58s on the same curve shape,
+        // landing the line about 0.50s after its start,
+        // in step with an ordinary change. When the
+        // dots vanish does not move. Backward exits
+        // keep the original 0.84s release.
+        let exitDuration = scrollTarget != nil ? 0.58 : 0.84
+        withAnimation(.timingCurve(0.3, 0.85, 0.25, 1.0, duration: exitDuration)) {
             dotsExitProgress = 1
             introLift = 0
             if scrollTarget == nil {
@@ -1142,12 +1161,12 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         dotsExitTask = Task { @MainActor in
-            // Just past the 0.84s collapse curve, so the
+            // Just past the collapse curve, so the
             // instant scroll swap lands as the motion
             // ends instead of after a still pause in
             // which any residual geometry mismatch
             // showed as a separate hop.
-            try? await Task.sleep(for: .seconds(0.88))
+            try? await Task.sleep(for: .seconds(exitDuration + 0.04))
             guard !Task.isCancelled, dotsExitPos == pos else { return }
             var tx = Transaction()
             tx.disablesAnimations = true
@@ -1698,19 +1717,28 @@ struct SyncedLyricsScroller: View, Equatable {
                 let f = focusPos(for: t + timingOffset + 0.15, in: flow)
                 if f != followPos && !interacting {
                     // Exception: never leave a dots slot
-                    // early. The flip off the dots must
-                    // coincide with the slot's collapse,
-                    // which runs on the true clock (see
-                    // the compensation in onChange).
+                    // while the dots are still vanishing.
+                    // The finale ends 0.08s before the
+                    // next line (finaleDelay), so the flip
+                    // off the dots is held only until
+                    // then, not to the line's exact start:
+                    // the dots are already gone, and the
+                    // slot's collapse -- the lyric's ride
+                    // up to the focus slot -- starts that
+                    // beat earlier instead of leaving the
+                    // line a full slot below where it
+                    // sings. Entering the dots still waits
+                    // for the gap's true start.
                     let onDots = flow.indices.contains(followPos)
                         && flow[followPos].lineIndex == nil
                         && !flow[followPos].isCredits
                     let intoDots = flow.indices.contains(f)
                         && flow[f].lineIndex == nil
                         && !flow[f].isCredits
-                    if (onDots || intoDots) && f > followPos && t + timingOffset < flow[f].start {
-                        // Stay on the dots until the gap
-                        // truly ends.
+                    let holdUntil = onDots ? flow[f].start - 0.08 : flow[f].start
+                    if (onDots || intoDots) && f > followPos && t + timingOffset < holdUntil {
+                        // Stay on the dots until the
+                        // finale has finished vanishing.
                     } else {
                         followPos = f
                     }
