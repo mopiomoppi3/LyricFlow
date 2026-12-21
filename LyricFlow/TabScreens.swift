@@ -3970,6 +3970,20 @@ struct ArtistPageView: View {
             }
             Spacer()
             Menu {
+                // Same items and order as the search
+                // results menu (the user's request,
+                // 2026-12-21): play next, add to
+                // queue, favourite, share.
+                Button {
+                    player.playNextAfterCurrent(track, library: library)
+                } label: {
+                    Label("次に再生", systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                Button {
+                    player.addToQueue(track, library: library)
+                } label: {
+                    Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
+                }
                 Button { library.toggleFavorite(track) } label: {
                     Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
                 }
@@ -4995,6 +5009,21 @@ struct AlbumPageView: View {
                     }
                     .buttonStyle(.plain)
                     Menu {
+                        // Same items and order as the
+                        // search results menu (the
+                        // user's request, 2026-12-21):
+                        // play next, add to queue,
+                        // favourite, share.
+                        Button {
+                            player.playNextAfterCurrent(track, library: library)
+                        } label: {
+                            Label("次に再生", systemImage: "text.line.first.and.arrowtriangle.forward")
+                        }
+                        Button {
+                            player.addToQueue(track, library: library)
+                        } label: {
+                            Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
+                        }
                         Button {
                             library.toggleFavorite(track)
                         } label: {
