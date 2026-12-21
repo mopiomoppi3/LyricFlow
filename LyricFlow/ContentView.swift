@@ -1045,6 +1045,7 @@ private struct MacPlaybackBar: View {
 private struct MacLyricsPanel: View {
     var onClose: () -> Void
     @EnvironmentObject private var player: PlayerController
+    @ObservedObject private var customLyrics = CustomLyricsStore.shared
     @State private var state: LyricsLoadState = .loading
 
     var body: some View {
@@ -1101,7 +1102,12 @@ private struct MacLyricsPanel: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded(let result):
             if let lines = result.syncedLines, !lines.isEmpty {
-                MacSyncedLyrics(lines: lines)
+                // The same hand-made corrections as the
+                // full player: deleted lines gone,
+                // corrected text in place.
+                MacSyncedLyrics(lines: customLyrics.applied(
+                    lines: lines,
+                    videoId: player.currentTrack?.videoId ?? "").lines)
             } else if let plain = result.plainLines, !plain.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {

@@ -39,6 +39,7 @@ struct LyricsView: View {
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @ObservedObject private var translationStore = TranslationStore.shared
     @ObservedObject private var manualTranslations = ManualTranslationStore.shared
+    @ObservedObject private var customLyrics = CustomLyricsStore.shared
     @State private var translationConfig: Any?
 
     // The lyrics screen is intentionally dark in both appearance modes (like Apple Music lyrics).
@@ -54,6 +55,13 @@ struct LyricsView: View {
         }
         .onChange(of: track?.videoId) { _, _ in
             translationStore.map = [:]
+            if showTranslation { startTranslation() }
+        }
+        .onChange(of: customLyrics.entries[track?.videoId ?? ""]) { _, _ in
+            // A custom edit renumbers the lines and
+            // may replace their text, so the automatic
+            // translation (keyed by line position) is
+            // fetched again against the edited lines.
             if showTranslation { startTranslation() }
         }
         .onAppear {
@@ -74,7 +82,13 @@ struct LyricsView: View {
     @available(iOS 18.0, macCatalyst 26.0, *)
     private func runTranslation(_ session: TranslationSession) async {
         guard case .loaded(let result) = state,
-              let lines = result.syncedLines else { return }
+              let synced = result.syncedLines else { return }
+        // Translate the lines as displayed -- custom
+        // edits applied, positions renumbered -- so
+        // the position-keyed map lands on the right
+        // rows and corrected text is what gets read.
+        let lines = customLyrics.applied(lines: synced,
+                                         videoId: track?.videoId ?? "").lines
         let kana = lines.prefix(20).flatMap { $0.text.unicodeScalars }
             .filter { (0x3040...0x30FF).contains($0.value) }.count
         let total = lines.prefix(20).reduce(0) { $0 + $1.text.count }
@@ -216,8 +230,11 @@ struct LyricsView: View {
     }
 
     private func syncedView(lines: [LyricLine], provider: String, composer: String?) -> some View {
-        SyncedLyricsScroller(
-            lines: lines,
+        let applied = customLyrics.applied(lines: lines,
+                                           videoId: track?.videoId ?? "")
+        return SyncedLyricsScroller(
+            lines: applied.lines,
+            hiddenDotsBefore: applied.hiddenDotsBefore,
             provider: provider,
             composer: composer,
             compact: compact,
@@ -999,6 +1016,9 @@ private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidt
 
 struct SyncedLyricsScroller: View, Equatable {
     var lines: [LyricLine]
+    /// Positions (in `lines`) before which the user
+    /// has suppressed the interlude dots by hand.
+    var hiddenDotsBefore: Set<Int> = []
     var provider: String
     var composer: String? = nil
     var compact: Bool = false
@@ -1022,6 +1042,8 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.first?.time == rhs.lines.first?.time
             && lhs.lines.last?.time == rhs.lines.last?.time
             && lhs.lines.map(\.aiBreaks) == rhs.lines.map(\.aiBreaks)
+            && lhs.lines.map(\.text) == rhs.lines.map(\.text)
+            && lhs.hiddenDotsBefore == rhs.hiddenDotsBefore
             && lhs.durationSeconds == rhs.durationSeconds
             && lhs.timingOffset == rhs.timingOffset
             && lhs.trackId == rhs.trackId
@@ -1196,7 +1218,8 @@ struct SyncedLyricsScroller: View, Equatable {
     private var items: [FlowItem] {
         var result: [FlowItem] = []
         var nextId = 0
-        if showDots, let first = lines.first, first.time >= 5 {
+        if showDots, !hiddenDotsBefore.contains(0),
+           let first = lines.first, first.time >= 5 {
             result.append(FlowItem(id: nextId, lineIndex: nil, start: 0, dotsEnd: first.time))
             nextId += 1
         }
@@ -1683,6 +1706,12 @@ struct SyncedLyricsScroller: View, Equatable {
     /// treated as an interlude, starting halfway through it.
     private func interludeStart(after index: Int) -> Double? {
         guard index >= 0, index + 1 < lines.count else { return nil }
+        // Suppressed by hand for the next line: no
+        // dots slot is generated, and the line before
+        // simply stays up (its sweep runs to the next
+        // line's start through lineEnd) until the
+        // next line takes over.
+        guard !hiddenDotsBefore.contains(index + 1) else { return nil }
         let line = lines[index]
         let next = lines[index + 1]
         if let syllables = line.syllables, let last = syllables.last {
@@ -2977,6 +3006,216 @@ final class ManualTranslationStore: ObservableObject {
     func applyBackup(_ newEntries: [String: [String: String]]) {
         entries = newEntries
         persist()
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: fileURL, options: [.atomic])
+        }
+    }
+}
+
+/// One line's hand-made correction to the synced
+/// lyrics (the user's request, 2026-12-21): the line
+/// is deleted, its text is replaced, and/or the
+/// interlude dots before it are suppressed. Every
+/// field is optional; an edit with nothing set is
+/// removed rather than stored.
+struct CustomLyricEdit: Codable, Equatable {
+    var deleted: Bool?
+    var text: String?
+    var hideDotsBefore: Bool?
+
+    var isEmpty: Bool {
+        deleted != true
+            && (text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            && hideDotsBefore != true
+    }
+}
+
+/// The synced lines after a track's custom edits
+/// have been applied: deleted lines gone, corrected
+/// text in place, positions renumbered from zero
+/// (the scroller addresses lines by position), plus
+/// the positions before which no interlude dots may
+/// be generated and where each surviving line sat
+/// in the original list (the editor maps its rows
+/// through that).
+struct AppliedCustomLyrics {
+    var lines: [LyricLine]
+    var hiddenDotsBefore: Set<Int>
+    var sourceOffsets: [Int]
+}
+
+/// Hand-made corrections to synced lyrics, stored
+/// as JSON in Documents like the hand-written
+/// translations. A line is keyed by its start time
+/// (to the centisecond) and its original text, so a
+/// repeated chorus line at a different time is a
+/// different line and edits never bleed across
+/// occurrences. If the provider or the lyrics
+/// change and a key no longer matches any line, the
+/// edit simply stops applying; nothing breaks.
+final class CustomLyricsStore: ObservableObject {
+    static let shared = CustomLyricsStore()
+
+    /// videoId -> line key -> edit.
+    @Published private(set) var entries: [String: [String: CustomLyricEdit]] = [:]
+
+    private let fileURL: URL
+
+    private init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        fileURL = (docs ?? URL(fileURLWithPath: NSTemporaryDirectory()))
+            .appendingPathComponent("custom-lyrics.json")
+        if let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode([String: [String: CustomLyricEdit]].self, from: data) {
+            entries = decoded
+        }
+    }
+
+    /// The key a synced line is stored under: its
+    /// start time and its original text with runs of
+    /// whitespace collapsed to one space. The time
+    /// keeps repeated lines apart; the text keeps an
+    /// edit from landing on a different line that
+    /// merely shares the time after a provider
+    /// change.
+    static func lineKey(_ line: LyricLine) -> String {
+        let time = String(format: "%.2f", line.time)
+        let text = line.text.split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+        return time + "\u{1}" + text
+    }
+
+    func edit(videoId: String, line: LyricLine) -> CustomLyricEdit? {
+        guard !videoId.isEmpty else { return nil }
+        return entries[videoId]?[Self.lineKey(line)]
+    }
+
+    func count(videoId: String) -> Int {
+        entries[videoId]?.count ?? 0
+    }
+
+    func setDeleted(_ deleted: Bool, videoId: String, line: LyricLine) {
+        update(videoId: videoId, line: line) { $0.deleted = deleted ? true : nil }
+    }
+
+    /// Saves a corrected text; empty, whitespace-only
+    /// or unchanged text removes the correction, so
+    /// the provider's line shows again.
+    func setText(_ text: String, videoId: String, line: LyricLine) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        update(videoId: videoId, line: line) {
+            $0.text = (trimmed.isEmpty || trimmed == line.text) ? nil : trimmed
+        }
+    }
+
+    func setHideDotsBefore(_ hide: Bool, videoId: String, line: LyricLine) {
+        update(videoId: videoId, line: line) { $0.hideDotsBefore = hide ? true : nil }
+    }
+
+    private func update(videoId: String, line: LyricLine,
+                        _ change: (inout CustomLyricEdit) -> Void) {
+        guard !videoId.isEmpty else { return }
+        let key = Self.lineKey(line)
+        var trackEntries = entries[videoId] ?? [:]
+        var edit = trackEntries[key] ?? CustomLyricEdit()
+        change(&edit)
+        if edit.isEmpty {
+            trackEntries.removeValue(forKey: key)
+        } else {
+            trackEntries[key] = edit
+        }
+        if trackEntries.isEmpty {
+            entries.removeValue(forKey: videoId)
+        } else {
+            entries[videoId] = trackEntries
+        }
+        persist()
+    }
+
+    func clear(videoId: String) {
+        entries.removeValue(forKey: videoId)
+        persist()
+    }
+
+    func applyBackup(_ newEntries: [String: [String: CustomLyricEdit]]) {
+        entries = newEntries
+        persist()
+    }
+
+    /// This track's edits applied to its synced
+    /// lines, ready for display.
+    func applied(lines: [LyricLine], videoId: String) -> AppliedCustomLyrics {
+        Self.apply(lines: lines, edits: entries[videoId] ?? [:])
+    }
+
+    /// The pure application step, shared by the
+    /// display and the editor's preview of where
+    /// dots would be generated. A corrected line
+    /// loses its syllable timing and AI breaks: both
+    /// were measured against the original text and
+    /// would highlight and fold the new text in the
+    /// wrong places.
+    static func apply(lines: [LyricLine],
+                      edits: [String: CustomLyricEdit]) -> AppliedCustomLyrics {
+        var result: [LyricLine] = []
+        var hidden: Set<Int> = []
+        var sourceOffsets: [Int] = []
+        for (offset, line) in lines.enumerated() {
+            let edit = edits[lineKey(line)]
+            if edit?.deleted == true { continue }
+            var applied = line
+            if let text = edit?.text?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty, text != line.text {
+                applied.text = text
+                applied.syllables = nil
+                applied.aiBreaks = []
+            }
+            if edit?.hideDotsBefore == true {
+                hidden.insert(result.count)
+            }
+            applied.index = result.count
+            result.append(applied)
+            sourceOffsets.append(offset)
+        }
+        return AppliedCustomLyrics(lines: result,
+                                   hiddenDotsBefore: hidden,
+                                   sourceOffsets: sourceOffsets)
+    }
+
+    /// The positions in an applied line list before
+    /// which interlude dots would be generated if
+    /// nothing suppressed them -- the same condition
+    /// the scroller's flow uses (intro of 5s or more;
+    /// after a line, 5s of silence past the sung end
+    /// with syllable timing, else an 8s start-to-start
+    /// gap). The editor shows its hide-dots toggle
+    /// exactly on these lines, so the toggle never
+    /// sits somewhere it could not take effect, and
+    /// hiding the dots does not make the toggle
+    /// itself vanish.
+    static func dotsWouldGenerateBefore(_ lines: [LyricLine]) -> Set<Int> {
+        var positions: Set<Int> = []
+        if let first = lines.first, first.time >= 5 {
+            positions.insert(0)
+        }
+        for index in lines.indices where index + 1 < lines.count {
+            let line = lines[index]
+            let next = lines[index + 1]
+            let generates: Bool
+            if let syllables = line.syllables, let last = syllables.last {
+                generates = next.time - (last.time + last.duration) >= 5
+            } else {
+                generates = next.time - line.time >= 8
+            }
+            if generates {
+                positions.insert(index + 1)
+            }
+        }
+        return positions
     }
 
     private func persist() {

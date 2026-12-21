@@ -2596,6 +2596,7 @@ struct TrackLyricsSettingsView: View {
 
     @ObservedObject private var prefs = LyricsPrefsStore.shared
     @ObservedObject private var manualTranslations = ManualTranslationStore.shared
+    @ObservedObject private var customLyrics = CustomLyricsStore.shared
     @AppStorage(AppSettings.offsetKey) private var globalOffset: Double = 0
     @Environment(\.dismiss) private var dismiss
 
@@ -2632,6 +2633,16 @@ struct TrackLyricsSettingsView: View {
                 .map { (index: nil, text: $0) }
         }
         return []
+    }
+
+    /// The synced lines currently loaded, handed to
+    /// the custom-lyrics editor as they stand so it
+    /// edits the exact lines on screen. Nil when
+    /// the lyrics are plain, still loading or failed
+    /// to load -- there is no timing to correct.
+    private var syncedLines: [LyricLine]? {
+        guard case .loaded(let result) = lyricsState else { return nil }
+        return result.syncedLines
     }
 
     var body: some View {
@@ -2706,6 +2717,25 @@ struct TrackLyricsSettingsView: View {
                 } footer: {
                     Text("手動で入れた和訳は、自動翻訳より優先して表示されます。")
                 }
+                Section {
+                    if let syncedLines, !syncedLines.isEmpty {
+                        NavigationLink {
+                            CustomLyricsEditorView(track: track, lines: syncedLines)
+                        } label: {
+                            Text("同期歌詞を編集")
+                        }
+                        if customLyrics.count(videoId: track.videoId) > 0 {
+                            LabeledContent("カスタム編集", value: "\(customLyrics.count(videoId: track.videoId))行")
+                        }
+                    } else {
+                        Text("同期歌詞が読み込まれていないため、編集できません。")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("同期歌詞")
+                } footer: {
+                    Text("行の削除、文字の修正、間奏ドットの非表示をこの曲だけに保存できます。")
+                }
                 if prefs.provider(for: track.videoId) != nil || prefs.offset(for: track.videoId) != nil {
                     Section {
                         Button("この曲の設定をリセット", role: .destructive) {
@@ -2727,6 +2757,172 @@ struct TrackLyricsSettingsView: View {
     private func nudge(_ delta: Double) {
         let current = prefs.offset(for: track.videoId) ?? globalOffset
         prefs.setOffset(min(2, max(-2, current + delta)), for: track.videoId)
+    }
+}
+
+/// Custom synced-lyrics editor (the user's request,
+/// 2026-12-21): every synced line with its start
+/// time, a text box holding the line as displayed,
+/// a delete toggle, and -- only where interlude
+/// dots would actually be generated -- a toggle to
+/// suppress the dots before that line. Edits save
+/// at once, keyed by the line's time and original
+/// text, so repeated lines are corrected one
+/// occurrence at a time. Clearing a text box (or
+/// typing the original back) removes the
+/// correction. Start times and adding lines are
+/// deliberately not editable here.
+struct CustomLyricsEditorView: View {
+    var track: Track
+    var lines: [LyricLine]
+
+    @ObservedObject private var store = CustomLyricsStore.shared
+    /// The text as typed, keyed by line key. Kept
+    /// locally so clearing a box does not snap the
+    /// original text back mid-edit; the store only
+    /// ever holds a real correction.
+    @State private var drafts: [String: String]
+    @State private var confirmResetAll = false
+    @FocusState private var focusedLine: Int?
+
+    init(track: Track, lines: [LyricLine]) {
+        self.track = track
+        self.lines = lines
+        var initial: [String: String] = [:]
+        for line in lines {
+            let key = CustomLyricsStore.lineKey(line)
+            initial[key] = CustomLyricsStore.shared
+                .edit(videoId: track.videoId, line: line)?.text ?? line.text
+        }
+        _drafts = State(initialValue: initial)
+    }
+
+    /// Original offsets before which dots would be
+    /// generated in the currently edited flow --
+    /// the lines that get the hide-dots toggle.
+    /// Worked out from the applied lines (deletions
+    /// and corrections included, suppression itself
+    /// ignored), so hiding dots never hides the
+    /// toggle that undoes it.
+    private var dotsToggleOffsets: Set<Int> {
+        let applied = store.applied(lines: lines, videoId: track.videoId)
+        let positions = CustomLyricsStore.dotsWouldGenerateBefore(applied.lines)
+        return Set(positions.compactMap { position in
+            applied.sourceOffsets.indices.contains(position)
+                ? applied.sourceOffsets[position] : nil
+        })
+    }
+
+    var body: some View {
+        let dotsOffsets = dotsToggleOffsets
+        return Form {
+            Section {
+                ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
+                    row(offset: offset, line: line,
+                        showsDotsToggle: dotsOffsets.contains(offset))
+                }
+            } header: {
+                Text(track.title)
+            } footer: {
+                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。")
+            }
+            if store.count(videoId: track.videoId) > 0 {
+                Section {
+                    Button("この曲のカスタム編集をすべてリセット", role: .destructive) {
+                        confirmResetAll = true
+                    }
+                }
+            }
+        }
+        .navigationTitle("同期歌詞を編集")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完了") { focusedLine = nil }
+            }
+        }
+        .confirmationDialog("この曲のカスタム編集をすべてリセットしますか？",
+                            isPresented: $confirmResetAll,
+                            titleVisibility: .visible) {
+            Button("リセットする", role: .destructive) {
+                store.clear(videoId: track.videoId)
+                drafts = Dictionary(lines.map {
+                    (CustomLyricsStore.lineKey($0), $0.text)
+                }, uniquingKeysWith: { first, _ in first })
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("削除した行、修正した文字、間奏ドットの非表示指定がすべて元に戻ります。")
+        }
+    }
+
+    @ViewBuilder
+    private func row(offset: Int, line: LyricLine,
+                     showsDotsToggle: Bool) -> some View {
+        let edit = store.edit(videoId: track.videoId, line: line)
+        let deleted = edit?.deleted == true
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(Track.formatTime(line.time))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                if deleted {
+                    Text("削除されます")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                }
+                Spacer()
+            }
+            TextField(line.text.isEmpty ? "（空行）" : line.text,
+                      text: textBinding(for: line), axis: .vertical)
+                .lineLimit(1...3)
+                .focused($focusedLine, equals: offset)
+                .disabled(deleted)
+                .opacity(deleted ? 0.4 : 1)
+            if let corrected = edit?.text, corrected != line.text {
+                Text(line.text.isEmpty
+                     ? "元の歌詞: （空行）"
+                     : "元の歌詞: \(line.text)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("この行を削除する", isOn: deletedBinding(for: line))
+                .font(.subheadline)
+            if showsDotsToggle, !deleted {
+                Toggle("この行の前の間奏ドットを表示しない",
+                       isOn: hideDotsBinding(for: line))
+                    .font(.subheadline)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func textBinding(for line: LyricLine) -> Binding<String> {
+        let key = CustomLyricsStore.lineKey(line)
+        return Binding(
+            get: { drafts[key] ?? line.text },
+            set: { newValue in
+                drafts[key] = newValue
+                store.setText(newValue, videoId: track.videoId, line: line)
+            }
+        )
+    }
+
+    private func deletedBinding(for line: LyricLine) -> Binding<Bool> {
+        Binding(
+            get: { store.edit(videoId: track.videoId, line: line)?.deleted == true },
+            set: { store.setDeleted($0, videoId: track.videoId, line: line) }
+        )
+    }
+
+    private func hideDotsBinding(for line: LyricLine) -> Binding<Bool> {
+        Binding(
+            get: { store.edit(videoId: track.videoId, line: line)?.hideDotsBefore == true },
+            set: { store.setHideDotsBefore($0, videoId: track.videoId, line: line) }
+        )
     }
 }
 

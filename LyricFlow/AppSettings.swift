@@ -290,6 +290,10 @@ struct LyricFlowBackup: Codable {
     /// then line text. Optional so backups written
     /// before they existed still import.
     var manualTranslations: [String: [String: String]]?
+    /// Hand-made synced-lyrics corrections, keyed by
+    /// videoId then line key. Optional so backups
+    /// written before they existed still import.
+    var customLyrics: [String: [String: CustomLyricEdit]]?
     var youTubeCookies: [String: String]?
     var youTubeAccountName: String?
     var youTubeAvatarURL: String?
@@ -325,6 +329,7 @@ enum BackupManager {
             ),
             lyricsPrefs: LyricsPrefsStore.shared.entries,
             manualTranslations: ManualTranslationStore.shared.entries,
+            customLyrics: CustomLyricsStore.shared.entries,
             youTubeCookies: YouTubeAuth.shared.cookiesForBackup.isEmpty
                 ? nil : YouTubeAuth.shared.cookiesForBackup,
             youTubeAccountName: YouTubeAuth.shared.accountName,
@@ -382,6 +387,9 @@ enum BackupManager {
         }
         if let manual = backup.manualTranslations {
             ManualTranslationStore.shared.applyBackup(manual)
+        }
+        if let custom = backup.customLyrics {
+            CustomLyricsStore.shared.applyBackup(custom)
         }
         if let cookies = backup.youTubeCookies, !cookies.isEmpty {
             YouTubeAuth.shared.save(cookies: cookies)
