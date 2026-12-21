@@ -1331,6 +1331,20 @@ struct SyncedLyricsScroller: View, Equatable {
         return translationStore.map[line.index]
     }
 
+    /// Whether automatic translation runs for this
+    /// song at all: the same kana check as
+    /// runTranslation, which skips a song whose
+    /// first twenty lines are at least a tenth
+    /// kana. When it does not run, no line gets an
+    /// automatic translation, so no line reserves a
+    /// translation row for one.
+    private var autoTranslationRuns: Bool {
+        let kana = lines.prefix(20).flatMap { $0.text.unicodeScalars }
+            .filter { (0x3040...0x30FF).contains($0.value) }.count
+        let total = lines.prefix(20).reduce(0) { $0 + $1.text.count }
+        return total == 0 || Double(kana) / Double(total) < 0.1
+    }
+
     /// The reserved height of a line's translation
     /// row, shared by the row layout and the scroll
     /// advance so the two can never disagree. A line
@@ -1357,7 +1371,27 @@ struct SyncedLyricsScroller: View, Equatable {
         let singleRow = max(CGFloat(fontSize) * CGFloat(translationScale + 0.15),
                             translationFont.lineHeight)
         guard let manual = manualTranslations.translation(videoId: trackId, lineText: line.text) else {
-            return needsTranslationText(line.text) ? singleRow : 0
+            // Reserve the row only for a line whose
+            // automatic translation will actually
+            // show. A Japanese song skips automatic
+            // translation entirely (the kana check
+            // in runTranslation), yet its English
+            // lines pass needsTranslationText, so
+            // they reserved an empty row under
+            // themselves -- the mystery gap under
+            // "Boys and girls" in ANTENNA (the
+            // user's report, 2026-12-21). The same
+            // goes for a translation that arrived
+            // identical to the line, which is
+            // never drawn. Lines that will show a
+            // translation keep reserving one row
+            // before it arrives, so its arrival
+            // still shifts nothing.
+            if let arrived = translationStore.map[line.index] {
+                return arrived.isEmpty || arrived == line.text ? 0 : singleRow
+            }
+            return needsTranslationText(line.text) && autoTranslationRuns
+                ? singleRow : 0
         }
         guard contentWidth > 0 else { return singleRow }
         // Measure the hand-written text with the
@@ -1721,6 +1755,13 @@ struct SyncedLyricsScroller: View, Equatable {
                     reanchorFocus(proxy: proxy, flow: flow)
                 }
                 .onChange(of: manualTranslations.entries[trackId]) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
+                // A translation arriving identical to
+                // its line drops that line's reserved
+                // row; re-anchor so the focus does
+                // not drift when it does.
+                .onChange(of: translationStore.map) { _, _ in
                     reanchorFocus(proxy: proxy, flow: flow)
                 }
             }
