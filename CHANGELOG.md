@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.48
+
+- The active lyrics icon's quote marks are hollow now (the user's screenshot of the button enlarged: a pale disc, a solid black bubble, no quotes visible). v17.38's palette gave the quote layer clear and the bubble layers black, but a clear layer only paints nothing -- the black bubble underneath still fills the quote shapes, so the bubble came out solid. The same quote.bubble.fill symbol is now drawn again on top with only its quote layer opaque, in destinationOut, erasing exactly the symbol's own quote marks out of the black bubble inside its compositing group, so the pale disc shows through the holes the way Apple Music's active icon reads. The SF Symbol is used as-is with no hand-drawn shape, and the disc (34pt), bubble glyph (20pt), button frame (44pt), off state and instant swap are unchanged.
+- 歌詞アイコンのオン状態の引用符が中抜きになった（ユーザーのスクリーンショット: ボタンの拡大で、薄い円の中に真っ黒な吹き出しだけが見え、引用符が見えなかった）。v17.38のパレットでは引用符のレイヤーを透明、吹き出しのレイヤーを黒にしていたが、透明なレイヤーは何も描かないだけで、下の黒い吹き出しが引用符の形の中まで塗っていたため、吹き出しが真っ黒になっていた。今は同じquote.bubble.fillをもう一度上に重ね、引用符のレイヤーだけを不透明にしてdestinationOutで描くことで、黒い吹き出しの中からシンボル自体の引用符の形だけを消し、薄い円の色が中抜き部分から見えるようになった。Apple Musicのオン状態と同じ見た目で、SF Symbolsをそのまま使い、手描きの図形は使っていない。円（34pt）、吹き出しのグリフ（20pt）、ボタン枠（44pt）、オフ状態、即時切替は変えていない。
+
 ## v17.47
 
 - The album page's top buttons are one colour now (the user's report with a screenshot of the POPS album page: why are the top buttons' colours not unified). The system back chevron sits on pale glass and renders black, while the share and ellipsis icons were forced to the page's white text colour, so the cluster read black on the left and white on the right. Share, ellipsis and the done button are black now, matching the back chevron and the artist page's top cluster, which was already black on the same glass. The buttons' background, size, placement and behaviour are unchanged, and the page's text colours are untouched.

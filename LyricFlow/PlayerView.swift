@@ -1478,30 +1478,46 @@ struct PlayerView: View {
                                 // black in the reference,
                                 // not washed grey. The
                                 // symbol itself is used
-                                // as-is, in palette mode:
-                                // monochrome filled the
-                                // quote layer with the
-                                // same black as the
-                                // bubble, so the quotes
-                                // were not hollow, and
-                                // erasing with the
-                                // quote.opening glyph
-                                // came out lopsided (one
-                                // small comma, one oval
-                                // blob) on the user's
-                                // device. Palette gives
-                                // the quote layer clear
-                                // and the bubble layers
-                                // black, so the disc
-                                // shows through the
+                                // as-is, in palette mode.
+                                // v17.38 gave the quote
+                                // layer clear and the
+                                // bubble layers black,
+                                // but clear only means
+                                // that layer paints
+                                // nothing: the black
+                                // bubble underneath
+                                // still fills the quote
+                                // shapes, so on the
+                                // user's device the
+                                // bubble came out solid
+                                // black with no hollow
+                                // quotes (2026-12-22).
+                                // The same symbol is
+                                // drawn again on top
+                                // with only its quote
+                                // layer opaque, in
+                                // destinationOut, which
+                                // erases exactly the
                                 // symbol's own quote
-                                // marks. Disc, bubble
-                                // and button sizes are
-                                // unchanged.
+                                // marks out of the
+                                // bubble inside this
+                                // compositing group;
+                                // the disc outside the
+                                // group shows through
+                                // the holes. No
+                                // hand-drawn shape is
+                                // involved. Disc,
+                                // bubble and button
+                                // sizes are unchanged.
                                 Image(systemName: "quote.bubble.fill")
                                     .font(.system(size: 20, weight: .semibold))
                                     .symbolRenderingMode(.palette)
                                     .foregroundStyle(Color.clear, Color.black.opacity(0.88), Color.black.opacity(0.88))
+                                Image(systemName: "quote.bubble.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(Color.black, Color.clear, Color.clear)
+                                    .blendMode(.destinationOut)
                             }
                             .compositingGroup()
                         }
