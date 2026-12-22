@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.49
+
+- The active lyrics icon's bubble is hollow now (the user's correction with a screenshot of the v17.48 icon: the inside is filled black). v17.48 knocked the quote marks out of a solid black bubble, leaving pale quotes on black; what was wanted is the bubble itself hollow -- outline only, the pale disc showing inside it -- with the quote marks black. The active state now draws the plain quote.bubble symbol as-is in black over the pale disc, so nothing is painted inside the bubble and the symbol's own quotes read black. No hand-drawn shape is involved, and the disc (34pt), glyph (20pt), button frame (44pt), off state and instant swap are unchanged.
+- 歌詞アイコンのオン状態で、吹き出し自体が中抜きになった（ユーザーの訂正とv17.48のアイコンのスクリーンショット: 中黒で塗りつぶされてるじゃん）。v17.48では真っ黒な吹き出しから引用符を抜いて、黒地に薄い引用符になっていたが、求められていたのは吹き出し自体の中抜き（輪郭だけで、中は薄い円の色）で、引用符は黒、という形だった。今は薄い円の上に通常のquote.bubbleをそのまま黒で描くので、吹き出しの中には何も塗られず、シンボル自体の引用符が黒く見える。手描きの図形は使っておらず、円（34pt）、グリフ（20pt）、ボタン枠（44pt）、オフ状態、即時切替は変えていない。
+
 ## v17.48
 
 - The active lyrics icon's quote marks are hollow now (the user's screenshot of the button enlarged: a pale disc, a solid black bubble, no quotes visible). v17.38's palette gave the quote layer clear and the bubble layers black, but a clear layer only paints nothing -- the black bubble underneath still fills the quote shapes, so the bubble came out solid. The same quote.bubble.fill symbol is now drawn again on top with only its quote layer opaque, in destinationOut, erasing exactly the symbol's own quote marks out of the black bubble inside its compositing group, so the pale disc shows through the holes the way Apple Music's active icon reads. The SF Symbol is used as-is with no hand-drawn shape, and the disc (34pt), bubble glyph (20pt), button frame (44pt), off state and instant swap are unchanged.

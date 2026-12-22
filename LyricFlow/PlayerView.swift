@@ -1450,76 +1450,30 @@ struct PlayerView: View {
             } label: {
                 Group {
                     if showLyrics {
-                        // Apple Music's active state (the
-                        // user's reference image,
-                        // 2026-12-21): a pale disc with the
-                        // black bubble on top of it and the
-                        // quotes knocked out of that black
-                        // bubble, so the disc colour shows
-                        // through them (中抜き). Drawing
-                        // quote.bubble.fill dark over the
-                        // disc did not leave the quotes
-                        // hollow on the user's device, so
-                        // the bubble is its own compositing
-                        // group and the palette quote
-                        // layer is clear over that
-                        // black layer only; the disc sits
-                        // outside the group and stays
-                        // intact underneath. Disc 34 and
-                        // glyph 20pt, exactly the off
-                        // state's size, so the icon does
-                        // not change apparent size.
+                        // Active state (the user's
+                        // correction, 2026-12-22): the
+                        // bubble itself is hollow
+                        // (中抜き) -- outline only, the
+                        // pale disc shows inside it --
+                        // and the quote marks are
+                        // black. The filled bubble with
+                        // pale quotes was wrong: the
+                        // inside was filled black.
+                        // quote.bubble as-is in black
+                        // over the disc gives exactly
+                        // the outline and black quotes,
+                        // with nothing painted inside
+                        // the bubble. Disc 34 and glyph
+                        // 20pt, exactly the off state's
+                        // size, so the icon does not
+                        // change apparent size.
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.55))
                                 .frame(width: 34, height: 34)
-                            ZStack {
-                                // The bubble reads clearly
-                                // black in the reference,
-                                // not washed grey. The
-                                // symbol itself is used
-                                // as-is, in palette mode.
-                                // v17.38 gave the quote
-                                // layer clear and the
-                                // bubble layers black,
-                                // but clear only means
-                                // that layer paints
-                                // nothing: the black
-                                // bubble underneath
-                                // still fills the quote
-                                // shapes, so on the
-                                // user's device the
-                                // bubble came out solid
-                                // black with no hollow
-                                // quotes (2026-12-22).
-                                // The same symbol is
-                                // drawn again on top
-                                // with only its quote
-                                // layer opaque, in
-                                // destinationOut, which
-                                // erases exactly the
-                                // symbol's own quote
-                                // marks out of the
-                                // bubble inside this
-                                // compositing group;
-                                // the disc outside the
-                                // group shows through
-                                // the holes. No
-                                // hand-drawn shape is
-                                // involved. Disc,
-                                // bubble and button
-                                // sizes are unchanged.
-                                Image(systemName: "quote.bubble.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(Color.clear, Color.black.opacity(0.88), Color.black.opacity(0.88))
-                                Image(systemName: "quote.bubble.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(Color.black, Color.clear, Color.clear)
-                                    .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
+                            Image(systemName: "quote.bubble")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(Color.black.opacity(0.88))
                         }
                     } else {
                         Image(systemName: "quote.bubble")
