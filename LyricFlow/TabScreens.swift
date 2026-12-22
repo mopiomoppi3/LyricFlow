@@ -2874,7 +2874,7 @@ struct SearchView: View {
                 searchFieldRow
                 if searching {
                     Picker("", selection: $segment) {
-                        Text("Apple Music").tag(0)
+                        Text("LyricFlow").tag(0)
                         Text("ライブラリ").tag(1)
                     }
                     .pickerStyle(.segmented)

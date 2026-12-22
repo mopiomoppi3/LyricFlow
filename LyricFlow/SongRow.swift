@@ -121,25 +121,25 @@ struct SongRow: View {
         // Star spacing: 4pt from the screen edge
         // to the star's left edge and about 4pt
         // from its right edge to the artwork. The
-        // star is the playlist page's size (the
-        // user's request, 2026-12-21: the top
-        // songs' and search results' favourite
-        // marks at the playlist page's size) --
-        // the right-edge star button there has no
-        // explicit font, so it draws at the body
-        // size, 17pt. The search list is inset
-        // 16pt, so the row content takes 9pt of
-        // leading padding (artwork at 25pt, the
-        // roughly 17pt-wide star spanning about
-        // 4...21pt) instead of an offset, which
+        // search star went back to the small 10pt
+        // marker (the user's report, 2026-12-22:
+        // on the search screen alone the favourite
+        // mark is clearly too big -- v17.40 had
+        // raised it to the playlist page's 17pt
+        // along with the top songs', which keep
+        // that size). The search list is inset
+        // 16pt, so the row content takes 2pt of
+        // leading padding (artwork at 18pt, the
+        // roughly 10pt-wide star spanning about
+        // 4...14pt) instead of an offset, which
         // would push the ellipsis off the edge.
-        .padding(.leading, isSearchResult ? 9 : 0)
+        .padding(.leading, isSearchResult ? 2 : 0)
         .overlay(alignment: .leading) {
             if isSearchResult, library.isFavorite(track) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 17))
+                    .font(.system(size: 10))
                     .foregroundStyle(.primary)
-                    .offset(x: -21)
+                    .offset(x: -14)
             }
         }
         .contentShape(Rectangle())
