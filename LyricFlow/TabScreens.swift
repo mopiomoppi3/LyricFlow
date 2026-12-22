@@ -4667,15 +4667,24 @@ struct AlbumPageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            // The top buttons sit on pale glass, and
+            // the system back chevron on that glass is
+            // black (the report: the top buttons'
+            // colours are not unified -- back black,
+            // share and ellipsis white). The artist
+            // page's top cluster is black for the same
+            // reason, so these match it instead of
+            // taking the page's white text colour.
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
+                        .foregroundStyle(.black)
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(primaryText)
+                        .foregroundStyle(.black)
                 }
                 Menu {
                     if let page, !page.tracks.isEmpty {
@@ -4697,7 +4706,7 @@ struct AlbumPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(primaryText)
+                        .foregroundStyle(.black)
                 }
             }
         }

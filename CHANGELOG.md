@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.47
+
+- The album page's top buttons are one colour now (the user's report with a screenshot of the POPS album page: why are the top buttons' colours not unified). The system back chevron sits on pale glass and renders black, while the share and ellipsis icons were forced to the page's white text colour, so the cluster read black on the left and white on the right. Share, ellipsis and the done button are black now, matching the back chevron and the artist page's top cluster, which was already black on the same glass. The buttons' background, size, placement and behaviour are unchanged, and the page's text colours are untouched.
+- アルバムページの上部ボタンの色が揃った（ユーザーの報告と「POPS」アルバムページのスクリーンショット: なんで上のボタンの色統一できてないの）。システムの戻るボタンは薄いガラスの上に乗って黒く表示されるのに、共有と三点リーダーのアイコンだけページの白い文字色に固定されていたため、左が黒・右が白になっていた。共有・三点リーダー・完了ボタンは黒になり、戻るボタンと、同じガラスの上で既に黒だったアーティストページの上部ボタン群に揃った。ボタンの背景・大きさ・配置・動作は変えておらず、ページの文字色もそのままである。
+
 ## v17.46
 
 - The left-margin favourite star is the album page's small star on every screen now (the user's reports: on the search screen alone the favourite mark is clearly too big, unify it with the other screens; the artist page's is too big as well; make it exactly the album page's). Search and the artist page's top songs had been raised to the playlist page's 17pt in v17.40, while the album page kept its small 8pt marker; search, top songs and album now all draw that 8pt star, about 4pt from the screen edge and about 4pt from the artwork or track number. The album page itself is unchanged, the playlist page's right-edge star button is a different thing and keeps its size, and everything else about the rows is unchanged.
