@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.50
+
+- The interlude dots no longer stop partway through their normal pulse (the user's report: the dots sometimes stop in the middle). The Core Animation pulse begins in the past by the elapsed part of the current cycle so it starts at the right phase, but its repeat count only covered the time remaining until the finale, so the animation ended that elapsed part early and the dots froze at whatever size they had reached until the finale took over. The repeat count now includes the elapsed part of the cycle, so the pulse runs exactly to the finale boundary. The finale's shape, spacing and timing, the middle dot's fixed centre, when the dots vanish and when the lyric arrives are all unchanged.
+- 間奏ドットが通常の収縮の途中で止まらなくなった（ユーザーの報告: なんか途中3点ドットが止まることがある）。Core Animationの収縮は、正しい位相から始めるために現在の周期の経過分だけ開始時刻を過去にずらしていたが、繰り返し回数が最後の大きな収縮までの残り時間分しかなかったため、その経過分だけ早くアニメーションが終わり、ドットがその大きさのまま止まっていた。繰り返し回数に周期の経過分も含めるようにしたので、収縮は最後の大きな収縮の境界までちょうど続く。最後の大きな収縮の形・間隔・タイミング、真ん中のドットの位置固定、ドットが消えるタイミング、歌詞が来るタイミングは変えていない。
+
 ## v17.49
 
 - The active lyrics icon's bubble is hollow now (the user's correction with a screenshot of the v17.48 icon: the inside is filled black). v17.48 knocked the quote marks out of a solid black bubble, leaving pale quotes on black; what was wanted is the bubble itself hollow -- outline only, the pale disc showing inside it -- with the quote marks black. The active state now draws the plain quote.bubble symbol as-is in black over the pale disc, so nothing is painted inside the bubble and the symbol's own quotes read black. No hand-drawn shape is involved, and the disc (34pt), glyph (20pt), button frame (44pt), off state and instant swap are unchanged.

@@ -3312,7 +3312,18 @@ private final class PulseDotsUIView: UIView {
         // at the right phase on its first frame.
         let cyclePhase = phase.truncatingRemainder(dividingBy: pulseCycle)
         let begin = mediaNow - cyclePhase
-        let repeats = Float(remaining / pulseCycle)
+        // The repeat count must cover the part of
+        // the cycle already elapsed as well as the
+        // time left: the animation begins
+        // cyclePhase in the past, so counting only
+        // the remaining time ended it cyclePhase
+        // before the finale and the dots froze
+        // mid-pulse (the report: the dots sometimes
+        // stop partway). With the elapsed part
+        // included, the animation runs exactly to
+        // the finale boundary, where the pulse is
+        // back at rest.
+        let repeats = Float((remaining + cyclePhase) / pulseCycle)
         for (i, dot) in dots.enumerated() {
             let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
             scaleAnim.values = scaleValues
