@@ -423,9 +423,13 @@ enum SingShared {
     private static var _tapGeneration = -1
     private static var _tapCandidate: TapMode = .none
     private static var _tapCandidateCount = 0
+    private static var _tapAlignOffsetMs: Double? = nil
+    private static var _tapStemTrust: Double = 1
     static func recordTap(mode: TapMode, positionSeconds: Double,
                           stemRMS: Double, level: Float,
-                          generation: Int = -1) {
+                          generation: Int = -1,
+                          alignOffsetMs: Double? = nil,
+                          stemTrust: Double = 1) {
         lock.lock()
         // A stale tap from the previous item must not
         // overwrite the current item's diagnostics.
@@ -458,11 +462,15 @@ enum SingShared {
         _tapPositionSeconds = positionSeconds
         _tapStemRMS = stemRMS
         _tapLevel = level
+        _tapAlignOffsetMs = alignOffsetMs
+        _tapStemTrust = stemTrust
         lock.unlock()
     }
     static var tapDiagnostic: (mode: TapMode, ageSeconds: Double,
                                positionSeconds: Double,
-                               stemRMS: Double, level: Float) {
+                               stemRMS: Double, level: Float,
+                               alignOffsetMs: Double?,
+                               stemTrust: Double) {
         lock.lock(); defer { lock.unlock() }
         // Diagnostics from a previous item generation
         // read as stale, never as current AI activity.
@@ -470,7 +478,8 @@ enum SingShared {
         return (stale ? .none : _tapMode,
                 stale ? .infinity
                     : Date().timeIntervalSince1970 - _tapUpdatedAt,
-                _tapPositionSeconds, _tapStemRMS, _tapLevel)
+                _tapPositionSeconds, _tapStemRMS, _tapLevel,
+                stale ? nil : _tapAlignOffsetMs, _tapStemTrust)
     }
     static var stem: VocalStemBuffer? {
         get { lock.lock(); defer { lock.unlock() }; return _stem }
@@ -818,7 +827,7 @@ final class SingController: ObservableObject {
             let tap = SingShared.tapDiagnostic
             return tap.mode == .mixed
                 ? "分離の境界です。分離済みの部分はAI、まだの部分だけ簡易モードで下げています（同じ所に両方は重ねていません）。"
-                : "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))）。"
+                : "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))、位置合わせ \(tap.alignOffsetMs.map { String(format: "%+.0fms", $0) } ?? "未確定")、信頼度 \(String(format: "%.2f", tap.stemTrust))）。"
         }
         switch status {
         case .ready:
@@ -827,7 +836,7 @@ final class SingController: ObservableObject {
             }
             let tap = SingShared.tapDiagnostic
             if tap.ageSeconds < 2, tap.mode == .ai {
-                return "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))）。"
+                return "\(selectedModel.title)で分離したボーカルを実際に引いています（ステム音量 \(String(format: "%.3f", tap.stemRMS))、位置合わせ \(tap.alignOffsetMs.map { String(format: "%+.0fms", $0) } ?? "未確定")、信頼度 \(String(format: "%.2f", tap.stemTrust))）。"
             }
             if tap.ageSeconds < 2, tap.mode == .mixed {
                 return "分離の境界です。分離済みの部分はAI、まだの部分だけ簡易モードで下げています（同じ所に両方は重ねていません）。"
@@ -1324,9 +1333,16 @@ enum SingEngine {
         // ±1024 also cuts the search cost 8x: the old
         // 8193 lags x 32768 samples x 2 dot products
         // (~0.5 GMAC) ran right at switch-on and starved
-        // the audio thread into crackle.
+        // the audio thread into crackle. Narrowed to
+        // ±256 (2026-12-22): the stem is derived from
+        // this very decode, so the true lag is ~0
+        // (offline ONNX check: best lag exactly 0), and
+        // a wider window only invites pitch-period
+        // aliases that bake a shifted stem into the
+        // cache. Playback-timeline offset is the tap's
+        // alignment search, not this one's.
         let segmentLength = 16384
-        let maxLag = 1024
+        let maxLag = 256
         // Pick the loudest stem segment in the chunk so
         // an instrumental intro does not calibrate on
         // silence.
@@ -1888,7 +1904,7 @@ enum SingEngine {
         // guessed on an instrumental chunk, which made
         // that song permanently ineffective.
         let suffix = model == .mdx9482 ? "" : "-" + model.rawValue
-        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem8")
+        return stemCacheDirectory.appendingPathComponent(String(safe) + suffix + ".stem9")
     }
 
     private static func loadCachedStem(model: SingModel, videoId: String, fileURL: URL)
@@ -1972,13 +1988,15 @@ enum SingEngine {
         // with gains up to 4x, which layered a smeared
         // vocal over the original (2026-12-18); stem7
         // KARA_2 caches hold stems made by feeding the
-        // full mix to a vocal-stem model (2026-12-21).
-        for file in files where ["stem2", "stem3", "stem4", "stem5", "stem6", "stem7"]
+        // full mix to a vocal-stem model (2026-12-21);
+        // stem8 caches may hold a calibration lag
+        // picked as a pitch alias (2026-12-22).
+        for file in files where ["stem2", "stem3", "stem4", "stem5", "stem6", "stem7", "stem8"]
             .contains(file.pathExtension) {
             try? fm.removeItem(at: file)
         }
         var entries: [(url: URL, size: Int, date: Date)] = files
-            .filter { !["stem2", "stem3", "stem4", "stem5", "stem6", "stem7"].contains($0.pathExtension) }
+            .filter { !["stem2", "stem3", "stem4", "stem5", "stem6", "stem7", "stem8"].contains($0.pathExtension) }
             .compactMap { url in
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
@@ -2056,9 +2074,20 @@ final class ChunkSeparator {
             let vocal = try stage1.separate(mix: mix, start: start)
             // Stage 2: KARA_2 predicts the backing
             // vocals from the vocal stem; the lead to
-            // subtract is what remains.
-            let backing = try separateSamples(
-                left: vocal.left, right: vocal.right)
+            // subtract is what remains. The host
+            // contract peak-normalises the vocal stem
+            // before the STFT and scales the output
+            // back by the same peak.
+            var peak: Float = 0
+            for i in 0..<vocal.left.count {
+                peak = max(peak, abs(vocal.left[i]), abs(vocal.right[i]))
+            }
+            let norm = peak > 0.01 ? peak : 1
+            let backingRaw = try separateSamples(
+                left: vocal.left.map { $0 / norm },
+                right: vocal.right.map { $0 / norm })
+            let backing = (left: backingRaw.left.map { $0 * norm },
+                           right: backingRaw.right.map { $0 * norm })
             var leadL = [Float](repeating: 0, count: vocal.left.count)
             var leadR = [Float](repeating: 0, count: vocal.right.count)
             for i in 0..<leadL.count {

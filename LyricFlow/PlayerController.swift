@@ -123,6 +123,11 @@ final class AudioLevelBox {
     /// the new item's tap used to share one state.
     var fallbackMidLowpass: Double = 0
     var fallbackSideLowpass: Double = 0
+    /// Same lowpass pair for the AI-subtracted signal,
+    /// used to mop up residual centre vocal the stem
+    /// subtraction leaves behind.
+    var aiMidLowpass: Double = 0
+    var aiSideLowpass: Double = 0
     /// Reusable stem-read scratch (grown once, then
     /// allocation-free per buffer).
     var stemScratchL: [Float] = []
@@ -152,7 +157,7 @@ final class AudioLevelBox {
     /// so reading the stem at the tap time could be
     /// tens of ms off — subtraction then cancels
     /// nothing and layers a delayed vocal. The tap
-    /// searches +-50 ms for the offset that actually
+    /// searches +-200 ms for the offset that actually
     /// correlates and locks it for the item.
     var singStemOffsetFrames: Int = 0
     var singAlignLocked = false
@@ -1045,6 +1050,8 @@ final class PlayerController: ObservableObject {
                 box.singAIBlend = 0
                 box.fallbackMidLowpass = 0
                 box.fallbackSideLowpass = 0
+                box.aiMidLowpass = 0
+                box.aiSideLowpass = 0
                 box.lastTapMode = .none
                 box.buffersSinceTapRecord = 0
                 box.singStemTrust = 1
@@ -1154,14 +1161,22 @@ final class PlayerController: ObservableObject {
                                 // ms; calibration only aligns
                                 // stem to decoded mix).
                                 // Coarse-to-fine correlation
-                                // over +-50 ms, at most every
-                                // 32 buffers until locked.
+                                // over +-200 ms, at most every
+                                // 32 buffers until locked. The
+                                // old +-50 ms window was barely
+                                // wider than AAC priming alone
+                                // (~48 ms at 44.1 kHz), so the
+                                // true offset could sit outside
+                                // it and the search locked onto
+                                // a pitch-period alias instead
+                                // (2026-12-22 recording: Sing on,
+                                // vocal still fully present).
                                 if !box.singAlignLocked {
                                     if box.singAlignCooldown > 0 {
                                         box.singAlignCooldown -= 1
                                     } else if Double(singLevel) < 0.5 {
                                         box.singAlignCooldown = 32
-                                        let margin = Int(0.05 * box.sampleRate)
+                                        let margin = Int(0.20 * box.sampleRate)
                                         let searchCount = frameCount + margin * 2
                                         if box.stemSearchL.count < searchCount {
                                             box.stemSearchL = [Float](repeating: 0, count: searchCount)
@@ -1219,11 +1234,11 @@ final class PlayerController: ObservableObject {
                                                 while shift <= margin {
                                                     let c = corrAt(shift)
                                                     if c > bestCorr { bestCorr = c; bestShift = shift }
-                                                    shift += 32
+                                                    shift += 64
                                                 }
                                                 if bestCorr > 0 {
-                                                    let lo = max(-margin, bestShift - 32)
-                                                    let hi = min(margin, bestShift + 32)
+                                                    let lo = max(-margin, bestShift - 64)
+                                                    let hi = min(margin, bestShift + 64)
                                                     for cand in lo...hi {
                                                         let c = corrAt(cand)
                                                         if c > bestCorr { bestCorr = c; bestShift = cand }
@@ -1238,9 +1253,9 @@ final class PlayerController: ObservableObject {
                                                 // a delayed vocal (the weird,
                                                 // overlapping sound reported
                                                 // 2026-12-20).
-                                                if bestCorr > 0.18 {
+                                                if bestCorr > 0.30 {
                                                     var resE = 0.0, baseE = 0.0, covN = 0
-                                                    let g = Double(snapshot.gain)
+                                                    let g = min(max(Double(snapshot.gain), 0.5), 1.3)
                                                     for i in 0..<seg {
                                                         let idx = i + margin + bestShift
                                                         guard idx >= 0, idx < searchCount,
@@ -1253,7 +1268,7 @@ final class PlayerController: ObservableObject {
                                                         resE += aL * aL + aR * aR
                                                         covN += 1
                                                     }
-                                                    if covN > seg / 2, baseE > 0, resE < baseE * 0.98 {
+                                                    if covN > seg / 2, baseE > 0, resE < baseE * 0.90 {
                                                         box.singStemOffsetFrames = bestShift
                                                         box.singAlignLocked = true
                                                         box.singStemTrust = 1
@@ -1307,7 +1322,7 @@ final class PlayerController: ObservableObject {
                         if let stemRMS, targetLevel < 0.5 {
                             var origE = 0.0, aiE = 0.0, stemE = 0.0, cov = 0
                             let remove0 = (1 - targetLevel)
-                                * Double(snapshot.gain)
+                                * min(max(Double(snapshot.gain), 0.5), 1.3)
                             for i in 0..<frameCount where box.stemCovered[i] {
                                 let li = i * frameStride
                                 let oL = Double(l[li]), oR = Double(r[li])
@@ -1415,9 +1430,39 @@ final class PlayerController: ObservableObject {
                             // crossfaded in the stem write.
                             let stemL = Double(box.stemScratchL[i])
                             let stemR = Double(box.stemScratchR[i])
-                            let remove = (1 - level) * min(max(Double(snapshot.gain), 0.5), 1.05)
-                            let aiL = originalL - remove * stemL
-                            let aiR = originalR - remove * stemR
+                            let remove = (1 - level) * min(max(Double(snapshot.gain), 0.5), 1.3)
+                            let rawAiL = originalL - remove * stemL
+                            let rawAiR = originalR - remove * stemR
+                            // Mop up what subtraction leaves:
+                            // a lightweight stem correlates
+                            // only ~0.6 with the mix, so the
+                            // lead's centre energy survives
+                            // at a clearly audible level
+                            // (measured offline against the
+                            // 2026-12-22 recording: residual
+                            // energy ~65% of the mix, vocal
+                            // still plainly present). The AI
+                            // result therefore also gets a
+                            // centre-vocal-band attenuation,
+                            // scaled by how far the level is
+                            // lowered: mid band to 35% and
+                            // side band to 60% at level 0,
+                            // untouched at level 1. Bass
+                            // below the lowpass is preserved.
+                            let aiMid = (rawAiL + rawAiR) / 2
+                            let aiSide = (rawAiL - rawAiR) / 2
+                            box.aiMidLowpass += alpha
+                                * (aiMid - box.aiMidLowpass)
+                            box.aiSideLowpass += alpha
+                                * (aiSide - box.aiSideLowpass)
+                            let mopMid = 1 - 0.65 * (1 - level)
+                            let mopSide = 1 - 0.4 * (1 - level)
+                            let newAiMid = box.aiMidLowpass
+                                + mopMid * (aiMid - box.aiMidLowpass)
+                            let newAiSide = box.aiSideLowpass
+                                + mopSide * (aiSide - box.aiSideLowpass)
+                            let aiL = newAiMid + newAiSide
+                            let aiR = newAiMid - newAiSide
                             let blend = box.singAIBlend
                             l[li] = Float(simpleL + blend * (aiL - simpleL))
                             r[li] = Float(simpleR + blend * (aiR - simpleR))
@@ -1453,7 +1498,11 @@ final class PlayerController: ObservableObject {
                                     ? timeRange.start.seconds : 0,
                                 stemRMS: stemRMS ?? 0,
                                 level: singLevel,
-                                generation: box.generation)
+                                generation: box.generation,
+                                alignOffsetMs: box.singAlignLocked
+                                    ? Double(box.singStemOffsetFrames)
+                                        / box.sampleRate * 1000 : nil,
+                                stemTrust: box.singStemTrust)
                         }
                     }
                 }
