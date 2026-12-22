@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.46
+
+- The left-margin favourite star is the album page's small star on every screen now (the user's reports: on the search screen alone the favourite mark is clearly too big, unify it with the other screens; the artist page's is too big as well; make it exactly the album page's). Search and the artist page's top songs had been raised to the playlist page's 17pt in v17.40, while the album page kept its small 8pt marker; search, top songs and album now all draw that 8pt star, about 4pt from the screen edge and about 4pt from the artwork or track number. The album page itself is unchanged, the playlist page's right-edge star button is a different thing and keeps its size, and everything else about the rows is unchanged.
+- 左余白のお気に入りの星が、全画面でアルバムページの小さい星と同じになった（ユーザーの報告: 検索画面だけ明らかにお気に入りマークデカすぎ、他の画面と統一してってば、アーティストページもデカすぎ、アルバムページと同じにしてってば）。検索とアーティストページのトップソングはv17.40でプレイリストページの17ptに上げられ、アルバムページだけ小さい8ptのマーカーのままだった。今は検索・トップソング・アルバムの3画面ともその8ptの星で、画面端から約4pt、ジャケットや曲番号まで約4ptになる。アルバムページ自体は変えておらず、プレイリストページ右端の星ボタンは別物なので大きさはそのままで、行の他の部分も変えていない。
+
 ## v17.45
 
 - The search tab's segmented control says LyricFlow now, not Apple Music (the user's request, with a screenshot of the Apple Music / ライブラリ segments: make this LyricFlow, not Apple Music). Only the segment label changed; the switching behaviour, layout and size are exactly as before, and every other Apple Music mention in the app (credits, explanations) is untouched. The search results' favourite star is back to the small 10pt marker too (the user's report: on the search screen alone the favourite mark is clearly too big). v17.40 had raised it to the playlist page's 17pt along with the artist page's top songs; the top songs and the playlist page keep that size, and the search row's leading padding is back to 2pt so the star keeps about 4pt from the screen edge and about 4pt to the artwork.

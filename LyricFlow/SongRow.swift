@@ -121,25 +121,29 @@ struct SongRow: View {
         // Star spacing: 4pt from the screen edge
         // to the star's left edge and about 4pt
         // from its right edge to the artwork. The
-        // search star went back to the small 10pt
-        // marker (the user's report, 2026-12-22:
-        // on the search screen alone the favourite
-        // mark is clearly too big -- v17.40 had
-        // raised it to the playlist page's 17pt
-        // along with the top songs', which keep
-        // that size). The search list is inset
-        // 16pt, so the row content takes 2pt of
-        // leading padding (artwork at 18pt, the
-        // roughly 10pt-wide star spanning about
-        // 4...14pt) instead of an offset, which
-        // would push the ellipsis off the edge.
-        .padding(.leading, isSearchResult ? 2 : 0)
+        // left-margin star is the same small 8pt
+        // marker on every screen -- search, the
+        // artist page's top songs and the album
+        // page (the user's reports, 2026-12-22:
+        // the search screen's favourite mark is
+        // clearly too big, unify it with the
+        // other screens; the artist page's is
+        // too big as well. v17.40 had raised
+        // search and top songs to the playlist
+        // page's 17pt; that right-edge star
+        // button is a different thing and keeps
+        // its size). The search list is inset
+        // 16pt, so the artwork sits at 16pt and
+        // the 8pt star spans about 4...12pt,
+        // placed by offset so the ellipsis
+        // stays on the edge.
+        .padding(.leading, 0)
         .overlay(alignment: .leading) {
             if isSearchResult, library.isFavorite(track) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: 8))
                     .foregroundStyle(.primary)
-                    .offset(x: -14)
+                    .offset(x: -12)
             }
         }
         .contentShape(Rectangle())

@@ -4004,28 +4004,31 @@ struct ArtistPageView: View {
                     .contentShape(Rectangle())
             }
         }
-        // Star spacing matches the search page:
-        // 4pt from the screen edge to the star
-        // and about 4pt from the star to the
-        // artwork, at the playlist page's star
-        // size (the user's request, 2026-12-21:
-        // the top songs' and search results'
-        // favourite marks at the playlist page's
-        // size -- the body-size 17pt of its
-        // right-edge star button). This page is
-        // inset 20pt, so the row content takes
-        // 5pt of leading padding (artwork at
-        // 25pt, the roughly 17pt-wide star
-        // spanning about 4...21pt) instead of an
-        // offset, which would push the ellipsis
-        // off the edge.
-        .padding(.leading, 5)
+        // Star spacing matches the search and
+        // album pages: 4pt from the screen edge
+        // to the star and about 4pt from the
+        // star to the artwork, at the album
+        // page's small 8pt size on every screen
+        // (the user's reports, 2026-12-22: unify
+        // with the other screens, the artist
+        // page's is too big as well, make it
+        // exactly the album page's. v17.40 had
+        // raised this and search to the
+        // playlist page's 17pt; that right-edge
+        // star button keeps its size). This
+        // page is inset 20pt, so the row
+        // content shifts 4pt left (artwork at
+        // 16pt, the 8pt star spanning about
+        // 4...12pt) instead of an offset alone,
+        // which would push the ellipsis off
+        // the edge.
+        .padding(.leading, -4)
         .overlay(alignment: .leading) {
             if library.isFavorite(track) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 17))
+                    .font(.system(size: 8))
                     .foregroundStyle(.white)
-                    .offset(x: -21)
+                    .offset(x: -12)
             }
         }
         .contentShape(Rectangle())
