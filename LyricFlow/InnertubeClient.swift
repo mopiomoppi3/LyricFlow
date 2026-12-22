@@ -1249,9 +1249,10 @@ final class InnertubeClient {
     /// applies the signed-in account's auth, so on a
     /// signed-in device this returns the same
     /// sections and cards as the official tab.
-    /// Sections keep server order with Your Mixes
-    /// moved first; nothing is substituted when the
-    /// account gets no personal mixes back.
+    /// Cards are classified by kind (Your Mixes,
+    /// discovery/new-release, mood/scene, genre,
+    /// other) in that order; nothing is substituted
+    /// when the account gets no personal mixes back.
     func radioMixSections() async throws -> [(String, [ReleaseItem])] {
         // The page needs its params: browseId alone
         // answers HTTP 401 even signed in (the
@@ -1299,11 +1300,95 @@ final class InnertubeClient {
         }
         // The signed-in page is one untitled grid
         // of cards (My Mixes, the mood/category
-        // mixes, recaps), not titled carousels:
-        // grouping is by card title, Your Mixes
-        // first, then each category mix family in
-        // server order. Liked Music is an auto
-        // playlist, not a mix, and stays out.
+        // mixes, recaps), not titled carousels.
+        // The cards are classified by kind (the
+        // user's request, 2026-12-22: workout
+        // mixes and the like were mixed into
+        // Your Mixes, so sort them into groups):
+        // Your Mixes proper first, then discovery
+        // and new-release mixes, mood/scene mixes
+        // and genre mixes, with anything the
+        // title rules miss kept under その他
+        // rather than dropped. Liked Music is an
+        // auto playlist, not a mix, and stays out.
+        func classified(_ items: [ReleaseItem]) -> [(String, [ReleaseItem])] {
+            // Heading, title keywords. Japanese and
+            // English spellings both, matched
+            // case-insensitively; the first group
+            // whose keyword appears in the title
+            // wins, so マイ ミックス stays Your
+            // Mixes while マイ ワークアウト ミックス
+            // (no マイ ミックス adjacency) lands in
+            // the scene group.
+            let groups: [(String, [String])] = [
+                ("Your Mixes", ["マイ ミックス", "マイミックス", "my mix",
+                                "スーパーミックス", "スーパー ミックス",
+                                "supermix", "super mix"]),
+                ("発見・新着ミックス", ["ディスカバー", "discover", "新着",
+                                        "ニューリリース", "new release",
+                                        "おすすめ"]),
+                ("気分・シーンのミックス", ["ワークアウト", "workout",
+                                            "エネルギー", "energy",
+                                            "チル", "chill",
+                                            "フォーカス", "focus", "集中",
+                                            "パーティー", "party",
+                                            "ドライブ", "drive", "driving",
+                                            "リラックス", "relax",
+                                            "気分が上がる", "feel good", "feel-good",
+                                            "睡眠", "sleep",
+                                            "ロマンス", "romance",
+                                            "悲し", "sad",
+                                            "ハッピー", "happy",
+                                            "朝", "morning",
+                                            "夜", "night",
+                                            "勉強", "study",
+                                            "ランニング", "running",
+                                            "ヨガ", "yoga",
+                                            "瞑想", "meditation",
+                                            "カフェ", "cafe", "café",
+                                            "雨", "rainy",
+                                            "夏", "summer",
+                                            "冬", "winter",
+                                            "春", "spring",
+                                            "秋", "autumn",
+                                            "クリスマス", "christmas",
+                                            "ホリデー", "holiday",
+                                            "通勤", "commute",
+                                            "仕事", "work"]),
+                ("ジャンルミックス", ["j-pop", "k-pop", "ポップ",
+                                      "ロック", "rock",
+                                      "ジャズ", "jazz",
+                                      "クラシック", "classical",
+                                      "ヒップホップ", "hip-hop", "hip hop",
+                                      "ラップ", "rap", "r&b", "edm",
+                                      "アニメ", "anime",
+                                      "カントリー", "country",
+                                      "ブルース", "blues",
+                                      "メタル", "metal",
+                                      "パンク", "punk",
+                                      "インディー", "indie",
+                                      "フォーク", "folk",
+                                      "レゲエ", "reggae",
+                                      "ラテン", "latin",
+                                      "演歌", "歌謡"])
+            ]
+            var buckets: [String: [ReleaseItem]] = [:]
+            var seen = Set<String>()
+            for item in items where item.browseId != "VLLM" && !seen.contains(item.browseId) {
+                seen.insert(item.browseId)
+                let title = item.title.lowercased()
+                let heading = groups.first { group in
+                    group.1.contains { title.contains($0) }
+                }?.0 ?? "その他のミックス"
+                buckets[heading, default: []].append(item)
+            }
+            // Fixed group order, server order kept
+            // inside each group, empty groups hidden.
+            return (groups.map { $0.0 } + ["その他のミックス"]).compactMap { heading in
+                guard let groupItems = buckets[heading], !groupItems.isEmpty else { return nil }
+                return (heading, groupItems)
+            }
+        }
         var grids: [[String: Any]] = []
         collectRenderers(json, key: "gridRenderer", into: &grids)
         var gridItems: [ReleaseItem] = []
@@ -1311,27 +1396,7 @@ final class InnertubeClient {
             gridItems += items(from: grid["items"] as? [[String: Any]] ?? [])
         }
         if !gridItems.isEmpty {
-            func isYourMix(_ item: ReleaseItem) -> Bool {
-                item.title.contains("マイ ミックス") || item.title.contains("My Mix")
-                    || item.title.contains("スーパーミックス") || item.title.contains("Supermix")
-            }
-            var grouped: [(String, [ReleaseItem])] = []
-            let yours = gridItems.filter(isYourMix)
-            if !yours.isEmpty { grouped.append(("Your Mixes", yours)) }
-            for item in gridItems where !isYourMix(item) && item.browseId != "VLLM" {
-                // 01/02-style variants share one
-                // section under their base title.
-                var base = item.title
-                while let last = base.last, last.isNumber || last == " " {
-                    base.removeLast()
-                }
-                if base.isEmpty { base = item.title }
-                if let index = grouped.firstIndex(where: { $0.0 == base }) {
-                    grouped[index].1.append(item)
-                } else {
-                    grouped.append((base, [item]))
-                }
-            }
+            let grouped = classified(gridItems)
             AppLog.log("ラジオ: FEmusic_mixed_for_you グリッド\(gridItems.count)件 \(grouped.count)セクション \(grouped.map { "\($0.0):\($0.1.count)" }.joined(separator: ", ")) ログイン=\(YouTubeAuth.shared.isLoggedIn)")
             return grouped
         }
@@ -1356,21 +1421,13 @@ final class InnertubeClient {
                 }
             }
         }
-        // Your Mixes on top, whatever order the page
-        // returns: the section whose title says so, or
-        // the one holding the マイ ミックス cards.
-        if let index = sections.firstIndex(where: { section in
-            section.0.contains("Your Mix") || section.0.contains("マイ ミックス")
-                || section.1.contains { $0.title.contains("マイ ミックス") || $0.title.contains("My Mix") }
-        }), index != 0 {
-            let yourMixes = sections.remove(at: index)
-            sections.insert(("Your Mixes", yourMixes.1), at: 0)
-        } else if let first = sections.first,
-                  first.1.contains(where: { $0.title.contains("マイ ミックス") || $0.title.contains("My Mix") }) {
-            sections[0] = ("Your Mixes", first.1)
-        }
-        AppLog.log("ラジオ: FEmusic_mixed_for_you グリッドなし \(sections.count)セクション \(sections.map { "\($0.0):\($0.1.count)" }.joined(separator: ", "))")
-        return sections
+        // Shelf-shaped responses go through the same
+        // classification as the grid: a single shelf
+        // holding every mix used to be renamed Your
+        // Mixes wholesale, workout mixes included.
+        let grouped = classified(sections.flatMap { $0.1 })
+        AppLog.log("ラジオ: FEmusic_mixed_for_you グリッドなし \(grouped.count)セクション \(grouped.map { "\($0.0):\($0.1.count)" }.joined(separator: ", "))")
+        return grouped
     }
 
     /// The tracks of a playlist page. Playlist rows carry
