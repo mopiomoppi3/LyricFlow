@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
@@ -144,6 +145,15 @@ struct SettingsView: View {
                     Text("システム").tag("system")
                     Text("ライト").tag("light")
                     Text("ダーク").tag("dark")
+                }
+                NavigationLink {
+                    AccountIconSettingsView()
+                } label: {
+                    HStack {
+                        Text("アカウントアイコン")
+                        Spacer()
+                        AccountIconView()
+                    }
                 }
                 NavigationLink {
                     AppIconPickerView()
@@ -547,7 +557,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.18), in: Capsule())
                     VStack(spacing: 0) {
-                        if matches("見た目 アクセントカラー 外観 アイコン 背景 自動 Lyricify ハイブリッド AMLL 鼓動 明るさ 彩度") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・背景・外観・アイコン") { settingsPage1 } }
+                        if matches("見た目 アクセントカラー 外観 アイコン アカウントアイコン プロフィール 写真 背景 自動 Lyricify ハイブリッド AMLL 鼓動 明るさ 彩度") { settingsRow(icon: "paintpalette", title: "見た目", subtitle: "アクセントカラー・背景・外観・アイコン") { settingsPage1 } }
                         if matches("歌詞 文字サイズ 太さ 提供元 翻訳") { settingsRow(icon: "text.quote", title: "歌詞", subtitle: "文字サイズ・太さ・提供元") { settingsPage2 } }
                         if matches("Sing ボーカル モデル 分離 カラオケ beta ベータ") { settingsRow(icon: "music.microphone", title: "Sing", subtitle: "モデル・分離キャッシュ・ボーカル音量", beta: true) { SingSettingsView() } }
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
@@ -1602,6 +1612,247 @@ struct AppIconPickerView: View {
                     currentName = choice.alternateName
                 }
             }
+        }
+    }
+}
+
+/// Settings for the account icon at the top right
+/// of every tab: pick a photo, crop it in a circle,
+/// or remove it to go back to the YouTube account
+/// photo / grey default (the request, 2026-12-22).
+struct AccountIconSettingsView: View {
+    @ObservedObject private var customIcon = CustomAccountIconStore.shared
+    @State private var showPicker = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var cropRequest: AccountIconCropRequest?
+    @State private var confirmRemove = false
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    AccountIconView()
+                        .scaleEffect(1.6)
+                        .frame(width: 58, height: 58)
+                    Text(customIcon.image == nil
+                         ? "写真を設定すると、各タブの右上に表示されます。"
+                         : "設定した写真が、各タブの右上に表示されています。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+                Button(customIcon.image == nil ? "写真を選ぶ" : "写真を変更する") {
+                    showPicker = true
+                }
+                if customIcon.image != nil {
+                    Button("カスタム画像を外す", role: .destructive) {
+                        confirmRemove = true
+                    }
+                }
+            } header: {
+                Text("アカウントアイコン")
+            } footer: {
+                Text("写真を選ぶと、円形の範囲に合わせて位置と大きさを調整できます。設定した写真は端末内に保存され、YouTubeのアカウント写真より優先して表示されます。外すと元のアカウント写真に戻ります。")
+            }
+        }
+        .navigationTitle("アカウントアイコン")
+        .navigationBarTitleDisplayMode(.inline)
+        // A plain button plus this modifier: a
+        // PhotosPicker view inside a Form can stop
+        // responding to taps.
+        .photosPicker(isPresented: $showPicker,
+                      selection: $pickerItem,
+                      matching: .images)
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    await MainActor.run {
+                        cropRequest = AccountIconCropRequest(image: image)
+                    }
+                }
+                await MainActor.run { pickerItem = nil }
+            }
+        }
+        .sheet(item: $cropRequest) { request in
+            AccountIconCropView(image: request.image) { cropped in
+                customIcon.set(cropped)
+            }
+        }
+        .confirmationDialog("カスタム画像を外しますか？",
+                            isPresented: $confirmRemove,
+                            titleVisibility: .visible) {
+            Button("外す", role: .destructive) {
+                customIcon.clear()
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
+    }
+}
+
+private struct AccountIconCropRequest: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+/// Circular crop editor: drag to move the photo,
+/// pinch (or the slider) to zoom. The area outside
+/// the circle is dimmed so the kept range is clear.
+/// Confirming renders a 512pt square of exactly
+/// what the circle shows.
+private struct AccountIconCropView: View {
+    let image: UIImage
+    var onDone: (UIImage) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var baseOffset: CGSize = .zero
+
+    /// The diameter of the crop circle, in points.
+    private let diameter: CGFloat = 300
+
+    /// The size the photo is drawn at before zoom:
+    /// the smallest size that covers the circle.
+    private var baseSize: CGSize {
+        let aspect = image.size.width / max(image.size.height, 1)
+        if aspect >= 1 {
+            return CGSize(width: diameter * aspect, height: diameter)
+        }
+        return CGSize(width: diameter, height: diameter / aspect)
+    }
+
+    private var drawnSize: CGSize {
+        CGSize(width: baseSize.width * scale,
+               height: baseSize.height * scale)
+    }
+
+    /// The offset clamped so the photo always covers
+    /// the whole circle: no empty edge can show.
+    private func clamped(_ value: CGSize) -> CGSize {
+        let maxX = max(0, (drawnSize.width - diameter) / 2)
+        let maxY = max(0, (drawnSize.height - diameter) / 2)
+        return CGSize(width: min(max(value.width, -maxX), maxX),
+                      height: min(max(value.height, -maxY), maxY))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("ドラッグで位置を動かし、ピンチで拡大・縮小できます。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+
+                ZStack {
+                    Image(uiImage: image)
+                        .resizable()
+                        .frame(width: drawnSize.width, height: drawnSize.height)
+                        .offset(clamped(offset))
+                    // Dim everything outside the circle.
+                    Path { path in
+                        path.addRect(CGRect(x: -diameter, y: -diameter,
+                                            width: diameter * 3,
+                                            height: diameter * 3))
+                        path.addEllipse(in: CGRect(x: 0, y: 0,
+                                                   width: diameter,
+                                                   height: diameter))
+                    }
+                    .fill(Color.black.opacity(0.55),
+                          style: FillStyle(eoFill: true))
+                    .frame(width: diameter, height: diameter)
+                    Circle()
+                        .stroke(Color.white, lineWidth: 2)
+                        .frame(width: diameter, height: diameter)
+                }
+                .frame(width: diameter, height: diameter)
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture()
+                        .onChanged { value in
+                            offset = clamped(CGSize(
+                                width: baseOffset.width + value.translation.width,
+                                height: baseOffset.height + value.translation.height))
+                        }
+                        .onEnded { _ in
+                            baseOffset = clamped(offset)
+                            offset = baseOffset
+                        }
+                )
+                .simultaneousGesture(
+                    MagnificationGesture()
+                        .onChanged { value in
+                            scale = min(max(baseScale * value, 1), 5)
+                            offset = clamped(offset)
+                        }
+                        .onEnded { _ in
+                            baseScale = scale
+                            baseOffset = clamped(offset)
+                            offset = baseOffset
+                        }
+                )
+
+                HStack(spacing: 12) {
+                    Image(systemName: "minus.magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    Slider(value: Binding(
+                        get: { Double(scale) },
+                        set: { newValue in
+                            scale = CGFloat(newValue)
+                            baseScale = scale
+                            offset = clamped(offset)
+                            baseOffset = offset
+                        }), in: 1...5)
+                    Image(systemName: "plus.magnifyingglass")
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 32)
+
+                Spacer()
+            }
+            .padding(.top, 24)
+            .navigationTitle("アイコンの位置を調整")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") {
+                        onDone(renderCropped())
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    /// Renders exactly what the circle shows into a
+    /// 512x512 square: the drawn photo scaled by
+    /// 512/diameter, centred with the same offset.
+    private func renderCropped() -> UIImage {
+        let side: CGFloat = 512
+        let factor = side / diameter
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: side, height: side), format: format)
+        let kept = clamped(offset)
+        return renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            let rect = CGRect(
+                x: side / 2 - drawnSize.width * factor / 2 + kept.width * factor,
+                y: side / 2 - drawnSize.height * factor / 2 + kept.height * factor,
+                width: drawnSize.width * factor,
+                height: drawnSize.height * factor)
+            image.draw(in: rect)
         }
     }
 }

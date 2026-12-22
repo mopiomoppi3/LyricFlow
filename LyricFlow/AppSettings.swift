@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 import Network
 
@@ -241,6 +242,59 @@ final class LyricsPrefsStore: ObservableObject {
     }
 }
 
+
+/// The user's own photo for the account icon at
+/// the top right of every tab (the request,
+/// 2026-12-22). The cropped square image lives in
+/// Application Support so it survives updates and
+/// relaunches; while one is set it wins over the
+/// YouTube account photo and the grey default.
+final class CustomAccountIconStore: ObservableObject {
+    static let shared = CustomAccountIconStore()
+
+    @Published private(set) var image: UIImage?
+
+    private static var fileURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory,
+                                 in: .userDomainMask).first?
+            .appendingPathComponent("LyricFlow", isDirectory: true)
+            .appendingPathComponent("custom-account-icon.jpg")
+    }
+
+    private init() {
+        if let url = Self.fileURL,
+           let data = try? Data(contentsOf: url) {
+            image = UIImage(data: data)
+        }
+    }
+
+    var jpegData: Data? {
+        image?.jpegData(compressionQuality: 0.9)
+    }
+
+    func set(_ newImage: UIImage) {
+        image = newImage
+        guard let url = Self.fileURL,
+              let data = newImage.jpegData(compressionQuality: 0.9) else { return }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    func setFromBackupData(_ data: Data) {
+        guard let decoded = UIImage(data: data) else { return }
+        set(decoded)
+    }
+
+    func clear() {
+        image = nil
+        if let url = Self.fileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
 // MARK: - Data backup (migration)
 
 /// The library portion of a backup file.
@@ -297,6 +351,11 @@ struct LyricFlowBackup: Codable {
     var youTubeCookies: [String: String]?
     var youTubeAccountName: String?
     var youTubeAvatarURL: String?
+    /// The custom account-icon photo (JPEG, base64).
+    /// Optional so backups written before it existed
+    /// still import; a backup without one leaves the
+    /// current photo untouched.
+    var customAccountIconJPEGBase64: String?
 }
 
 enum BackupManager {
@@ -333,7 +392,9 @@ enum BackupManager {
             youTubeCookies: YouTubeAuth.shared.cookiesForBackup.isEmpty
                 ? nil : YouTubeAuth.shared.cookiesForBackup,
             youTubeAccountName: YouTubeAuth.shared.accountName,
-            youTubeAvatarURL: YouTubeAuth.shared.avatarURL?.absoluteString
+            youTubeAvatarURL: YouTubeAuth.shared.avatarURL?.absoluteString,
+            customAccountIconJPEGBase64:
+                CustomAccountIconStore.shared.jpegData?.base64EncodedString()
         )
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -390,6 +451,10 @@ enum BackupManager {
         }
         if let custom = backup.customLyrics {
             CustomLyricsStore.shared.applyBackup(custom)
+        }
+        if let encoded = backup.customAccountIconJPEGBase64,
+           let data = Data(base64Encoded: encoded) {
+            CustomAccountIconStore.shared.setFromBackupData(data)
         }
         if let cookies = backup.youTubeCookies, !cookies.isEmpty {
             YouTubeAuth.shared.save(cookies: cookies)

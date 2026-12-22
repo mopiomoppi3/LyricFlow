@@ -28,10 +28,15 @@ extension View {
 
 struct AccountIconView: View {
     @ObservedObject private var youTubeAuth = YouTubeAuth.shared
+    @ObservedObject private var customIcon = CustomAccountIconStore.shared
 
     var body: some View {
         Group {
-            if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
+            if let custom = customIcon.image {
+                Image(uiImage: custom)
+                    .resizable()
+                    .scaledToFill()
+            } else if youTubeAuth.isLoggedIn, let url = youTubeAuth.avatarURL {
                 ArtworkImage(url: url) {
                         defaultIcon
                 }
