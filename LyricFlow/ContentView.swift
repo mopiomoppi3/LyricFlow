@@ -244,6 +244,11 @@ struct ContentView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     @AppStorage("separateSearchTab") private var separateSearchTab = true
+    @AppStorage("unifySearchTabWhenExpanded") private var unifySearchTabWhenExpanded = true
+    /// Whether the bottom accessory is merged into
+    /// the minimized tab bar row right now, as
+    /// reported by the accessory itself.
+    @State private var accessoryInline = false
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
@@ -363,8 +368,16 @@ struct ContentView: View {
 
             // The search role: when the tab bar
             // minimizes on scroll-down, this tab becomes
-            // the separate round search button.
-            if separateSearchTab {
+            // the separate round search button. With
+            // "unify when expanded" on (the request:
+            // compact keeps this shape, but in the
+            // normal state the search tab need not be
+            // separate), the role is only given while
+            // the accessory reports the minimized
+            // inline placement, so the expanded bar
+            // keeps search inside it as an ordinary
+            // tab and the compact row is unchanged.
+            if separateSearchTab && (!unifySearchTabWhenExpanded || accessoryInline) {
                 Tab(value: AppTab.search, role: .search) {
                     NavigationStack {
                         SearchView().routedDestinations(tab: .search, router: router)
@@ -384,7 +397,11 @@ struct ContentView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
-            MiniPlayerAccessory()
+            MiniPlayerAccessory { inline in
+                if accessoryInline != inline {
+                    DispatchQueue.main.async { accessoryInline = inline }
+                }
+            }
         }
     }
 
@@ -579,6 +596,10 @@ struct ContentView: View {
 @available(iOS 26.0, *)
 @available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
+    /// Reports the inline (minimized) placement so
+    /// the tab bar can give the search tab its
+    /// separate role only in the compact row.
+    var onInlineChange: (Bool) -> Void = { _ in }
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.colorScheme) private var colorScheme
@@ -590,6 +611,13 @@ struct MiniPlayerAccessory: View {
     private var isInline: Bool { placement == .inline }
 
     var body: some View {
+        content
+            .onAppear { onInlineChange(isInline) }
+            .onChange(of: placement) { _, _ in onInlineChange(isInline) }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if player.currentTrack == nil {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 7)
@@ -660,10 +688,23 @@ struct MiniPlayerAccessory: View {
                     }
                     .frame(height: 19)
                     if !track.artist.isEmpty {
-                        Text(track.displayArtist)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        // The artist scrolls the same
+                        // way as the title when it does
+                        // not fit, instead of truncating
+                        // with an ellipsis (the request:
+                        // Mrs. GREE... in the compact
+                        // row); when it fits it stands
+                        // still, exactly as before.
+                        GeometryReader { geo in
+                            MarqueeText(
+                                text: track.displayArtist,
+                                uiFont: .systemFont(ofSize: 12),
+                                color: .secondary,
+                                height: 16,
+                                width: geo.size.width
+                            )
+                        }
+                        .frame(height: 16)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

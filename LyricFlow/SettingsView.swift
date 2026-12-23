@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var settingsSearch = ""
     @State private var iconRefresh = 0
     @AppStorage("separateSearchTab") private var separateSearchTab = true
+    @AppStorage("unifySearchTabWhenExpanded") private var unifySearchTabWhenExpanded = true
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
     @AppStorage("bgSaturation") private var bgSaturation: Double = 1
@@ -114,6 +115,9 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("検索タブを分ける", isOn: $separateSearchTab)
+                if separateSearchTab {
+                    Toggle("通常時は検索タブを分けない", isOn: $unifySearchTabWhenExpanded)
+                }
                 Picker("背景（歌詞モード）", selection: $bgStyleLyrics) {
                     Text("今の背景").tag("current")
                     Text("Lyricify現行").tag("lyricify")
