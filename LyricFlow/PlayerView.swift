@@ -1463,11 +1463,23 @@ struct PlayerView: View {
                         // only its bubble layers opaque
                         // erases exactly the bubble
                         // shape out of the disc inside
-                        // the compositing group; the
-                        // quote layer paints nothing,
-                        // so the disc stays where the
-                        // quotes are and they read
-                        // pale, as before. Disc 34 and
+                        // the compositing group. That
+                        // alone also erases the disc
+                        // under the quotes -- the
+                        // bubble layer is the whole
+                        // bubble shape, quote area
+                        // included, and the clear
+                        // quote layer protects
+                        // nothing -- so the quotes
+                        // vanished with it (the user's
+                        // screenshot, 2026-12-23). The
+                        // same symbol is therefore
+                        // drawn once more on top with
+                        // only its quote layer opaque,
+                        // in the disc's pale colour,
+                        // so the pale quotes float
+                        // inside the transparent
+                        // bubble shape. Disc 34 and
                         // glyph 20pt, exactly the off
                         // state's size, so the icon
                         // does not change apparent
@@ -1485,6 +1497,14 @@ struct PlayerView: View {
                                     Color.black
                                 )
                                 .blendMode(.destinationOut)
+                            Image(systemName: "quote.bubble.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(
+                                    Color.white.opacity(0.55),
+                                    Color.clear,
+                                    Color.clear
+                                )
                         }
                         .compositingGroup()
                     } else {
