@@ -1729,7 +1729,27 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                         return
                     }
-                    if abs(newValue - oldValue) <= 2 {
+                    // A forward move of three or four
+                    // items also cascades when no dots
+                    // or credits item lies between:
+                    // an overlap releasing after
+                    // several short lines started, or
+                    // a bunched clock tick, used to
+                    // fall into the instant-scroll
+                    // branch below and the highlight
+                    // teleported instead of travelling
+                    // (the user's report, 2026-12-23).
+                    // Moves crossing a dots slot keep
+                    // the dots choreography's own
+                    // paths, and larger jumps (a real
+                    // seek) still land instantly.
+                    let forwardCascade = newValue > oldValue
+                        && newValue - oldValue <= 4
+                        && flow.indices.contains(oldValue)
+                        && !(oldValue...newValue).contains {
+                            flow[$0].lineIndex == nil
+                        }
+                    if abs(newValue - oldValue) <= 2 || forwardCascade {
                         // Settle any cascade still in
                         // flight, then start the new one.
                         // The travel distance is the exact
@@ -1826,6 +1846,26 @@ struct SyncedLyricsScroller: View, Equatable {
                 // row; re-anchor so the focus does
                 // not drift when it does.
                 .onChange(of: translationStore.map) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
+                // AI line breaks arriving after the
+                // lyrics are already on screen
+                // re-wrap lines above the focus,
+                // changing their heights and
+                // displacing the highlighted line
+                // from its slot until the next line
+                // change snapped it back -- the
+                // highlight position jumping
+                // mid-line (the user's report,
+                // 2026-12-23). Re-anchor exactly as
+                // for a translation row change. A
+                // width change (rotation, split
+                // view) re-wraps everything the
+                // same way.
+                .onChange(of: lines.map(\.aiBreaks)) { _, _ in
+                    reanchorFocus(proxy: proxy, flow: flow)
+                }
+                .onChange(of: contentWidth) { _, _ in
                     reanchorFocus(proxy: proxy, flow: flow)
                 }
             }
@@ -2584,6 +2624,44 @@ private struct ActiveSweepLine: View {
             }
         }
         closeSegment()
+        // Syllable durations routinely run past the
+        // next syllable's start (a held vowel under
+        // the next phrase, word timings whose end is
+        // the next word's end), so a segment's end
+        // anchor can sit AFTER the next segment's
+        // start anchor. sungCount scans for the
+        // first interval containing the clock, so
+        // with anchor times going backwards the
+        // front interpolated inside the earlier
+        // segment until its end passed, then fell
+        // into the later segment's interval already
+        // partway through it -- the highlight
+        // position leapt forward mid-line in one
+        // frame (the user's report, 2026-12-23).
+        // Cap every anchor at the next anchor's
+        // time (a segment ends where the next one
+        // begins at the latest), then spread any
+        // remaining zero-length sung interval over
+        // a minimum span so the front can never
+        // teleport across characters in one frame.
+        // Ordinary monotonic anchors are untouched.
+        if anchors.count > 1 {
+            for i in stride(from: anchors.count - 2, through: 0, by: -1) {
+                anchors[i].time = min(anchors[i].time, anchors[i + 1].time)
+            }
+            for i in 1..<anchors.count {
+                let sungDelta = anchors[i].sung - anchors[i - 1].sung
+                if sungDelta > 0 {
+                    let earliest = anchors[i - 1].time
+                        + max(0.03, sungDelta * 0.015)
+                    if anchors[i].time < earliest {
+                        anchors[i].time = earliest
+                    }
+                } else if anchors[i].time < anchors[i - 1].time {
+                    anchors[i].time = anchors[i - 1].time
+                }
+            }
+        }
         return (anchors, total)
     }
 
@@ -2664,7 +2742,19 @@ private struct ActiveSweepLine: View {
         // over 0.18s instead of appearing at the second
         // or third character.
         var factor = 1.0
-        if mountedLine == line.index, mountedAt > line.time {
+        // Only for a mount just after the line
+        // started (the held-flip case above). A
+        // remount long into the line -- the
+        // scene-phase branch swap, a re-wrap --
+        // used to reset the front to zero and race
+        // it back to the sung position in 0.18s,
+        // which read as the highlight jumping
+        // backwards and flying forward mid-line
+        // (the user's report, 2026-12-23). A late
+        // remount now shows the front where the
+        // singing actually is.
+        if mountedLine == line.index, mountedAt > line.time,
+           mountedAt - line.time <= 0.6 {
             let elapsed = adjusted - mountedAt
             if elapsed < 0.18 {
                 let u = min(max(elapsed, 0) / 0.18, 1)
