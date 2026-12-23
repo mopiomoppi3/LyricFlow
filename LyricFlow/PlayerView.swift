@@ -1451,30 +1451,42 @@ struct PlayerView: View {
                 Group {
                     if showLyrics {
                         // Active state (the user's
-                        // correction, 2026-12-22): the
-                        // bubble itself is hollow
-                        // (中抜き) -- outline only, the
-                        // pale disc shows inside it --
-                        // and the quote marks are
-                        // black. The filled bubble with
-                        // pale quotes was wrong: the
-                        // inside was filled black.
-                        // quote.bubble as-is in black
-                        // over the disc gives exactly
-                        // the outline and black quotes,
-                        // with nothing painted inside
-                        // the bubble. Disc 34 and glyph
-                        // 20pt, exactly the off state's
-                        // size, so the icon does not
-                        // change apparent size.
+                        // correction, 2026-12-23): keep
+                        // the v17.48 look -- pale disc,
+                        // pale quote marks -- but the
+                        // part that was black (the
+                        // bubble) is transparent, so
+                        // the background shows through
+                        // the bubble shape, disc
+                        // included. Drawing the symbol
+                        // as-is in destinationOut with
+                        // only its bubble layers opaque
+                        // erases exactly the bubble
+                        // shape out of the disc inside
+                        // the compositing group; the
+                        // quote layer paints nothing,
+                        // so the disc stays where the
+                        // quotes are and they read
+                        // pale, as before. Disc 34 and
+                        // glyph 20pt, exactly the off
+                        // state's size, so the icon
+                        // does not change apparent
+                        // size.
                         ZStack {
                             Circle()
                                 .fill(Color.white.opacity(0.55))
                                 .frame(width: 34, height: 34)
-                            Image(systemName: "quote.bubble")
+                            Image(systemName: "quote.bubble.fill")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Color.black.opacity(0.88))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(
+                                    Color.clear,
+                                    Color.black,
+                                    Color.black
+                                )
+                                .blendMode(.destinationOut)
                         }
+                        .compositingGroup()
                     } else {
                         Image(systemName: "quote.bubble")
                             .font(.system(size: 20, weight: .semibold))

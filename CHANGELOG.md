@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.51
+
+- The active lyrics icon keeps the v17.48 look -- pale disc, pale quote marks -- but the part that was black is transparent now (the user's correction: keep that state as it is and just make the black part see-through to the background). v17.49's outline bubble with black quotes was not it. The quote.bubble.fill symbol is drawn as-is in destinationOut with only its bubble layers opaque, erasing exactly the bubble shape out of the disc, so the background shows through where the black bubble was; the quote layer paints nothing, so the disc remains where the quotes are and they stay pale. No hand-drawn shape is involved, and the disc (34pt), glyph (20pt), button frame (44pt), off state and instant swap are unchanged.
+- 歌詞アイコンのオン状態が、v17.48の見た目（薄い円、薄い引用符）のまま、黒くなっていたところだけ背景透過になった（ユーザーの訂正: この状態のままで黒くなってるところを背景透過にしてくれればいいだけ）。v17.49の輪郭＋黒い引用符は違った。今はquote.bubble.fillをそのまま、吹き出しのレイヤーだけ不透明にしてdestinationOutで描くことで、吹き出しの形だけを円から消し、黒い吹き出しがあったところから背景が見える。引用符のレイヤーは何も描かないので、引用符のところには円が残って薄い色のまま見える。手描きの図形は使っておらず、円（34pt）、グリフ（20pt）、ボタン枠（44pt）、オフ状態、即時切替は変えていない。
+
 ## v17.50
 
 - The interlude dots no longer stop partway through their normal pulse (the user's report: the dots sometimes stop in the middle). The Core Animation pulse begins in the past by the elapsed part of the current cycle so it starts at the right phase, but its repeat count only covered the time remaining until the finale, so the animation ended that elapsed part early and the dots froze at whatever size they had reached until the finale took over. The repeat count now includes the elapsed part of the cycle, so the pulse runs exactly to the finale boundary. The finale's shape, spacing and timing, the middle dot's fixed centre, when the dots vanish and when the lyric arrives are all unchanged.
