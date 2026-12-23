@@ -4590,6 +4590,21 @@ struct AlbumPageView: View {
     /// background.
     @State private var motionActive = false
     @State private var showFullDescription = false
+    /// The footer's release date (YY M D) and record
+    /// label line, from the iTunes Search API's album
+    /// entry matched to this page (the request,
+    /// 2026-12-23). Empty until that match lands, and
+    /// stays empty when no candidate matches safely:
+    /// the footer then keeps the year alone rather
+    /// than borrowing another edition's date or label.
+    @State private var releaseDateText = ""
+    @State private var labelText = ""
+    /// Total length from the matched album's track
+    /// listing, used only when the page's own tracks
+    /// carry no durations (the New My Normal single's
+    /// row had none, so its footer read a bare
+    /// "1曲" with no length).
+    @State private var fallbackTotalSeconds = 0
     /// The album's most popular track, marked with
     /// a bullet when no track on the album is
     /// favourited.
@@ -4809,6 +4824,7 @@ struct AlbumPageView: View {
             do {
                 let data = try await InnertubeClient.shared.fetchAlbumPage(item)
                 page = data
+                Task { await loadReleaseInfo(data) }
                 if !data.tracks.contains(where: { library.isFavorite($0) }) {
                     popularTrackId = await InnertubeClient.shared.popularTrackId(
                         among: data.tracks, albumTitle: data.title, artist: data.artist)
@@ -5195,12 +5211,22 @@ struct AlbumPageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Release year, track count and total duration,
-    /// the small print under the track list. The
-    /// duration is left out when no track carries
-    /// one (a bare "0分" looked broken).
+    /// The small print under the track list: the
+    /// release date as YY M D, the track count with
+    /// the total length, and the record label line
+    /// (the request, 2026-12-23, replacing the bare
+    /// year and count). The date and label come from
+    /// the matched iTunes album entry; until it
+    /// lands -- or when nothing matches safely --
+    /// the year alone stands in for the date and the
+    /// label line is left out, never guessed. The
+    /// length is left out when no track carries one
+    /// and the matched listing could not supply it
+    /// either (a bare "0分" looked broken). The
+    /// header's own year-and-count line is untouched.
     private func footer(_ page: AlbumPageData) -> some View {
-        let totalSeconds = page.tracks.reduce(0) { $0 + $1.durationSeconds }
+        let ownSeconds = page.tracks.reduce(0) { $0 + $1.durationSeconds }
+        let totalSeconds = ownSeconds > 0 ? ownSeconds : fallbackTotalSeconds
         let durationText: String = {
             if totalSeconds >= 3600 {
                 return "\(totalSeconds / 3600)時間\((totalSeconds % 3600) / 60)分"
@@ -5208,7 +5234,8 @@ struct AlbumPageView: View {
             return "\(totalSeconds / 60)分"
         }()
         let countText = totalSeconds > 0 ? "\(page.tracks.count)曲、\(durationText)" : "\(page.tracks.count)曲"
-        let lines = [page.year, countText].filter { !$0.isEmpty }
+        let dateText = releaseDateText.isEmpty ? page.year : releaseDateText
+        let lines = [dateText, countText, labelText].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(lines, id: \.self) { line in
                 Text(line)
@@ -5217,6 +5244,103 @@ struct AlbumPageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Finds this album in the iTunes Search API --
+    /// the same keyless catalogue the motion artwork
+    /// and artist info already use -- for the
+    /// footer's release date and label. YouTube
+    /// Music's album browse carries only the year,
+    /// while the iTunes album entry carries the full
+    /// releaseDate and the copyright line naming the
+    /// label (verified against the live response for
+    /// the New My Normal single: 2022-03-18, "An EMI
+    /// Records release; \u{2117} 2022 UNIVERSAL MUSIC
+    /// LLC"). The match is strict so another
+    /// edition's details never land here: the artist
+    /// must agree, the track count must equal this
+    /// page's, and the release year must equal the
+    /// page's year when it has one. Japanese titles
+    /// are often romanised there ("New My Normal -
+    /// Single"), so a title match is only required
+    /// to break a tie between several survivors; a
+    /// lone survivor is accepted, an unresolved tie
+    /// is not. The matched entry's track listing
+    /// also supplies the total length when the
+    /// page's own tracks carry no durations.
+    private func loadReleaseInfo(_ page: AlbumPageData) async {
+        guard !page.artist.isEmpty, !page.tracks.isEmpty,
+              var components = URLComponents(string: "https://itunes.apple.com/search")
+        else { return }
+        components.queryItems = [
+            URLQueryItem(name: "term", value: "\(page.title) \(page.artist)"),
+            URLQueryItem(name: "country", value: "JP"),
+            URLQueryItem(name: "media", value: "music"),
+            URLQueryItem(name: "entity", value: "album"),
+            URLQueryItem(name: "limit", value: "25")
+        ]
+        guard let url = components.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]]
+        else { return }
+        let artistNorm = LyricsClient.normalizedForMatch(page.artist)
+        let titleNorm = LyricsClient.normalizedForMatch(page.title)
+        func strippedTitleNorm(_ name: String) -> String {
+            var value = name
+            for suffix in [" - Single", " - EP", " - Album"] {
+                if value.hasSuffix(suffix) { value = String(value.dropLast(suffix.count)) }
+            }
+            return LyricsClient.normalizedForMatch(value)
+        }
+        let survivors = results.filter { result in
+            guard let artist = result["artistName"] as? String,
+                  LyricsClient.normalizedForMatch(artist) == artistNorm,
+                  let count = result["trackCount"] as? Int,
+                  count == page.tracks.count,
+                  let release = result["releaseDate"] as? String, release.count >= 4
+            else { return false }
+            return page.year.isEmpty || String(release.prefix(4)) == page.year
+        }
+        let matched: [String: Any]?
+        if survivors.count == 1 {
+            matched = survivors[0]
+        } else {
+            let titled = survivors.filter {
+                strippedTitleNorm(($0["collectionName"] as? String) ?? "") == titleNorm
+            }
+            matched = titled.count == 1 ? titled[0] : nil
+        }
+        guard let matched,
+              let release = matched["releaseDate"] as? String
+        else { return }
+        // "2022-03-18T07:00:00Z" -> "22 3 18", the
+        // YY M D shape the user asked for. The date
+        // part alone is read, so the UTC time of day
+        // never shifts the day.
+        let parts = release.prefix(10).split(separator: "-")
+        if parts.count == 3, let year = Int(parts[0]),
+           let month = Int(parts[1]), let day = Int(parts[2]) {
+            releaseDateText = "\(year % 100) \(month) \(day)"
+        }
+        if let copyright = matched["copyright"] as? String, !copyright.isEmpty {
+            labelText = copyright
+        }
+        // Total length fallback from the matched
+        // listing, only when the page's own tracks
+        // have no durations and the listing's track
+        // count agrees with the page's.
+        if page.tracks.reduce(0, { $0 + $1.durationSeconds }) == 0,
+           let collectionId = matched["collectionId"] as? Int,
+           let lookup = URL(string: "https://itunes.apple.com/lookup?id=\(collectionId)&country=JP&entity=song"),
+           let (lookupData, _) = try? await URLSession.shared.data(from: lookup),
+           let lookupJSON = try? JSONSerialization.jsonObject(with: lookupData) as? [String: Any],
+           let entries = lookupJSON["results"] as? [[String: Any]] {
+            let millis = entries.compactMap { $0["trackTimeMillis"] as? Int }
+            if millis.count == page.tracks.count {
+                fallbackTotalSeconds = millis.reduce(0, +) / 1000
+            }
+        }
     }
 }
 
