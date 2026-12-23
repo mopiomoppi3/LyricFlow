@@ -4569,6 +4569,7 @@ struct AlbumPageView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var page: AlbumPageData?
     @State private var failed = false
     /// The page background, taken from the album
@@ -4579,6 +4580,11 @@ struct AlbumPageView: View {
     /// grey page looked wrong (the report,
     ///).
     @State private var isLight = false
+    /// The jacket, downscaled, and its colour palette
+    /// for the generated page background (the same
+    /// extraction the player's background uses).
+    @State private var artworkImage: UIImage?
+    @State private var artworkPalette: [UIColor] = []
     @State private var showFullDescription = false
     /// The album's most popular track, marked with
     /// a bullet when no track on the album is
@@ -4659,8 +4665,49 @@ struct AlbumPageView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: actionRowTop < 56)
         .background {
-            LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            // Apple Music's album page spreads a
+            // background generated from the jacket's
+            // colours over the whole screen even when
+            // the album has no motion artwork (the
+            // request, 2026-12-23, with a screenshot of
+            // the New My Normal single). The player's
+            // generated background does that here with
+            // the normal-mode style and brightness
+            // settings, full-bleed behind the header
+            // and dissolving into the page tint lower
+            // down so the track list keeps the old
+            // readability. The background is fixed
+            // while the page scrolls, like the tint
+            // gradient it replaces; the square jacket
+            // keeps its place and size on top. Until
+            // the jacket loads, the tint gradient shows.
+            ZStack {
+                LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
+                if artworkImage != nil || !artworkPalette.isEmpty {
+                    PlayerBackgroundView(
+                        clock: player.clock,
+                        palette: artworkPalette,
+                        dominantColor: tint,
+                        fallbackImage: artworkImage,
+                        trackId: item.id,
+                        softened: true,
+                        animationsPaused: scenePhase != .active,
+                        pageBackground: true
+                    )
+                    .transition(.opacity)
+                }
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.34),
+                        .init(color: deepTintColor.opacity(0.82), location: 0.72),
+                        .init(color: deepTintColor, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .ignoresSafeArea()
         }
         .preferredColorScheme(isLight ? .light : .dark)
         .tint(primaryText)
@@ -4767,9 +4814,13 @@ struct AlbumPageView: View {
         } else {
             target = ArtistPageView.averageArtworkColor(of: image) ?? tint
         }
+        let backgroundImage = PlayerController.downscaled(image, to: 160)
+        let palette = PlayerController.palette(of: image)
         withAnimation(.easeInOut(duration: 0.6)) {
             tint = target
             isLight = light
+            artworkImage = backgroundImage
+            artworkPalette = palette
         }
     }
 

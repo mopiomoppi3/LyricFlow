@@ -1998,7 +1998,7 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    private static func downscaled(_ image: UIImage, to side: CGFloat) -> UIImage {
+    static func downscaled(_ image: UIImage, to side: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(
@@ -2014,7 +2014,7 @@ final class PlayerController: ObservableObject {
     /// do not crowd out the accent colours, and the
     /// result is ordered vivid-first for the
     /// background pools.
-    private static func palette(of image: UIImage) -> [UIColor] {
+    static func palette(of image: UIImage) -> [UIColor] {
         let side = 48
         let small = downscaled(image, to: CGFloat(side))
         guard let cg = small.cgImage else { return [] }

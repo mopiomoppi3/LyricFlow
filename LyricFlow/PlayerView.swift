@@ -3859,6 +3859,20 @@ struct PlayerBackgroundView: View {
     /// frame budget. Colours and blur stay exactly as
     /// they are; only the motion stops.
     var animationsPaused: Bool = false
+    /// The album page reuses this background with the
+    /// normal-mode settings (softened), but unlike the
+    /// player -- where the square artwork card covers
+    /// the middle and the pools stay hidden outside
+    /// lyrics mode -- the page wants the generated
+    /// pattern itself full-bleed behind the header,
+    /// the way Apple Music's album page spreads the
+    /// jacket's colours over the whole screen even
+    /// when the album has no motion artwork (the
+    /// request, 2026-12-23). Only the pools (or the
+    /// blurred-artwork fallback) show; colours, style
+    /// choice and brightness still follow the
+    /// normal-mode settings.
+    var pageBackground: Bool = false
     @State private var frozenAudioLevel: CGFloat = 0
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
@@ -4034,7 +4048,7 @@ struct PlayerBackgroundView: View {
                 )
                 .transition(.opacity)
             }
-            if !palette.isEmpty && !softened && lyricifyVariant == nil {
+            if !palette.isEmpty && (!softened || pageBackground) && lyricifyVariant == nil {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
@@ -4048,11 +4062,11 @@ struct PlayerBackgroundView: View {
                     }
                     .scaleEffect(1.0 + (animationsPaused ? frozenAudioLevel : clock.audioLevel) * (softened ? 0 : 0.05))
                 }
-                .blur(radius: softened ? 40 : 0)
+                .blur(radius: pageBackground ? 16 : (softened ? 40 : 0))
                 .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
-            } else if !softened, lyricifyVariant == nil, let fallbackImage {
+            } else if (!softened || pageBackground), lyricifyVariant == nil, let fallbackImage {
                 Image(uiImage: fallbackImage)
                     .resizable()
                     .scaledToFill()
