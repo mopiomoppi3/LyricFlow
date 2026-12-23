@@ -1105,9 +1105,21 @@ private struct MacLyricsPanel: View {
                 // The same hand-made corrections as the
                 // full player: deleted lines gone,
                 // corrected text in place.
-                MacSyncedLyrics(lines: customLyrics.applied(
-                    lines: lines,
-                    videoId: player.currentTrack?.videoId ?? "").lines)
+                VStack(spacing: 0) {
+                    MacSyncedLyrics(lines: customLyrics.applied(
+                        lines: lines,
+                        videoId: player.currentTrack?.videoId ?? "").lines)
+                    if result.hasLrcRedParts {
+                        HStack(spacing: 6) {
+                            Text("パート情報:")
+                            Link("lrc.red", destination: URL(string: "https://lrc.red")!)
+                                .underline()
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 8)
+                    }
+                }
             } else if let plain = result.plainLines, !plain.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -1140,6 +1152,14 @@ private struct MacLyricsPanel: View {
             let result = try await LyricsClient.shared.fetchLyrics(for: track)
             if player.currentTrack?.videoId == track.videoId {
                 state = .loaded(result)
+            }
+            // Part data lands after the lyrics are
+            // shown, exactly as in the full player.
+            if let merged = await LyricsClient.shared.applyLrcRedParts(to: result, track: track) {
+                LyricsClient.shared.storeInCache(merged, for: track)
+                if player.currentTrack?.videoId == track.videoId {
+                    state = .loaded(merged)
+                }
             }
         } catch {
             if player.currentTrack?.videoId == track.videoId {
@@ -1205,6 +1225,29 @@ private struct MacSyncedLyrics: View {
         return currentIndex
     }
 
+    /// Same part alignment as the phone scroller:
+    /// first singer left, second right, group and
+    /// other centre, no part data left.
+    private func partAlignment(for line: LyricLine) -> HorizontalAlignment {
+        guard let agentId = line.agentId else { return .leading }
+        switch line.agentType {
+        case "group", "other":
+            return .center
+        default:
+            var order: [String] = []
+            for candidate in lines where candidate.agentType == "person" {
+                if let id = candidate.agentId, !order.contains(id) {
+                    order.append(id)
+                }
+            }
+            switch order.firstIndex(of: agentId) {
+            case 0: return .leading
+            case 1: return .trailing
+            default: return .center
+            }
+        }
+    }
+
     var body: some View {
         let overlapping = overlappingIndices
         return ScrollViewReader { proxy in
@@ -1212,12 +1255,17 @@ private struct MacSyncedLyrics: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                         Text(line.text.isEmpty ? "…" : line.text)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: line.isBackground ? 18 : 22, weight: .bold))
+                            .multilineTextAlignment(partAlignment(for: line) == .trailing ? .trailing
+                                : (partAlignment(for: line) == .center ? .center : .leading))
                             .foregroundStyle(i == currentIndex
                                              || overlapping.contains(i)
                                              ? Color.primary
                                              : Color.primary.opacity(0.32))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(line.isBackground ? 0.72 : 1)
+                            .frame(maxWidth: .infinity,
+                                   alignment: partAlignment(for: line) == .trailing ? .trailing
+                                       : (partAlignment(for: line) == .center ? .center : .leading))
                             .contentShape(Rectangle())
                             .onTapGesture { player.seek(to: line.time) }
                             .id(i)

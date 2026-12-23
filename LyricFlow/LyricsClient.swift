@@ -103,6 +103,11 @@ final class LyricsClient {
     /// the already-loaded lyrics immediately.
     private var resultCache: [String: LyricsResult] = [:]
     private let resultCacheLock = NSLock()
+    /// Tracks whose lrc.red part lookup already
+    /// ran this session, so reopening the player
+    /// does not ask again for a song with no
+    /// matching part data.
+    private var partLookupDone: Set<String> = []
 
     private func cacheKey(for track: Track) -> String {
         let preference = LyricsPrefsStore.shared.provider(for: track.videoId)
@@ -125,6 +130,28 @@ final class LyricsClient {
         if resultCache.count >= 30 { resultCache.removeAll() }
         resultCache[cacheKey(for: track)] = result
         resultCacheLock.unlock()
+    }
+
+    /// Attaches lrc.red part data (who sings
+    /// which line) to an already-loaded result.
+    /// Called after the lyrics are on screen, in
+    /// parallel with the AI-break fill, so the
+    /// display never waits on it; nil means no
+    /// confident match and the lines keep the
+    /// ordinary alignment. The merged result is
+    /// the caller's to cache and display.
+    func applyLrcRedParts(to result: LyricsResult, track: Track) async -> LyricsResult? {
+        guard result.syncedLines != nil, !result.hasLrcRedParts else { return nil }
+        let key = cacheKey(for: track)
+        resultCacheLock.lock()
+        let done = partLookupDone.contains(key)
+        resultCacheLock.unlock()
+        guard !done else { return nil }
+        let merged = await LrcRedParts.mergedResult(result, track: track)
+        resultCacheLock.lock()
+        partLookupDone.insert(key)
+        resultCacheLock.unlock()
+        return merged
     }
 
     private struct Candidate {
@@ -2216,3 +2243,387 @@ final class GeminiLineBreakClient {
     }
 }
 
+
+// MARK: - lrc.red part data (who sings which line)
+
+/// One TTML line from lrc.red, reduced to what the
+/// left/right part display needs.
+private struct LrcRedLine {
+    var time: Double
+    var text: String
+    var agentId: String?
+    var agentType: String?
+    var isBackground: Bool
+    var backgroundTexts: [String]
+}
+
+/// Part data from lrc.red (https://lrc.red/api):
+/// its TTML carries ttm:agent (v1 / v2 / group ...)
+/// and ttm:role="x-bg" background spans, the same
+/// part information Apple Music's own lyrics carry.
+/// Only that part information is taken -- the lyric
+/// text and timing always stay with the winning
+/// provider above -- and it is attached after the
+/// lyrics are already on screen, so the display
+/// never waits on this lookup. A song whose part
+/// data cannot be matched with confidence simply
+/// keeps the ordinary left alignment.
+enum LrcRedParts {
+    /// The API terms ask for a User-Agent naming
+    /// the app, with a link and a contact email.
+    /// No contact email exists in the code or on
+    /// the site yet, so none is invented here; add
+    /// it to this string when one exists. The
+    /// lyrics screen credits lrc.red with a link
+    /// wherever its part data is shown.
+    private static var userAgent: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        return "LyricFlow/\(version) (https://lyricflow.pages.dev/)"
+    }
+
+    private static var cooldownUntil: Date? = nil
+    private static let cooldownLock = NSLock()
+
+    private static func inCooldown() -> Bool {
+        cooldownLock.lock()
+        defer { cooldownLock.unlock() }
+        if let until = cooldownUntil, until > Date() { return true }
+        return false
+    }
+
+    private static func noteRateLimited(retryAfter: String?) {
+        let seconds = retryAfter.flatMap { Double($0) } ?? 60
+        cooldownLock.lock()
+        cooldownUntil = Date().addingTimeInterval(min(max(seconds, 5), 3600))
+        cooldownLock.unlock()
+        AppLog.log("歌詞: lrc.red レート制限のため \(Int(seconds))秒休止")
+    }
+
+    private static func fetchData(_ url: URL) async -> Data? {
+        if inCooldown() { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode == 429 || http.statusCode == 503 {
+            noteRateLimited(retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+            return nil
+        }
+        guard http.statusCode == 200 else { return nil }
+        return data
+    }
+
+    private struct Candidate {
+        var isrc: String
+        var title: String
+        var artist: String
+        var duration: Double?
+    }
+
+    private static func candidates(from data: Data) -> [Candidate] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        // search.json wraps hits; match.json may
+        // answer with a hit list or a single match.
+        var rawHits: [[String: Any]] = []
+        if let hits = json["hits"] as? [[String: Any]] {
+            rawHits = hits
+        } else if let matches = json["matches"] as? [[String: Any]] {
+            rawHits = matches
+        } else if json["isrc"] != nil {
+            rawHits = [json]
+        } else if let match = json["match"] as? [String: Any] {
+            rawHits = [match]
+        }
+        return rawHits.compactMap { hit in
+            guard let isrc = hit["isrc"] as? String, !isrc.isEmpty else { return nil }
+            return Candidate(
+                isrc: isrc,
+                title: hit["title"] as? String ?? "",
+                artist: hit["artist"] as? String ?? "",
+                duration: (hit["duration"] as? NSNumber)?.doubleValue)
+        }
+    }
+
+    /// Artist agreement tolerant of the catalogue's
+    /// romanised / simplified spellings: any one
+    /// named artist on either side appearing in the
+    /// other side counts (DAOKO matches even when
+    /// the featured name's kanji differ).
+    private static func artistMatches(track: Track, candidate: Candidate) -> Bool {
+        let trackArtist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let candNorm = LyricsClient.normalizedForMatch(candidate.artist)
+        guard !candNorm.isEmpty else { return false }
+        let separators = CharacterSet(charactersIn: ",、&・/＋+")
+        let names = trackArtist.components(separatedBy: separators)
+            .map { LyricsClient.normalizedForMatch($0) }
+            .filter { $0.count >= 2 }
+        if names.contains(where: { candNorm.contains($0) || $0.contains(candNorm) }) {
+            return true
+        }
+        let whole = LyricsClient.normalizedForMatch(trackArtist)
+        return !whole.isEmpty && (candNorm.contains(whole) || whole.contains(candNorm))
+    }
+
+    private static func titleMatches(track: Track, candidate: Candidate) -> Bool {
+        let title = LyricsClient.normalizedForMatch(track.title)
+        let cand = LyricsClient.normalizedForMatch(candidate.title)
+        guard title.count >= 2, cand.count >= 2 else { return false }
+        return cand.contains(title) || title.contains(cand)
+    }
+
+    /// A candidate worth fetching TTML for: the
+    /// artist agrees and the duration is within
+    /// about three seconds (when both are known).
+    /// The title need not match -- Japanese titles
+    /// are romanised in the catalogue, so a title
+    /// test would reject the right song; the final
+    /// gate is the lyric text itself (see merge).
+    private static func plausible(track: Track, candidate: Candidate) -> Bool {
+        guard artistMatches(track: track, candidate: candidate) else { return false }
+        if track.durationSeconds > 0, let duration = candidate.duration, duration > 0 {
+            return abs(duration - Double(track.durationSeconds)) <= 3.5
+        }
+        return titleMatches(track: track, candidate: candidate)
+    }
+
+    /// Fetches part lines for the track, trying the
+    /// match endpoint first, then a title+artist
+    /// search, then an artist-only search (the one
+    /// that finds romanised Japanese titles).
+    /// Returns the first candidate whose TTML
+    /// actually merges onto the loaded lines.
+    static func mergedResult(_ result: LyricsResult, track: Track) async -> LyricsResult? {
+        guard let lines = result.syncedLines, lines.count >= 4 else { return nil }
+        let artist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        var queries: [URL] = []
+        var matchComponents = URLComponents(string: "https://lrc.red/match.json")
+        var matchItems = [
+            URLQueryItem(name: "title", value: track.title),
+            URLQueryItem(name: "artist", value: artist)
+        ]
+        if track.durationSeconds > 0 {
+            matchItems.append(URLQueryItem(name: "duration", value: String(track.durationSeconds)))
+        }
+        matchComponents?.queryItems = matchItems
+        if let url = matchComponents?.url { queries.append(url) }
+        for query in ["\(track.title) \(artist)", artist] where !query.trimmingCharacters(in: .whitespaces).isEmpty {
+            var components = URLComponents(string: "https://lrc.red/search.json")
+            components?.queryItems = [URLQueryItem(name: "q", value: query)]
+            if let url = components?.url { queries.append(url) }
+        }
+
+        var triedIsrc: Set<String> = []
+        var ttmlFetches = 0
+        for queryURL in queries {
+            if inCooldown() { return nil }
+            guard let data = await fetchData(queryURL) else { continue }
+            let found = candidates(from: data)
+                .filter { plausible(track: track, candidate: $0) && !triedIsrc.contains($0.isrc) }
+                .sorted { a, b in
+                    let aTitle = titleMatches(track: track, candidate: a)
+                    let bTitle = titleMatches(track: track, candidate: b)
+                    if aTitle != bTitle { return aTitle }
+                    let aDelta = abs((a.duration ?? 0) - Double(track.durationSeconds))
+                    let bDelta = abs((b.duration ?? 0) - Double(track.durationSeconds))
+                    return aDelta < bDelta
+                }
+            for candidate in found.prefix(3) {
+                if ttmlFetches >= 3 || inCooldown() { return nil }
+                triedIsrc.insert(candidate.isrc)
+                ttmlFetches += 1
+                guard let ttmlURL = URL(string: "https://lrc.red/s/\(candidate.isrc).ttml"),
+                      let ttmlData = await fetchData(ttmlURL) else { continue }
+                let partLines = TTMLPartParser.parse(ttmlData)
+                if let merged = merge(partLines: partLines, into: result) {
+                    AppLog.log("歌詞: lrc.red パート情報を付与 (\(candidate.title) / \(candidate.artist))")
+                    return merged
+                }
+            }
+        }
+        AppLog.log("歌詞: lrc.red パート情報は照合できず")
+        return nil
+    }
+
+    /// Text similarity on normalised strings:
+    /// containment counts in full, otherwise the
+    /// Dice coefficient over character bigrams.
+    private static func similarity(_ a: String, _ b: String) -> Double {
+        let na = LyricsClient.normalizedForMatch(a)
+        let nb = LyricsClient.normalizedForMatch(b)
+        guard !na.isEmpty, !nb.isEmpty else { return 0 }
+        if na == nb { return 1 }
+        if na.contains(nb) || nb.contains(na) {
+            return Double(min(na.count, nb.count)) / Double(max(na.count, nb.count)) * 0.5 + 0.5
+        }
+        func bigrams(_ s: String) -> Set<String> {
+            let chars = Array(s)
+            guard chars.count >= 2 else { return [s] }
+            return Set((0..<(chars.count - 1)).map { String(chars[$0...($0 + 1)]) })
+        }
+        let ba = bigrams(na)
+        let bb = bigrams(nb)
+        guard !ba.isEmpty, !bb.isEmpty else { return 0 }
+        return 2.0 * Double(ba.intersection(bb).count) / Double(ba.count + bb.count)
+    }
+
+    /// Attaches agent / background data line by
+    /// line, matched on start time and text
+    /// together. The whole attachment is rejected
+    /// unless a solid share of the loaded lines
+    /// matched and the result actually separates
+    /// parts (two or more agents, or background
+    /// vocal) -- a single-agent song gains nothing
+    /// and must not pick up a wrong song's parts.
+    private static func merge(partLines: [LrcRedLine], into result: LyricsResult) -> LyricsResult? {
+        guard var lines = result.syncedLines, !partLines.isEmpty else { return nil }
+        var matched = 0
+        var agents: Set<String> = []
+        var hasBackground = false
+        for index in lines.indices {
+            let line = lines[index]
+            var best: (part: LrcRedLine, score: Double)? = nil
+            for part in partLines {
+                let timeDelta = abs(part.time - line.time)
+                guard timeDelta <= 1.2 else { continue }
+                let sim = similarity(part.text, line.text)
+                guard sim >= 0.6 else { continue }
+                let score = sim - timeDelta * 0.1
+                if best == nil || score > best!.score {
+                    best = (part, score)
+                }
+            }
+            guard let chosen = best?.part else { continue }
+            matched += 1
+            lines[index].agentId = chosen.agentId
+            lines[index].agentType = chosen.agentType
+            if let agentId = chosen.agentId { agents.insert(agentId) }
+            if chosen.isBackground {
+                lines[index].isBackground = true
+                hasBackground = true
+            } else if !chosen.backgroundTexts.isEmpty {
+                var ranges: [Range<Int>] = []
+                for bgText in chosen.backgroundTexts {
+                    let needle = bgText.trimmingCharacters(in: .whitespaces)
+                    guard needle.count >= 2,
+                          let range = line.text.range(of: needle) else { continue }
+                    let start = line.text.distance(from: line.text.startIndex, to: range.lowerBound)
+                    let end = line.text.distance(from: line.text.startIndex, to: range.upperBound)
+                    ranges.append(start..<end)
+                }
+                if !ranges.isEmpty {
+                    lines[index].backgroundRanges = ranges
+                    hasBackground = true
+                }
+            }
+        }
+        guard matched >= max(4, lines.count * 2 / 5),
+              agents.count >= 2 || hasBackground else { return nil }
+        var merged = result
+        merged.syncedLines = lines
+        merged.hasLrcRedParts = true
+        return merged
+    }
+}
+
+/// Minimal TTML reader for part data only: the
+/// agent table from the head, and each body line's
+/// begin time, agent, text and x-bg spans. The
+/// head's translations and transliterations are
+/// skipped whole, so their text never leaks into
+/// a line.
+private final class TTMLPartParser: NSObject, XMLParserDelegate {
+    private var agentTypes: [String: String] = [:]
+    private var lines: [LrcRedLine] = []
+    private var inBody = false
+    private var current: (time: Double, agentId: String?, role: String?,
+                          text: String, bgTexts: [String], bgDepth: Int,
+                          currentBg: String)? = nil
+    private var spanBgStack: [Bool] = []
+
+    static func parse(_ data: Data) -> [LrcRedLine] {
+        let parser = TTMLPartParser()
+        let xml = XMLParser(data: data)
+        xml.delegate = parser
+        _ = xml.parse()
+        return parser.lines
+    }
+
+    private static func parseTime(_ raw: String?) -> Double? {
+        guard let raw, !raw.isEmpty else { return nil }
+        var value = raw
+        if value.hasSuffix("s") { value = String(value.dropLast()) }
+        let parts = value.split(separator: ":").map { Double($0) }
+        guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String,
+                namespaceURI: String?, qualifiedName qName: String?,
+                attributes attributeDict: [String: String] = [:]) {
+        let name = elementName.lowercased()
+        if name == "body" { inBody = true }
+        if name.hasSuffix("agent"), !inBody {
+            if let id = attributeDict["xml:id"] ?? attributeDict["id"] {
+                agentTypes[id] = attributeDict["type"] ?? "person"
+            }
+            return
+        }
+        guard inBody else { return }
+        if name == "p" {
+            current = (time: Self.parseTime(attributeDict["begin"]) ?? 0,
+                       agentId: attributeDict["ttm:agent"],
+                       role: attributeDict["ttm:role"],
+                       text: "", bgTexts: [], bgDepth: 0, currentBg: "")
+            spanBgStack = []
+        } else if name == "span", current != nil {
+            let isBg = attributeDict["ttm:role"] == "x-bg"
+            spanBgStack.append(isBg)
+            if isBg {
+                if current!.bgDepth == 0 { current!.currentBg = "" }
+                current!.bgDepth += 1
+            }
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard inBody, current != nil else { return }
+        current!.text += string
+        if current!.bgDepth > 0 {
+            current!.currentBg += string
+        }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String,
+                namespaceURI: String?, qualifiedName qName: String?) {
+        let name = elementName.lowercased()
+        if name == "body" { inBody = false }
+        guard inBody || name == "p" else { return }
+        if name == "span", current != nil, !spanBgStack.isEmpty {
+            let wasBg = spanBgStack.removeLast()
+            if wasBg {
+                current!.bgDepth = max(0, current!.bgDepth - 1)
+                if current!.bgDepth == 0, !current!.currentBg.isEmpty {
+                    current!.bgTexts.append(current!.currentBg)
+                    current!.currentBg = ""
+                }
+            }
+        } else if name == "p", let finished = current {
+            current = nil
+            let text = finished.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            let bgJoined = finished.bgTexts.joined()
+            let wholeBackground = finished.role == "x-bg"
+                || (!bgJoined.isEmpty
+                    && LyricsClient.normalizedForMatch(bgJoined).count
+                        >= LyricsClient.normalizedForMatch(text).count * 9 / 10)
+            lines.append(LrcRedLine(
+                time: finished.time,
+                text: text,
+                agentId: finished.agentId,
+                agentType: finished.agentId.flatMap { agentTypes[$0] },
+                isBackground: wholeBackground,
+                backgroundTexts: wholeBackground ? [] : finished.bgTexts))
+        }
+    }
+}

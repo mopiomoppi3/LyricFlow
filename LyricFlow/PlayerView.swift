@@ -1927,7 +1927,8 @@ struct PlayerView: View {
         // reload and no loading state.
         if let cached = LyricsClient.shared.cachedLyrics(for: track) {
             lyricsState = .loaded(cached)
-            await applyAIBreaks(to: cached, track: track)
+            let withParts = await applyPartInfo(to: cached, track: track)
+            await applyAIBreaks(to: withParts, track: track)
             return
         }
         lyricsState = .loading
@@ -1936,12 +1937,35 @@ struct PlayerView: View {
             if player.currentTrack?.videoId == track.videoId {
                 lyricsState = .loaded(result)
             }
-            await applyAIBreaks(to: result, track: track)
+            // Part data (who sings which line) is
+            // fetched in parallel with the display,
+            // never before it: the lyrics show as
+            // soon as they load, and the left/right
+            // split lands when lrc.red answers.
+            let withParts = await applyPartInfo(to: result, track: track)
+            await applyAIBreaks(to: withParts, track: track)
         } catch {
             if player.currentTrack?.videoId == track.videoId {
                 lyricsState = .failed("LRCLIB had no synced lyrics for this song, and the YouTube Music fallback failed: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Attaches lrc.red part data after the lyrics
+    /// are already on screen (see
+    /// LyricsClient.applyLrcRedParts). Returns the
+    /// result to continue with -- the merged one
+    /// when part data matched, the input otherwise
+    /// -- and keeps the cache and the screen on
+    /// the merged copy.
+    private func applyPartInfo(to result: LyricsResult, track: Track) async -> LyricsResult {
+        guard let merged = await LyricsClient.shared.applyLrcRedParts(to: result, track: track)
+        else { return result }
+        LyricsClient.shared.storeInCache(merged, for: track)
+        if player.currentTrack?.videoId == track.videoId {
+            lyricsState = .loaded(merged)
+        }
+        return merged
     }
 
     /// Fills in AI line-break positions after the

@@ -204,7 +204,8 @@ struct LyricsView: View {
             }
         case .loaded(let result):
             if let synced = result.syncedLines {
-                syncedView(lines: synced, provider: result.provider, composer: result.composer)
+                syncedView(lines: synced, provider: result.provider, composer: result.composer,
+                           hasLrcRedParts: result.hasLrcRedParts)
             } else if let plain = result.plainLines {
                 plainView(lines: plain, provider: result.provider, composer: result.composer)
             } else {
@@ -229,7 +230,8 @@ struct LyricsView: View {
         )
     }
 
-    private func syncedView(lines: [LyricLine], provider: String, composer: String?) -> some View {
+    private func syncedView(lines: [LyricLine], provider: String, composer: String?,
+                            hasLrcRedParts: Bool = false) -> some View {
         let applied = customLyrics.applied(lines: lines,
                                            videoId: track?.videoId ?? "")
         return SyncedLyricsScroller(
@@ -237,6 +239,7 @@ struct LyricsView: View {
             hiddenDotsBefore: applied.hiddenDotsBefore,
             provider: provider,
             composer: composer,
+            hasLrcRedParts: hasLrcRedParts,
             compact: compact,
             player: player,
             durationSeconds: track?.durationSeconds != nil ? Double(track!.durationSeconds) : 0,
@@ -424,12 +427,69 @@ private func mixedLyricAttributed(_ text: String, fontSize: Double, baseWeightNa
 
 /// A Text with per-run weights (Latin runs one step
 /// up, the rest at base), for the rendered layers.
-private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: String) -> Text {
+private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: String,
+                               backgroundRanges: [Range<Int>] = []) -> Text {
     let base = AppSettings.fontWeight(for: baseWeightName)
     let latin = AppSettings.fontWeight(for: oneStepUpWeight(baseWeightName))
-    return latinSegments(of: text).reduce(Text("")) { acc, seg in
-        acc + Text(seg.text).font(.system(size: size, weight: seg.isLatin ? latin : base))
+    // Background-vocal spans (x-bg) ride smaller
+    // and thinner inside the main line. The row's
+    // layout height is set by the main text, so
+    // the smaller span never changes the row
+    // height or the scroll advances measured from
+    // it.
+    func isBackground(_ offset: Int) -> Bool {
+        backgroundRanges.contains { $0.contains(offset) }
     }
+    var result = Text("")
+    var offset = 0
+    for seg in latinSegments(of: text) {
+        var run = ""
+        var runBackground: Bool? = nil
+        func flush() {
+            guard !run.isEmpty, let bg = runBackground else { return }
+            result = result + Text(run).font(.system(
+                size: bg ? size * 0.78 : size,
+                weight: bg ? .regular : (seg.isLatin ? latin : base)))
+            run = ""
+        }
+        for ch in seg.text {
+            let bg = isBackground(offset)
+            if runBackground != nil, runBackground != bg { flush() }
+            runBackground = bg
+            run.append(ch)
+            offset += 1
+        }
+        flush()
+    }
+    return result
+}
+
+/// The background-vocal ranges of one wrapped
+/// row, rebased to the row's own character
+/// offsets. Rows are substrings of the line
+/// (modulo trimmed spaces), so each row is
+/// located from where the previous one ended.
+private func rowBackgroundRanges(line: LyricLine, rows: [String]) -> [[Range<Int>]] {
+    guard !line.backgroundRanges.isEmpty else { return rows.map { _ in [] } }
+    var result: [[Range<Int>]] = []
+    var cursor = line.text.startIndex
+    for row in rows {
+        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        var rowStart = line.text.distance(from: line.text.startIndex, to: cursor)
+        if !trimmed.isEmpty,
+           let found = line.text.range(of: trimmed, range: cursor..<line.text.endIndex) {
+            rowStart = line.text.distance(from: line.text.startIndex, to: found.lowerBound)
+            cursor = found.upperBound
+        }
+        let rowEnd = rowStart + row.count
+        result.append(line.backgroundRanges.compactMap { range in
+            let start = max(range.lowerBound, rowStart)
+            let end = min(range.upperBound, rowEnd)
+            guard start < end else { return nil }
+            return (start - rowStart)..<(end - rowStart)
+        })
+    }
+    return result
 }
 
 private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
@@ -1085,6 +1145,9 @@ struct SyncedLyricsScroller: View, Equatable {
     var hiddenDotsBefore: Set<Int> = []
     var provider: String
     var composer: String? = nil
+    /// Part data came from lrc.red: its credit
+    /// line shows with a link (the API terms).
+    var hasLrcRedParts: Bool = false
     var compact: Bool = false
     var player: PlayerController
     var durationSeconds: Double
@@ -1107,6 +1170,11 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.lines.last?.time == rhs.lines.last?.time
             && lhs.lines.map(\.aiBreaks) == rhs.lines.map(\.aiBreaks)
             && lhs.lines.map(\.text) == rhs.lines.map(\.text)
+            && lhs.hasLrcRedParts == rhs.hasLrcRedParts
+            && lhs.lines.map(\.agentId) == rhs.lines.map(\.agentId)
+            && lhs.lines.map(\.agentType) == rhs.lines.map(\.agentType)
+            && lhs.lines.map(\.isBackground) == rhs.lines.map(\.isBackground)
+            && lhs.lines.map(\.backgroundRanges) == rhs.lines.map(\.backgroundRanges)
             && lhs.lines.map(\.endTime) == rhs.lines.map(\.endTime)
             && lhs.lines.map { $0.syllables?.last.map { $0.time + $0.duration } }
                 == rhs.lines.map { $0.syllables?.last.map { $0.time + $0.duration } }
@@ -1933,14 +2001,29 @@ struct SyncedLyricsScroller: View, Equatable {
                     }
                 }
             }
-            if showProvider {
-                Text("Lyrics: \(provider)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.top, compact ? 6 : 0)
-                    .padding(.bottom, 8)
-                    .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
-                    .padding(.horizontal, compact ? 12 : 0)
+            if showProvider || hasLrcRedParts {
+                // The provider credit follows its
+                // setting; the lrc.red credit shows
+                // whenever its part data is on
+                // screen, with a link, per the API
+                // terms.
+                HStack(spacing: 6) {
+                    if showProvider {
+                        Text("Lyrics: \(provider)")
+                    }
+                    if hasLrcRedParts {
+                        Text("パート情報:")
+                        Link("lrc.red", destination: URL(string: "https://lrc.red")!)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .underline()
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.55))
+                .padding(.top, compact ? 6 : 0)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+                .padding(.horizontal, compact ? 12 : 0)
             }
             }
         }
@@ -2203,6 +2286,35 @@ struct SyncedLyricsScroller: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Person agents in first-appearance order:
+    /// the first singer sits left, the second
+    /// right, any further singer centre. Group
+    /// and other agents centre; a line with no
+    /// part data keeps the ordinary left side.
+    private var personAgentOrder: [String] {
+        var order: [String] = []
+        for line in lines where line.agentType == "person" {
+            if let id = line.agentId, !order.contains(id) {
+                order.append(id)
+            }
+        }
+        return order
+    }
+
+    private func partAlignment(for line: LyricLine) -> HorizontalAlignment {
+        guard let agentId = line.agentId else { return .leading }
+        switch line.agentType {
+        case "group", "other":
+            return .center
+        default:
+            switch personAgentOrder.firstIndex(of: agentId) {
+            case 0: return .leading
+            case 1: return .trailing
+            default: return .center
+            }
+        }
+    }
+
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         // The BASE weight goes down from here; Latin
         // runs are bumped per-run inside the renderers
@@ -2270,8 +2382,21 @@ struct SyncedLyricsScroller: View, Equatable {
         // drops to the passed-line level, so it no
         // longer reads as highlighted once the
         // credits take over.
-        let baseOpacity: Double = isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2)
-        let scale: CGFloat = lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95)
+        // Part alignment (lrc.red): first singer
+        // left, second right, group centre. A
+        // whole background-vocal line sits smaller
+        // and fainter; the shrink is a scale, so
+        // the row height and every scroll advance
+        // measured from it stay exactly as before.
+        let alignment = partAlignment(for: line)
+        let frameAlignment: Alignment = alignment == .trailing ? .trailing
+            : (alignment == .center ? .center : .leading)
+        let scaleAnchor: UnitPoint = alignment == .trailing ? .trailing
+            : (alignment == .center ? .center : .leading)
+        let baseOpacity: Double = (isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2))
+            * (line.isBackground ? 0.72 : 1.0)
+        let scale: CGFloat = (lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95))
+            * (line.isBackground ? 0.85 : 1.0)
         // The highlight FADES out instead of snapping
         // off: the
         // sweep view and the plain view are stacked and
@@ -2291,7 +2416,9 @@ struct SyncedLyricsScroller: View, Equatable {
         // highlight start during the scroll than late
         let preMount = adjustedNow >= line.time - 0.5 && adjustedNow < lineEnd(at: line.index) + 1.0
         let showSweep = isCurrent || line.index == previousIndex || preMount
-        let base = ZStack(alignment: .leading) {
+        let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks)
+        let rowBgRanges = rowBackgroundRanges(line: line, rows: rows)
+        let base = ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
             // Inactive lines render through the SAME
             // phrase-aware rows as the active line, so
             // a line's folding never changes when it
@@ -2299,9 +2426,10 @@ struct SyncedLyricsScroller: View, Equatable {
             // scrolling came from SwiftUI's own
             // wrapping disagreeing with the sweep's
             // TextKit rows).
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks).enumerated()), id: \.offset) { _, row in
-                    weightedLyricText(row, size: CGFloat(fontSize), baseWeightName: weightName)
+            VStack(alignment: alignment, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                    weightedLyricText(row, size: CGFloat(fontSize), baseWeightName: weightName,
+                                      backgroundRanges: rowBgRanges[rowIndex])
                         .foregroundStyle(Color.white)
                         // Same one-row treatment as the
                         // sweep layer: without it SwiftUI
@@ -2316,7 +2444,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             .opacity(isCurrent ? 0 : 1)
             if showSweep {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment)
                     .opacity(isCurrent ? 1 : 0)
                     // The crossfade animation applies to
                     // the SWEEP layer only. It used to
@@ -2354,14 +2482,14 @@ struct SyncedLyricsScroller: View, Equatable {
         .font(.system(size: CGFloat(fontSize), weight: AppSettings.fontWeight(for: weightName)))
         .opacity(baseOpacity)
         .blur(radius: blurRadius)
-        .scaleEffect(scale, anchor: .leading)
+        .scaleEffect(scale, anchor: scaleAnchor)
         .animation(followAnimation, value: followPos)
         // Becoming (or stopping being) current
         // through an overlap does not move the
         // focus, so the undim/unblur needs its
         // own trigger or it would snap.
         .animation(followAnimation, value: isCurrent)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: frameAlignment)
         // Always reserve the translation row height so
         // toggling translation does not shift the focus.
         // A hand-written translation wins over the
@@ -2369,9 +2497,11 @@ struct SyncedLyricsScroller: View, Equatable {
         // automatic translation skips.
         let manual = manualTranslations.translation(videoId: trackId, lineText: line.text)
         let translated = displayedTranslation(for: line)
-        return AnyView(VStack(alignment: .leading, spacing: 2) {
+        return AnyView(VStack(alignment: alignment, spacing: 2) {
             base
             Text(translated ?? " ")
+                .multilineTextAlignment(alignment == .trailing ? .trailing
+                    : (alignment == .center ? .center : .leading))
                 .font(.system(size: CGFloat(fontSize) * CGFloat(translationScale), weight: .medium))
                 .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && (manual != nil || translated != line.text) ? baseOpacity : 0)
@@ -2384,7 +2514,11 @@ struct SyncedLyricsScroller: View, Equatable {
                 // trigger as the base line above.
                 .animation(followAnimation, value: followPos)
                 .animation(followAnimation, value: isCurrent)
-                .frame(height: translationRowHeight(for: line, contentWidth: contentWidth), alignment: .topLeading)
+                .frame(maxWidth: .infinity,
+                       alignment: alignment == .trailing ? .trailing
+                           : (alignment == .center ? .center : .leading))
+                .frame(height: translationRowHeight(for: line, contentWidth: contentWidth),
+                       alignment: Alignment(horizontal: alignment, vertical: .top))
         })
     }
 }
@@ -2480,6 +2614,10 @@ private struct ActiveSweepLine: View {
     var fontSize: Double
     var fontWeightName: String
     var timingOffset: Double = 0
+    /// Which side this line's singer sits on; the
+    /// sweep itself still travels left to right
+    /// in reading order on every side.
+    var alignment: HorizontalAlignment = .leading
 
     @State private var mountedAt: Double = 0
     @State private var mountedLine: Int = -1
@@ -2809,9 +2947,12 @@ private struct ActiveSweepLine: View {
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
         let progress = sweepProgress(anchors: anchors)
-        return VStack(alignment: .leading, spacing: 0) {
+        let rowBgRanges = rowBackgroundRanges(line: line, rows: rowLayouts.map(\.text))
+        return VStack(alignment: alignment, spacing: 0) {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
-                sweepRow(rowLayouts[rowIndex], localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung))
+                sweepRow(rowLayouts[rowIndex],
+                         localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung),
+                         backgroundRanges: rowBgRanges[rowIndex])
             }
         }
     }
@@ -2844,7 +2985,8 @@ private struct ActiveSweepLine: View {
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather ~9pt, constant).
-    private func sweepRow(_ row: RowLayout, localFraction: Double) -> some View {
+    private func sweepRow(_ row: RowLayout, localFraction: Double,
+                          backgroundRanges: [Range<Int>] = []) -> some View {
         // The feather is a constant ~9pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
@@ -2865,13 +3007,15 @@ private struct ActiveSweepLine: View {
             startPoint: .leading,
             endPoint: .trailing
         )
-        return ZStack(alignment: .topLeading) {
-            weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName)
+        return ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
+            weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
+                              backgroundRanges: backgroundRanges)
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
             if localFraction > 0.001 {
-                weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName)
+                weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
+                                  backgroundRanges: backgroundRanges)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)

@@ -117,6 +117,25 @@ struct LyricLine: Identifiable {
     /// lyrics load when a Gemini API key is set.
     /// Empty means the built-in wrap rules decide.
     var aiBreaks: [Int] = []
+    /// Who sings this line, from lrc.red's TTML
+    /// part data (ttm:agent), attached after the
+    /// lyrics themselves load: "v1", "v2", a group
+    /// id, ... Nil when no part data matched, and
+    /// the line then keeps the ordinary left
+    /// alignment. Optional with defaults so custom
+    /// lyrics, translations and backups -- none of
+    /// which store these -- are untouched.
+    var agentId: String? = nil
+    /// The agent's kind from the same data:
+    /// "person", "group" or "other".
+    var agentType: String? = nil
+    /// The whole line is background vocal
+    /// (ttm:role="x-bg" over the entire line).
+    var isBackground: Bool = false
+    /// Character ranges inside the line that are
+    /// background vocal (an x-bg span riding on a
+    /// main line, e.g. the parenthesised echo).
+    var backgroundRanges: [Range<Int>] = []
     var id: Int { index }
 }
 
@@ -128,6 +147,12 @@ struct LyricsResult {
     /// was present; shown as a small credits line after the last
     /// lyric line.
     var composer: String? = nil
+    /// Part data (who sings which line) came from
+    /// lrc.red and is attached to the synced lines:
+    /// the lyrics screen credits lrc.red with a
+    /// link wherever that data is shown, per its
+    /// API terms.
+    var hasLrcRedParts: Bool = false
 
     var isSynced: Bool { syncedLines != nil }
 }
