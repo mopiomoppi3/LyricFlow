@@ -425,51 +425,142 @@ final class InnertubeClient {
     /// is not, so a song whose audio version appears
     /// later still gets picked up.
     func playbackVideoId(for track: Track) async -> String {
-        // Greyed-out (Premium-only) tracks cannot play
-        // from their own video without a Premium
-        // account. The same recording often exists as
-        // an ordinary YouTube upload, which plays
-        // fine; substitute that audio, keeping the
-        // track on screen unchanged (the
-        // request). Login state does not
-        // matter: a signed-in non-Premium account hits
-        // the same wall.
-        if track.unavailable {
-            if let substitute = await premiumSubstitute(for: track) {
-                return substitute
-            }
-            return track.videoId
-        }
         let key = "atvVersion:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             return saved
         }
-        guard await musicVideoType(videoId: track.videoId) == "MUSIC_VIDEO_TYPE_OMV" else {
-            return track.videoId
+        // Only the album audio (ATV) is known-good.
+        // Every other type -- OMV, UGC and
+        // OFFICIAL_SOURCE_MUSIC alike -- can carry the
+        // MV edit, and the old check let anything that
+        // was not exactly OMV through untouched, which
+        // is how some tracks kept playing from the MV
+        // (the report). A failed type lookup also used
+        // to pass silently; a video-still thumbnail
+        // (ytimg) is the tell then, since album audio
+        // carries album art.
+        let type = await musicVideoType(videoId: track.videoId)
+        let looksLikeVideo = track.thumbnailURLString.contains("ytimg.com")
+        if type == "MUSIC_VIDEO_TYPE_ATV" || (type == nil && !looksLikeVideo) {
+            return await unavailableFallback(for: track)
         }
-        let artistName = track.displayArtist.isEmpty ? track.artist : track.displayArtist
-        let title = LyricsClient.normalizedForMatch(track.title)
-        let artist = LyricsClient.normalizedForMatch(artistName)
-        guard title.count >= 2, artist.count >= 2,
-              let candidates = try? await searchSongs(query: "\(track.title) \(artistName)") else {
-            return track.videoId
+        if let substitute = await albumAudioVersion(of: track) {
+            UserDefaults.standard.set(substitute, forKey: key)
+            AppLog.log("MV音源のためアルバム音源に差し替え: \(track.videoId) -> \(substitute) (type=\(type ?? "不明"))")
+            return substitute
         }
-        var checked = 0
-        for candidate in candidates {
-            guard candidate.videoId != track.videoId else { continue }
-            guard LyricsClient.normalizedForMatch(candidate.title) == title else { continue }
-            let candidateName = candidate.displayArtist.isEmpty ? candidate.artist : candidate.displayArtist
-            let candidateArtist = LyricsClient.normalizedForMatch(candidateName)
-            guard candidateArtist.contains(artist) || artist.contains(candidateArtist) else { continue }
-            checked += 1
-            if checked > 3 { break }
-            if await musicVideoType(videoId: candidate.videoId) == "MUSIC_VIDEO_TYPE_ATV" {
-                UserDefaults.standard.set(candidate.videoId, forKey: key)
-                AppLog.log("MV音源のためアルバム音源に差し替え: \(track.videoId) -> \(candidate.videoId)")
-                return candidate.videoId
-            }
+        AppLog.log("アルバム音源が見つからずMV音源のまま再生: \(track.videoId) (type=\(type ?? "不明"))")
+        return await unavailableFallback(for: track)
+    }
+
+    /// Greyed-out (Premium-only) tracks cannot play
+    /// from their own video without a Premium
+    /// account; fall back to a matching ordinary
+    /// upload. This runs only after the album-audio
+    /// substitution above, which used to be skipped
+    /// entirely for greyed-out tracks, so those
+    /// could land on an MV upload instead.
+    private func unavailableFallback(for track: Track) async -> String {
+        if track.unavailable, let substitute = await premiumSubstitute(for: track) {
+            return substitute
         }
         return track.videoId
+    }
+
+    /// The album-audio (ATV) version of the same
+    /// song, from a song search. The old matching
+    /// missed real counterparts several ways: the
+    /// track title often carries an MV suffix
+    /// ("(Official Music Video)" and the like) that
+    /// the album title does not, the stored artist
+    /// can be a byline fragment, and only the first
+    /// three exact matches were type-checked, so a
+    /// few MVs or karaoke uploads ahead of the album
+    /// version exhausted the budget.
+    private func albumAudioVersion(of track: Track) async -> String? {
+        let artistName = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let cleanTitle = Self.titleWithoutVideoSuffix(track.title)
+        let title = LyricsClient.normalizedForMatch(cleanTitle)
+        let artist = LyricsClient.normalizedForMatch(artistName)
+        guard title.count >= 2 else { return nil }
+        var queries = ["\(cleanTitle) \(artistName)"]
+        if artist.count < 2 { queries = [cleanTitle] }
+        else { queries.append(cleanTitle) }
+        var seen = Set<String>()
+        var albumArtFallback: String?
+        var checked = 0
+        for query in queries {
+            guard let candidates = try? await searchSongs(query: query) else { continue }
+            // Album-art rows first: they are the album
+            // versions, while video-still rows are MVs.
+            let ordered = candidates.sorted {
+                $0.thumbnailURLString.contains("ytimg.com") && !$1.thumbnailURLString.contains("ytimg.com")
+            }
+            for candidate in ordered {
+                guard candidate.videoId != track.videoId, !seen.contains(candidate.videoId) else { continue }
+                seen.insert(candidate.videoId)
+                let candidateTitle = LyricsClient.normalizedForMatch(
+                    Self.titleWithoutVideoSuffix(candidate.title))
+                guard candidateTitle == title else { continue }
+                let candidateName = candidate.displayArtist.isEmpty ? candidate.artist : candidate.displayArtist
+                let candidateArtist = LyricsClient.normalizedForMatch(candidateName)
+                if artist.count >= 2, candidateArtist.count >= 2,
+                   !candidateArtist.contains(artist), !artist.contains(candidateArtist) {
+                    continue
+                }
+                if albumArtFallback == nil,
+                   !candidate.thumbnailURLString.contains("ytimg.com") {
+                    albumArtFallback = candidate.videoId
+                }
+                checked += 1
+                if checked > 8 { break }
+                if await musicVideoType(videoId: candidate.videoId) == "MUSIC_VIDEO_TYPE_ATV" {
+                    return candidate.videoId
+                }
+            }
+            if checked > 8 || albumArtFallback != nil { break }
+        }
+        // No confirmed ATV, but an exact title/artist
+        // match carrying album art is the album
+        // version in practice; its type lookup is the
+        // part that can fail. Take it over the MV.
+        return albumArtFallback
+    }
+
+    /// A track title with video-announcing suffixes
+    /// removed, so an MV title can match the album
+    /// title: bracketed tails naming a music video,
+    /// and a trailing "- Official Video" style tail.
+    static func titleWithoutVideoSuffix(_ raw: String) -> String {
+        var title = raw.trimmingCharacters(in: .whitespaces)
+        let markers = ["official music video", "official video",
+                       "music video", "ミュージックビデオ",
+                       "official mv", "mv"]
+        for _ in 0..<2 {
+            let lower = title.lowercased()
+            var stripped = false
+            for open in ["(", "（", "[", "【"] {
+                guard let range = title.range(of: open, options: .backwards) else { continue }
+                let tail = String(lower[range.lowerBound...])
+                if markers.contains(where: { tail.contains($0) }) {
+                    title = String(title[..<range.lowerBound])
+                        .trimmingCharacters(in: .whitespaces)
+                    stripped = true
+                    break
+                }
+            }
+            if stripped { continue }
+            if let range = title.range(of: " - ", options: .backwards) {
+                let tail = String(lower[range.upperBound...])
+                if markers.contains(where: { tail.contains($0) }) {
+                    title = String(title[..<range.lowerBound])
+                        .trimmingCharacters(in: .whitespaces)
+                    continue
+                }
+            }
+            break
+        }
+        return title.isEmpty ? raw : title
     }
 
     /// A playable stand-in for a greyed-out track:
