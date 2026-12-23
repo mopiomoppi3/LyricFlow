@@ -4585,6 +4585,10 @@ struct AlbumPageView: View {
     /// extraction the player's background uses).
     @State private var artworkImage: UIImage?
     @State private var artworkPalette: [UIColor] = []
+    /// Whether this album's motion artwork video is
+    /// actually on screen over the generated
+    /// background.
+    @State private var motionActive = false
     @State private var showFullDescription = false
     /// The album's most popular track, marked with
     /// a bullet when no track on the album is
@@ -4695,6 +4699,50 @@ struct AlbumPageView: View {
                         pageBackground: true
                     )
                     .transition(.opacity)
+                }
+                // When this album has motion artwork,
+                // the video itself runs full-bleed over
+                // the generated background behind the
+                // header, dissolving into it (the
+                // user's follow-up, 2026-12-23: on the
+                // album page too). The fetch is the
+                // player's existing one -- album +
+                // artist first, tall variant preferred,
+                // cached, muted and looping -- aimed at
+                // the album this page is showing, and it
+                // only starts once the page data has
+                // the album's real title and artist.
+                // Albums without motion keep the
+                // generated background alone. The square
+                // jacket, title and buttons stay exactly
+                // where they are on top.
+                if let page {
+                    GeometryReader { geo in
+                        MotionArtworkView(
+                            title: page.tracks.first?.title ?? page.title,
+                            artist: page.artist,
+                            album: page.title
+                        ) { active in
+                            motionActive = active
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height * 0.62)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.72),
+                                    .init(color: .clear, location: 1)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .opacity(motionActive ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.45), value: motionActive)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    }
+                    .allowsHitTesting(false)
                 }
                 LinearGradient(
                     stops: [
