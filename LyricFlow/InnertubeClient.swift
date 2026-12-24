@@ -1793,6 +1793,147 @@ final class InnertubeClient {
         return nil
     }
 
+    /// The release page to open from a track: the
+    /// album that contains it, not the pre-release
+    /// single it was first issued as (the report:
+    /// Hey! Say! JUMP's TRUE opened as a one-track
+    /// single wearing the Juliet jacket, while
+    /// Apple Music opens the album -- TRUE was a
+    /// 2026-11-01 advance single and Juliet
+    /// followed on 2026-11-10). A track's stored
+    /// album is often that single's name (or empty,
+    /// which falls back to the track title), so a
+    /// plain title search lands on the single and
+    /// stays pinned there. When the direct match
+    /// already is a multi-track album under its
+    /// own name it is returned as-is; otherwise the
+    /// containing album is looked up -- the iTunes
+    /// catalogue names the collection for the exact
+    /// song and artist (verified live for TRUE:
+    /// collection Juliet, 12 tracks) -- and only
+    /// adopted after its YouTube Music page is
+    /// fetched and shown to actually contain this
+    /// track among several, under the same artist.
+    /// A song that only exists as a single, or a
+    /// lookup that cannot be verified, keeps the
+    /// single exactly as before; opening a single
+    /// itself (search results, the artist page's
+    /// singles carousel) never comes through here.
+    private var containingAlbumCache: [String: ReleaseItem] = [:]
+    private let containingAlbumCacheLock = NSLock()
+
+    func albumPageItem(for track: Track) async -> ReleaseItem? {
+        let artist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
+        let albumName = track.displayAlbum.isEmpty ? track.title : track.displayAlbum
+        let direct = try? await searchAlbum(title: albumName, artist: artist)
+        let titleNorm = LyricsClient.normalizedForMatch(track.title)
+        let albumNorm = LyricsClient.normalizedForMatch(albumName)
+        // Already a real album under its own name:
+        // nothing to re-resolve.
+        if let direct,
+           albumNorm != titleNorm,
+           !direct.subtitle.contains("シングル") {
+            return direct
+        }
+        containingAlbumCacheLock.lock()
+        let cached = containingAlbumCache[track.videoId]
+        containingAlbumCacheLock.unlock()
+        if let cached { return cached }
+
+        // Candidate containing collections from the
+        // iTunes catalogue: exact song, agreeing
+        // artist, more than one track, fullest
+        // first. The single itself (one track, or
+        // named after the song) is not a candidate.
+        var collections: [(name: String, trackCount: Int)] = []
+        if var components = URLComponents(string: "https://itunes.apple.com/search") {
+            components.queryItems = [
+                URLQueryItem(name: "term", value: "\(track.title) \(artist)"),
+                URLQueryItem(name: "country", value: "JP"),
+                URLQueryItem(name: "media", value: "music"),
+                URLQueryItem(name: "entity", value: "song"),
+                URLQueryItem(name: "limit", value: "25")
+            ]
+            if let url = components.url,
+               let (data, _) = try? await URLSession.shared.data(from: url),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]] {
+                let artistNorm = LyricsClient.normalizedForMatch(artist)
+                var seen = Set<String>()
+                for result in results {
+                    guard let name = result["trackName"] as? String,
+                          let resultArtist = result["artistName"] as? String,
+                          let collection = result["collectionName"] as? String,
+                          LyricsClient.normalizedForMatch(name) == titleNorm
+                    else { continue }
+                    let resultArtistNorm = LyricsClient.normalizedForMatch(resultArtist)
+                    guard artistNorm.isEmpty
+                            || resultArtistNorm.contains(artistNorm)
+                            || artistNorm.contains(resultArtistNorm)
+                    else { continue }
+                    let count = (result["trackCount"] as? NSNumber)?.intValue ?? 0
+                    let base = Self.releaseBaseTitle(collection)
+                    guard count > 1,
+                          LyricsClient.normalizedForMatch(base) != titleNorm,
+                          seen.insert(LyricsClient.normalizedForMatch(base)).inserted
+                    else { continue }
+                    collections.append((base, count))
+                }
+                collections.sort { $0.trackCount > $1.trackCount }
+            }
+        }
+
+        for collection in collections.prefix(3) {
+            guard let candidates = try? await searchAlbums(
+                query: "\(collection.name) \(artist)")
+            else { continue }
+            let collectionNorm = LyricsClient.normalizedForMatch(collection.name)
+            let artistNorm = LyricsClient.normalizedForMatch(artist)
+            for candidate in candidates where
+                LyricsClient.normalizedForMatch(Self.releaseBaseTitle(candidate.title)) == collectionNorm
+                    && (artistNorm.isEmpty
+                        || LyricsClient.normalizedForMatch(candidate.subtitle).contains(artistNorm)) {
+                // Verify on the page itself: several
+                // tracks, this song among them, same
+                // artist. Anything less and the
+                // single stays.
+                guard let page = try? await fetchAlbumPage(candidate),
+                      page.tracks.count > 1,
+                      page.tracks.contains(where: {
+                          LyricsClient.normalizedForMatch($0.title) == titleNorm
+                      })
+                else { continue }
+                if !page.artist.isEmpty, !artistNorm.isEmpty {
+                    let pageArtistNorm = LyricsClient.normalizedForMatch(page.artist)
+                    guard pageArtistNorm.contains(artistNorm)
+                            || artistNorm.contains(pageArtistNorm)
+                    else { continue }
+                }
+                containingAlbumCacheLock.lock()
+                containingAlbumCache[track.videoId] = candidate
+                containingAlbumCacheLock.unlock()
+                return candidate
+            }
+        }
+        return direct
+    }
+
+    /// A release title without its edition tail
+    /// ("TRUE - Single" -> "TRUE", "Juliet" stays),
+    /// so the same release in another edition
+    /// compares equal.
+    private static func releaseBaseTitle(_ title: String) -> String {
+        var base = title.trimmingCharacters(in: .whitespaces)
+        for tail in [" - Single", " - EP", " (Single)", " (EP)"] {
+            if base.lowercased().hasSuffix(tail.lowercased()) {
+                base = String(base.dropLast(tail.count))
+                    .trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
+        return base
+    }
+
     /// The album cover art for a track, resolved through the
     /// album page. Used when a track's own image is a video (MV)
     /// still rather than the album artwork.

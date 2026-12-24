@@ -917,9 +917,11 @@ struct PlayerView: View {
 
     private func openAlbum() {
         guard let track = player.currentTrack else { return }
-        let albumName = track.displayAlbum.isEmpty ? track.title : track.displayAlbum
         Task {
-            if let item = try? await InnertubeClient.shared.searchAlbum(title: albumName, artist: track.displayArtist.isEmpty ? track.artist : track.displayArtist) {
+            // The containing album, not the
+            // pre-release single the track's stored
+            // album name usually points at.
+            if let item = await InnertubeClient.shared.albumPageItem(for: track) {
                 router.openAlbum(item)
                 player.isFullPlayerPresented = false
             }
