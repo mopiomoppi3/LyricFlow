@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.71
+
+- No code changes. The v17.70 build stayed queued, so this release only bumps the version and re-pushes to run the build again; everything in it is v17.70's content.
+- コードの変更はない。v17.70のビルドがQueuedのまま止まっていたため、版を上げてpushし直し、ビルドをもう一度走らせるだけの版で、中身はv17.70のままである。
+
 ## v17.70
 
 - The search tab now separates only in compact mode by default: an ordinary tab inside the expanded bar, and the separate round button in the minimized compact row (the user's instruction: make not separated in the normal state and separated in compact mode the default). The two old toggles -- separate the search tab, and do not separate it in the normal state -- are one choice now, "コンパクト時のみ" (compact only, the default), "常に分ける" (always) or "分けない" (never), stored under a fresh key, so an install where separating had been switched off, and the compact row therefore never separated either, migrates to the default shape instead of staying that way. Choosing always or never afterwards is kept as before. The compact row's shape (home circle, mini player, search circle) and the expanded bar's shape are unchanged.
