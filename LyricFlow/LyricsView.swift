@@ -247,7 +247,10 @@ struct LyricsView: View {
             timingOffset: lyricsPrefs.offset(for: track?.videoId ?? "") ?? offset,
             focusTopFraction: focusTopFraction,
             trackId: track?.videoId ?? "",
-            animationsPaused: animationsPaused
+            animationsPaused: animationsPaused,
+            cardTitle: track?.title ?? "",
+            cardArtist: track?.displayArtist ?? "",
+            cardArtworkURL: track.flatMap { player.artworkURL(for: $0) }
         )
         .equatable()
         .id(track?.videoId ?? "")
@@ -1161,6 +1164,11 @@ struct SyncedLyricsScroller: View, Equatable {
     /// hand-written translations.
     var trackId: String = ""
     var animationsPaused: Bool = false
+    /// Song identity for the lyric card made by
+    /// long-pressing lines (Apple Music style).
+    var cardTitle: String = ""
+    var cardArtist: String = ""
+    var cardArtworkURL: URL? = nil
 
     static func == (lhs: SyncedLyricsScroller, rhs: SyncedLyricsScroller) -> Bool {
         lhs.provider == rhs.provider
@@ -1183,6 +1191,9 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.timingOffset == rhs.timingOffset
             && lhs.trackId == rhs.trackId
             && lhs.animationsPaused == rhs.animationsPaused
+            && lhs.cardTitle == rhs.cardTitle
+            && lhs.cardArtist == rhs.cardArtist
+            && lhs.cardArtworkURL == rhs.cardArtworkURL
             && lhs.player === rhs.player
     }
 
@@ -1369,6 +1380,53 @@ struct SyncedLyricsScroller: View, Equatable {
     }
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
+    /// Lyric-card selection: a long press anchors
+    /// the range on that line, taps move the far
+    /// end, and the bar at the bottom confirms or
+    /// cancels. Nil anchor means ordinary lyrics.
+    @State private var selectionAnchor: Int? = nil
+    @State private var selectionEnd: Int? = nil
+    @State private var cardSheetPresented: Bool = false
+
+    private var selectedRange: ClosedRange<Int>? {
+        guard let selectionAnchor, let selectionEnd,
+              lines.indices.contains(selectionAnchor),
+              lines.indices.contains(selectionEnd) else { return nil }
+        return min(selectionAnchor, selectionEnd)...max(selectionAnchor, selectionEnd)
+    }
+
+    private var selectedTexts: [String] {
+        guard let selectedRange else { return [] }
+        return selectedRange.compactMap { index in
+            let text = lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+    }
+
+    private func beginSelection(at lineIndex: Int) {
+        settleTask?.cancel()
+        interacting = true
+        selectionAnchor = lineIndex
+        selectionEnd = lineIndex
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func extendSelection(to lineIndex: Int) {
+        guard let selectionAnchor else { return }
+        // Twelve lines is already a tall card;
+        // the far end stops there instead of
+        // letting the card grow without bound.
+        let clamped = min(max(lineIndex, selectionAnchor - 11),
+                          selectionAnchor + 11)
+        selectionEnd = min(max(clamped, 0), max(lines.count - 1, 0))
+        interacting = true
+    }
+
+    private func cancelSelection() {
+        selectionAnchor = nil
+        selectionEnd = nil
+        endInteractionNow()
+    }
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.65 }
 
@@ -1619,10 +1677,26 @@ struct SyncedLyricsScroller: View, Equatable {
         Group {
             if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
                 lineView(line: lines[lineIndex], contentWidth: contentWidth)
+                    .background {
+                        if let selectedRange, selectedRange.contains(lineIndex) {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.white.opacity(0.16))
+                                .padding(.horizontal, -10)
+                                .padding(.vertical, -6)
+                        }
+                    }
                     .padding(.bottom, spacing)
+                    .contentShape(Rectangle())
                     .onTapGesture {
-                        endInteractionNow()
-                        onSeek(lines[lineIndex].time)
+                        if selectionAnchor != nil {
+                            extendSelection(to: lineIndex)
+                        } else {
+                            endInteractionNow()
+                            onSeek(lines[lineIndex].time)
+                        }
+                    }
+                    .onLongPressGesture(minimumDuration: 0.45) {
+                        beginSelection(at: lineIndex)
                     }
             } else if item.isCredits {
                 creditsView(pos: pos)
@@ -1707,7 +1781,8 @@ struct SyncedLyricsScroller: View, Equatable {
 
     var body: some View {
         let flow = items
-        return VStack(spacing: 0) {
+        return ZStack(alignment: .bottom) {
+        VStack(spacing: 0) {
             GeometryReader { geo in
                 let contentWidth = max(geo.size.width - 24, 0)
             ScrollViewReader { proxy in
@@ -2027,6 +2102,36 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             }
         }
+        if selectionAnchor != nil {
+            HStack(spacing: 12) {
+                Button("キャンセル") { cancelSelection() }
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(selectedTexts.count)行を選択中です")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Button("カードを作成") { cardSheetPresented = true }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .disabled(selectedTexts.isEmpty)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.18)))
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+        }
+        .animation(.easeInOut(duration: 0.2), value: selectionAnchor == nil)
+        .sheet(isPresented: $cardSheetPresented) {
+            LyricCardSheet(texts: selectedTexts,
+                           title: cardTitle,
+                           artist: cardArtist,
+                           artworkURL: cardArtworkURL)
+        }
     }
 
     private var edgeFadeMask: some View {
@@ -2226,6 +2331,10 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     private func scheduleSettle(proxy: ScrollViewProxy, flow: [FlowItem], delayNanoseconds: UInt64 = 2_500_000_000) {
+        // While lines are being picked for a card
+        // the follow stays held, however the list
+        // was scrolled to reach them.
+        guard selectionAnchor == nil else { return }
         settleTask?.cancel()
         settleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: delayNanoseconds)
@@ -4264,4 +4373,178 @@ final class CustomLyricsStore: ObservableObject {
             try? data.write(to: fileURL, options: [.atomic])
         }
     }
+}
+
+
+/// The lyric card preview: the chosen lines on a
+/// rounded card over the jacket blown up and
+/// blurred, with the jacket, title, artist and
+/// LyricFlow under a divider -- the shape of
+/// Apple Music's lyric card, with this app's
+/// name where the service name sits.
+private struct LyricCardSheet: View {
+    var texts: [String]
+    var title: String
+    var artist: String
+    var artworkURL: URL?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var artwork: UIImage? = nil
+    @State private var shareImage: UIImage? = nil
+    @State private var sharePresented: Bool = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let artwork {
+                Image(uiImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .blur(radius: 60)
+                    .opacity(0.8)
+            }
+            Color.black.opacity(0.25).ignoresSafeArea()
+            VStack(spacing: 20) {
+                Spacer()
+                LyricCardView(texts: texts, title: title,
+                              artist: artist, artwork: artwork)
+                    .frame(maxWidth: 340)
+                    .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                Spacer()
+                HStack(spacing: 14) {
+                    Button("閉じる") { dismiss() }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                    Button("画像を共有") { share() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(.bottom, 18)
+            }
+            .padding(.horizontal, 24)
+        }
+        .task {
+            guard artwork == nil, let artworkURL,
+                  let (data, _) = try? await URLSession.shared.data(from: artworkURL)
+            else { return }
+            artwork = UIImage(data: data)
+        }
+        .sheet(isPresented: $sharePresented) {
+            if let shareImage {
+                LyricCardActivityView(items: [shareImage])
+            }
+        }
+    }
+
+    @MainActor
+    private func share() {
+        let renderer = ImageRenderer(content:
+            LyricCardExportView(texts: texts, title: title,
+                                artist: artist, artwork: artwork)
+                .frame(width: 540, height: 675))
+        renderer.scale = 2
+        guard let image = renderer.uiImage else { return }
+        shareImage = image
+        sharePresented = true
+    }
+}
+
+/// The shareable picture itself: the blurred
+/// jacket filling the frame and the card centred
+/// on it, as in the preview.
+private struct LyricCardExportView: View {
+    var texts: [String]
+    var title: String
+    var artist: String
+    var artwork: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let artwork {
+                Image(uiImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 45)
+                    .opacity(0.85)
+            }
+            Color.black.opacity(0.25)
+            LyricCardView(texts: texts, title: title,
+                          artist: artist, artwork: artwork)
+                .frame(width: 440)
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+        }
+        .clipped()
+    }
+}
+
+private struct LyricCardView: View {
+    var texts: [String]
+    var title: String
+    var artist: String
+    var artwork: UIImage?
+
+    private var lyricSize: CGFloat {
+        let longest = texts.map(\.count).max() ?? 0
+        if texts.count > 6 || longest > 26 { return 21 }
+        if texts.count > 4 || longest > 18 { return 25 }
+        return 30
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: lyricSize * 0.42) {
+                ForEach(Array(texts.enumerated()), id: \.offset) { _, text in
+                    Text(text)
+                        .font(.system(size: lyricSize, weight: .bold))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(22)
+            Divider().overlay(Color.white.opacity(0.22))
+            HStack(spacing: 14) {
+                Group {
+                    if let artwork {
+                        Image(uiImage: artwork)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Color.white.opacity(0.18)
+                    }
+                }
+                .frame(width: 58, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(artist)
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                    Text("LyricFlow")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+        }
+        .background(Color.black.opacity(0.38))
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+private struct LyricCardActivityView: UIViewControllerRepresentable {
+    var items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController,
+                                context: Context) {}
 }
