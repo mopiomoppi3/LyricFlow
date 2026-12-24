@@ -243,8 +243,20 @@ struct ContentView: View {
     @EnvironmentObject private var player: PlayerController
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
-    @AppStorage("separateSearchTab") private var separateSearchTab = true
-    @AppStorage("unifySearchTabWhenExpanded") private var unifySearchTabWhenExpanded = true
+    /// How the search tab separates from the bar:
+    /// "compactOnly" (the default -- an ordinary tab
+    /// in the expanded bar, the separate round
+    /// button only in the minimized compact row),
+    /// "always", or "never". A fresh key, so the
+    /// old pair of toggles (separate on/off, unify
+    /// when expanded) no longer decides this: an
+    /// install where separating was switched off
+    /// migrates to the default compact-only shape
+    /// instead of staying unseparated in compact
+    /// mode too (the request: make not separated
+    /// normally, separated in compact mode, the
+    /// default).
+    @AppStorage("searchTabSeparation") private var searchTabSeparation = "compactOnly"
     /// Whether the bottom accessory is merged into
     /// the minimized tab bar row right now, as
     /// reported by the accessory itself.
@@ -368,16 +380,17 @@ struct ContentView: View {
 
             // The search role: when the tab bar
             // minimizes on scroll-down, this tab becomes
-            // the separate round search button. With
-            // "unify when expanded" on (the request:
-            // compact keeps this shape, but in the
-            // normal state the search tab need not be
-            // separate), the role is only given while
-            // the accessory reports the minimized
-            // inline placement, so the expanded bar
-            // keeps search inside it as an ordinary
-            // tab and the compact row is unchanged.
-            if separateSearchTab && (!unifySearchTabWhenExpanded || accessoryInline) {
+            // the separate round search button. By
+            // default ("compactOnly") the role is only
+            // given while the accessory reports the
+            // minimized inline placement, so the
+            // expanded bar keeps search inside it as an
+            // ordinary tab and the compact row keeps
+            // the separate round button; "always" and
+            // "never" are the other two choices in
+            // Settings.
+            if searchTabSeparation == "always"
+                || (searchTabSeparation != "never" && accessoryInline) {
                 Tab(value: AppTab.search, role: .search) {
                     NavigationStack {
                         SearchView().routedDestinations(tab: .search, router: router)
@@ -399,7 +412,23 @@ struct ContentView: View {
         .tabViewBottomAccessory {
             MiniPlayerAccessory { inline in
                 if accessoryInline != inline {
-                    DispatchQueue.main.async { accessoryInline = inline }
+                    // No animation on the role switch:
+                    // giving or taking the search role
+                    // as the bar minimizes and expands
+                    // made the search tab swell larger
+                    // for a moment before settling into
+                    // the round button (or back into
+                    // the bar), so the state change
+                    // that swaps the role runs with
+                    // animations disabled and the tab
+                    // simply is its new shape.
+                    DispatchQueue.main.async {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            accessoryInline = inline
+                        }
+                    }
                 }
             }
         }
