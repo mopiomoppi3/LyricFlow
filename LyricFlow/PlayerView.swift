@@ -4121,30 +4121,67 @@ struct PlayerBackgroundView: View {
                 .transition(.opacity)
             }
             if pageBackground, let fallbackImage {
-                // The jacket itself, blurred wide, under
-                // the pools: a mostly one-colour jacket
-                // still carries its accent colours (the
-                // New My Normal single's bright liquid
-                // border) in places the palette
-                // extraction drops, and spreading them
-                // over the page is what makes the top
-                // read as generated from this jacket
-                // rather than a flat tint (the report,
-                // 2026-12-24). It shows whatever
-                // normal-mode style is selected, so a
-                // Lyricify variant rendering flat cannot
-                // leave the page plain either.
-                Image(uiImage: fallbackImage)
-                    .resizable()
-                    .scaledToFill()
-                    .scaleEffect(1.7)
-                    .blur(radius: 26)
-                    .saturation(1.4)
-                    .brightness(0.02)
-                    .id(trackId)
-                    .transition(.opacity)
+                // The jacket itself, extended: the
+                // artwork is tiled mirrored around a
+                // central copy the size of the page's
+                // jacket frame, so its own pattern --
+                // the New My Normal single's bright
+                // liquid border, say -- continues past
+                // the jacket's edges over the whole
+                // screen instead of stopping at the
+                // frame, the way Apple Music's album
+                // page spreads it full-bleed (the
+                // reports, 2026-12-24: it is not
+                // full-screen at all; the pattern is
+                // not being extended; you are only
+                // changing the background). The
+                // previous form scaled one copy up 1.7x
+                // and blurred it, which pushed the
+                // border pattern off-screen and left
+                // the jacket's flat centre colour
+                // covering the page, so it read as a
+                // plain tint change. Mirroring keeps
+                // every seam continuous with the tile
+                // beside it, a light blur and a slight
+                // darkening keep the real jacket and
+                // the text readable on top, and no
+                // separately generated pattern is laid
+                // over it. It shows whatever
+                // normal-mode style is selected.
+                GeometryReader { geo in
+                    let tile = min(geo.size.width * 0.66, 340)
+                    let originX = geo.size.width / 2
+                    let originY = 110 + tile / 2
+                    ZStack {
+                        ForEach(-2...2, id: \.self) { column in
+                            ForEach(-1...4, id: \.self) { row in
+                                Image(uiImage: fallbackImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: tile, height: tile)
+                                    .clipped()
+                                    .scaleEffect(
+                                        x: column % 2 == 0 ? 1 : -1,
+                                        y: row % 2 == 0 ? 1 : -1
+                                    )
+                                    .position(
+                                        x: originX + CGFloat(column) * tile,
+                                        y: originY + CGFloat(row) * tile
+                                    )
+                            }
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                }
+                .blur(radius: 9)
+                .saturation(1.35)
+                .contrast(1.08)
+                .brightness(-0.02)
+                .id(trackId)
+                .transition(.opacity)
             }
-            if !palette.isEmpty && (!softened || pageBackground) && (lyricifyVariant == nil || pageBackground) {
+            if !palette.isEmpty && !pageBackground && !softened && lyricifyVariant == nil {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
@@ -4162,7 +4199,7 @@ struct PlayerBackgroundView: View {
                 .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
-            } else if (!softened || pageBackground), lyricifyVariant == nil, let fallbackImage {
+            } else if !softened, !pageBackground, lyricifyVariant == nil, let fallbackImage {
                 Image(uiImage: fallbackImage)
                     .resizable()
                     .scaledToFill()

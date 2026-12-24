@@ -4759,11 +4759,18 @@ struct AlbumPageView: View {
                     }
                     .allowsHitTesting(false)
                 }
+                // Only the lower page dissolves into
+                // the tint; the extended jacket pattern
+                // stays clear over the whole top half
+                // and beyond, so it reads as the
+                // jacket spreading full-screen rather
+                // than a tint with a patterned frame
+                // (the reports, 2026-12-24).
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.42),
-                        .init(color: deepTintColor.opacity(0.55), location: 0.78),
+                        .init(color: .clear, location: 0.52),
+                        .init(color: deepTintColor.opacity(0.45), location: 0.82),
                         .init(color: deepTintColor, location: 1)
                     ],
                     startPoint: .top,
