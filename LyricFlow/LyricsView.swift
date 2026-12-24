@@ -3187,9 +3187,11 @@ private struct ActiveSweepLine: View {
     /// How far one glyph rises, in points, when the sweep
     /// front is `sung` countable characters into the line
     /// and this glyph is countable character `index`. The
-    /// whole travel is the 2pt the earlier rising glyphs
-    /// used. A glyph starts rising half a character before
-    /// the front reaches it, peaks 2pt up one character
+    /// whole travel is 3.5pt: the earlier rising glyphs
+    /// used 2pt, but at 2pt the rise did not read on
+    /// device (the v17.92 report). A glyph starts rising
+    /// half a character before the front reaches it,
+    /// peaks 3.5pt up one character
     /// after the front passes its start, and settles back
     /// by two and a half characters behind the front, so
     /// the lift is a small wave travelling with the
@@ -3202,16 +3204,17 @@ private struct ActiveSweepLine: View {
         let u = (sung - Double(index) + 0.5) / 3.0
         guard u > 0, u < 1 else { return 0 }
         let s = sin(Double.pi * u)
-        // Negative: a positive baselineOffset sank the glyphs
-        // on device (v17.90 report), so the rise is the
-        // negative side of the baseline.
-        return -CGFloat((2.0 * s * s * 20).rounded() / 20)
+        // Positive: frame-checking the v17.92 screen
+        // recording showed the bright glyphs sitting below
+        // their dim base with the negative offset, so the
+        // rise is the positive side of the baseline.
+        return CGFloat((3.5 * s * s * 20).rounded() / 20)
     }
 
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather ~9pt, constant), its glyphs
-    /// rising 2pt in a wave around the front.
+    /// rising 3.5pt in a wave around the front.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
                           sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {

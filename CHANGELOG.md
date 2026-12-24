@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.93
+
+- The rising lyric glyphs actually rise now, and by more (the user's reports on the v17.92 screen recording: they are not rising, are they? -- they are sinking). Frame-checking that recording showed the bright glyphs sitting below their dim base as the front passed, so the negative baselineOffset v17.92 shipped was the sinking side after all; the lift is positive now. The travel also grows from 2pt to 3.5pt, since at 2pt the rise did not read. The sin^2 wave around the front and the bright-layer-only application are unchanged.
+- 持ち上がる歌詞の文字が、今度は本当に上がるようになり、量も増えた（ユーザーの指摘。v17.92の画面録画について「あがってなくない？」「下がってるじゃん」）。その録画をフレームで確認すると、先端が通った明るい文字が淡い土台より下に座っていた。つまりv17.92で出した負のbaselineOffsetが、結局下がる側だった。持ち上げは正の側にした。移動量も2ptから3.5ptへ増やした。2ptでは上がっているように見えなかったためである。先端まわりのsin^2の波と、明るい層だけに付ける形は変えていない。
+
 ## v17.92
 
 - The rising lyric glyphs rise in the right direction now (the user's report: when the highlight passes, the characters sink instead). The 2pt lift added in v17.90 rode baselineOffset with the wrong sign, so each glyph dipped as the front reached it instead of lifting. The sign is reversed; the 2pt travel, the sin^2 wave around the front and the bright-layer-only application are unchanged.
