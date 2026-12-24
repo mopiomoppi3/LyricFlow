@@ -426,12 +426,23 @@ struct ContentView: View {
                     // that swaps the role runs with
                     // animations disabled and the tab
                     // simply is its new shape.
-                    DispatchQueue.main.async {
-                        var transaction = Transaction()
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            accessoryInline = inline
-                        }
+                    // Synchronous, never dispatched to
+                    // the next run loop: the async hop
+                    // let one frame render with the bar
+                    // already minimized but the search
+                    // role not yet given, so the search
+                    // tab showed as a big rounded
+                    // square beside the round home
+                    // button before snapping into its
+                    // circle (the screenshot report,
+                    // 2026-12-24). Updating in the same
+                    // cycle as the placement change
+                    // means that intermediate shape is
+                    // never drawn.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        accessoryInline = inline
                     }
                 }
             }

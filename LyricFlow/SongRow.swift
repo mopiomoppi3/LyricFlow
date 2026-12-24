@@ -92,6 +92,7 @@ struct SongRow: View {
                     } label: {
                         Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
                     }
+                    GoToAlbumMenuButton(track: track)
                     Button {
                         library.toggleFavorite(track)
                     } label: {
@@ -184,6 +185,33 @@ struct SongRow: View {
                     Image(systemName: "music.note")
                         .foregroundStyle(.secondary)
                 }
+        }
+    }
+}
+
+/// The track menu's go-to-album item, shared by
+/// every track menu (search results, the artist
+/// page's top songs, the album page's track list)
+/// so they all carry the same items (the user's
+/// instruction, 2026-12-24: put an item that jumps
+/// to the album page in places like this too).
+/// It resolves through the same verified
+/// albumPageItem the player uses, so it never
+/// opens a different album, and pushes the page
+/// in the current tab's stack through the router.
+struct GoToAlbumMenuButton: View {
+    var track: Track
+    @EnvironmentObject private var router: AppRouter
+
+    var body: some View {
+        Button {
+            Task {
+                if let item = await InnertubeClient.shared.albumPageItem(for: track) {
+                    router.openAlbum(item)
+                }
+            }
+        } label {
+            Label("アルバムへ移動", systemImage: "rectangle.stack")
         }
     }
 }

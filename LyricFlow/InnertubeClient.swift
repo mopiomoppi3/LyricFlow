@@ -1866,6 +1866,10 @@ final class InnertubeClient {
     /// adopted after its YouTube Music page is
     /// fetched and shown to actually contain this
     /// track among several, under the same artist.
+    /// Only the earliest such collection is ever
+    /// adopted -- never the fullest, which put
+    /// later best-of albums first -- and a tied or
+    /// unverified choice keeps the single.
     /// A song that only exists as a single, or a
     /// lookup that cannot be verified, keeps the
     /// single exactly as before; opening a single
@@ -1876,13 +1880,71 @@ final class InnertubeClient {
 
     func albumPageItem(for track: Track) async -> ReleaseItem? {
         let artist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
-        let albumName = track.displayAlbum.isEmpty ? track.title : track.displayAlbum
-        let direct = try? await searchAlbum(title: albumName, artist: artist)
+        let storedAlbum = track.displayAlbum
+        let albumName = storedAlbum.isEmpty ? track.title : storedAlbum
         let titleNorm = LyricsClient.normalizedForMatch(track.title)
         let albumNorm = LyricsClient.normalizedForMatch(albumName)
-        // Already a real album under its own name:
-        // nothing to re-resolve.
+        let artistNorm = LyricsClient.normalizedForMatch(artist)
+
+        func artistMatches(_ candidate: String) -> Bool {
+            let candidateNorm = LyricsClient.normalizedForMatch(candidate)
+            guard !artistNorm.isEmpty, !candidateNorm.isEmpty else {
+                return artistNorm.isEmpty
+            }
+            return candidateNorm == artistNorm
+                || candidateNorm.contains(artistNorm)
+                || artistNorm.contains(candidateNorm)
+        }
+        // A page only counts as this track's album
+        // when it actually holds this track: the
+        // same video, or the same title at (nearly)
+        // the same length under the same artist. A
+        // same-named song, a live take or another
+        // edition's recording does not verify, and
+        // an unverified page is never opened --
+        // opening the single is better than opening
+        // a completely different album (the report,
+        // 2026-12-24).
+        func pageHoldsTrack(_ page: AlbumPageData) -> Bool {
+            if page.tracks.contains(where: { $0.videoId == track.videoId }) {
+                return true
+            }
+            guard artistMatches(page.artist) else { return false }
+            return page.tracks.contains { candidate in
+                guard LyricsClient.normalizedForMatch(candidate.title) == titleNorm
+                else { return false }
+                if track.durationSeconds > 0, candidate.durationSeconds > 0 {
+                    return abs(candidate.durationSeconds - track.durationSeconds) <= 4
+                }
+                return true
+            }
+        }
+        func verifiedCandidate(named name: String, requireMultiTrack: Bool = false) async -> ReleaseItem? {
+            let nameNorm = LyricsClient.normalizedForMatch(Self.releaseBaseTitle(name))
+            guard let candidates = try? await searchAlbums(
+                query: "\(name) \(artist)") else { return nil }
+            for candidate in candidates.prefix(5) where
+                LyricsClient.normalizedForMatch(Self.releaseBaseTitle(candidate.title)) == nameNorm {
+                let bylineArtist = Self.parseAlbumByline(candidate.subtitle).artist
+                guard bylineArtist.isEmpty || artistMatches(bylineArtist) else { continue }
+                guard let page = try? await fetchAlbumPage(candidate),
+                      page.tracks.count > 1 || !requireMultiTrack,
+                      pageHoldsTrack(page)
+                else { continue }
+                return candidate
+            }
+            return nil
+        }
+
+        // The track's own album first, verified on
+        // its page. A real album under its own name
+        // is opened as-is; a single (or an EP named
+        // after the song) is kept only as the
+        // fallback while the containing album is
+        // looked up.
+        let direct = await verifiedCandidate(named: albumName)
         if let direct,
+           !storedAlbum.isEmpty,
            albumNorm != titleNorm,
            !direct.subtitle.contains("シングル") {
             return direct
@@ -1894,73 +1956,69 @@ final class InnertubeClient {
 
         // Candidate containing collections from the
         // iTunes catalogue: exact song, agreeing
-        // artist, more than one track, fullest
-        // first. The single itself (one track, or
-        // named after the song) is not a candidate.
-        var collections: [(name: String, trackCount: Int)] = []
+        // artist, more than one track. The earliest
+        // such collection wins, never the fullest:
+        // sorting by track count put best-of and
+        // compilation albums first (In the Morning
+        // resolved to a later best album instead of
+        // the 2017 album that first contained it),
+        // which is how a completely different album
+        // opened. The original album is the earliest
+        // multi-track collection; compilations come
+        // years later. If two different collections
+        // are effectively tied for earliest, the
+        // choice is not confident and the single
+        // stays.
+        var collections: [(name: String, releaseDate: Date)] = []
         if var components = URLComponents(string: "https://itunes.apple.com/search") {
             components.queryItems = [
                 URLQueryItem(name: "term", value: "\(track.title) \(artist)"),
                 URLQueryItem(name: "country", value: "JP"),
                 URLQueryItem(name: "media", value: "music"),
                 URLQueryItem(name: "entity", value: "song"),
-                URLQueryItem(name: "limit", value: "25")
+                URLQueryItem(name: "limit", value: "50")
             ]
             if let url = components.url,
                let (data, _) = try? await URLSession.shared.data(from: url),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let results = json["results"] as? [[String: Any]] {
-                let artistNorm = LyricsClient.normalizedForMatch(artist)
+                let formatter = ISO8601DateFormatter()
                 var seen = Set<String>()
                 for result in results {
                     guard let name = result["trackName"] as? String,
                           let resultArtist = result["artistName"] as? String,
                           let collection = result["collectionName"] as? String,
-                          LyricsClient.normalizedForMatch(name) == titleNorm
+                          LyricsClient.normalizedForMatch(name) == titleNorm,
+                          artistMatches(resultArtist)
                     else { continue }
-                    let resultArtistNorm = LyricsClient.normalizedForMatch(resultArtist)
-                    guard artistNorm.isEmpty
-                            || resultArtistNorm.contains(artistNorm)
-                            || artistNorm.contains(resultArtistNorm)
-                    else { continue }
+                    if let collectionArtist = result["collectionArtistName"] as? String,
+                       !collectionArtist.isEmpty,
+                       !artistMatches(collectionArtist) {
+                        continue
+                    }
                     let count = (result["trackCount"] as? NSNumber)?.intValue ?? 0
                     let base = Self.releaseBaseTitle(collection)
+                    let baseNorm = LyricsClient.normalizedForMatch(base)
                     guard count > 1,
-                          LyricsClient.normalizedForMatch(base) != titleNorm,
-                          seen.insert(LyricsClient.normalizedForMatch(base)).inserted
+                          baseNorm != titleNorm,
+                          !baseNorm.contains("instrumental"),
+                          !baseNorm.contains("karaoke"),
+                          seen.insert(baseNorm).inserted,
+                          let dateText = result["releaseDate"] as? String,
+                          let releaseDate = formatter.date(from: dateText)
                     else { continue }
-                    collections.append((base, count))
+                    collections.append((base, releaseDate))
                 }
-                collections.sort { $0.trackCount > $1.trackCount }
+                collections.sort { $0.releaseDate < $1.releaseDate }
             }
         }
 
-        for collection in collections.prefix(3) {
-            guard let candidates = try? await searchAlbums(
-                query: "\(collection.name) \(artist)")
-            else { continue }
-            let collectionNorm = LyricsClient.normalizedForMatch(collection.name)
-            let artistNorm = LyricsClient.normalizedForMatch(artist)
-            for candidate in candidates where
-                LyricsClient.normalizedForMatch(Self.releaseBaseTitle(candidate.title)) == collectionNorm
-                    && (artistNorm.isEmpty
-                        || LyricsClient.normalizedForMatch(candidate.subtitle).contains(artistNorm)) {
-                // Verify on the page itself: several
-                // tracks, this song among them, same
-                // artist. Anything less and the
-                // single stays.
-                guard let page = try? await fetchAlbumPage(candidate),
-                      page.tracks.count > 1,
-                      page.tracks.contains(where: {
-                          LyricsClient.normalizedForMatch($0.title) == titleNorm
-                      })
-                else { continue }
-                if !page.artist.isEmpty, !artistNorm.isEmpty {
-                    let pageArtistNorm = LyricsClient.normalizedForMatch(page.artist)
-                    guard pageArtistNorm.contains(artistNorm)
-                            || artistNorm.contains(pageArtistNorm)
-                    else { continue }
-                }
+        if let earliest = collections.first {
+            let tied = collections.dropFirst().contains {
+                $0.releaseDate.timeIntervalSince(earliest.releaseDate) < 31 * 24 * 3600
+            }
+            if !tied,
+               let candidate = await verifiedCandidate(named: earliest.name, requireMultiTrack: true) {
                 containingAlbumCacheLock.lock()
                 containingAlbumCache[track.videoId] = candidate
                 containingAlbumCacheLock.unlock()

@@ -395,21 +395,27 @@ struct PlayerView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+                // The scrim dissolves on the old
+                // schedule; the artwork's own fade
+                // lives in MotionArtworkView now,
+                // because a tall still must stay
+                // visible to its bottom edge while
+                // the motion video dissolves earlier.
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.78),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
         }
         .frame(width: geo.size.width, height: height)
         .clipped()
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.78),
-                    .init(color: .clear, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
         .opacity(motionActive ? 1 : 0)
         .animation(.easeInOut(duration: 0.45), value: motionActive)
         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
@@ -4290,6 +4296,11 @@ struct MotionArtworkView: View {
     /// motion video. The album page and the player
     /// both do; motion stays first choice either way.
     var allowsTallStill = false
+    /// Where the motion video starts dissolving
+    /// into the background, as a fraction of the
+    /// frame height. The tall still ignores this
+    /// and stays visible to its own bottom edge.
+    var motionFadeStart: CGFloat = 0.78
     /// Reports whether artwork is actually on screen,
     /// so the player can fade the square card out (and
     /// back in when there is none).
@@ -4302,6 +4313,10 @@ struct MotionArtworkView: View {
         (videoURL != nil && mode != "off") || tallStill != nil
     }
 
+    private var showingTallStill: Bool {
+        !(mode != "off" && videoURL != nil) && tallStill != nil
+    }
+
     private var query: String { title + "|" + artist + "|" + album }
 
     var body: some View {
@@ -4312,27 +4327,54 @@ struct MotionArtworkView: View {
                 // The tall still already contains the
                 // jacket inside its extended pattern,
                 // so it stands in for the square card
-                // the way the motion video does. It
-                // sits at the top as designed: nudging
-                // it up (the old -36) pushed the
-                // embedded jacket into the status bar
-                // and left its bottom edge hard above
-                // a band of generated background before
-                // the title (the report, 2026-12-24,
-                // with a Unity screenshot: is it not
-                // pushed up?). At its natural place
-                // the jacket still clears the title,
-                // and its bottom edge falls inside the
-                // album page's fade, so it dissolves
-                // instead of cutting.
-                Image(uiImage: tallStill)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // the way the motion video does. Its
+                // fitted size is computed explicitly
+                // and pinned to the top centre of the
+                // frame: scaledToFit inside a
+                // max-size frame left the top edge
+                // looking slightly cut and the bottom
+                // edge short of where it belongs (the
+                // report, 2026-12-24, with a
+                // Mrs. GREEN APPLE screenshot: it is
+                // not shown to its bottom edge, and
+                // is the top not cut a little?).
+                // Exact fitting means neither edge
+                // is cropped or shifted.
+                GeometryReader { geo in
+                    let scale = min(geo.size.width / max(tallStill.size.width, 1),
+                                    geo.size.height / max(tallStill.size.height, 1))
+                    let fittedWidth = tallStill.size.width * scale
+                    let fittedHeight = tallStill.size.height * scale
+                    Image(uiImage: tallStill)
+                        .resizable()
+                        .frame(width: fittedWidth, height: fittedHeight)
+                        .position(x: geo.size.width / 2, y: fittedHeight / 2)
+                }
             } else {
                 Color.clear
             }
         }
+        // The motion video dissolves into the
+        // generated background over the last stretch
+        // of the frame. The tall still does not: it
+        // stays fully visible until just above its
+        // bottom edge and only then dissolves, so
+        // the whole extended jacket is shown to its
+        // bottom edge instead of fading out a third
+        // of the way up (the same report). Below
+        // the frame nothing of the jacket remains
+        // either way.
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: showingTallStill ? 0.94 : motionFadeStart),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
         .task(id: query + "|" + mode) { await load() }
         .onChange(of: active, initial: true) { _, value in
             onActiveChange?(value)

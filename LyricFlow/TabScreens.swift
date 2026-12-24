@@ -3989,6 +3989,7 @@ struct ArtistPageView: View {
                 } label: {
                     Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
                 }
+                GoToAlbumMenuButton(track: track)
                 Button { library.toggleFavorite(track) } label: {
                     Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
                 }
@@ -4702,20 +4703,28 @@ struct AlbumPageView: View {
             // the jacket loads, the tint gradient shows.
             ZStack {
                 LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
-                // Every jacket-derived layer -- the
-                // generated background, the
-                // tall still and the motion video --
-                // lives in this group and is masked to
-                // the top of the page. Below the bottom
-                // edge at 62% of the screen height (the
-                // motion frame's bottom) no jacket is
-                // used at all (the user's instruction,
-                // 2026-12-24: do not use the jacket at
-                // the bottom edge), so the track list
-                // and footer sit on the plain tint
-                // gradient instead of blurred jacket
-                // pattern. The mask fades over the last
-                // stretch so the edge does not cut.
+                // The generated background is masked
+                // to the top of the page. Below the
+                // bottom edge at 62% of the screen
+                // height (the motion frame's bottom)
+                // no jacket is used at all (the
+                // user's instruction, 2026-12-24: do
+                // not use the jacket at the bottom
+                // edge), so the track list and footer
+                // sit on the plain tint gradient
+                // instead of blurred jacket pattern.
+                // The mask fades over the last stretch
+                // so the edge does not cut. The tall
+                // still and motion video sit above
+                // this group and the tint overlay
+                // below, with their own fade inside
+                // MotionArtworkView: when they lived
+                // in this group, this mask (and the
+                // tint overlay over them) faded the
+                // tall still out well above its
+                // bottom edge, so the extended jacket
+                // was never shown to its bottom (the
+                // report, 2026-12-24).
                 ZStack {
                 if artworkImage != nil || !artworkPalette.isEmpty {
                     PlayerBackgroundView(
@@ -4731,6 +4740,33 @@ struct AlbumPageView: View {
                     )
                     .transition(.opacity)
                 }
+                }
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.44),
+                            .init(color: .clear, location: 0.62)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                // The lower page deepens into the tint
+                // over the generated background's fade,
+                // so below the bottom edge only the
+                // plain tint gradient remains.
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.42),
+                        .init(color: deepTintColor.opacity(0.35), location: 0.68),
+                        .init(color: deepTintColor.opacity(0.75), location: 0.86),
+                        .init(color: deepTintColor, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
                 // When this album has motion artwork,
                 // the video itself runs full-bleed over
                 // the generated background behind the
@@ -4745,77 +4781,31 @@ struct AlbumPageView: View {
                 // the album's real title and artist.
                 // Albums without motion but with tall
                 // still artwork show that extended
-                // jacket here instead; albums with
-                // neither keep the generated
-                // background alone. The square
-                // jacket, title and buttons stay exactly
-                // where they are on top.
+                // jacket here instead, visible to its
+                // bottom edge at the frame's bottom;
+                // albums with neither keep the
+                // generated background alone. The
+                // square jacket, title and buttons
+                // stay exactly where they are on top.
                 if let page {
                     GeometryReader { geo in
                         MotionArtworkView(
                             title: page.tracks.first?.title ?? page.title,
                             artist: page.artist,
                             album: page.title,
-                            allowsTallStill: true
+                            allowsTallStill: true,
+                            motionFadeStart: 0.68
                         ) { active in
                             motionActive = active
                         }
                         .frame(width: geo.size.width, height: geo.size.height * 0.62)
                         .clipped()
-                        // The fade starts a little earlier
-                        // than it used to (0.72 of the
-                        // frame) so the tall still's
-                        // embedded jacket bottom edge --
-                        // and the motion video's lower
-                        // pattern -- dissolves into the
-                        // generated background before the
-                        // title instead of ending on a
-                        // hard cut above it (the report,
-                        // 2026-12-24, Unity screenshot).
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.68),
-                                    .init(color: .clear, location: 1)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
                         .opacity(motionActive ? 1 : 0)
                         .animation(.easeInOut(duration: 0.45), value: motionActive)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     }
                     .allowsHitTesting(false)
                 }
-                }
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.44),
-                            .init(color: .clear, location: 0.62)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                // The lower page deepens into the tint
-                // over the mask's fade, so below the
-                // bottom edge only the plain tint
-                // gradient remains.
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.42),
-                        .init(color: deepTintColor.opacity(0.35), location: 0.68),
-                        .init(color: deepTintColor.opacity(0.75), location: 0.86),
-                        .init(color: deepTintColor, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
             }
             .ignoresSafeArea()
         }
@@ -5225,6 +5215,7 @@ struct AlbumPageView: View {
                         } label: {
                             Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
                         }
+                        GoToAlbumMenuButton(track: track)
                         Button {
                             library.toggleFavorite(track)
                         } label: {
