@@ -453,11 +453,20 @@ private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: St
         func flush() {
             guard !run.isEmpty, let bg = runBackground else { return }
             // The rising-glyph lift rides baselineOffset
-            // inside this one concatenated Text: it moves
-            // glyphs within their own line box and changes
-            // no frame, row height or measured advance, so
-            // wrapping, scroll positions and the plain rows
-            // underneath are untouched. It is deliberately
+            // inside this one concatenated Text. Positive
+            // baselineOffset raises a glyph (Apple's
+            // documentation: a negative offset lowers the
+            // text and the bounds grow downward, a positive
+            // one grows the bounds upward to contain the
+            // raised text) -- and that bounds growth is the
+            // trap the first three attempts fell into: the
+            // row is top-aligned, so the grown bounds were
+            // pinned to the row top and the whole bright
+            // line sat maxLift lower, its peak glyph merely
+            // back at the normal baseline and every other
+            // glyph sunk, bobbing as the peak changed. The
+            // caller (sweepRow) compensates the growth
+            // exactly; see there. It is deliberately
             // NOT one Text view per character (that churn
             // dropped frames and the 2pt travel stuttered)
             // and NOT a Canvas redraw of the line (that
@@ -3138,8 +3147,8 @@ private struct ActiveSweepLine: View {
         // report), while this row-mask sweep is the renderer
         // that advanced correctly for the ~30 versions before
         // it. The rising glyphs ride this same renderer now
-        // (v17.90): baselineOffset on the bright layer only,
-        // so the mask, the front and the dim base are the
+        // (v17.90): baselineOffset inside the row's own
+        // concatenated Texts, so the mask and the front are the
         // exact machinery that already advanced correctly.
         // Each wrapped row is a dim Text with a
         // bright Text on top, revealed by a gradient mask
@@ -3204,10 +3213,13 @@ private struct ActiveSweepLine: View {
         let u = (sung - Double(index) + 0.5) / 3.0
         guard u > 0, u < 1 else { return 0 }
         let s = sin(Double.pi * u)
-        // Positive: frame-checking the v17.92 screen
-        // recording showed the bright glyphs sitting below
-        // their dim base with the negative offset, so the
-        // rise is the positive side of the baseline.
+        // Positive is the rising side (Apple's
+        // baselineOffset documentation: negative lowers
+        // the text, positive raises it). The sign was
+        // never the whole story, though: positive also
+        // grows the Text bounds upward by the largest
+        // offset in the row, and sweepRow has to cancel
+        // that growth or the top-aligned row sinks by it.
         return CGFloat((3.5 * s * s * 20).rounded() / 20)
     }
 
@@ -3238,33 +3250,68 @@ private struct ActiveSweepLine: View {
             startPoint: .leading,
             endPoint: .trailing
         )
+        // Character offset in this row -> its index
+        // among the line's countable characters, the
+        // unit `sung` counts in. Whitespace glyphs
+        // have no index and never rise.
+        let countableByOffset: [Int?] = row.glyphs.flatMap {
+            Array(repeating: $0.countableIndex, count: max($0.char.count, 1))
+        }
+        let liftForOffset: (Int) -> CGFloat = { offset in
+            guard offset < countableByOffset.count,
+                  let index = countableByOffset[offset] else { return 0 }
+            return glyphLift(sung: sung, index: index)
+        }
+        // The largest lift in this row right now. A
+        // positive baselineOffset grows the Text bounds
+        // upward by exactly this much (Apple's
+        // documentation), and this row is top-aligned,
+        // so without compensation the grown top is
+        // pinned to the row top and the whole line sits
+        // maxLift lower: the peak glyph only climbs back
+        // to the normal baseline, every other glyph
+        // sinks, and the line bobs as the peak changes --
+        // the sinking, odd behaviour reported through
+        // v17.90-v17.93, whichever sign was shipped
+        // (negative simply lowers the glyphs outright).
+        // Offsetting both layers up by maxLift cancels
+        // the growth, so the baseline stays where the
+        // plain rows have it and the peak glyph really
+        // is 3.5pt above it. The fixed row height keeps
+        // the grown bounds from pushing the rows below
+        // around in the stack.
+        let maxLift = row.glyphs.compactMap(\.countableIndex)
+            .map { glyphLift(sung: sung, index: $0) }
+            .max() ?? 0
+        let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
         return ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
+            // The dim base carries the same lift as the
+            // bright layer: lifting only the bright layer
+            // left the dim glyph sitting at the normal
+            // baseline under the raised bright one, a
+            // ghost half a step below that read as the
+            // character sinking. Both layers move
+            // together, so the glyph itself rises.
             weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
-                              backgroundRanges: backgroundRanges)
+                              backgroundRanges: backgroundRanges,
+                              liftForOffset: liftForOffset)
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
+                .offset(y: -maxLift)
             if localFraction > 0.001 {
-                // Character offset in this row -> its index
-                // among the line's countable characters, the
-                // unit `sung` counts in. Whitespace glyphs
-                // have no index and never rise.
-                let countableByOffset: [Int?] = row.glyphs.flatMap {
-                    Array(repeating: $0.countableIndex, count: max($0.char.count, 1))
-                }
                 weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
                                   backgroundRanges: backgroundRanges,
-                                  liftForOffset: { offset in
-                                      guard offset < countableByOffset.count,
-                                            let index = countableByOffset[offset] else { return 0 }
-                                      return glyphLift(sung: sung, index: index)
-                                  })
+                                  liftForOffset: liftForOffset)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
                     .mask(sweepMask)
+                    .offset(y: -maxLift)
             }
         }
+        .frame(height: rowHeight,
+               alignment: Alignment(horizontal: alignment, vertical: .top))
     }
 }
 
