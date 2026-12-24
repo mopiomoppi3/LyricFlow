@@ -2286,33 +2286,25 @@ struct SyncedLyricsScroller: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Person agents in first-appearance order:
-    /// the first singer sits left, the second
-    /// right, any further singer centre. Group
-    /// and other agents centre; a line with no
-    /// part data keeps the ordinary left side.
-    private var personAgentOrder: [String] {
-        var order: [String] = []
-        for line in lines where line.agentType == "person" {
-            if let id = line.agentId, !order.contains(id) {
-                order.append(id)
-            }
-        }
-        return order
-    }
-
+    /// Left or right only, never centre (the
+    /// user's instruction, 2026-12-24): the
+    /// first singer sits left, the second right,
+    /// a third or later singer takes the next
+    /// side in turn, and a group or other part
+    /// (the chorus) sits opposite the singer
+    /// before it, a run from the same group part
+    /// staying on that side. A line with no part
+    /// data keeps the ordinary left side. The
+    /// sides are worked out over the whole song
+    /// in `partSides` (Models.swift), shared with
+    /// the Mac panel.
     private func partAlignment(for line: LyricLine) -> HorizontalAlignment {
-        guard let agentId = line.agentId else { return .leading }
-        switch line.agentType {
-        case "group", "other":
-            return .center
-        default:
-            switch personAgentOrder.firstIndex(of: agentId) {
-            case 0: return .leading
-            case 1: return .trailing
-            default: return .center
-            }
+        let sides = lines.partSides
+        guard lines.indices.contains(line.index),
+              lines[line.index].index == line.index else {
+            return .leading
         }
+        return sides[line.index] == .trailing ? .trailing : .leading
     }
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
@@ -2382,17 +2374,17 @@ struct SyncedLyricsScroller: View, Equatable {
         // drops to the passed-line level, so it no
         // longer reads as highlighted once the
         // credits take over.
-        // Part alignment (lrc.red): first singer
-        // left, second right, group centre. A
-        // whole background-vocal line sits smaller
-        // and fainter; the shrink is a scale, so
+        // Part alignment (lrc.red): left or right
+        // only, never centre -- first singer left,
+        // second right, further singers in turn,
+        // the chorus opposite the singer before
+        // it. A whole background-vocal line sits
+        // smaller and fainter; the shrink is a scale, so
         // the row height and every scroll advance
         // measured from it stay exactly as before.
         let alignment = partAlignment(for: line)
-        let frameAlignment: Alignment = alignment == .trailing ? .trailing
-            : (alignment == .center ? .center : .leading)
-        let scaleAnchor: UnitPoint = alignment == .trailing ? .trailing
-            : (alignment == .center ? .center : .leading)
+        let frameAlignment: Alignment = alignment == .trailing ? .trailing : .leading
+        let scaleAnchor: UnitPoint = alignment == .trailing ? .trailing : .leading
         let baseOpacity: Double = (isCurrent ? 1.0 : max(0.37 - Double(appearanceDistance - 1) * 0.03, 0.2))
             * (line.isBackground ? 0.72 : 1.0)
         let scale: CGFloat = (lit ? 1.05 : max(1.0 - CGFloat(appearanceDistance) * 0.015, 0.95))
@@ -2500,8 +2492,7 @@ struct SyncedLyricsScroller: View, Equatable {
         return AnyView(VStack(alignment: alignment, spacing: 2) {
             base
             Text(translated ?? " ")
-                .multilineTextAlignment(alignment == .trailing ? .trailing
-                    : (alignment == .center ? .center : .leading))
+                .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
                 .font(.system(size: CGFloat(fontSize) * CGFloat(translationScale), weight: .medium))
                 .foregroundStyle(Color.white.opacity(translationOpacity))
                 .opacity(showTranslation && translated != nil && (manual != nil || translated != line.text) ? baseOpacity : 0)
@@ -2515,8 +2506,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 .animation(followAnimation, value: followPos)
                 .animation(followAnimation, value: isCurrent)
                 .frame(maxWidth: .infinity,
-                       alignment: alignment == .trailing ? .trailing
-                           : (alignment == .center ? .center : .leading))
+                       alignment: alignment == .trailing ? .trailing : .leading)
                 .frame(height: translationRowHeight(for: line, contentWidth: contentWidth),
                        alignment: Alignment(horizontal: alignment, vertical: .top))
         })

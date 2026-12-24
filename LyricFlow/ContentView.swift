@@ -1266,47 +1266,36 @@ private struct MacSyncedLyrics: View {
         return currentIndex
     }
 
-    /// Same part alignment as the phone scroller:
-    /// first singer left, second right, group and
-    /// other centre, no part data left.
-    private func partAlignment(for line: LyricLine) -> HorizontalAlignment {
-        guard let agentId = line.agentId else { return .leading }
-        switch line.agentType {
-        case "group", "other":
-            return .center
-        default:
-            var order: [String] = []
-            for candidate in lines where candidate.agentType == "person" {
-                if let id = candidate.agentId, !order.contains(id) {
-                    order.append(id)
-                }
-            }
-            switch order.firstIndex(of: agentId) {
-            case 0: return .leading
-            case 1: return .trailing
-            default: return .center
-            }
-        }
+    /// Same part alignment as the phone scroller,
+    /// left or right only and never centre: first
+    /// singer left, second right, further singers
+    /// in turn, a group or other part (the chorus)
+    /// opposite the singer before it, no part data
+    /// left. The sides come from the shared
+    /// `partSides` over the whole song.
+    private func partAlignment(at position: Int,
+                               sides: [LyricPartSide]) -> HorizontalAlignment {
+        guard sides.indices.contains(position) else { return .leading }
+        return sides[position] == .trailing ? .trailing : .leading
     }
 
     var body: some View {
         let overlapping = overlappingIndices
+        let sides = lines.partSides
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                         Text(line.text.isEmpty ? "…" : line.text)
                             .font(.system(size: line.isBackground ? 18 : 22, weight: .bold))
-                            .multilineTextAlignment(partAlignment(for: line) == .trailing ? .trailing
-                                : (partAlignment(for: line) == .center ? .center : .leading))
+                            .multilineTextAlignment(partAlignment(at: i, sides: sides) == .trailing ? .trailing : .leading)
                             .foregroundStyle(i == currentIndex
                                              || overlapping.contains(i)
                                              ? Color.primary
                                              : Color.primary.opacity(0.32))
                             .opacity(line.isBackground ? 0.72 : 1)
                             .frame(maxWidth: .infinity,
-                                   alignment: partAlignment(for: line) == .trailing ? .trailing
-                                       : (partAlignment(for: line) == .center ? .center : .leading))
+                                   alignment: partAlignment(at: i, sides: sides) == .trailing ? .trailing : .leading)
                             .contentShape(Rectangle())
                             .onTapGesture { player.seek(to: line.time) }
                             .id(i)

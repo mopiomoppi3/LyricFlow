@@ -139,6 +139,94 @@ struct LyricLine: Identifiable {
     var id: Int { index }
 }
 
+/// Which side of the lyrics screen a part line
+/// sits on. There is no centre any more (the
+/// user's instruction, 2026-12-24): every line
+/// of a song with part data is left or right.
+enum LyricPartSide {
+    case leading
+    case trailing
+
+    var opposite: LyricPartSide {
+        self == .leading ? .trailing : .leading
+    }
+}
+
+extension Array where Element == LyricLine {
+    /// The side of every line, parallel to this
+    /// array, from the lrc.red part data. The
+    /// first singer sits left and the second
+    /// right; a third or later singer takes the
+    /// next side in turn (left, right, left,
+    /// ...) instead of the centre they used to
+    /// get. A group or other part -- the chorus
+    /// -- sits opposite the singer before it, and
+    /// a run of lines from the same group part
+    /// stays on that one side instead of flipping
+    /// line by line. A chorus before anyone has
+    /// sung sits opposite the first singer who
+    /// follows, or left when there is none. A
+    /// line with no part data keeps the ordinary
+    /// left side and does not reset the context,
+    /// so a song without part data is unchanged.
+    var partSides: [LyricPartSide] {
+        var personOrder: [String] = []
+        for line in self where line.agentType == "person" {
+            if let id = line.agentId, !personOrder.contains(id) {
+                personOrder.append(id)
+            }
+        }
+        // The side a chorus opening the song sits
+        // on: opposite the first singer to follow
+        // (the first singer is left, so that is
+        // right), left when nobody follows.
+        let openingGroupSide: LyricPartSide =
+            personOrder.isEmpty ? .leading : .trailing
+        var sides: [LyricPartSide] = []
+        sides.reserveCapacity(count)
+        var previousSide: LyricPartSide? = nil
+        var previousAgentId: String? = nil
+        var previousWasGroup = false
+        for line in self {
+            guard let agentId = line.agentId else {
+                sides.append(.leading)
+                continue
+            }
+            let isGroup = line.agentType == "group"
+                || line.agentType == "other"
+            let side: LyricPartSide
+            if isGroup {
+                if previousWasGroup, previousAgentId == agentId,
+                   let previousSide {
+                    side = previousSide
+                } else if let previousSide {
+                    side = previousSide.opposite
+                } else {
+                    side = openingGroupSide
+                }
+            } else if let order = personOrder.firstIndex(of: agentId) {
+                side = order % 2 == 0 ? .leading : .trailing
+            } else {
+                // An agent kind neither person nor
+                // group/other: treat it like a group
+                // part rather than centring it.
+                if previousAgentId == agentId, let previousSide {
+                    side = previousSide
+                } else if let previousSide {
+                    side = previousSide.opposite
+                } else {
+                    side = openingGroupSide
+                }
+            }
+            sides.append(side)
+            previousSide = side
+            previousAgentId = agentId
+            previousWasGroup = isGroup
+        }
+        return sides
+    }
+}
+
 struct LyricsResult {
     var provider: String
     var syncedLines: [LyricLine]?
