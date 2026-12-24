@@ -4339,16 +4339,47 @@ struct MotionArtworkView: View {
                 // not shown to its bottom edge, and
                 // is the top not cut a little?).
                 // Exact fitting means neither edge
-                // is cropped or shifted.
+                // is cropped. The fitted image is
+                // shorter than the frame (it is
+                // width-bound), so the leftover
+                // height goes above it as a mirrored
+                // band: the image's own top strip,
+                // flipped vertically, padding the
+                // artwork up to the top edge of the
+                // frame the way Apple Music does
+                // (the user's note, 2026-12-24, with
+                // a New My Normal album-page crop:
+                // probably only the top edge is
+                // mirror-padded a little -- that is
+                // the original's doing). The seam is
+                // the image's top edge against its
+                // own reflection, so the pattern
+                // continues without a step, and the
+                // bottom edge still lands exactly on
+                // the frame's bottom.
                 GeometryReader { geo in
                     let scale = min(geo.size.width / max(tallStill.size.width, 1),
                                     geo.size.height / max(tallStill.size.height, 1))
                     let fittedWidth = tallStill.size.width * scale
                     let fittedHeight = tallStill.size.height * scale
-                    Image(uiImage: tallStill)
-                        .resizable()
-                        .frame(width: fittedWidth, height: fittedHeight)
-                        .position(x: geo.size.width / 2, y: fittedHeight / 2)
+                    let bandHeight = max(0, geo.size.height - fittedHeight)
+                    ZStack {
+                        if bandHeight > 0 {
+                            Image(uiImage: tallStill)
+                                .resizable()
+                                .frame(width: fittedWidth, height: fittedHeight)
+                                .scaleEffect(y: -1)
+                                .position(x: geo.size.width / 2,
+                                          y: bandHeight - fittedHeight / 2)
+                        }
+                        Image(uiImage: tallStill)
+                            .resizable()
+                            .frame(width: fittedWidth, height: fittedHeight)
+                            .position(x: geo.size.width / 2,
+                                      y: bandHeight + fittedHeight / 2)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                 }
             } else {
                 Color.clear

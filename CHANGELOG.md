@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.89
+
+- Extended artwork is mirror-padded at the top now, the way Apple Music does it (the user's note, with a New My Normal album-page crop: probably only the top edge is mirror-padded a little -- that is the original's doing). The tall still is width-bound, so fitted exactly it is a little shorter than its frame; until now it was pinned to the top and the leftover height sat below it. That leftover now goes above the image as a band of its own top strip flipped vertically, so the pattern continues up to the top edge of the screen with the seam at the image's top edge against its own reflection, and the bottom edge still lands exactly on the frame's bottom, shown to its end as in v17.88. The square jacket's place and size, the title and the buttons are unchanged, and the motion video is untouched.
+- 拡張アートワークの上端に、本家と同じ鏡面のかさ増しが付いた（ユーザーの指摘。ニュー・マイ・ノーマルのアルバムページ上端の切り抜き付きで「多分上端だけ少し鏡面？処理してかさ増ししてる？」「本家がね」）。縦長の拡張ジャケ写は幅で決まるため、正確に収めると枠より少し短くなる。今までは上端に固定し、余った高さは下に残っていた。その余りを今は画像の上へ回し、画像上端の帯を上下反転して足すので、模様は継ぎ目なく画面の上端まで続き、継ぎ目は画像の上端とその反転との境目になる。下端は今までどおり枠の下端にちょうど着き、v17.88のとおり最後まで表示される。四角いジャケ写の位置と大きさ、タイトル、ボタンは変えず、モーション動画にも触れていない。
+
 ## v17.88
 
 - Extended artwork is shown to its bottom edge now, with the top edge uncut, on both the album page and in the player (the user's report, with a Mrs. GREEN APPLE album-page screenshot: it is not shown to its bottom edge, and is the top not cut a little?). The tall still was dissolving well above its bottom: on the album page it sat inside the generated background's mask and under the tint overlay, and in the player the whole artwork-and-scrim stack shared one mask, so the extended jacket faded out a third of the way up instead of reaching its bottom edge; its fitting also left the top looking slightly cut. The tall still now stays fully visible until just above its own bottom edge and only then dissolves, its fitted size is computed exactly and pinned to the top centre so neither edge is cropped or shifted, and the motion video keeps its earlier dissolve. Below the bottom edge still no jacket is used, and the square jacket's place and size, the title and the buttons are unchanged.
