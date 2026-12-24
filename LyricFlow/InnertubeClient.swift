@@ -634,31 +634,55 @@ final class InnertubeClient {
         return best.videoId
     }
 
-    func streamURL(videoId: String, avoidHLS: Bool? = nil) async throws -> ResolvedStream {
+    func streamURL(videoId: String, avoidHLS: Bool? = nil, skipVisionOS: Bool = false) async throws -> ResolvedStream {
         // First try: the visionOS client (the identity NewPipe uses and
-        // BitChord's resolver puts first). Measured working with direct
-        // URLs, no PO token and no range cap; it answers LOGIN_REQUIRED
-        // from datacenter IPs but is tried first on device.
+        // BitChord's resolver puts first). It used to serve direct URLs
+        // with no PO token and no range cap, but the 2026-12-24 device
+        // log shows it now answering 403 past exactly 1 MiB on nearly
+        // every track -- the same cap the PO-token comment below
+        // describes for tokenless URLs. So a visionOS stream is probed
+        // past the cap before it is handed out; a capped one falls
+        // through to the PO-token clients instead of stranding
+        // playback, and is kept only as a last resort. Callers whose
+        // download already hit the cap pass skipVisionOS to go
+        // straight to the token clients.
         var attemptLog: [String] = []
-        if let visionStream = try? await visionOSStreamURL(videoId: videoId, avoidHLS: avoidHLS) {
-            lastStreamDiagnostic = "visionOS client (no token needed)"
-            return visionStream
-        }
-        attemptLog.append(lastVisionOSNote)
-        AppLog.log(lastVisionOSNote)
-        // A stale visitor id is what the LOGIN_REQUIRED wall usually
-        // rejects: fetch a fresh one and retry visionOS once before
-        // falling through to the other clients (the request,
-        //).
-        if lastVisionOSNote.contains("LOGIN_REQUIRED") {
-            await refreshVisitorData()
-            if let retryStream = try? await visionOSStreamURL(videoId: videoId, avoidHLS: avoidHLS) {
-                lastStreamDiagnostic = "visionOS client after visitorData refresh"
-                return retryStream
+        var cappedVisionStream: ResolvedStream?
+        if !skipVisionOS {
+            if let vision = await usableVisionStream(videoId: videoId, avoidHLS: avoidHLS) {
+                if !vision.capped {
+                    lastStreamDiagnostic = "visionOS client (no token needed)"
+                    return vision.stream
+                }
+                cappedVisionStream = vision.stream
+                let note = "visionOS: 403 past 1 MiB (range cap), falling through to PO-token clients"
+                attemptLog.append(note)
+                AppLog.log(note)
+            } else {
+                attemptLog.append(lastVisionOSNote)
+                AppLog.log(lastVisionOSNote)
+                // A stale visitor id is what the LOGIN_REQUIRED wall
+                // usually rejects: fetch a fresh one and retry
+                // visionOS once before falling through to the other
+                // clients.
+                if lastVisionOSNote.contains("LOGIN_REQUIRED") {
+                    await refreshVisitorData()
+                    if let retry = await usableVisionStream(videoId: videoId, avoidHLS: avoidHLS) {
+                        if !retry.capped {
+                            lastStreamDiagnostic = "visionOS client after visitorData refresh"
+                            return retry.stream
+                        }
+                        cappedVisionStream = retry.stream
+                        let note = "visionOS retry (fresh visitorData): 403 past 1 MiB (range cap)"
+                        attemptLog.append(note)
+                        AppLog.log(note)
+                    } else {
+                        let retryNote = "visionOS retry (fresh visitorData): " + lastVisionOSNote
+                        attemptLog.append(retryNote)
+                        AppLog.log(retryNote)
+                    }
+                }
             }
-            let retryNote = "visionOS retry (fresh visitorData): " + lastVisionOSNote
-            attemptLog.append(retryNote)
-            AppLog.log(retryNote)
         }
 
         struct Attempt {
@@ -782,7 +806,35 @@ final class InnertubeClient {
             }
         }
         lastStreamDiagnostic = attemptLog.joined(separator: " | ")
+        // Every token client failed too: the capped visionOS stream
+        // is still better than nothing (AVPlayer may get further
+        // than the download did), so hand it back rather than
+        // failing outright.
+        if let cappedVisionStream {
+            AppLog.log("PO-token clients all failed; returning capped visionOS stream as a last resort")
+            return cappedVisionStream
+        }
         throw InnertubeError.noStream(lastStreamDiagnostic)
+    }
+
+    /// A visionOS stream plus whether googlevideo caps it at 1 MiB:
+    /// a 2-byte range probe just past the cap. 403 means capped;
+    /// 206/200 means the whole file is served, and 416 just means
+    /// the file is shorter than the probe offset. A probe that
+    /// cannot run at all does not block the stream.
+    private func usableVisionStream(videoId: String, avoidHLS: Bool?) async -> (stream: ResolvedStream, capped: Bool)? {
+        guard let stream = try? await visionOSStreamURL(videoId: videoId, avoidHLS: avoidHLS) else {
+            return nil
+        }
+        guard !stream.isHLS else { return (stream, false) }
+        var request = URLRequest(url: stream.url)
+        request.setValue(Self.visionOSUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("bytes=1048576-1048577", forHTTPHeaderField: "Range")
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else {
+            return (stream, false)
+        }
+        return (stream, http.statusCode == 403)
     }
 
     static let visionOSUserAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"

@@ -953,7 +953,7 @@ final class PlayerController: ObservableObject {
             var playId = forceOriginalVideoId
                 ? track.videoId
                 : await InnertubeClient.shared.playbackVideoId(for: track)
-            let resolved: ResolvedStream
+            var resolved: ResolvedStream
             do {
                 resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
             } catch {
@@ -1000,20 +1000,43 @@ final class PlayerController: ObservableObject {
             // played from the local file.
             await Self.preflight(resolved)
             usedDownloadFallback = true
-            if resolved.isHLS {
-                AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
-                install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
-                return
-            }
-            do {
-                let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: playId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
-                guard currentTrack?.videoId == track.videoId else { return }
-                AppLog.log("ダウンロード成功 (\(resolved.clientLabel))")
-                install(AVPlayerItem(url: localURL), localURL: localURL, videoId: playId)
-            } catch {
-                AppLog.log("ダウンロード失敗 (\(resolved.clientLabel)): \(error.localizedDescription)")
-                guard currentTrack?.videoId == track.videoId else { return }
-                install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
+            // A download that dies at the 1 MiB range cap (the
+            // 2026-12-24 log: 403 at offset 1048576 on nearly every
+            // track) must not be retried the same way, and handing
+            // the capped URL to AVPlayer fails the same way. Resolve
+            // once more skipping visionOS, so the PO-token clients
+            // mint the URL, and download that instead.
+            var tokenFallbackTried = false
+            while true {
+                if resolved.isHLS {
+                    AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
+                    install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
+                    return
+                }
+                do {
+                    let localURL = try await Self.localPlaybackURL(remoteURL: resolved.url, videoId: playId, userAgent: pendingMediaUA ?? InnertubeClient.iosUserAgent)
+                    guard currentTrack?.videoId == track.videoId else { return }
+                    AppLog.log("ダウンロード成功 (\(resolved.clientLabel))")
+                    install(AVPlayerItem(url: localURL), localURL: localURL, videoId: playId)
+                    return
+                } catch {
+                    AppLog.log("ダウンロード失敗 (\(resolved.clientLabel)): \(error.localizedDescription)")
+                    guard currentTrack?.videoId == track.videoId else { return }
+                    if !tokenFallbackTried, resolved.clientLabel == "VISIONOS",
+                       let retry = try? await InnertubeClient.shared.streamURL(
+                           videoId: playId, avoidHLS: streamRetryCount >= 1, skipVisionOS: true) {
+                        tokenFallbackTried = true
+                        resolved = retry
+                        currentLoudnessDb = retry.loudnessDb
+                        pendingRemoteURL = retry.url
+                        pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: retry.clientLabel)
+                        AppLog.log("ダウンロード失敗のためPOトークン経路で再解決: \(retry.clientLabel)")
+                        await Self.preflight(retry)
+                        continue
+                    }
+                    install(AVPlayerItem(url: resolved.url), localURL: nil, videoId: playId)
+                    return
+                }
             }
         } catch {
             AppLog.log("ストリーム取得失敗: \(error.localizedDescription)")
@@ -1986,7 +2009,13 @@ final class PlayerController: ObservableObject {
             let (part, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-                if code == 403, chunk > 65_536 {
+                // Shrinking only helps a refused first range. A
+                // 403 after bytes already arrived is the 1 MiB cap
+                // on a tokenless URL; smaller ranges past it are
+                // refused too (the 2026-12-24 log), so fail at once
+                // and let the caller re-resolve through the
+                // PO-token clients instead of shrinking in vain.
+                if code == 403, data.isEmpty, chunk > 65_536 {
                     chunk /= 2
                     AppLog.log("ダウンロード: offset \(data.count) で403、範囲を\(chunk) bytesに縮めて再試行")
                     continue
