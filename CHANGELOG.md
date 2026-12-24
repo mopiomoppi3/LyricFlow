@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.78
+
+- Scrolling an artist page no longer pops back to the previous page (the user's report: scrolling the artist page returns me to the previous page). The search tab was declared as two conditional tabs -- with the separate search role while the tab bar was minimized in the compact row, and as an ordinary tab in the expanded bar -- so every scroll that minimized or expanded the bar swapped the declaration and rebuilt the search tab's navigation stack, throwing away the page on it. It is one tab declaration now whose role value changes in place, so the stack and the artist page on it survive the minimize / expand switch. The compact row's shape (home circle, mini player, search circle), the expanded bar's shape, the artist page layout, logo spacing and motion banner are unchanged.
+- アーティストページをスクロールしても、前のページに戻されなくなった（ユーザーの報告: アーティストページをスクロールすると前のページに戻されるバグ）。検索タブは、タブバーがコンパクト行に最小化している間は分離した検索役割のタブ、通常のバーでは普通のタブ、という2つの条件分岐のタブとして宣言されていたため、スクロールでバーが最小化・展開するたびに宣言が入れ替わり、検索タブのナビゲーションスタックが作り直されて、その上に開いていたページが捨てられていた。今は1つのタブ宣言で、役割の値だけがその場で変わる形にしたので、スタックも、その上のアーティストページも、最小化と展開の切り替えを生き延びる。コンパクト行の形（ホーム丸、ミニプレイヤー、検索丸）と通常のバーの形、アーティストページの配置、ロゴの間隔、モーションバナーは変えていない。
+
 ## v17.77
 
 - The album page's tall artwork no longer looks pushed up (the user's report, with a Unity screenshot: is it not pushed up? -- the embedded jacket sat against the top of the screen, its bottom edge cut hard, and a band of generated background showed between it and the title). The tall still was nudged up 36pt so the embedded jacket would clear the title; at its natural place it clears the title anyway, so the nudge is gone and the jacket sits where the artwork designs it. The album page's fade over the tall still and motion video also starts a little earlier, so the jacket's bottom edge dissolves into the generated background before the title instead of ending on a hard cut. Below the bottom edge still no jacket is used, as before, and the jacket's size, the title, the black top buttons, the footer and the track list layout are unchanged; the player screen is unchanged.

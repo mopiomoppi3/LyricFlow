@@ -389,23 +389,27 @@ struct ContentView: View {
             // the separate round button; "always" and
             // "never" are the other two choices in
             // Settings.
-            if searchTabSeparation == "always"
-                || (searchTabSeparation != "never" && accessoryInline) {
-                Tab(value: AppTab.search, role: .search) {
-                    NavigationStack {
-                        SearchView().routedDestinations(tab: .search, router: router)
-                    }
-                } label: {
-                    Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
+            // One declaration whose role value
+            // changes, never two conditional tabs:
+            // swapping between a role tab and a
+            // plain tab as the bar minimized on
+            // scroll rebuilt the search tab's
+            // navigation stack, so scrolling an
+            // artist page opened from search popped
+            // straight back to the previous page
+            // (the report). With a single tab the
+            // role updates in place and the stack
+            // -- and the page on it -- survives
+            // the minimize / expand switch.
+            Tab(value: AppTab.search,
+                role: searchTabSeparation == "always"
+                    || (searchTabSeparation != "never" && accessoryInline)
+                    ? .search : nil) {
+                NavigationStack {
+                    SearchView().routedDestinations(tab: .search, router: router)
                 }
-            } else {
-                Tab(value: AppTab.search) {
-                    NavigationStack {
-                        SearchView().routedDestinations(tab: .search, router: router)
-                    }
-                } label: {
-                    Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
-                }
+            } label: {
+                Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
