@@ -453,6 +453,14 @@ final class InnertubeClient {
         return await unavailableFallback(for: track)
     }
 
+    /// Drop a cached album-audio substitution that
+    /// turned out unplayable, so the next attempt
+    /// resolves afresh instead of retrying the same
+    /// dead id from the cache.
+    func forgetSubstitution(for track: Track) {
+        UserDefaults.standard.removeObject(forKey: "atvVersion:" + track.videoId)
+    }
+
     /// Greyed-out (Premium-only) tracks cannot play
     /// from their own video without a Premium
     /// account; fall back to a matching ordinary

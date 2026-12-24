@@ -4289,15 +4289,57 @@ struct MotionArtworkView: View {
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// An album name with edition tails removed, so
+    /// "Unity", "Unity - EP" and "Unity (Expanded
+    /// Edition)" compare as the same album while a
+    /// different single by the same artist does not.
+    private static func albumCore(_ normalized: String) -> String {
+        var words = normalized.split(separator: " ").map(String.init)
+        let tails: [[String]] = [
+            ["expanded", "edition"], ["deluxe", "edition"],
+            ["single"], ["ep"], ["edition"], ["deluxe"]
+        ]
+        var stripped = true
+        while stripped, words.count > 1 {
+            stripped = false
+            for tail in tails where words.count > tail.count
+                && Array(words.suffix(tail.count)) == tail {
+                words.removeLast(tail.count)
+                stripped = true
+            }
+        }
+        return words.joined(separator: " ")
+    }
+
+    /// One name containing the other, with the
+    /// shorter side still most of the longer: a
+    /// feat. credit present on one side only passes,
+    /// while a short track name contained in a long
+    /// album title (Super Shy inside NewJeans
+    /// 'Super Shy') does not adopt that track's
+    /// other album.
+    private static func looseMatch(_ a: String, _ b: String) -> Bool {
+        guard !a.isEmpty, !b.isEmpty,
+              a.contains(b) || b.contains(a) else { return false }
+        let shorter = min(a.count, b.count)
+        let longer = max(a.count, b.count)
+        return shorter * 5 >= longer * 3
+    }
+
     private func load() async {
         videoURL = nil
         if mode == "off" { return }
-        // motion4: older caches could hold the first m3u8
+        // motion5: motion4 caches could hold another
+        // album's video entirely (the report: the
+        // "lulu." jacket on Blue Ambience -- an artist
+        // match alone scored enough to adopt the first
+        // album the search returned). Older caches
+        // could also hold the first m3u8
         // found anywhere on the page (not necessarily the
         // motion artwork), were never validated, or hold
         // the square variant now that the tall full-bleed
         // variant is preferred, so they are not reused.
-        let key = "motion4:" + query
+        let key = "motion5:" + query
         if let cached = UserDefaults.standard.string(forKey: key), !cached.isEmpty {
             videoURL = URL(string: cached)
             AppLog.log("motion: cache hit")
@@ -4313,11 +4355,18 @@ struct MotionArtworkView: View {
         // search, and score the candidates instead of
         // blindly taking result #1.
         var page: String?
-        let attempts: [(term: String, entity: String)] = [
-            (album + " " + artist, "album"),
-            (title + " " + artist, "song"),
-            (album + " " + artist, "song")
-        ]
+        // An empty album must not turn the album
+        // search into an artist-only search: that
+        // returns the artist's newest albums, none of
+        // them this track's.
+        var attempts: [(term: String, entity: String)] = []
+        if !Self.normalized(album).isEmpty {
+            attempts.append((album + " " + artist, "album"))
+        }
+        attempts.append((title + " " + artist, "song"))
+        if !Self.normalized(album).isEmpty {
+            attempts.append((album + " " + artist, "song"))
+        }
         for attempt in attempts where page == nil {
             let cleaned = Self.normalized(attempt.term)
             if cleaned.isEmpty { continue }
@@ -4340,15 +4389,15 @@ struct MotionArtworkView: View {
                 continue
             }
             AppLog.log("motion: search \(attempt.entity) HTTP \(status), \(results.count) results")
-            let wantAlbum = Self.normalized(album)
+            let wantAlbum = Self.albumCore(Self.normalized(album))
             let wantArtist = Self.normalized(artist)
             let wantTitle = Self.normalized(title)
             var bestScore = -1
+            var bestLengthGap = Int.max
             for result in results {
                 guard let candidate = (result["collectionViewUrl"] as? String)
                         ?? (result["trackViewUrl"] as? String) else { continue }
-                var score = 0
-                let gotAlbum = Self.normalized(result["collectionName"] as? String ?? "")
+                let gotAlbum = Self.albumCore(Self.normalized(result["collectionName"] as? String ?? ""))
                 let gotArtist = Self.normalized(result["artistName"] as? String ?? "")
                 let gotTitle = Self.normalized(result["trackName"] as? String ?? "")
                 // Empty candidate fields contain-match
@@ -4356,17 +4405,51 @@ struct MotionArtworkView: View {
                 // guard both sides: a generic title like
                 // Magic must not adopt another album's
                 // page (and its motion video) by accident.
-                if !wantAlbum.isEmpty, !gotAlbum.isEmpty, gotAlbum == wantAlbum { score += 4 }
-                else if !wantAlbum.isEmpty, !gotAlbum.isEmpty, gotAlbum.contains(wantAlbum) || wantAlbum.contains(gotAlbum) { score += 2 }
-                if !wantArtist.isEmpty, !gotArtist.isEmpty, gotArtist == wantArtist { score += 3 }
-                else if !wantArtist.isEmpty, !gotArtist.isEmpty, gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { score += 1 }
-                if !wantTitle.isEmpty, gotTitle == wantTitle { score += 2 }
-                if score > bestScore {
+                let albumExact = !wantAlbum.isEmpty && gotAlbum == wantAlbum
+                let albumMatch = albumExact
+                    || Self.looseMatch(wantAlbum, gotAlbum)
+                let artistExact = !wantArtist.isEmpty && gotArtist == wantArtist
+                let artistMatch = artistExact
+                    || (!wantArtist.isEmpty && !gotArtist.isEmpty
+                        && (gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist)))
+                // The feat. credit may sit on either
+                // side only, so a title that contains
+                // the other counts, not just equality.
+                let titleExact = !wantTitle.isEmpty && gotTitle == wantTitle
+                let titleMatch = titleExact
+                    || Self.looseMatch(wantTitle, gotTitle)
+                // An artist match alone must never adopt
+                // a page (the report: searching the
+                // album name of a feat. single returned
+                // the artist's newest single "lulu."
+                // first, and artist-exact alone scored
+                // enough to take it). An album search
+                // needs the album itself to match; a
+                // song search needs the song itself.
+                // Ambiguous or unmatched means no motion
+                // artwork, never another album's.
+                let eligible = attempt.entity == "album"
+                    ? albumMatch && (artistMatch || wantArtist.isEmpty)
+                    : titleMatch && (artistMatch || wantArtist.isEmpty)
+                guard eligible else { continue }
+                var score = 0
+                if albumExact { score += 4 } else if albumMatch { score += 2 }
+                if artistExact { score += 3 } else if artistMatch { score += 1 }
+                if titleExact { score += 2 } else if titleMatch { score += 1 }
+                // Between editions of the same album
+                // ("Unity - EP" against "Unity
+                // (Expanded Edition)"), the name closest
+                // in length to the track's own album is
+                // the plainer edition.
+                let lengthGap = abs(gotAlbum.count - wantAlbum.count)
+                if score > bestScore
+                    || (score == bestScore && lengthGap < bestLengthGap) {
                     bestScore = score
+                    bestLengthGap = lengthGap
                     page = candidate
                 }
             }
-            if bestScore < 3 { page = nil }
+            if bestScore < 0 { page = nil }
             if page != nil {
                 AppLog.log("motion: picked score=\(bestScore) page=\(page!)")
             }

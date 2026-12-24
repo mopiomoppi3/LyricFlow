@@ -370,6 +370,12 @@ final class PlayerController: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var usedDownloadFallback = false
     private var streamRetryCount = 0
+    /// Set once the substituted album-audio id has
+    /// failed and the track's own video is being
+    /// tried instead; the substitution is not
+    /// re-resolved for this track after that.
+    private var substitutionFallbackTried = false
+    private var forceOriginalVideoId = false
     private var pendingRemoteURL: URL?
     /// Length of the stream actually playing, from
     /// the player response (see ResolvedStream).
@@ -495,7 +501,8 @@ final class PlayerController: ObservableObject {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
-            errorMessage = "Audio session setup failed: \(error.localizedDescription)"
+            AppLog.log("オーディオセッション初期化失敗: \(error.localizedDescription)")
+            errorMessage = "オーディオの初期化に失敗しました。"
         }
     }
 
@@ -890,6 +897,8 @@ final class PlayerController: ObservableObject {
         }
         if currentTrack?.videoId != track.videoId {
             streamRetryCount = 0
+            substitutionFallbackTried = false
+            forceOriginalVideoId = false
         }
         currentTrack = track
         errorMessage = nil
@@ -941,21 +950,38 @@ final class PlayerController: ObservableObject {
             // An MV-sourced track plays its album audio
             // version instead when one exists, so the
             // synced lyrics line up (see InnertubeClient).
-            var playId = await InnertubeClient.shared.playbackVideoId(for: track)
+            var playId = forceOriginalVideoId
+                ? track.videoId
+                : await InnertubeClient.shared.playbackVideoId(for: track)
             let resolved: ResolvedStream
             do {
                 resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
             } catch {
-                // A Premium-only track that was not
-                // flagged as such (saved before the flag
-                // existed): retry once from a matching
-                // ordinary upload.
-                guard error.localizedDescription.contains("Music Premium"),
-                      let substitute = await InnertubeClient.shared.premiumSubstitute(for: track),
-                      substitute != playId
-                else { throw error }
-                playId = substitute
-                resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
+                // A substituted album-audio id that
+                // cannot resolve must not strand the
+                // track: drop the cached substitution
+                // and try the track's own video once
+                // (the report: playback failed outright
+                // instead of falling back).
+                if playId != track.videoId, !substitutionFallbackTried {
+                    substitutionFallbackTried = true
+                    forceOriginalVideoId = true
+                    InnertubeClient.shared.forgetSubstitution(for: track)
+                    AppLog.log("差し替え音源で失敗したため元の音源で再試行: \(playId) -> \(track.videoId)")
+                    playId = track.videoId
+                    resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
+                } else {
+                    // A Premium-only track that was not
+                    // flagged as such (saved before the flag
+                    // existed): retry once from a matching
+                    // ordinary upload.
+                    guard error.localizedDescription.contains("Music Premium"),
+                          let substitute = await InnertubeClient.shared.premiumSubstitute(for: track),
+                          substitute != playId
+                    else { throw error }
+                    playId = substitute
+                    resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
+                }
             }
             currentLoudnessDb = resolved.loudnessDb
             if resolved.lengthSeconds > 0 {
@@ -993,7 +1019,8 @@ final class PlayerController: ObservableObject {
             AppLog.log("ストリーム取得失敗: \(error.localizedDescription)")
             isLoading = false
             isPlaying = false
-            errorMessage = "Could not get a playable stream. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
+            AppLog.log("再生できる音源を取得できなかった: \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]")
+            errorMessage = "再生できる音源を取得できませんでした。もう一度お試しください。"
         }
     }
 
@@ -1712,13 +1739,31 @@ final class PlayerController: ObservableObject {
                         self.player.replaceCurrentItem(with: nil)
                         try? await Task.sleep(nanoseconds: 500_000_000)
                         await self.start(track: track)
+                    } else if let track = self.currentTrack,
+                              videoId != track.videoId,
+                              !self.substitutionFallbackTried {
+                        // The substituted id resolved but
+                        // the player cannot play it, and
+                        // the stream retries kept handing
+                        // back the same cached substitution.
+                        // Drop it and play the track's own
+                        // video instead.
+                        self.substitutionFallbackTried = true
+                        self.forceOriginalVideoId = true
+                        self.streamRetryCount = 0
+                        InnertubeClient.shared.forgetSubstitution(for: track)
+                        AppLog.log("差し替え音源が再生できないため元の音源で再試行: \(videoId) -> \(track.videoId)")
+                        self.player.replaceCurrentItem(with: nil)
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        await self.start(track: track)
                     } else if !self.usedDownloadFallback, let track = self.currentTrack, let remote = self.pendingRemoteURL {
                         self.usedDownloadFallback = true
                         await self.startDownloadFallback(track: track, remoteURL: remote)
                     } else {
-                        AppLog.log("プレイヤー失敗: \(reason)\(detail)")
-                        self.errorMessage = "Playback failed: \(reason)\(detail) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
+                        AppLog.log("プレイヤー失敗: \(reason)\(detail) [\(InnertubeClient.shared.lastStreamDiagnostic)]")
+                        self.errorMessage = "再生に失敗しました。もう一度お試しください。"
                         self.isLoading = false
+                        self.isPlaying = false
                     }
                 }
             }
@@ -1874,7 +1919,8 @@ final class PlayerController: ObservableObject {
         } catch {
             isLoading = false
             isPlaying = false
-            errorMessage = "Playback failed after download retry. \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]"
+            AppLog.log("ダウンロード再試行後も再生失敗: \(error.localizedDescription) [\(InnertubeClient.shared.lastStreamDiagnostic)]")
+            errorMessage = "再生に失敗しました。もう一度お試しください。"
         }
     }
 
