@@ -118,6 +118,8 @@ final class AudioLevelBox {
     /// click between two very different mids.
     var singSmoothedLevel: Double = 1
     var singAIBlend: Double = 0
+    var lastSingCorrectionL: Double = 0
+    var lastSingCorrectionR: Double = 0
     /// Centre-channel fallback lowpass state (mid and
     /// side). Per tap, not a global: a stale tap and
     /// the new item's tap used to share one state.
@@ -250,7 +252,8 @@ final class PlayerController: ObservableObject {
         let soundCheckOn = (UserDefaults.standard.object(forKey: AppSettings.soundCheckKey) as? Bool) ?? true
         if soundCheckOn,
            let db = currentLoudnessDb {
-            base = min(max(pow(10.0, db / 20.0), 0.0), 1.0)
+            // Retain loudness matching with a 2 dB higher target, capped at unity.
+            base = min(max(pow(10.0, (db + 2.0) / 20.0), 0.0), 1.0)
         } else {
             base = 1.0
         }
@@ -1098,6 +1101,8 @@ final class PlayerController: ObservableObject {
                 box.cachedEQVersion = -1
                 box.singSmoothedLevel = Double(SingShared.level)
                 box.singAIBlend = 0
+                box.lastSingCorrectionL = 0
+                box.lastSingCorrectionR = 0
                 box.fallbackMidLowpass = 0
                 box.fallbackSideLowpass = 0
                 box.aiMidLowpass = 0
@@ -1478,6 +1483,15 @@ final class PlayerController: ObservableObject {
                             // residue of every loud/high vocal
                             // sample. Chunk seams are already
                             // crossfaded in the stem write.
+                            // A missed read leaves scratch samples from the previous block.
+                            // Fade the last correction out without replaying that block.
+                            if !covered {
+                                box.aiMidLowpass = box.fallbackMidLowpass
+                                box.aiSideLowpass = box.fallbackSideLowpass
+                                l[li] = Float(simpleL + box.singAIBlend * box.lastSingCorrectionL)
+                                r[li] = Float(simpleR + box.singAIBlend * box.lastSingCorrectionR)
+                                continue
+                            }
                             let stemL = Double(box.stemScratchL[i])
                             let stemR = Double(box.stemScratchR[i])
                             let remove = (1 - level) * min(max(Double(snapshot.gain), 0.5), 1.3)
@@ -1514,8 +1528,10 @@ final class PlayerController: ObservableObject {
                             let aiL = newAiMid + newAiSide
                             let aiR = newAiMid - newAiSide
                             let blend = box.singAIBlend
-                            l[li] = Float(simpleL + blend * (aiL - simpleL))
-                            r[li] = Float(simpleR + blend * (aiR - simpleR))
+                            box.lastSingCorrectionL = aiL - simpleL
+                            box.lastSingCorrectionR = aiR - simpleR
+                            l[li] = Float(simpleL + blend * box.lastSingCorrectionL)
+                            r[li] = Float(simpleR + blend * box.lastSingCorrectionR)
                         }
                         // Diagnostics every 16 buffers
                         // only (immediate mode-change
@@ -1572,7 +1588,7 @@ final class PlayerController: ObservableObject {
                     for band in 0..<9 {
                         overlap = max(overlap, min(max(0, gains[band]), max(0, gains[band + 1])) * 0.35)
                     }
-                    let headroom = maxBoost > 0 ? maxBoost * 0.7 + min(4.5, max(3.0, overlap)) : 0
+                    let headroom = maxBoost * 0.5 + overlap
                     box.cachedOutputGain = pow(10.0, (preampDb - headroom) / 20.0)
                     box.cachedSpatial = eq.spatial
                     let freqs = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
