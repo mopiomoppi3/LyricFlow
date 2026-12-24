@@ -2057,7 +2057,7 @@ extension UIColor {
     /// 2026-12-24: it does not look like a generated
     /// background. The player pools keep
     /// backgroundPoolColor untouched.
-    func pageBackgroundPoolColor(variant: Int) -> UIColor {
+    func pageBackgroundPoolColor(variant: Int, light: Bool = false) -> UIColor {
         var h: CGFloat = 0
         var s: CGFloat = 0
         var b: CGFloat = 0
@@ -2069,6 +2069,18 @@ extension UIColor {
         var hue = h + hueSwings[i]
         if hue < 0 { hue += 1 }
         if hue > 1 { hue -= 1 }
+        if light {
+            // A light page carries dark text, so its
+            // pools stay pastel: bright enough for
+            // black type, saturated enough to read as
+            // the jacket's colours.
+            return UIColor(
+                hue: hue,
+                saturation: min(s * 1.1 + 0.06, 0.55),
+                brightness: min(max(b * brightnessScales[i], 0.68), 0.92),
+                alpha: a
+            )
+        }
         return UIColor(
             hue: hue,
             saturation: min(s * 1.25 + 0.08, 0.95),
@@ -3934,6 +3946,11 @@ struct PlayerBackgroundView: View {
     /// choice and brightness still follow the
     /// normal-mode settings.
     var pageBackground: Bool = false
+    /// Whether the album page is in its light theme
+    /// (dark text), so the generated page background
+    /// stays light enough for that text instead of
+    /// the dark treatment white text needs.
+    var pageLight: Bool = false
     @State private var frozenAudioLevel: CGFloat = 0
     @AppStorage("bgBrightnessLyrics") private var bgBrightnessLyrics: Double = 0
     @AppStorage("bgBrightnessNormal") private var bgBrightnessNormal: Double = 0
@@ -3955,6 +3972,14 @@ struct PlayerBackgroundView: View {
     @State private var autoMeasuredTrackId: String?
 
     private var lyricifyVariant: LyricifyBackgroundVariant? {
+        // The album page background is the generated
+        // colour pools alone (the user's call,
+        // 2026-12-24: no extended background), so no
+        // artwork-warping style runs there whatever
+        // the normal-mode style setting says. Tall
+        // artwork and motion albums still show that
+        // artwork over these pools, as before.
+        if pageBackground { return nil }
         switch softened ? bgStyleNormal : bgStyleLyrics {
         case "lyricify": return .modern
         case "lyricifyClassic": return .classic
@@ -4080,18 +4105,23 @@ struct PlayerBackgroundView: View {
         let lyricifyActive = lyricifyVariant != nil && fallbackImage != nil
         return ZStack {
             LinearGradient(
-                colors: pageBackground ? [
-                    // The album page wants the pattern to
-                    // read at the top and dissolve into
-                    // the tint lower down, so its base
-                    // sits darker than the player's
-                    // softened lift, which washed the
-                    // pools out into the base (the
-                    // report, 2026-12-24).
-                    Color(base.darkened(by: 0.18)),
-                    Color(base.darkened(by: 0.38)),
-                    Color(base.darkened(by: 0.58))
-                ] : softened ? [
+                colors: pageBackground ? (pageLight ? [
+                    Color(base.lightened(by: 0.18)),
+                    Color(base),
+                    Color(base.darkened(by: 0.08))
+                ] : [
+                    // Dark enough at the top that the
+                    // page's white title reads over the
+                    // pools, deepening toward the tint
+                    // the lower page sits on, so the
+                    // bottom edge is a dissolve and not
+                    // a step from a pale photo mass to a
+                    // dark plain colour (the report,
+                    // 2026-12-24, breakfast screenshot).
+                    Color(base.darkened(by: 0.32)),
+                    Color(base.darkened(by: 0.48)),
+                    Color(base.darkened(by: 0.62))
+                ]) : softened ? [
                     Color(saturatedBase.lightened(by: lift)),
                     Color(saturatedBase.lightened(by: lift * 0.65)),
                     Color(saturatedBase.lightened(by: lift * 0.25))
@@ -4120,68 +4150,7 @@ struct PlayerBackgroundView: View {
                 )
                 .transition(.opacity)
             }
-            if pageBackground, let fallbackImage {
-                // The jacket itself, extended: the
-                // artwork is tiled mirrored around a
-                // central copy the size of the page's
-                // jacket frame, so its own pattern --
-                // the New My Normal single's bright
-                // liquid border, say -- continues past
-                // the jacket's edges over the whole
-                // screen instead of stopping at the
-                // frame, the way Apple Music's album
-                // page spreads it full-bleed (the
-                // reports, 2026-12-24: it is not
-                // full-screen at all; the pattern is
-                // not being extended; you are only
-                // changing the background). The
-                // previous form scaled one copy up 1.7x
-                // and blurred it, which pushed the
-                // border pattern off-screen and left
-                // the jacket's flat centre colour
-                // covering the page, so it read as a
-                // plain tint change. Mirroring keeps
-                // every seam continuous with the tile
-                // beside it, a light blur and a slight
-                // darkening keep the real jacket and
-                // the text readable on top, and no
-                // separately generated pattern is laid
-                // over it. It shows whatever
-                // normal-mode style is selected.
-                GeometryReader { geo in
-                    let tile = min(geo.size.width * 0.66, 340)
-                    let originX = geo.size.width / 2
-                    let originY = 110 + tile / 2
-                    ZStack {
-                        ForEach(-2...2, id: \.self) { column in
-                            ForEach(-1...4, id: \.self) { row in
-                                Image(uiImage: fallbackImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: tile, height: tile)
-                                    .clipped()
-                                    .scaleEffect(
-                                        x: column % 2 == 0 ? 1 : -1,
-                                        y: row % 2 == 0 ? 1 : -1
-                                    )
-                                    .position(
-                                        x: originX + CGFloat(column) * tile,
-                                        y: originY + CGFloat(row) * tile
-                                    )
-                            }
-                        }
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                }
-                .blur(radius: 9)
-                .saturation(1.35)
-                .contrast(1.08)
-                .brightness(-0.02)
-                .id(trackId)
-                .transition(.opacity)
-            }
-            if !palette.isEmpty && !pageBackground && !softened && lyricifyVariant == nil {
+            if !palette.isEmpty && lyricifyVariant == nil && (pageBackground || !softened) {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
@@ -4195,7 +4164,7 @@ struct PlayerBackgroundView: View {
                     }
                     .scaleEffect(1.0 + (animationsPaused ? frozenAudioLevel : clock.audioLevel) * (softened ? 0 : 0.05))
                 }
-                .blur(radius: pageBackground ? 10 : (softened ? 40 : 0))
+                .blur(radius: pageBackground ? 16 : (softened ? 40 : 0))
                 .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
@@ -4211,8 +4180,18 @@ struct PlayerBackgroundView: View {
                     .transition(.opacity)
             }
             if !lyricifyActive {
+                // On the album page this scrim is what
+                // keeps the title readable over the
+                // pools: dark under white text, pale
+                // under dark text, deepening downward
+                // so the pools hand over to the plain
+                // tint below the bottom edge gradually.
                 LinearGradient(
-                    colors: [
+                    colors: pageBackground ? [
+                        (pageLight ? Color.white : Color.black).opacity(0.16),
+                        (pageLight ? Color.white : Color.black).opacity(0.30),
+                        (pageLight ? Color.white : Color.black).opacity(0.48)
+                    ] : [
                         Color.black.opacity(softened ? 0.0 : 0.10),
                         Color.black.opacity(softened ? 0.01 : 0.18),
                         Color.black.opacity(softened ? 0.04 : 0.36)
@@ -4250,7 +4229,7 @@ struct PlayerBackgroundView: View {
         let breath: Double = 1.0 + 0.10 * sin(twoPi * t / (pool.period * 0.6) + pool.phase)
         let turn: Double = pool.angle + 24.0 * sin(twoPi * t / (pool.period * 1.4) + pool.phase)
         let color = pageBackground
-            ? Color(palette[pool.index].pageBackgroundPoolColor(variant: variant))
+            ? Color(palette[pool.index].pageBackgroundPoolColor(variant: variant, light: pageLight))
             : Color(palette[pool.index].backgroundPoolColor())
         let diameter: CGFloat = size.width * pool.size * CGFloat(breath)
         // Three overlapping soft circles whose offsets

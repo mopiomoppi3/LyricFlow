@@ -4703,7 +4703,7 @@ struct AlbumPageView: View {
             ZStack {
                 LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
                 // Every jacket-derived layer -- the
-                // generated / mirrored background, the
+                // generated background, the
                 // tall still and the motion video --
                 // lives in this group and is masked to
                 // the top of the page. Below the bottom
@@ -4726,7 +4726,8 @@ struct AlbumPageView: View {
                         trackId: item.id,
                         softened: true,
                         animationsPaused: scenePhase != .active,
-                        pageBackground: true
+                        pageBackground: true,
+                        pageLight: isLight
                     )
                     .transition(.opacity)
                 }
@@ -4793,7 +4794,7 @@ struct AlbumPageView: View {
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.52),
+                            .init(color: .black, location: 0.44),
                             .init(color: .clear, location: 0.62)
                         ],
                         startPoint: .top,
@@ -4807,8 +4808,9 @@ struct AlbumPageView: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.52),
-                        .init(color: deepTintColor.opacity(0.45), location: 0.82),
+                        .init(color: .clear, location: 0.42),
+                        .init(color: deepTintColor.opacity(0.35), location: 0.68),
+                        .init(color: deepTintColor.opacity(0.75), location: 0.86),
                         .init(color: deepTintColor, location: 1)
                     ],
                     startPoint: .top,

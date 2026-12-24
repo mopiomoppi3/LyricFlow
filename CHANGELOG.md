@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.86
+
+- The album page background is no longer an extended jacket (the user's report, with a breakfast screenshot -- what is this background -- and the follow-up: no extended background). Albums without tall artwork or motion artwork mirrored the jacket around itself, which on a photographic jacket became a blurred mass of photo: pale at the top, where the white title barely read, then stepping abruptly to the dark plain tint below. The mirrored extension is abolished; those albums now show the generated colour pools alone over a base matched to the page's text -- dark under white text, pastel under dark text -- with a scrim that deepens downward, and the fade at the bottom edge starts earlier and hands over to the tint in stages, so there is no step. Below the bottom edge still no jacket is used. Tall-artwork and motion albums show that artwork over the pools exactly as before, and the jacket's place and size, the title, the buttons, the footer and the track list layout are unchanged.
+- アルバムページの背景が、ジャケ写の拡張でなくなった（ユーザーの指摘。breakfastのページのスクリーンショット付きで「なんですかこの背景笑」、続けて「拡張背景は要らないってば」）。縦長の拡張ジャケ写もモーションもない盤では、ジャケ写を鏡面に敷き詰めて拡張していたため、写真のジャケ写ではぼけた写真の塊になっていた。上部は白っぽく、白いタイトルがほとんど読めず、下部では急に暗い単色へ段差になっていた。鏡面拡張は廃止し、そういう盤は生成背景の色のプールだけを、ページの文字に合わせた土台の上に出す。白い文字の下では暗く、暗い文字の下では淡い色にし、下へ行くほど濃くなる覆いをかけた。下端のフェードも早めに始めて段階的にtintへ渡すので、段差はない。下端から下では今までどおりジャケ写を使わない。縦長ジャケ写とモーションの盤は、そのジャケ写がプールの上に出る形のままで、ジャケ写の位置と大きさ、タイトル、ボタン、フッター、曲リストの配置は変えていない。
+
 ## v17.85
 
 - The Christmas snow is gone (the user's instruction: abolish the snow). The falling-snow decoration added for 24-25 December in v17.72-v17.74, and its own "クリスマスの雪を表示" switch in Settings, are removed. The seasonal greeting card and the limited-time Christmas icon stay as they are.
