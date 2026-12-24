@@ -4590,7 +4590,7 @@ struct AlbumPageView: View {
     /// background.
     @State private var motionActive = false
     @State private var showFullDescription = false
-    /// The footer's release date (YY M D) and record
+    /// The footer's release date (YYYY年M月D日) and record
     /// label line, from the iTunes Search API's album
     /// entry matched to this page (the request,
     /// 2026-12-23). Empty until that match lands, and
@@ -5337,7 +5337,7 @@ struct AlbumPageView: View {
         let parts = release.prefix(10).split(separator: "-")
         if parts.count == 3, let year = Int(parts[0]),
            let month = Int(parts[1]), let day = Int(parts[2]) {
-            releaseDateText = "\(year % 100) \(month) \(day)"
+            releaseDateText = "\(year)年\(month)月\(day)日"
         }
         if let copyright = matched["copyright"] as? String, !copyright.isEmpty {
             labelText = copyright

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.61
+
+- The album page footer's release date reads as a full date now, "2022年3月18日" instead of "22 3 18" (the user's follow-up: not YY MM DD, can it be like YYYY年M月DD日). Albums where only the year is known keep the year alone, exactly as before, and the track count, total length and label lines are unchanged.
+- アルバムページ下部のリリース日が、「22 3 18」ではなく「2022年3月18日」と全部出るようになった（ユーザーの追加指定: YY MM DDじゃなくて YYYY年M月DD日って感じにできる？）。年だけ取れる盤は今までどおり年のみで、曲数、合計の長さ、レーベルの行は変えていない。
+
 ## v17.60
 
 - The album page's generated background actually shows now (the user's report on v17.59, with a screenshot of the New My Normal single page: it does not look like a generated background -- the page was a flat dark-green tint). That jacket is almost all one dark green, and the palette extraction keeps only near-identical greens for it: the bright liquid border is a small share of the artwork and its hue sits too close to the dominant green to survive the separation rule, so every pool matched the base gradient, the player's softened lightening washed what little contrast there was out, and the tint overlay covered the rest. On the album page only, the jacket itself now spreads blurred wide under the pools so its accent colours reach the page, the pools take turns brighter and darker than the jacket colour with a slight hue swing so the pattern reads even from a one-colour jacket, the base sits darker, the blur is tighter, and the tint dissolve starts lower; the pattern shows whatever normal-mode background style is selected, so a variant rendering flat cannot leave the page plain. The top reads as generated from the jacket and dissolves into the tint lower down, keeping the track list's readability, the black top buttons and the text colours. The player screen's background is untouched.
