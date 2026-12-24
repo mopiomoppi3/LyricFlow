@@ -203,6 +203,9 @@ final class PlayerController: ObservableObject {
     var currentTimeUpdatedAt: Date { clock.updatedAt }
     @Published var outputVolume: Double = Double(AVAudioSession.sharedInstance().outputVolume)
     private var volumeObservation: NSKeyValueObservation?
+    private var timeControlObservation: NSKeyValueObservation?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
     private var currentLoudnessDb: Double?
     /// The player's own clock, read directly. The published
     /// currentTime arrives through a periodic observer whose
@@ -431,6 +434,29 @@ final class PlayerController: ObservableObject {
             EQShared.refreshFromDefaults()
         }
         setupAudioSession()
+        // The periodic time observer only fires while
+        // time advances, so a pause imposed by the
+        // system (interruption, another app taking
+        // audio, headphones unplugged) never reached
+        // isPlaying and the icon stayed on pause.
+        // Observe the player's own state instead.
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.syncPlayingState() }
+        }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            Task { @MainActor in self?.syncPlayingState() }
+        }
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            Task { @MainActor in self?.syncPlayingState() }
+        }
         volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
             Task { @MainActor in self?.outputVolume = Double(session.outputVolume) }
         }
@@ -478,7 +504,7 @@ final class PlayerController: ObservableObject {
                 if best > 0, abs(best - self.duration) > 0.5 {
                     self.duration = best
                 }
-                let playingNow = self.player.timeControlStatus == .playing
+                let playingNow = self.player.timeControlStatus != .paused
                 if playingNow != self.isPlaying {
                     self.isPlaying = playingNow
                 }
@@ -2241,6 +2267,19 @@ final class PlayerController: ObservableObject {
             )
         }
         return base
+    }
+
+    /// Reconciles isPlaying with the player's actual
+    /// state after the system stops playback behind
+    /// the app's back, and pushes the corrected rate
+    /// to Now Playing.
+    private func syncPlayingState() {
+        let playingNow = player.timeControlStatus != .paused
+        if playingNow != isPlaying {
+            if !playingNow { flushListenedTime() }
+            isPlaying = playingNow
+            updateNowPlayingElapsed()
+        }
     }
 
     func play() {

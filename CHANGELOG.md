@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.80
+
+- The play/pause icon now follows playback the system stops behind the app's back (the user's report: even when playback is stopped on the system side, the player side stays on the playing icon). isPlaying was only reconciled inside the periodic time observer, which stops firing the moment time stops advancing, so an interruption, another app taking audio, or headphones being unplugged paused the player without the icon ever hearing about it. The player's own timeControlStatus is observed now, with the audio-session interruption and route-change notifications as a backstop, and the corrected rate is pushed to Now Playing as well. Ordinary play/pause, the queue and the download playback are unchanged.
+- システム側で再生が止められたときも、再生・一時停止のアイコンが実際の状態に合うようになった（ユーザーの報告: システム側で再生止められてもプレイヤー側は再生中のアイコンのまま）。isPlayingの照合は定期的な時間オブザーバーの中だけで行われていたが、これは時間が進まなくなった瞬間に発火しなくなるため、割り込みや、他のアプリが音声を取ること、イヤホンの切断でプレイヤーが止まっても、アイコンには伝わらなかった。今はプレイヤー自身のtimeControlStatusを監視し、オーディオセッションの割り込み通知とルート変更通知も補助にしている。直った再生速度はNow Playingにも送られる。通常の再生・一時停止、キュー、ダウンロード再生の仕組みは変えていない。
+
 ## v17.79
 
 - A limited-time Christmas icon (the user's instruction, with the icon files attached: for Christmas only, make the default icon this one, so people on the default icon get it automatically; put the two limited-time icons in a limited-time section on the icon settings screen; and remove the names under the custom icons). On 24-25 December, anyone using the default icon is switched to the red Christmas icon automatically on launch (and when returning to the app), and switched back to the default when the season ends; iOS shows its own confirmation alert for each change, so it cannot be silent, but it happens once each way. Anyone who picked a custom icon is left alone, an icon picked by hand is never overridden (a hand-picked Christmas icon stays after the season), and picking the default during the season opts out for that year. The icon settings screen has a 期間限定 section with the two Christmas icons, red and dark, above the custom icons, and the names under the icons are gone. The existing icons' shapes and designs are unchanged.
