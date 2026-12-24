@@ -13,6 +13,7 @@ struct LyricFlowApp: App {
     @State private var availableUpdate: UpdateChecker.Release?
     @State private var lastAlertedUpdateVersion: String?
     @State private var seasonalGreeting: SeasonalGreeting?
+    @AppStorage(SeasonalGreeting.enabledKey) private var seasonalEnabled: Bool = true
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -131,6 +132,13 @@ struct LyricFlowApp: App {
                     }
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: seasonalGreeting)
+                .overlay {
+                    if seasonalEnabled, SeasonalGreeting.isChristmas {
+                        ChristmasDecorationView(active: scenePhase == .active)
+                            .allowsHitTesting(false)
+                            .ignoresSafeArea()
+                    }
+                }
                 .onChange(of: availableUpdate == nil) { _, cleared in
                     // The greeting waits behind the
                     // update alert instead of stacking
@@ -273,11 +281,106 @@ enum SeasonalGreeting: Identifiable, Equatable {
         }
     }
 
+    /// Christmas Eve / Day, for the decorations.
+    static var isChristmas: Bool {
+        let parts = Calendar.current.dateComponents([.month, .day], from: Date())
+        return parts.month == 12 && (parts.day == 24 || parts.day == 25)
+    }
+
     /// Local yyyy-MM-dd, for the once-a-day record.
     static func todayKey(now: Date = Date()) -> String {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d",
                       parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+/// Christmas Eve / Day decorations: a light garland
+/// with ornaments along the top and gentle falling
+/// snow, drawn with shapes only. Non-interactive,
+/// and the snow pauses while the app is inactive.
+private struct ChristmasDecorationView: View {
+    let active: Bool
+
+    private struct Flake {
+        let x: Double
+        let phase: Double
+        let speed: Double
+        let radius: Double
+        let sway: Double
+    }
+
+    private static let flakes: [Flake] = (0..<42).map { i in
+        let seed = Double(i) * 0.6180339887
+        return Flake(x: seed.truncatingRemainder(dividingBy: 1),
+                     phase: (seed * 7).truncatingRemainder(dividingBy: 1),
+                     speed: 0.018 + (seed * 13).truncatingRemainder(dividingBy: 1) * 0.022,
+                     radius: 1.4 + (seed * 17).truncatingRemainder(dividingBy: 1) * 2.2,
+                     sway: 6 + (seed * 19).truncatingRemainder(dividingBy: 1) * 10)
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
+                Canvas { context, size in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    for flake in Self.flakes {
+                        let fall = (flake.phase + t * flake.speed)
+                            .truncatingRemainder(dividingBy: 1)
+                        let x = flake.x * size.width
+                            + sin(t * 0.7 + flake.phase * 6.28) * flake.sway
+                        let y = fall * (size.height + 20) - 10
+                        let rect = CGRect(x: x - flake.radius, y: y - flake.radius,
+                                          width: flake.radius * 2, height: flake.radius * 2)
+                        context.fill(Path(ellipseIn: rect),
+                                     with: .color(.white.opacity(0.55)))
+                    }
+                }
+            }
+            garland
+        }
+    }
+
+    /// A sagging garland across the top with small
+    /// coloured ornaments and a star at each end.
+    private var garland: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let colors: [Color] = [.red, .yellow, .green, .blue, .orange, .pink]
+            ZStack(alignment: .topLeading) {
+                Path { path in
+                    let segments = 4
+                    path.move(to: CGPoint(x: 0, y: 2))
+                    for i in 0..<segments {
+                        let x0 = width * Double(i) / Double(segments)
+                        let x1 = width * Double(i + 1) / Double(segments)
+                        path.addQuadCurve(
+                            to: CGPoint(x: x1, y: 2),
+                            control: CGPoint(x: (x0 + x1) / 2, y: 34))
+                    }
+                }
+                .stroke(Color.green.opacity(0.75), lineWidth: 3)
+                ForEach(0..<13, id: \.self) { i in
+                    let fraction = Double(i) / 12
+                    let sag = sin(fraction * 4 * .pi) * 0 + (1 - abs((fraction * 4).truncatingRemainder(dividingBy: 1) * 2 - 1))
+                    Circle()
+                        .fill(colors[i % colors.count])
+                        .frame(width: 9, height: 9)
+                        .shadow(color: colors[i % colors.count].opacity(0.7), radius: 4)
+                        .position(x: fraction * width,
+                                  y: 4 + sag * 15)
+                }
+                Image(systemName: "star.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.yellow)
+                    .position(x: 14, y: 16)
+                Image(systemName: "star.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.yellow)
+                    .position(x: width - 14, y: 16)
+            }
+        }
+        .frame(height: 44)
     }
 }
 

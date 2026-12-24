@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.72
+
+- Christmas decorations on Christmas Eve and Christmas Day: a garland with coloured ornaments and stars along the top of the screen and gentle falling snow over the whole app, drawn with shapes only (no emoji), non-interactive so nothing underneath is blocked. The snow pauses while the app is inactive, and the decorations follow the existing seasonal greeting setting, so turning that off in Settings hides them too; outside 24-25 December nothing is shown. The greeting card, player layout and icons are unchanged.
+- クリスマスイブとクリスマスの飾り付け。画面上部に色とりどりのオーナメントと星のガーランド、アプリ全体に静かに降る雪を、図形だけで描く（絵文字は使わない）。操作は受け取らないので下の画面はそのまま触れる。雪はアプリが非アクティブの間止まり、飾りは既存の季節の挨拶の設定に連動するので、設定でオフにすると一緒に消える。12月24日・25日以外は何も出ない。挨拶カード、プレイヤーの配置、アイコンは変えていない。
+
 ## v17.71
 
 - No code changes. The v17.70 build stayed queued, so this release only bumps the version and re-pushes to run the build again; everything in it is v17.70's content.
