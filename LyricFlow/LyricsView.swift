@@ -431,7 +431,8 @@ private func mixedLyricAttributed(_ text: String, fontSize: Double, baseWeightNa
 /// A Text with per-run weights (Latin runs one step
 /// up, the rest at base), for the rendered layers.
 private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: String,
-                               backgroundRanges: [Range<Int>] = []) -> Text {
+                               backgroundRanges: [Range<Int>] = [],
+                               liftForOffset: ((Int) -> CGFloat)? = nil) -> Text {
     let base = AppSettings.fontWeight(for: baseWeightName)
     let latin = AppSettings.fontWeight(for: oneStepUpWeight(baseWeightName))
     // Background-vocal spans (x-bg) ride smaller
@@ -448,19 +449,37 @@ private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: St
     for seg in latinSegments(of: text) {
         var run = ""
         var runBackground: Bool? = nil
+        var runStart = 0
         func flush() {
             guard !run.isEmpty, let bg = runBackground else { return }
+            // The rising-glyph lift rides baselineOffset
+            // inside this one concatenated Text: it moves
+            // glyphs within their own line box and changes
+            // no frame, row height or measured advance, so
+            // wrapping, scroll positions and the plain rows
+            // underneath are untouched. It is deliberately
+            // NOT one Text view per character (that churn
+            // dropped frames and the 2pt travel stuttered)
+            // and NOT a Canvas redraw of the line (that
+            // stopped the highlight advancing); both were
+            // tried and reverted, see ActiveSweepLine.
             result = result + Text(run).font(.system(
                 size: bg ? size * 0.78 : size,
                 weight: bg ? .regular : (seg.isLatin ? latin : base)))
+                .baselineOffset(liftForOffset?(runStart) ?? 0)
             run = ""
         }
         for ch in seg.text {
             let bg = isBackground(offset)
             if runBackground != nil, runBackground != bg { flush() }
+            if run.isEmpty { runStart = offset }
             runBackground = bg
             run.append(ch)
             offset += 1
+            // With a lift the run is one character, so each
+            // glyph carries its own baseline; without one
+            // the runs merge exactly as before.
+            if liftForOffset != nil { flush() }
         }
         flush()
     }
@@ -2829,7 +2848,10 @@ private struct ActiveSweepLine: View {
         // That per-frame view churn dropped frames
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
-        // visible stutter.
+        // visible stutter. The lift is back (v17.90) but
+        // only as baselineOffset runs inside the bright
+        // layer's single concatenated Text, under the same
+        // row mask -- no per-character views, no Canvas.
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
         let anchors = sweepAnchors()
         // The 60fps timeline only runs while the scene
@@ -3115,9 +3137,11 @@ private struct ActiveSweepLine: View {
         // longer advanced across the line (the
         // report), while this row-mask sweep is the renderer
         // that advanced correctly for the ~30 versions before
-        // it. The Canvas existed only to smooth the rising
-        // glyphs, which are abolished now, so nothing is lost
-        // by going back. Each wrapped row is a dim Text with a
+        // it. The rising glyphs ride this same renderer now
+        // (v17.90): baselineOffset on the bright layer only,
+        // so the mask, the front and the dim base are the
+        // exact machinery that already advanced correctly.
+        // Each wrapped row is a dim Text with a
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
         let progress = sweepProgress(anchors: anchors)
@@ -3126,6 +3150,10 @@ private struct ActiveSweepLine: View {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
                 sweepRow(rowLayouts[rowIndex],
                          localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung),
+                         // No syllable timing: the whole line
+                         // is simply lit, with no travelling
+                         // front for a lift wave to ride.
+                         sung: anchors.total > 0 ? progress.sung : -10,
                          backgroundRanges: rowBgRanges[rowIndex])
             }
         }
@@ -3156,10 +3184,33 @@ private struct ActiveSweepLine: View {
         return Double(min(max(x / row.width, 0), 1))
     }
 
+    /// How far one glyph rises, in points, when the sweep
+    /// front is `sung` countable characters into the line
+    /// and this glyph is countable character `index`. The
+    /// whole travel is the 2pt the earlier rising glyphs
+    /// used. A glyph starts rising half a character before
+    /// the front reaches it, peaks 2pt up one character
+    /// after the front passes its start, and settles back
+    /// by two and a half characters behind the front, so
+    /// the lift is a small wave travelling with the
+    /// highlight rather than the sung half of the line
+    /// sitting raised over its dim base. sin^2 enters and
+    /// leaves with zero slope, so there is no pop at either
+    /// end; the result is quantised to 0.05pt so identical
+    /// frames do not re-lay-out for sub-pixel changes.
+    private func glyphLift(sung: Double, index: Int) -> CGFloat {
+        let u = (sung - Double(index) + 0.5) / 3.0
+        guard u > 0, u < 1 else { return 0 }
+        let s = sin(Double.pi * u)
+        return CGFloat((2.0 * s * s * 20).rounded() / 20)
+    }
+
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
-    /// gradient mask (feather ~9pt, constant).
+    /// gradient mask (feather ~9pt, constant), its glyphs
+    /// rising 2pt in a wave around the front.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
+                          sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {
         // The feather is a constant ~9pt wide wherever
         // the front is. It used to be 0.045 of each row's
@@ -3188,8 +3239,20 @@ private struct ActiveSweepLine: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
             if localFraction > 0.001 {
+                // Character offset in this row -> its index
+                // among the line's countable characters, the
+                // unit `sung` counts in. Whitespace glyphs
+                // have no index and never rise.
+                let countableByOffset: [Int?] = row.glyphs.flatMap {
+                    Array(repeating: $0.countableIndex, count: max($0.char.count, 1))
+                }
                 weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
-                                  backgroundRanges: backgroundRanges)
+                                  backgroundRanges: backgroundRanges,
+                                  liftForOffset: { offset in
+                                      guard offset < countableByOffset.count,
+                                            let index = countableByOffset[offset] else { return 0 }
+                                      return glyphLift(sung: sung, index: index)
+                                  })
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
