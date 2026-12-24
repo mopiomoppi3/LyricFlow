@@ -2203,7 +2203,8 @@ struct SyncedLyricsScroller: View, Equatable {
             LyricCardSheet(texts: selectedTexts,
                            title: cardTitle,
                            artist: cardArtist,
-                           artworkURL: cardArtworkURL)
+                           artworkURL: cardArtworkURL,
+                           player: player)
         }
     }
 
@@ -4450,16 +4451,21 @@ final class CustomLyricsStore: ObservableObject {
 
 
 /// The lyric card preview: the chosen lines on a
-/// rounded card over the jacket blown up and
-/// blurred, with the jacket, title, artist and
-/// LyricFlow under a divider -- the shape of
-/// Apple Music's lyric card, with this app's
-/// name where the service name sits.
+/// translucent rounded card over the same
+/// background lyrics mode shows (the user's
+/// instruction, 2026-12-24: the card background
+/// is the lyrics-mode background, and the card
+/// itself is translucent), with the jacket,
+/// title, artist and LyricFlow under a divider
+/// -- the shape of Apple Music's lyric card,
+/// with this app's name where the service name
+/// sits.
 private struct LyricCardSheet: View {
     var texts: [String]
     var title: String
     var artist: String
     var artworkURL: URL?
+    var player: PlayerController
 
     @Environment(\.dismiss) private var dismiss
     @State private var artwork: UIImage? = nil
@@ -4468,16 +4474,20 @@ private struct LyricCardSheet: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            if let artwork {
-                Image(uiImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .blur(radius: 60)
-                    .opacity(0.8)
-            }
-            Color.black.opacity(0.25).ignoresSafeArea()
+            // Lyrics mode's own background, style and
+            // brightness settings included
+            // (softened: false is the lyrics-mode
+            // side), instead of the jacket blown up
+            // and blurred.
+            PlayerBackgroundView(
+                clock: player.clock,
+                palette: player.backgroundPalette,
+                dominantColor: player.dominantColor,
+                fallbackImage: player.backgroundImage,
+                trackId: player.currentTrack?.videoId ?? "",
+                softened: false
+            )
+            .ignoresSafeArea()
             VStack(spacing: 20) {
                 Spacer()
                 LyricCardView(texts: texts, title: title,
@@ -4513,7 +4523,8 @@ private struct LyricCardSheet: View {
     private func share() {
         let renderer = ImageRenderer(content:
             LyricCardExportView(texts: texts, title: title,
-                                artist: artist, artwork: artwork)
+                                artist: artist, artwork: artwork,
+                                player: player)
                 .frame(width: 540, height: 675))
         renderer.scale = 2
         guard let image = renderer.uiImage else { return }
@@ -4522,26 +4533,29 @@ private struct LyricCardSheet: View {
     }
 }
 
-/// The shareable picture itself: the blurred
-/// jacket filling the frame and the card centred
-/// on it, as in the preview.
+/// The shareable picture itself: the lyrics-mode
+/// background filling the frame (frozen, so the
+/// render is one still frame of it) and the
+/// translucent card centred on it, as in the
+/// preview.
 private struct LyricCardExportView: View {
     var texts: [String]
     var title: String
     var artist: String
     var artwork: UIImage?
+    var player: PlayerController
 
     var body: some View {
         ZStack {
-            Color.black
-            if let artwork {
-                Image(uiImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 45)
-                    .opacity(0.85)
-            }
-            Color.black.opacity(0.25)
+            PlayerBackgroundView(
+                clock: player.clock,
+                palette: player.backgroundPalette,
+                dominantColor: player.dominantColor,
+                fallbackImage: player.backgroundImage,
+                trackId: player.currentTrack?.videoId ?? "",
+                softened: false,
+                animationsPaused: true
+            )
             LyricCardView(texts: texts, title: title,
                           artist: artist, artwork: artwork)
                 .frame(width: 440)
@@ -4605,9 +4619,17 @@ private struct LyricCardView: View {
             }
             .padding(18)
         }
-        .background(Color.black.opacity(0.38))
+        // Translucent, so the lyrics-mode
+        // background shows through the card; the
+        // thin material and the light wash keep
+        // the white text readable over bright
+        // pools, and the hairline edge keeps the
+        // card's shape over dark ones.
+        .background(Color.black.opacity(0.16))
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24)
+            .stroke(Color.white.opacity(0.20)))
     }
 }
 

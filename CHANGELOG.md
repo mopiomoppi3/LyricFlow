@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.83
+
+- The lyric card sits on the lyrics-mode background now, and the card itself is translucent (the user's instruction: make the lyric card's background the same as lyrics mode, and make the card translucent). The card sheet no longer blows the jacket up and blurs it behind the card; it shows the same generated background lyrics mode shows, following the lyrics-mode background style, brightness and saturation settings. The card's fill is lighter -- a thin material with a faint dark wash and a hairline edge -- so the background shows through it while the white lyrics stay readable. The shared picture is drawn the same way, one frozen frame of that background with the translucent card centred on it, still at 1080x1350. The selection popup and the lyrics display itself are unchanged.
+- 歌詞カードの背景が、歌詞モードと同じ背景になり、カード自体も半透明になった（ユーザーの指定: 歌詞カードの背景は歌詞モードと同じ背景で、カードは半透明）。カード画面では、ジャケ写を拡大してぼかしたものを背景にするのをやめ、歌詞モードで出ている生成背景そのものを、歌詞モードの背景スタイル、明るさ、彩度の設定に追従して出すようにした。カードの塗りは薄くして、薄いマテリアルに淡い暗い色と細い縁を付けた形にしたので、背景が透けて見えながら、白い歌詞は読めるままである。共有する画像も同じ形で描かれ、その背景の一瞬を止めた絵の中央に半透明のカードが乗る。大きさは今までどおり1080x1350である。選択ポップアップと歌詞表示自体は変えていない。
+
 ## v17.82
 
 - Lyric-card selection happens in a popup now (the user's instruction: long-press the lyrics so a popup appears, choose the lyrics there, and the chosen lyrics are highlighted). Long-pressing a line opens a popup listing the song's lines, scrolled to the pressed line, which starts out chosen and highlighted; tapping another line moves the far end of the range (up to twelve lines) and every chosen line stays highlighted in the popup, with the count at the top. Cancel, or tapping outside, closes the popup and hands the follow scroll back; creating the card closes the popup and opens the same card sheet as before, shareable or saveable as a picture. Highlight, left/right part sides, translation, interlude dots, line wrapping and tap-to-seek are unchanged.
