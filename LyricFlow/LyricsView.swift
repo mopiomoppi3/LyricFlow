@@ -1380,12 +1380,14 @@ struct SyncedLyricsScroller: View, Equatable {
     }
     @State private var interacting: Bool = false
     @State private var settleTask: Task<Void, Never>? = nil
-    /// Lyric-card selection: a long press anchors
-    /// the range on that line, taps move the far
-    /// end, and the bar at the bottom confirms or
-    /// cancels. Nil anchor means ordinary lyrics.
+    /// Lyric-card selection: a long press opens
+    /// a popup anchored on that line; inside the
+    /// popup, taps move the far end of the range
+    /// and the chosen lines stay highlighted.
+    /// Nil anchor means ordinary lyrics.
     @State private var selectionAnchor: Int? = nil
     @State private var selectionEnd: Int? = nil
+    @State private var selectionPopupPresented: Bool = false
     @State private var cardSheetPresented: Bool = false
 
     private var selectedRange: ClosedRange<Int>? {
@@ -1408,6 +1410,7 @@ struct SyncedLyricsScroller: View, Equatable {
         interacting = true
         selectionAnchor = lineIndex
         selectionEnd = lineIndex
+        selectionPopupPresented = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
@@ -1423,9 +1426,95 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     private func cancelSelection() {
+        selectionPopupPresented = false
         selectionAnchor = nil
         selectionEnd = nil
         endInteractionNow()
+    }
+
+    /// The selection popup a long press opens:
+    /// every line in a scrollable list, the
+    /// chosen range highlighted, taps moving
+    /// the far end of the range. Confirming
+    /// hands the chosen lines to the card sheet.
+    @ViewBuilder
+    private var selectionPopup: some View {
+        ZStack {
+            Color.black.opacity(0.38)
+                .ignoresSafeArea()
+                .onTapGesture { cancelSelection() }
+            VStack(spacing: 0) {
+                HStack {
+                    Text("歌詞を選択してください")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text("\(selectedTexts.count)行を選択中です")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
+                ScrollViewReader { popupProxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(lines.indices, id: \.self) { index in
+                                let text = lines[index].text
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !text.isEmpty {
+                                    let chosen = selectedRange?.contains(index) ?? false
+                                    Text(text)
+                                        .font(.system(size: 19,
+                                                      weight: chosen ? .bold : .medium))
+                                        .foregroundStyle(chosen ? .white : .white.opacity(0.72))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background {
+                                            if chosen {
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .fill(Color.white.opacity(0.22))
+                                            }
+                                        }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { extendSelection(to: index) }
+                                        .id(index)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                    }
+                    .onAppear {
+                        if let selectionAnchor {
+                            popupProxy.scrollTo(selectionAnchor, anchor: .center)
+                        }
+                    }
+                }
+                HStack(spacing: 12) {
+                    Button("キャンセル") { cancelSelection() }
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button("カードを作成") {
+                        selectionPopupPresented = false
+                        cardSheetPresented = true
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .disabled(selectedTexts.isEmpty)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+            }
+            .frame(maxWidth: 520, maxHeight: 560)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24)
+                .stroke(Color.white.opacity(0.18)))
+            .padding(.horizontal, 18)
+            .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.65 }
@@ -2102,31 +2191,15 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             }
         }
-        if selectionAnchor != nil {
-            HStack(spacing: 12) {
-                Button("キャンセル") { cancelSelection() }
-                    .foregroundStyle(.white)
-                Spacer()
-                Text("\(selectedTexts.count)行を選択中です")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
-                Spacer()
-                Button("カードを作成") { cardSheetPresented = true }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .disabled(selectedTexts.isEmpty)
+        }
+        .overlay {
+            if selectionPopupPresented {
+                selectionPopup
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.18)))
-            .padding(.horizontal, 14)
-            .padding(.bottom, 10)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
-        }
-        .animation(.easeInOut(duration: 0.2), value: selectionAnchor == nil)
-        .sheet(isPresented: $cardSheetPresented) {
+        .animation(.easeInOut(duration: 0.2), value: selectionPopupPresented)
+        .sheet(isPresented: $cardSheetPresented,
+               onDismiss: { cancelSelection() }) {
             LyricCardSheet(texts: selectedTexts,
                            title: cardTitle,
                            artist: cardArtist,
