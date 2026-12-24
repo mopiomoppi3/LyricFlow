@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.85
+
+- The Christmas snow is gone (the user's instruction: abolish the snow). The falling-snow decoration added for 24-25 December in v17.72-v17.74, and its own "クリスマスの雪を表示" switch in Settings, are removed. The seasonal greeting card and the limited-time Christmas icon stay as they are.
+- クリスマスの雪を廃止した（ユーザーの指定: 雪廃止）。v17.72からv17.74で入れた、12月24日・25日に降る雪の飾りと、設定の「クリスマスの雪を表示」のスイッチを外した。季節の挨拶カードと期間限定のクリスマスアイコンは今までどおりである。
+
 ## v17.84
 
 - The lyric lines below the focus start moving within a narrower window now (the user's report: the spread of times at which the lyric lines start moving is too wide). In the scroll cascade, each row below the focus waited 0.065s longer than the row above it before starting its travel, so with ten rows below, the last row only started 0.65s after the focus line. The per-row start delay is 0.04s now, so the last of ten rows starts 0.40s after the focus, and the cascade's total duration shrank to match (0.66s plus 0.016s per row below, instead of 0.048s), so there is no dead tail after the last row lands. The focus line's own travel, the highlight sweep, left/right part sides, translation, line wrapping and the interlude dots -- including the final large contraction's shape and spacing, the fixed centre dot, and the dots' disappearance and lyric-arrival timing -- are unchanged.
