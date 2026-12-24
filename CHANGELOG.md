@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.84
+
+- The lyric lines below the focus start moving within a narrower window now (the user's report: the spread of times at which the lyric lines start moving is too wide). In the scroll cascade, each row below the focus waited 0.065s longer than the row above it before starting its travel, so with ten rows below, the last row only started 0.65s after the focus line. The per-row start delay is 0.04s now, so the last of ten rows starts 0.40s after the focus, and the cascade's total duration shrank to match (0.66s plus 0.016s per row below, instead of 0.048s), so there is no dead tail after the last row lands. The focus line's own travel, the highlight sweep, left/right part sides, translation, line wrapping and the interlude dots -- including the final large contraction's shape and spacing, the fixed centre dot, and the dots' disappearance and lyric-arrival timing -- are unchanged.
+- フォーカスの下の歌詞行が、動き始める時間の幅が狭くなった（ユーザーの指摘: 歌詞の行が動き始める時間の幅が大きすぎる）。スクロールのカスケードでは、フォーカスの下の行は上の行より0.065秒ずつ遅れて動き始めていたため、下に10行あると最後の行はフォーカスの行から0.65秒遅れてようやく動き始めていた。今は1行あたりの開始の遅れを0.04秒にしたので、10行下の最後の行でもフォーカスから0.40秒で動き始める。カスケード全体の長さもそれに合わせて短くした（0.66秒に下の行1つあたり0.016秒。今までは0.048秒だった）ので、最後の行が着いたあとに何も起きない間は残らない。フォーカスの行自体の移動、ハイライトのスイープ、左右の振り分け、翻訳、改行、間奏ドットは変えていない。最後の大きな収縮の形と間隔、中央ドットの固定、ドットの消失と歌詞到着のタイミングも今までどおりである。
+
 ## v17.83
 
 - The lyric card sits on the lyrics-mode background now, and the card itself is translucent (the user's instruction: make the lyric card's background the same as lyrics mode, and make the card translucent). The card sheet no longer blows the jacket up and blurs it behind the card; it shows the same generated background lyrics mode shows, following the lyrics-mode background style, brightness and saturation settings. The card's fill is lighter -- a thin material with a faint dark wash and a hairline edge -- so the background shows through it while the white lyrics stay readable. The shared picture is drawn the same way, one frozen frame of that background with the translucent card centred on it, still at 1080x1350. The selection popup and the lyrics display itself are unchanged.

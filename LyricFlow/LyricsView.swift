@@ -1231,7 +1231,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// one rigid block, exactly like a plain animated
     /// scroll (the distinction: スクロールは無効
     /// ではなくアニメーションだけ適用しない). Only the
-    /// items below the focus are delayed, 0.05s per line
+    /// items below the focus are delayed, 0.04s per line
     /// of distance, each on its own schedule.
     /// The travel is a GeometryEffect driven by one
     /// animated progress value: the render layer applies
@@ -2036,7 +2036,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.66 + Double(belowCount) * 0.048
+                            cascadeDuration = 0.66 + Double(belowCount) * 0.016
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -2734,18 +2734,19 @@ private struct CascadeTravelEffect: GeometryEffect {
         // in amplitude; a delayed start at the SAME
         // speed left the lower rows still travelling
         // when the next line change cut them off, so
-        // they read as not moving a full line at all
-        //. Delay
-        // 0.06s per row, travel 0.5s shrinking by
-        // 0.03s per row (floor 0.28s), both capped at
-        // ten rows down; the focus and everything
-        // above it travel the plain 0.5s at once.
+        // they read as not moving a full line at all.
+        // Delay 0.04s per row, travel 0.66s shrinking
+        // by 0.024s per row (floor 0.36s), both capped
+        // at ten rows down; the focus and everything
+        // above it travel the plain 0.66s at once.
         let steps = Double(min(max(distance, 0), 10))
-        // Per-row stagger: 0.06 read as too much lag
-        // between rows and 0.03 as rows moving in
-        // lockstep —
-        // the middle value.
-        let delay = distance > 0 ? steps * 0.065 : 0
+        // Per-row stagger: at 0.065s the spread of
+        // start times read as too wide -- the last of
+        // ten rows below only started 0.65s after the
+        // focus (the user's report, 2026-12-24) --
+        // and 0.03 read as rows moving in lockstep,
+        // so 0.04: the last row starts at 0.40s.
+        let delay = distance > 0 ? steps * 0.04 : 0
         let localDuration = distance > 0 ? max(0.66 - steps * 0.024, 0.36) : 0.66
         let x = (elapsed - delay) / localDuration
         let travelled: Double
