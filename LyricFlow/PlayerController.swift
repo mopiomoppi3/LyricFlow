@@ -130,6 +130,11 @@ final class AudioLevelBox {
     /// subtraction leaves behind.
     var aiMidLowpass: Double = 0
     var aiSideLowpass: Double = 0
+    /// Envelope of the separated stem itself, used
+    /// to gate how hard the residual mop-up below
+    /// works: full strength only while the stem says
+    /// someone is actually singing.
+    var singStemEnvelope: Double = 0
     /// Reusable stem-read scratch (grown once, then
     /// allocation-free per buffer).
     var stemScratchL: [Float] = []
@@ -1133,6 +1138,7 @@ final class PlayerController: ObservableObject {
                 box.fallbackSideLowpass = 0
                 box.aiMidLowpass = 0
                 box.aiSideLowpass = 0
+                box.singStemEnvelope = 0
                 box.lastTapMode = .none
                 box.buffersSinceTapRecord = 0
                 box.singStemTrust = 1
@@ -1514,6 +1520,11 @@ final class PlayerController: ObservableObject {
                             if !covered {
                                 box.aiMidLowpass = box.fallbackMidLowpass
                                 box.aiSideLowpass = box.fallbackSideLowpass
+                                // ~120 ms release at 44.1 kHz,
+                                // so a stale singing gate does
+                                // not greet the next covered
+                                // frame after a frontier gap.
+                                box.singStemEnvelope *= 0.99981
                                 l[li] = Float(simpleL + box.singAIBlend * box.lastSingCorrectionL)
                                 r[li] = Float(simpleR + box.singAIBlend * box.lastSingCorrectionR)
                                 continue
@@ -1535,18 +1546,48 @@ final class PlayerController: ObservableObject {
                             // result therefore also gets a
                             // centre-vocal-band attenuation,
                             // scaled by how far the level is
-                            // lowered: mid band to 35% and
-                            // side band to 60% at level 0,
-                            // untouched at level 1. Bass
-                            // below the lowpass is preserved.
+                            // lowered. The old fixed factors
+                            // (mid band to 35%, side band to
+                            // 60% at level 0) were WEAKER
+                            // than the simple mode's own
+                            // removal (mid to 0%, side to
+                            // 25%), so the better the AI
+                            // path engaged, the more voice
+                            // came back -- the 2026-12-24
+                            // report that the voice does not
+                            // disappear. An offline model of
+                            // a 0.6-correlation stem puts the
+                            // old factors at only about
+                            // -10 dB of vocal residual.
+                            // Now the mop-up is gated by the
+                            // stem's own envelope: while the
+                            // stem says someone is singing it
+                            // works at simple-mode strength
+                            // or beyond (mid to 5%, side to
+                            // 20% at level 0, about -24 dB
+                            // residual in the same model),
+                            // and between phrases it relaxes
+                            // toward the old factors so the
+                            // accompaniment's centre does not
+                            // stay thinned through intros and
+                            // breaks. Bass below the lowpass
+                            // is preserved either way, and
+                            // level 1 is untouched.
+                            let stemMid = abs((stemL + stemR) / 2)
+                            let envCoeff = stemMid > box.singStemEnvelope
+                                ? 1.0 - exp(-1.0 / (0.005 * box.sampleRate))
+                                : 1.0 - exp(-1.0 / (0.12 * box.sampleRate))
+                            box.singStemEnvelope += envCoeff
+                                * (stemMid - box.singStemEnvelope)
+                            let singGate = min(1, box.singStemEnvelope * 10)
                             let aiMid = (rawAiL + rawAiR) / 2
                             let aiSide = (rawAiL - rawAiR) / 2
                             box.aiMidLowpass += alpha
                                 * (aiMid - box.aiMidLowpass)
                             box.aiSideLowpass += alpha
                                 * (aiSide - box.aiSideLowpass)
-                            let mopMid = 1 - 0.65 * (1 - level)
-                            let mopSide = 1 - 0.4 * (1 - level)
+                            let mopMid = 1 - (0.70 + 0.25 * singGate) * (1 - level)
+                            let mopSide = 1 - (0.45 + 0.35 * singGate) * (1 - level)
                             let newAiMid = box.aiMidLowpass
                                 + mopMid * (aiMid - box.aiMidLowpass)
                             let newAiSide = box.aiSideLowpass
