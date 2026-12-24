@@ -3202,7 +3202,10 @@ private struct ActiveSweepLine: View {
         let u = (sung - Double(index) + 0.5) / 3.0
         guard u > 0, u < 1 else { return 0 }
         let s = sin(Double.pi * u)
-        return CGFloat((2.0 * s * s * 20).rounded() / 20)
+        // Negative: a positive baselineOffset sank the glyphs
+        // on device (v17.90 report), so the rise is the
+        // negative side of the baseline.
+        return -CGFloat((2.0 * s * s * 20).rounded() / 20)
     }
 
     /// One wrapped row of the active line: dim base text

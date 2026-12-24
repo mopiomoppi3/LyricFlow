@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.92
+
+- The rising lyric glyphs rise in the right direction now (the user's report: when the highlight passes, the characters sink instead). The 2pt lift added in v17.90 rode baselineOffset with the wrong sign, so each glyph dipped as the front reached it instead of lifting. The sign is reversed; the 2pt travel, the sin^2 wave around the front and the bright-layer-only application are unchanged.
+- 持ち上がる歌詞の文字が、正しい向きに上がるようになった（ユーザーの指摘: ハイライト通ると逆に文字下がってる）。v17.90で入れた2ptの持ち上げは、baselineOffsetの符号が逆だったため、先端が届いた文字が上がるのではなく下がっていた。符号を反転した。移動量2pt、先端まわりのsin^2の波、明るい層だけに付ける形は変えていない。
+
 ## v17.91
 
 - Build fix only: the track menu's go-to-album button added in v17.88 was missing the colon after its label, so the build stopped at SongRow.swift with "Consecutive statements on a line must be separated by ';'". The colon is in; no behaviour changes.
