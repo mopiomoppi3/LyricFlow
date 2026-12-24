@@ -913,7 +913,7 @@ private struct EqualizerView: View {
                 if eqStyle == "curve" {
                     curveView
                     HStack {
-                        ForEach(["60", "150", "400", "1k", "2.4k", "15k"], id: \.self) { label in
+                        ForEach(["64", "125", "500", "1k", "2k", "16k"], id: \.self) { label in
                             Text(label).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                         }
                     }
@@ -1197,17 +1197,19 @@ private struct EqualizerView: View {
                         .fill(Color.accentColor)
                         .frame(width: 18, height: 18)
                         .position(x: x, y: y)
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                            let v = Double((geo.size.height / 2 - drag.location.y) / (geo.size.height / 2) * 12)
-                            bindings[i].wrappedValue = min(max(v.rounded(), -12), 12)
-                        })
                 }
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                let i = min(max(Int((drag.location.x / geo.size.width * 5).rounded()), 0), 5)
-                let v = Double((geo.size.height / 2 - drag.location.y) / (geo.size.height / 2) * 12)
-                bindings[i].wrappedValue = min(max(v.rounded(), -12), 12)
+                guard geo.size.width > 0, geo.size.height > 0 else { return }
+                let i = min(max(Int((drag.startLocation.x / geo.size.width * 5).rounded()), 0), 5)
+                let gain = Double(1 - 2 * drag.location.y / geo.size.height) * 12
+                bindings[i].wrappedValue = min(max(gain.rounded(), -12), 12)
+                // Fill the intervening octave bands on the logarithmic frequency axis.
+                band0 = band1
+                band3 = (band2 + band4) / 2
+                band7 = (2 * band6 + band9) / 3
+                band8 = (band6 + 2 * band9) / 3
             })
         }
         .frame(height: 140)
