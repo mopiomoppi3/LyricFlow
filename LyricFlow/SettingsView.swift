@@ -1550,9 +1550,18 @@ struct AppIconChoice: Identifiable {
         .init(alternateName: "AppIcon-PurpleLight", previewName: "PurpleLight", label: "パープルライト"),
     ]
 
+    /// The Christmas icons, shown in their own
+    /// limited-time section in the picker. The red
+    /// one is also what the default icon becomes
+    /// automatically on 24-25 December.
+    static let seasonal: [AppIconChoice] = [
+        .init(alternateName: "AppIcon-Christmas", previewName: "Christmas", label: "クリスマス"),
+        .init(alternateName: "AppIcon-ChristmasDark", previewName: "ChristmasDark", label: "クリスマスダーク"),
+    ]
+
     static var currentPreviewName: String {
         let current = UIApplication.shared.alternateIconName
-        return all.first { $0.alternateName == current }?.previewName ?? "Default"
+        return (seasonal + all).first { $0.alternateName == current }?.previewName ?? "Default"
     }
 }
 
@@ -1562,39 +1571,24 @@ struct AppIconPickerView: View {
 
     private let columns = [GridItem(.adaptive(minimum: 76), spacing: 16)]
 
+    /// The limited-time section shows during the
+    /// season, and afterwards only while one of its
+    /// icons is still selected, so it can be seen
+    /// and changed back.
+    private var showsSeasonal: Bool {
+        SeasonalGreeting.isChristmas
+            || AppIconChoice.seasonal.contains { $0.alternateName == currentName }
+    }
+
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 20) {
-                ForEach(AppIconChoice.all) { choice in
-                    Button {
-                        select(choice)
-                    } label: {
-                        VStack(spacing: 8) {
-                            Image("IconPreview-\(choice.previewName)")
-                                .resizable()
-                                .frame(width: 64, height: 64)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .stroke(Color.accentColor, lineWidth: currentName == choice.alternateName ? 3 : 0)
-                                )
-                                .overlay(alignment: .bottomTrailing) {
-                                    if currentName == choice.alternateName {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Color.accentColor)
-                                            .background(Circle().fill(Color(.systemBackground)))
-                                            .offset(x: 6, y: 6)
-                                    }
-                                }
-                            Text(choice.label)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                    }
-                    .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 28) {
+                if showsSeasonal {
+                    iconSection(title: "期間限定",
+                                choices: AppIconChoice.seasonal,
+                                note: "12月24日・25日は、デフォルトのアイコンが自動でクリスマスアイコンに変わります。期間が終わるとデフォルトに戻ります。")
                 }
+                iconSection(title: "カスタム", choices: AppIconChoice.all, note: nil)
             }
             .padding(20)
             if let errorText {
@@ -1608,8 +1602,54 @@ struct AppIconPickerView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private func iconSection(title: String,
+                             choices: [AppIconChoice],
+                             note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+            LazyVGrid(columns: columns, spacing: 20) {
+                ForEach(choices) { choice in
+                    Button {
+                        select(choice)
+                    } label: {
+                        Image("IconPreview-\(choice.previewName)")
+                            .resizable()
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14)
+                                    .stroke(Color.accentColor, lineWidth: currentName == choice.alternateName ? 3 : 0)
+                            )
+                            .overlay(alignment: .bottomTrailing) {
+                                if currentName == choice.alternateName {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Color.accentColor)
+                                        .background(Circle().fill(Color(.systemBackground)))
+                                        .offset(x: 6, y: 6)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(choice.label)
+                }
+            }
+            if let note {
+                Text(note)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func select(_ choice: AppIconChoice) {
         guard currentName != choice.alternateName else { return }
+        // A hand-picked icon is never overridden by
+        // the Christmas auto-switch: picking one
+        // clears the auto-applied mark, and picking
+        // the default during the season opts out of
+        // the auto-switch for this year.
+        ChristmasIconAutoSwitch.noteManualSelection(choice.alternateName)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         UIApplication.shared.setAlternateIconName(choice.alternateName) { error in
             DispatchQueue.main.async {

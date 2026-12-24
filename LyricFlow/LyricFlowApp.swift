@@ -148,6 +148,12 @@ struct LyricFlowApp: App {
                     if cleared { maybeShowSeasonalGreeting() }
                 }
                 .task {
+                    // On 24-25 December the default
+                    // icon becomes the Christmas icon
+                    // by itself; after the season it
+                    // goes back. Custom icons are
+                    // never touched.
+                    ChristmasIconAutoSwitch.applyIfNeeded()
                     // Refresh the account name/avatar
                     // on every launch: the one fetch
                     // right after login can fail, and
@@ -173,6 +179,10 @@ struct LyricFlowApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
+                        // The date may have rolled into
+                        // or out of Christmas while the
+                        // app sat in the background.
+                        ChristmasIconAutoSwitch.applyIfNeeded()
                         // Returning to the app re-checks
                         // (throttled inside), so a release
                         // published while the app sat in
@@ -297,6 +307,62 @@ enum SeasonalGreeting: Identifiable, Equatable {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d",
                       parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+/// The default icon becomes the Christmas icon by
+/// itself on 24-25 December, and goes back to the
+/// default when the season ends. iOS shows its own
+/// confirmation alert for every alternate-icon
+/// change, so this cannot be silent; it happens
+/// once per season each way. Anyone who picked a
+/// custom icon is left alone, picking an icon by
+/// hand clears the auto-applied mark (so a
+/// hand-picked Christmas icon stays after the
+/// season), and picking the default during the
+/// season opts out for that year.
+enum ChristmasIconAutoSwitch {
+    static let christmasIconName = "AppIcon-Christmas"
+    private static let autoAppliedYearKey = "christmasIconAutoAppliedYear"
+    private static let optOutYearKey = "christmasIconOptOutYear"
+
+    static func applyIfNeeded(now: Date = Date()) {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons else { return }
+        let defaults = UserDefaults.standard
+        let year = Calendar.current.component(.year, from: now)
+        if SeasonalGreeting.isChristmas {
+            guard app.alternateIconName == nil,
+                  defaults.integer(forKey: optOutYearKey) != year
+            else { return }
+            app.setAlternateIconName(christmasIconName) { error in
+                if error == nil {
+                    defaults.set(year, forKey: autoAppliedYearKey)
+                }
+            }
+        } else {
+            guard app.alternateIconName == christmasIconName,
+                  defaults.integer(forKey: autoAppliedYearKey) != 0
+            else { return }
+            app.setAlternateIconName(nil) { error in
+                if error == nil {
+                    defaults.removeObject(forKey: autoAppliedYearKey)
+                }
+            }
+        }
+        #endif
+    }
+
+    /// Called from the icon picker whenever the
+    /// user picks an icon by hand.
+    static func noteManualSelection(_ alternateName: String?) {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: autoAppliedYearKey)
+        if alternateName == nil, SeasonalGreeting.isChristmas {
+            let year = Calendar.current.component(.year, from: Date())
+            defaults.set(year, forKey: optOutYearKey)
+        }
     }
 }
 
