@@ -4762,8 +4762,8 @@ struct AlbumPageView: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.34),
-                        .init(color: deepTintColor.opacity(0.82), location: 0.72),
+                        .init(color: .clear, location: 0.42),
+                        .init(color: deepTintColor.opacity(0.55), location: 0.78),
                         .init(color: deepTintColor, location: 1)
                     ],
                     startPoint: .top,
@@ -4907,8 +4907,24 @@ struct AlbumPageView: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.1), lineWidth: 1)
+                    .opacity(motionActive ? 0 : 1)
             }
-            .shadow(color: .black.opacity(isLight ? 0.18 : 0.3), radius: 18, x: 0, y: 9)
+            .shadow(color: .black.opacity((isLight ? 0.18 : 0.3) * (motionActive ? 0 : 1)), radius: 18, x: 0, y: 9)
+            // When the album's motion artwork is running
+            // behind the header, the still jacket steps
+            // aside and the motion itself is the jacket,
+            // the way Apple Music's album page shows it
+            // (the report, 2026-12-24, with a Super Shy
+            // screenshot: on album pages with motion
+            // artwork the ordinary jacket overlaps it).
+            // The 258pt frame stays, so the title and
+            // everything below keep their places and
+            // nothing jumps when the video arrives;
+            // while it is still fetching, or when the
+            // album has none, the still jacket shows
+            // over the generated background as before.
+            .opacity(motionActive ? 0 : 1)
+            .animation(.easeInOut(duration: 0.45), value: motionActive)
             Text(page?.title ?? item.title)
                 .padding(.top, 20)
                 .font(.system(size: 24, weight: .bold))

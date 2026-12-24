@@ -2040,6 +2040,41 @@ extension UIColor {
                        brightness: lifted, alpha: a)
     }
 
+    /// For the album page's generated background: the
+    /// pools take turns sitting brighter and darker
+    /// than the jacket colour, with a slight hue
+    /// swing, so the pattern reads even when the
+    /// jacket is one flat colour. The New My Normal
+    /// single is almost all one dark green, and its
+    /// palette extraction keeps only near-identical
+    /// greens (the bright liquid border is a small
+    /// share and its hue is too close to the dominant
+    /// green to survive the separation rule), so the
+    /// pools matched the base gradient and the page
+    /// read as a flat tint -- the report,
+    /// 2026-12-24: it does not look like a generated
+    /// background. The player pools keep
+    /// backgroundPoolColor untouched.
+    func pageBackgroundPoolColor(variant: Int) -> UIColor {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
+        let hueSwings: [CGFloat] = [-0.03, 0.02, 0.05, -0.05, 0.08, -0.08, 0.0]
+        let brightnessScales: [CGFloat] = [1.5, 0.72, 1.85, 0.55, 1.25, 0.85, 1.65]
+        let i = abs(variant) % hueSwings.count
+        var hue = h + hueSwings[i]
+        if hue < 0 { hue += 1 }
+        if hue > 1 { hue -= 1 }
+        return UIColor(
+            hue: hue,
+            saturation: min(s * 1.25 + 0.08, 0.95),
+            brightness: min(max(b * brightnessScales[i], 0.16), 0.82),
+            alpha: a
+        )
+    }
+
     func vibrantized() -> UIColor {
         var h: CGFloat = 0
         var s: CGFloat = 0
@@ -4043,7 +4078,18 @@ struct PlayerBackgroundView: View {
         let lyricifyActive = lyricifyVariant != nil && fallbackImage != nil
         return ZStack {
             LinearGradient(
-                colors: softened ? [
+                colors: pageBackground ? [
+                    // The album page wants the pattern to
+                    // read at the top and dissolve into
+                    // the tint lower down, so its base
+                    // sits darker than the player's
+                    // softened lift, which washed the
+                    // pools out into the base (the
+                    // report, 2026-12-24).
+                    Color(base.darkened(by: 0.18)),
+                    Color(base.darkened(by: 0.38)),
+                    Color(base.darkened(by: 0.58))
+                ] : softened ? [
                     Color(saturatedBase.lightened(by: lift)),
                     Color(saturatedBase.lightened(by: lift * 0.65)),
                     Color(saturatedBase.lightened(by: lift * 0.25))
@@ -4072,21 +4118,45 @@ struct PlayerBackgroundView: View {
                 )
                 .transition(.opacity)
             }
-            if !palette.isEmpty && (!softened || pageBackground) && lyricifyVariant == nil {
+            if pageBackground, let fallbackImage {
+                // The jacket itself, blurred wide, under
+                // the pools: a mostly one-colour jacket
+                // still carries its accent colours (the
+                // New My Normal single's bright liquid
+                // border) in places the palette
+                // extraction drops, and spreading them
+                // over the page is what makes the top
+                // read as generated from this jacket
+                // rather than a flat tint (the report,
+                // 2026-12-24). It shows whatever
+                // normal-mode style is selected, so a
+                // Lyricify variant rendering flat cannot
+                // leave the page plain either.
+                Image(uiImage: fallbackImage)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.7)
+                    .blur(radius: 26)
+                    .saturation(1.4)
+                    .brightness(0.02)
+                    .id(trackId)
+                    .transition(.opacity)
+            }
+            if !palette.isEmpty && (!softened || pageBackground) && (lyricifyVariant == nil || pageBackground) {
                 TimelineView(.animation(minimumInterval: animationsPaused ? 3600.0 : 1.0 / 30.0)) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     GeometryReader { geo in
                         ZStack {
-                            ForEach(Array(pools.enumerated()), id: \.offset) { _, pool in
+                            ForEach(Array(pools.enumerated()), id: \.offset) { offset, pool in
                                 if pool.index < palette.count {
-                                    poolView(pool, in: geo.size, at: t)
+                                    poolView(pool, variant: offset, in: geo.size, at: t)
                                 }
                             }
                         }
                     }
                     .scaleEffect(1.0 + (animationsPaused ? frozenAudioLevel : clock.audioLevel) * (softened ? 0 : 0.05))
                 }
-                .blur(radius: pageBackground ? 16 : (softened ? 40 : 0))
+                .blur(radius: pageBackground ? 10 : (softened ? 40 : 0))
                 .animation(animationsPaused ? nil : .easeInOut(duration: 0.5), value: softened)
                 .id(trackId)
                 .transition(.opacity)
@@ -4133,14 +4203,16 @@ struct PlayerBackgroundView: View {
         .onChange(of: fallbackImage) { _, _ in measureAutoStyle() }
     }
 
-    private func poolView(_ pool: Pool, in size: CGSize, at t: Double) -> some View {
+    private func poolView(_ pool: Pool, variant: Int, in size: CGSize, at t: Double) -> some View {
         let twoPi = 2.0 * Double.pi
         let drift: Double = twoPi * t / pool.period + pool.phase
         let centerX: CGFloat = (pool.x + pool.orbitX * CGFloat(sin(drift))) * size.width
         let centerY: CGFloat = (pool.y + pool.orbitY * CGFloat(cos(drift * 0.83))) * size.height
         let breath: Double = 1.0 + 0.10 * sin(twoPi * t / (pool.period * 0.6) + pool.phase)
         let turn: Double = pool.angle + 24.0 * sin(twoPi * t / (pool.period * 1.4) + pool.phase)
-        let color = Color(palette[pool.index].backgroundPoolColor())
+        let color = pageBackground
+            ? Color(palette[pool.index].pageBackgroundPoolColor(variant: variant))
+            : Color(palette[pool.index].backgroundPoolColor())
         let diameter: CGFloat = size.width * pool.size * CGFloat(breath)
         // Three overlapping soft circles whose offsets
         // orbit at different rates: their union is a
