@@ -356,7 +356,12 @@ struct PlayerView: View {
     /// Motion artwork the Apple Music way: not a square
     /// card, but full-bleed from the top edge of the
     /// screen, edge to edge, fading into the background
-    /// behind the title. The height is derived from the
+    /// behind the title. Albums without motion but
+    /// with tall still artwork show that extended
+    /// jacket the same way (the user's instruction,
+    /// 2026-12-24: tracks with extended artwork show
+    /// it in the player just like motion artwork);
+    /// motion stays first choice. The height is derived from the
     /// existing layout (grab row + artwork + gaps +
     /// title block), so the title, seek bar and controls
     /// stay exactly where they are whether or not a
@@ -371,7 +376,12 @@ struct PlayerView: View {
         let height = windowInsets.top + 29 + artworkTopPad(geo: geo)
             + layout.size + layout.gapTop + 49 + layout.gapBottom + 24
         return ZStack {
-            MotionArtworkView(title: track.title, artist: track.displayArtist, album: track.album) { active in
+            MotionArtworkView(
+                title: track.title,
+                artist: track.displayArtist,
+                album: track.album,
+                allowsTallStill: true
+            ) { active in
                 motionActive = active
             }
             .frame(width: geo.size.width, height: height)
@@ -4275,10 +4285,10 @@ struct MotionArtworkView: View {
     var title: String
     var artist: String
     var album: String
-    /// The album page also accepts the album's tall
-    /// still artwork (Apple Music's extended jacket)
-    /// when there is no motion video; the player
-    /// does not (its background stays generated).
+    /// Accept the album's tall still artwork (Apple
+    /// Music's extended jacket) when there is no
+    /// motion video. The album page and the player
+    /// both do; motion stays first choice either way.
     var allowsTallStill = false
     /// Reports whether artwork is actually on screen,
     /// so the player can fade the square card out (and
