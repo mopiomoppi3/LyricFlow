@@ -680,7 +680,7 @@ struct MiniPlayerAccessory: View {
                     GeometryReader { geo in
                         MarqueeText(
                             text: track.title,
-                            uiFont: .systemFont(ofSize: 15, weight: .semibold),
+                            uiFont: .systemFont(ofSize: 13.5, weight: .semibold),
                             color: .primary,
                             height: 19,
                             width: geo.size.width
@@ -698,7 +698,7 @@ struct MiniPlayerAccessory: View {
                         GeometryReader { geo in
                             MarqueeText(
                                 text: track.displayArtist,
-                                uiFont: .systemFont(ofSize: 12),
+                                uiFont: .systemFont(ofSize: 11),
                                 color: .secondary,
                                 height: 16,
                                 width: geo.size.width

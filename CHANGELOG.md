@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.64
+
+- The mini player's title and artist name are a little smaller (the user's follow-up: make the mini player's title and artist name a bit smaller). The title goes from 15pt to 13.5pt and the artist from 12pt to 11pt, keeping their relative sizes; the mini player's height and layout, and the marquee's direction and speed, are unchanged.
+- ミニプレイヤーの曲名とアーティスト名が、少し小さくなった（ユーザーの追加指定: ミニプレイヤーは曲名とアーティスト名もう少し小さくして）。曲名は15ptから13.5ptへ、アーティスト名は12ptから11ptへし、相対的な大きさの関係は保っている。ミニプレイヤーの高さやレイアウト、マーキーの向き・速度は変えていない。
+
 ## v17.63
 
 - Opening an album from a track now lands on the album that contains it, not the pre-release single it was first issued as (the user's report, with a screenshot of Hey! Say! JUMP's TRUE opening as a one-track single wearing the Juliet jacket: in Apple Music it is the album, but LyricFlow has the advance-release version pinned -- TRUE was a 2026-11-01 advance single and the album Juliet followed on 2026-11-10). A track's stored album name is usually that single's name, or empty so the track title stands in, and the plain title search then matched the single exactly and stayed there. When the direct match already is a multi-track album under its own name it opens as before; otherwise the containing collection is looked up in the iTunes catalogue by exact song and agreeing artist (verified live for TRUE: collection Juliet, 12 tracks), and only adopted after its YouTube Music page is fetched and shown to actually contain this track among several, under the same artist, so another edition is never substituted on a guess. A song that only exists as a single keeps opening as that single, and opening a single itself -- from search results or the artist page's singles carousel -- is unchanged, as are playback, queue and prefetch.
