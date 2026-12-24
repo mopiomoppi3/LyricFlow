@@ -4761,11 +4761,21 @@ struct AlbumPageView: View {
                         }
                         .frame(width: geo.size.width, height: geo.size.height * 0.62)
                         .clipped()
+                        // The fade starts a little earlier
+                        // than it used to (0.72 of the
+                        // frame) so the tall still's
+                        // embedded jacket bottom edge --
+                        // and the motion video's lower
+                        // pattern -- dissolves into the
+                        // generated background before the
+                        // title instead of ending on a
+                        // hard cut above it (the report,
+                        // 2026-12-24, Unity screenshot).
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.72),
+                                    .init(color: .black, location: 0.68),
                                     .init(color: .clear, location: 1)
                                 ],
                                 startPoint: .top,

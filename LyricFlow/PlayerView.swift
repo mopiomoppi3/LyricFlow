@@ -4323,15 +4323,23 @@ struct MotionArtworkView: View {
                 // The tall still already contains the
                 // jacket inside its extended pattern,
                 // so it stands in for the square card
-                // the way the motion video does. It is
-                // nudged up so the embedded jacket
-                // clears the title below the card
-                // frame, whose place does not move.
+                // the way the motion video does. It
+                // sits at the top as designed: nudging
+                // it up (the old -36) pushed the
+                // embedded jacket into the status bar
+                // and left its bottom edge hard above
+                // a band of generated background before
+                // the title (the report, 2026-12-24,
+                // with a Unity screenshot: is it not
+                // pushed up?). At its natural place
+                // the jacket still clears the title,
+                // and its bottom edge falls inside the
+                // album page's fade, so it dissolves
+                // instead of cutting.
                 Image(uiImage: tallStill)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .offset(y: -36)
             } else {
                 Color.clear
             }
