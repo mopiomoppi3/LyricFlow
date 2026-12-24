@@ -295,92 +295,71 @@ enum SeasonalGreeting: Identifiable, Equatable {
     }
 }
 
-/// Christmas Eve / Day decorations: a light garland
-/// with ornaments along the top and gentle falling
-/// snow, drawn with shapes only. Non-interactive,
-/// and the snow pauses while the app is inactive.
+/// Christmas Eve / Day decoration: falling snow
+/// only, nothing else (the user rejected the garland
+/// version: it looked like flat shapes stuck on, and
+/// asked for snow alone). Flakes sit at different
+/// depths -- far ones small, faint and slow, near
+/// ones larger, softer-edged and a little faster --
+/// each drawn as a radial gradient so the edge
+/// dissolves instead of reading as a flat disc.
+/// Non-interactive, and it pauses while the app is
+/// inactive.
 private struct ChristmasDecorationView: View {
     let active: Bool
 
     private struct Flake {
         let x: Double
         let phase: Double
-        let speed: Double
-        let radius: Double
-        let sway: Double
+        /// 0 = far, 1 = near.
+        let depth: Double
+        let swayPhase: Double
     }
 
-    private static let flakes: [Flake] = (0..<42).map { i in
+    private static let flakes: [Flake] = (0..<70).map { i in
         let seed = Double(i) * 0.6180339887
         return Flake(x: seed.truncatingRemainder(dividingBy: 1),
                      phase: (seed * 7).truncatingRemainder(dividingBy: 1),
-                     speed: 0.018 + (seed * 13).truncatingRemainder(dividingBy: 1) * 0.022,
-                     radius: 1.4 + (seed * 17).truncatingRemainder(dividingBy: 1) * 2.2,
-                     sway: 6 + (seed * 19).truncatingRemainder(dividingBy: 1) * 10)
+                     depth: (seed * 13).truncatingRemainder(dividingBy: 1),
+                     swayPhase: (seed * 19).truncatingRemainder(dividingBy: 1) * 6.283)
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
-                Canvas { context, size in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    for flake in Self.flakes {
-                        let fall = (flake.phase + t * flake.speed)
-                            .truncatingRemainder(dividingBy: 1)
-                        let x = flake.x * size.width
-                            + sin(t * 0.7 + flake.phase * 6.28) * flake.sway
-                        let y = fall * (size.height + 20) - 10
-                        let rect = CGRect(x: x - flake.radius, y: y - flake.radius,
-                                          width: flake.radius * 2, height: flake.radius * 2)
-                        context.fill(Path(ellipseIn: rect),
-                                     with: .color(.white.opacity(0.55)))
-                    }
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
+            Canvas { context, size in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                for flake in Self.flakes {
+                    let depth = flake.depth
+                    // Near flakes fall a little faster and
+                    // sway wider; far ones barely drift.
+                    let speed = 0.012 + depth * 0.026
+                    let fall = (flake.phase + t * speed)
+                        .truncatingRemainder(dividingBy: 1)
+                    let sway = 4 + depth * 12
+                    let x = flake.x * size.width
+                        + sin(t * (0.4 + depth * 0.5) + flake.swayPhase) * sway
+                    let y = fall * (size.height + 30) - 15
+                    // Soft disc: bright core dissolving to
+                    // nothing at the rim, wider and fainter
+                    // the nearer the flake is.
+                    let radius = 1.6 + depth * 4.6
+                    let core = 0.35 + (1 - depth) * 0.45
+                    let rect = CGRect(x: x - radius, y: y - radius,
+                                      width: radius * 2, height: radius * 2)
+                    context.fill(
+                        Path(ellipseIn: rect),
+                        with: .radialGradient(
+                            Gradient(stops: [
+                                .init(color: .white.opacity(core), location: 0),
+                                .init(color: .white.opacity(core * 0.55), location: 0.55),
+                                .init(color: .white.opacity(0), location: 1),
+                            ]),
+                            center: CGPoint(x: x, y: y),
+                            startRadius: 0,
+                            endRadius: radius))
                 }
             }
-            garland
         }
-    }
-
-    /// A sagging garland across the top with small
-    /// coloured ornaments and a star at each end.
-    private var garland: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let colors: [Color] = [.red, .yellow, .green, .blue, .orange, .pink]
-            ZStack(alignment: .topLeading) {
-                Path { path in
-                    let segments = 4
-                    path.move(to: CGPoint(x: 0, y: 2))
-                    for i in 0..<segments {
-                        let x0 = width * Double(i) / Double(segments)
-                        let x1 = width * Double(i + 1) / Double(segments)
-                        path.addQuadCurve(
-                            to: CGPoint(x: x1, y: 2),
-                            control: CGPoint(x: (x0 + x1) / 2, y: 34))
-                    }
-                }
-                .stroke(Color.green.opacity(0.75), lineWidth: 3)
-                ForEach(0..<13, id: \.self) { i in
-                    let fraction = Double(i) / 12
-                    let sag = sin(fraction * 4 * .pi) * 0 + (1 - abs((fraction * 4).truncatingRemainder(dividingBy: 1) * 2 - 1))
-                    Circle()
-                        .fill(colors[i % colors.count])
-                        .frame(width: 9, height: 9)
-                        .shadow(color: colors[i % colors.count].opacity(0.7), radius: 4)
-                        .position(x: fraction * width,
-                                  y: 4 + sag * 15)
-                }
-                Image(systemName: "star.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.yellow)
-                    .position(x: 14, y: 16)
-                Image(systemName: "star.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.yellow)
-                    .position(x: width - 14, y: 16)
-            }
-        }
-        .frame(height: 44)
     }
 }
 

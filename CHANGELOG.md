@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.73
+
+- The Christmas decoration is snow alone now. The garland with its coloured ornaments and stars is gone (the user, seeing it: it looked like flat shapes stuck on -- snow only), and the snow itself is better: seventy flakes at different depths, far ones small, faint and slow, near ones larger with a soft dissolving edge and a slightly faster, wider drift, each drawn as a radial gradient instead of a flat disc so no hard circle edge shows. It still appears only on 24-25 December, follows the seasonal greeting setting, takes no touches, and pauses while the app is inactive. The greeting card, player layout and icons are unchanged.
+- クリスマスの飾り付けが雪だけになった。色とりどりのオーナメントと星のガーランドは外した（ユーザーの評価: なんかコードで図形はつけた感が…／雪だけで！）。雪自体の質も上げて、奥行きの違う雪片70粒が降る。遠くのものは小さく淡くゆっくり、近くのものは大きく縁が溶けるようにぼけて、少し速く広く漂う。各粒は平たい円ではなく放射状のグラデーションで描くので、硬い円の縁は出ない。12月24日・25日だけ出て、季節の挨拶の設定に連動し、操作は受け取らず、アプリが非アクティブの間は止まる点は今までどおり。挨拶カード、プレイヤーの配置、アイコンは変えていない。
+
 ## v17.72
 
 - Christmas decorations on Christmas Eve and Christmas Day: a garland with coloured ornaments and stars along the top of the screen and gentle falling snow over the whole app, drawn with shapes only (no emoji), non-interactive so nothing underneath is blocked. The snow pauses while the app is inactive, and the decorations follow the existing seasonal greeting setting, so turning that off in Settings hides them too; outside 24-25 December nothing is shown. The greeting card, player layout and icons are unchanged.
