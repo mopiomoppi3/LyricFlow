@@ -210,7 +210,7 @@ struct GoToAlbumMenuButton: View {
                     router.openAlbum(item)
                 }
             }
-        } label {
+        } label: {
             Label("アルバムへ移動", systemImage: "rectangle.stack")
         }
     }

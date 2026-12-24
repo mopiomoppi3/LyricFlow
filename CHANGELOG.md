@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.91
+
+- Build fix only: the track menu's go-to-album button added in v17.88 was missing the colon after its label, so the build stopped at SongRow.swift with "Consecutive statements on a line must be separated by ';'". The colon is in; no behaviour changes.
+- ビルド修正のみである。v17.88で入れた曲メニューの「アルバムへ移動」ボタンは、labelの後のコロンが抜けていたため、SongRow.swiftで「Consecutive statements on a line must be separated by ';'」となってビルドが止まっていた。コロンを入れた。動作の変更はない。
+
 ## v17.90
 
 - The lyric line's characters rise as the highlight passes them now, the way Apple Music's do (the user's instruction, after checking first this time: I want to add the rising characters like Apple Music, but it failed before -- the lyric line's characters -- it failed before, didn't it -- don't start from the premise that it will break -- do the groundwork properly first, please). The groundwork is in the code's own history: the earlier rising glyphs travelled 2pt, and they failed two ways -- one Text view per character churned every frame, dropped frames irregularly and showed each drop as stutter in that small travel, and the Canvas rewrite meant to smooth them stopped the highlight advancing across the line at all, so both were reverted and the row-mask sweep came back. This time neither failed shape is used. The row-mask sweep, its front, the dim base text and every measured row height are exactly as they were; the lift is only a baselineOffset on the bright layer's single concatenated Text, moving glyphs inside their own line box, so wrapping, scroll positions, left/right part sides, translation and the interlude dots cannot be displaced by it. A glyph starts rising half a character before the front reaches it, peaks 2pt up one character after the front passes its start, and settles back two and a half characters behind the front, entering and leaving with zero slope, so the lift travels with the highlight as a small wave instead of the sung half of the line sitting raised over its dim base. Lines without syllable timing keep their plain whole-line highlight with no wave, since there is no travelling front to ride.
