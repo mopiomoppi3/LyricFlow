@@ -4296,12 +4296,22 @@ struct MotionArtworkView: View {
     var title: String
     var artist: String
     var album: String
-    /// Reports whether a video is actually on screen,
+    /// The album page also accepts the album's tall
+    /// still artwork (Apple Music's extended jacket)
+    /// when there is no motion video; the player
+    /// does not (its background stays generated).
+    var allowsTallStill = false
+    /// Reports whether artwork is actually on screen,
     /// so the player can fade the square card out (and
     /// back in when there is none).
     var onActiveChange: ((Bool) -> Void)? = nil
     @AppStorage("motionArtwork") private var mode = "wifi"
     @State private var videoURL: URL?
+    @State private var tallStill: UIImage?
+
+    private var active: Bool {
+        (videoURL != nil && mode != "off") || tallStill != nil
+    }
 
     private var query: String { title + "|" + artist + "|" + album }
 
@@ -4309,16 +4319,26 @@ struct MotionArtworkView: View {
         Group {
             if mode != "off", let videoURL {
                 MotionVideoView(url: videoURL)
+            } else if let tallStill {
+                // The tall still already contains the
+                // jacket inside its extended pattern,
+                // so it stands in for the square card
+                // the way the motion video does. It is
+                // nudged up so the embedded jacket
+                // clears the title below the card
+                // frame, whose place does not move.
+                Image(uiImage: tallStill)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .offset(y: -36)
             } else {
                 Color.clear
             }
         }
-        .task(id: query) { await load() }
-        .onChange(of: videoURL) { _, url in
-            onActiveChange?(url != nil && mode != "off")
-        }
-        .onChange(of: mode) { _, newMode in
-            onActiveChange?(videoURL != nil && newMode != "off")
+        .task(id: query + "|" + mode) { await load() }
+        .onChange(of: active, initial: true) { _, value in
+            onActiveChange?(value)
         }
         .onDisappear { onActiveChange?(false) }
     }
@@ -4365,9 +4385,45 @@ struct MotionArtworkView: View {
         return shorter * 5 >= longer * 3
     }
 
+    /// The album's tall still artwork (the extended
+    /// jacket Apple Music spreads full-screen on the
+    /// album page, pattern and all) from the page's
+    /// embedded JSON: the header lockup's
+    /// tallArtwork. Only the header is read --
+    /// related releases further down carry their own
+    /// artwork, and another album's extended jacket
+    /// must never be adopted. Verified against the
+    /// real pages (2026-12-24): the New My Normal
+    /// single carries a Features tallArtwork
+    /// (2048x2732), Super Shy a video-preview one,
+    /// and albums without one carry null.
+    static func albumStillURL(in html: String) -> URL? {
+        typealias Object = [String: Any]
+        guard let marker = html.range(of: #"id="serialized-server-data""#),
+              let start = html[marker.upperBound...].firstIndex(of: ">"),
+              let end = html[start...].range(of: "</script>") else { return nil }
+        let payload = Data(html[html.index(after: start)..<end.lowerBound].utf8)
+        guard let root = try? JSONSerialization.jsonObject(with: payload) as? Object,
+              let pages = root["data"] as? [Object],
+              let page = pages.first?["data"] as? Object,
+              let sections = page["sections"] as? [Object],
+              let header = sections.first(where: { $0["itemKind"] as? String == "containerDetailHeaderLockup" }),
+              let items = header["items"] as? [Object],
+              let artwork = items.first?["tallArtwork"] as? Object,
+              let info = artwork["dictionary"] as? Object,
+              let template = info["url"] as? String else { return nil }
+        let address = template.replacingOccurrences(of: "{w}", with: "1200")
+            .replacingOccurrences(of: "{h}", with: "1600")
+            .replacingOccurrences(of: "{f}", with: "jpg")
+        guard let url = URL(string: address), url.scheme == "https",
+              url.host?.hasSuffix(".mzstatic.com") == true else { return nil }
+        return url
+    }
+
     private func load() async {
         videoURL = nil
-        if mode == "off" { return }
+        tallStill = nil
+        if mode == "off" && !allowsTallStill { return }
         // motion5: motion4 caches could hold another
         // album's video entirely (the report: the
         // "lulu." jacket on Blue Ambience -- an artist
@@ -4379,9 +4435,24 @@ struct MotionArtworkView: View {
         // the square variant now that the tall full-bleed
         // variant is preferred, so they are not reused.
         let key = "motion5:" + query
-        if let cached = UserDefaults.standard.string(forKey: key), !cached.isEmpty {
+        if mode != "off", let cached = UserDefaults.standard.string(forKey: key), !cached.isEmpty {
             videoURL = URL(string: cached)
             AppLog.log("motion: cache hit")
+            return
+        }
+        // A cached tall still was stored only after a
+        // page fetch found no motion video, so it can
+        // stand without re-checking for one.
+        let stillKey = "tall1:" + query
+        if allowsTallStill,
+           let cached = UserDefaults.standard.string(forKey: stillKey), !cached.isEmpty,
+           let stillURL = URL(string: cached),
+           let (imageData, imageResponse) = try? await URLSession.shared.data(from: stillURL),
+           (imageResponse as? HTTPURLResponse)?.statusCode == 200,
+           let image = UIImage(data: imageData), image.size.height > image.size.width {
+            guard !Task.isCancelled else { return }
+            tallStill = image
+            AppLog.log("motion: tall still cache hit")
             return
         }
         AppLog.log("motion: title=\(title) artist=\(artist) album=\(album)")
@@ -4526,7 +4597,23 @@ struct MotionArtworkView: View {
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
             AppLog.log("motion: page HTTP \(status) bytes=\(htmlData.count) tall=\(html.contains("motionDetailTall")) square=\(html.contains("motionDetailSquare")) mvod=\(html.components(separatedBy: "mvod.itunes.apple.com").count - 1)")
-            guard let found = Self.extractMotionURL(from: html) else {
+            guard !Task.isCancelled else { return }
+            // Motion stays first choice; the tall
+            // still only fills in when the album has
+            // no motion video (or motion is off).
+            let motion = mode == "off" ? nil : Self.extractMotionURL(from: html)
+            if allowsTallStill, motion == nil,
+               let stillURL = Self.albumStillURL(in: html),
+               let (imageData, imageResponse) = try? await URLSession.shared.data(from: stillURL),
+               (imageResponse as? HTTPURLResponse)?.statusCode == 200,
+               let image = UIImage(data: imageData), image.size.height > image.size.width {
+                guard !Task.isCancelled else { return }
+                UserDefaults.standard.set(stillURL.absoluteString, forKey: stillKey)
+                tallStill = image
+                AppLog.log("motion: tall still \(String(stillURL.absoluteString.prefix(80)))")
+                return
+            }
+            guard let found = motion else {
                 AppLog.log("motion: HTML内にm3u8が見つからず")
                 continue
             }

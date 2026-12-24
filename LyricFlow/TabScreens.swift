@@ -4727,8 +4727,11 @@ struct AlbumPageView: View {
                 // the album this page is showing, and it
                 // only starts once the page data has
                 // the album's real title and artist.
-                // Albums without motion keep the
-                // generated background alone. The square
+                // Albums without motion but with tall
+                // still artwork show that extended
+                // jacket here instead; albums with
+                // neither keep the generated
+                // background alone. The square
                 // jacket, title and buttons stay exactly
                 // where they are on top.
                 if let page {
@@ -4736,7 +4739,8 @@ struct AlbumPageView: View {
                         MotionArtworkView(
                             title: page.tracks.first?.title ?? page.title,
                             artist: page.artist,
-                            album: page.title
+                            album: page.title,
+                            allowsTallStill: true
                         ) { active in
                             motionActive = active
                         }
