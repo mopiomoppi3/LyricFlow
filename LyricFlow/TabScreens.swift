@@ -4702,6 +4702,21 @@ struct AlbumPageView: View {
             // the jacket loads, the tint gradient shows.
             ZStack {
                 LinearGradient(colors: [tintColor, deepTintColor], startPoint: .top, endPoint: .bottom)
+                // Every jacket-derived layer -- the
+                // generated / mirrored background, the
+                // tall still and the motion video --
+                // lives in this group and is masked to
+                // the top of the page. Below the bottom
+                // edge at 62% of the screen height (the
+                // motion frame's bottom) no jacket is
+                // used at all (the user's instruction,
+                // 2026-12-24: do not use the jacket at
+                // the bottom edge), so the track list
+                // and footer sit on the plain tint
+                // gradient instead of blurred jacket
+                // pattern. The mask fades over the last
+                // stretch so the edge does not cut.
+                ZStack {
                 if artworkImage != nil || !artworkPalette.isEmpty {
                     PlayerBackgroundView(
                         clock: player.clock,
@@ -4763,13 +4778,22 @@ struct AlbumPageView: View {
                     }
                     .allowsHitTesting(false)
                 }
-                // Only the lower page dissolves into
-                // the tint; the extended jacket pattern
-                // stays clear over the whole top half
-                // and beyond, so it reads as the
-                // jacket spreading full-screen rather
-                // than a tint with a patterned frame
-                // (the reports, 2026-12-24).
+                }
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.52),
+                            .init(color: .clear, location: 0.62)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                // The lower page deepens into the tint
+                // over the mask's fade, so below the
+                // bottom edge only the plain tint
+                // gradient remains.
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
