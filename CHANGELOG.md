@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.74
+
+- The Christmas snow now falls only briefly at launch instead of all the time (the user's instruction: not falling forever, just a little at first), and never over the player (the user's follow-up: do not let it fall on the player). It falls at full strength for eight seconds after launch, fades out over the next two, and then stops; opening the full player hides it at once, and the clock keeps running, so closing the player after those ten seconds does not bring it back. It also has its own switch now, "クリスマスの雪を表示" in Settings next to the seasonal greeting toggle, on by default, so the snow can be turned off without losing the greeting (the user's follow-up: make it possible to turn off in settings). It still appears only on 24-25 December, follows the seasonal greeting setting as well, takes no touches, and pauses while the app is inactive; the flakes' depth and soft edges, the greeting card, player layout and icons are unchanged.
+- クリスマスの雪が、ずっと降り続けるのではなく起動直後に少しだけ降るようになった（ユーザーの指定: 雪はずっと降るんじゃなくて最初少しで）。プレイヤーの上にも降らなくなった（ユーザーの追加指定: プレイヤーには降らせないで）。起動後8秒間はそのまま降り、次の2秒で薄くなって止まる。フルプレイヤーを開くとすぐ消え、時間は進み続けるので、10秒過ぎてからプレイヤーを閉じても戻ってこない。雪専用の設定も付いた。設定の季節の挨拶の隣にある「クリスマスの雪を表示」で、デフォルトはオン。挨拶を消さずに雪だけオフにできる（ユーザーの追加指定: 設定でオフできるように）。12月24日・25日だけ出て、季節の挨拶の設定にも連動し、操作は受け取らず、アプリが非アクティブの間は止まる点は今までどおり。雪片の奥行きと柔らかい縁、挨拶カード、プレイヤーの配置、アイコンは変えていない。
+
 ## v17.73
 
 - The Christmas decoration is snow alone now. The garland with its coloured ornaments and stars is gone (the user, seeing it: it looked like flat shapes stuck on -- snow only), and the snow itself is better: seventy flakes at different depths, far ones small, faint and slow, near ones larger with a soft dissolving edge and a slightly faster, wider drift, each drawn as a radial gradient instead of a flat disc so no hard circle edge shows. It still appears only on 24-25 December, follows the seasonal greeting setting, takes no touches, and pauses while the app is inactive. The greeting card, player layout and icons are unchanged.

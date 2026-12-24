@@ -14,6 +14,7 @@ struct LyricFlowApp: App {
     @State private var lastAlertedUpdateVersion: String?
     @State private var seasonalGreeting: SeasonalGreeting?
     @AppStorage(SeasonalGreeting.enabledKey) private var seasonalEnabled: Bool = true
+    @AppStorage(SeasonalGreeting.snowEnabledKey) private var snowEnabled: Bool = true
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -133,8 +134,9 @@ struct LyricFlowApp: App {
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: seasonalGreeting)
                 .overlay {
-                    if seasonalEnabled, SeasonalGreeting.isChristmas {
-                        ChristmasDecorationView(active: scenePhase == .active)
+                    if seasonalEnabled, snowEnabled, SeasonalGreeting.isChristmas {
+                        ChristmasDecorationView(active: scenePhase == .active,
+                                                playerPresented: player.isFullPlayerPresented)
                             .allowsHitTesting(false)
                             .ignoresSafeArea()
                     }
@@ -264,6 +266,9 @@ enum SeasonalGreeting: Identifiable, Equatable {
     }
 
     static let enabledKey = "seasonalGreetingEnabled"
+    /// The Christmas snow has its own switch, so it
+    /// can be turned off without losing the greeting.
+    static let snowEnabledKey = "christmasSnowEnabled"
     static let lastShownDayKey = "seasonalGreetingLastShownDay"
 
     /// The Settings toggle, on unless turned off.
@@ -304,9 +309,18 @@ enum SeasonalGreeting: Identifiable, Equatable {
 /// each drawn as a radial gradient so the edge
 /// dissolves instead of reading as a flat disc.
 /// Non-interactive, and it pauses while the app is
-/// inactive.
+/// inactive. It falls only for the first few
+/// seconds after launch, fading out, and never
+/// over the full player.
 private struct ChristmasDecorationView: View {
     let active: Bool
+    let playerPresented: Bool
+    @State private var startedAt = Date()
+    @State private var finished = false
+
+    /// Snow falls at full strength, then fades.
+    private static let fullSeconds: Double = 8
+    private static let fadeSeconds: Double = 2
 
     private struct Flake {
         let x: Double
@@ -325,8 +339,13 @@ private struct ChristmasDecorationView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                paused: !active || playerPresented || finished)) { timeline in
             Canvas { context, size in
+                let elapsed = timeline.date.timeIntervalSince(startedAt)
+                let fade = min(max((elapsed - Self.fullSeconds) / Self.fadeSeconds, 0), 1)
+                let strength = 1 - fade
+                guard strength > 0, !playerPresented else { return }
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 for flake in Self.flakes {
                     let depth = flake.depth
@@ -350,8 +369,8 @@ private struct ChristmasDecorationView: View {
                         Path(ellipseIn: rect),
                         with: .radialGradient(
                             Gradient(stops: [
-                                .init(color: .white.opacity(core), location: 0),
-                                .init(color: .white.opacity(core * 0.55), location: 0.55),
+                                .init(color: .white.opacity(core * strength), location: 0),
+                                .init(color: .white.opacity(core * 0.55 * strength), location: 0.55),
                                 .init(color: .white.opacity(0), location: 1),
                             ]),
                             center: CGPoint(x: x, y: y),
@@ -359,6 +378,13 @@ private struct ChristmasDecorationView: View {
                             endRadius: radius))
                 }
             }
+        }
+        // Pausing the timeline alone would leave its
+        // last frame on screen, so hiding is opacity.
+        .opacity(playerPresented || finished ? 0 : 1)
+        .task {
+            try? await Task.sleep(for: .seconds(Self.fullSeconds + Self.fadeSeconds))
+            finished = true
         }
     }
 }
