@@ -124,7 +124,10 @@ the **LyricFlow-unsigned** artifact on the
 Open `LyricFlow.xcodeproj` in Xcode and build, or push to `main` and let
 the GitHub Actions workflow produce the unsigned IPA. The version number
 is `MARKETING_VERSION` in `project.pbxproj`. Release notes are in
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md). Versions are three-part from v17.11.2
+(v17.111 reads as 17.11.1, v17.108 as 17.10.8): bug fixes and small
+improvements step the third part, and every ten of those step the
+second (17.11.9 -> 17.12.0).
 
 ## Known limitations
 

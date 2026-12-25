@@ -426,10 +426,25 @@ enum UpdateChecker {
         return Release(version: latest, url: htmlURL)
     }
 
-    /// Numeric dotted-version compare ("16.76" > "16.9").
+    /// Numeric dotted-version compare ("17.11.2" >
+    /// "17.11.1"). Versions up to v17.111 were two-part
+    /// with a plain counter after the dot (17.108,
+    /// 17.111); from v17.11.2 the number is three-part
+    /// (17.11.2, the way 17.108 reads as 17.10.8), with
+    /// bug fixes and small improvements stepping the
+    /// third part and every ten of those stepping the
+    /// second (17.11.9 -> 17.12.0). A two-part version
+    /// is therefore read by splitting its counter the
+    /// same way, so 17.11.2 is newer than the old
+    /// 17.111 (read as 17.11.1) and 17.108 (17.10.8).
     static func isNewer(_ lhs: String, than rhs: String) -> Bool {
-        let a = lhs.split(separator: ".").map { Int($0) ?? 0 }
-        let b = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        func parts(_ version: String) -> [Int] {
+            let numbers = version.split(separator: ".").map { Int($0) ?? 0 }
+            guard numbers.count == 2 else { return numbers }
+            return [numbers[0], numbers[1] / 10, numbers[1] % 10]
+        }
+        let a = parts(lhs)
+        let b = parts(rhs)
         for i in 0..<max(a.count, b.count) {
             let x = i < a.count ? a[i] : 0
             let y = i < b.count ? b[i] : 0

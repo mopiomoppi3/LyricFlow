@@ -123,7 +123,10 @@ https://raw.githubusercontent.com/nununununununununununununu/LyricFlow/main/alts
 `LyricFlow.xcodeproj`をXcodeで開いてビルドするか、`main`へpushして
 GitHub Actionsに未署名IPAを作らせることができます。バージョン番号は
 `project.pbxproj`の`MARKETING_VERSION`で管理しています。リリース
-ノートは[CHANGELOG.md](CHANGELOG.md)にあります。
+ノートは[CHANGELOG.md](CHANGELOG.md)にあります。バージョンは
+v17.11.2から3つ区切りです（v17.111は17.11.1、v17.108は17.10.8と
+読む形）。バグ修正や細かい改善は3つ目を刻み、10刻みで2つ目が
+上がります（17.11.9 -> 17.12.0）。
 
 ## 既知の制限
 
