@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.99
+
+- The lyrics header's title and artist take Apple Music's sizes now (the user's instruction, with an Apple Music lyrics-header crop: make the title and artist size feel like this). Measured on the crop at 3x, the title's cap height is 32px (10.7pt) against the 72pt artwork and the artist's is 27px (9pt), which is a 15pt semibold title over a 13pt artist; the lyrics header was 17pt over 15pt. The line heights and the block's top offset follow so the two lines stay centred on the artwork, as they are in the crop. The star and the ellipsis keep their 21pt form, and the regular player's title block and the history header are unchanged.
+- 歌詞モード上部の曲名とアーティスト名が、Apple Musicの大きさになった（ユーザーの指定。Apple Musicの歌詞モード上部の切り抜き付きで「歌詞モードの時の上の曲名とアーティスト名のサイズ感はこれで」）。切り抜きを3倍表示で実測すると、72ptのジャケ写に対して曲名の大文字の高さは32px（10.7pt）、アーティスト名は27px（9pt）で、曲名15ptセミボールド、アーティスト名13ptに当たる。歌詞モード上部は今まで曲名17pt、アーティスト名15ptだった。行の高さと塊の上端位置もそれに合わせて、2行が切り抜きと同じくジャケ写に対して中央に来るようにした。星と三点リーダーは21ptの形のままで、通常モードの曲名の塊と履歴の上部は変えていない。
+
 ## v17.98
 
 - The lyric glyphs float up by less now (the user's report on v17.97: the floating width is too big). The rise shrinks from 2.6pt to 1.4pt, in line with public implementations of Apple Music's rising glyphs, which travel about 1.1-1.5pt at a 30pt lyric size. The glyphs still stay raised for the rest of the line, the rise is still the smooth animated offset from v17.97, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.

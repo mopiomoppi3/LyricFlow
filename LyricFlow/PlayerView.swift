@@ -829,11 +829,21 @@ struct PlayerView: View {
         // tapping the background in the lyrics header
         // opened the album page (the user's report,
         // 2026-12-09).
-        let titleFont = UIFont.systemFont(ofSize: small ? 17 : 19, weight: small ? .semibold : .bold)
-        let artistFont = UIFont.systemFont(ofSize: small ? 15 : 17, weight: .regular)
+        // The lyrics header's type sizes follow the
+        // Apple Music crop the user sent (2026-12-25):
+        // measured at 3x, the title's cap height is
+        // 32px (10.7pt, a 15pt font) against the 72pt
+        // artwork, and the artist's is 27px (9pt, a
+        // 13pt font). The history header and the big
+        // title block keep their sizes.
+        let lyricsHeader = showLyrics && !showHistory
+        let titleFont = UIFont.systemFont(ofSize: lyricsHeader ? 15 : (small ? 17 : 19), weight: small ? .semibold : .bold)
+        let artistFont = UIFont.systemFont(ofSize: lyricsHeader ? 13 : (small ? 15 : 17), weight: .regular)
+        let titleHeight: CGFloat = lyricsHeader ? 20 : (small ? 22 : 24)
+        let artistHeight: CGFloat = lyricsHeader ? 18 : (small ? 20 : 22)
         let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
         let artistTextWidth = ceil((track.displayArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
-        return VStack(alignment: .leading, spacing: small ? 2 : 3) {
+        return VStack(alignment: .leading, spacing: lyricsHeader ? 3 : (small ? 2 : 3)) {
             HStack(spacing: 8) {
                 Button {
                     openAlbum()
@@ -842,7 +852,7 @@ struct PlayerView: View {
                         text: track.title,
                         uiFont: titleFont,
                         color: .white,
-                        height: small ? 22 : 24,
+                        height: titleHeight,
                         width: min(titleTextWidth, titleWidth - (player.isLoading ? 34 : 0))
                     )
                 }
@@ -865,7 +875,7 @@ struct PlayerView: View {
                     text: track.displayArtist,
                     uiFont: artistFont,
                     color: .white.opacity(0.55),
-                    height: small ? 20 : 22,
+                    height: artistHeight,
                     width: min(artistTextWidth, titleWidth)
                 )
                 ArtistNameMenuButton(
@@ -874,13 +884,13 @@ struct PlayerView: View {
                     onAlbum: openAlbum,
                     onArtist: openArtist
                 )
-                .frame(width: min(artistTextWidth, titleWidth), height: small ? 20 : 22)
+                .frame(width: min(artistTextWidth, titleWidth), height: artistHeight)
             }
             .frame(width: min(artistTextWidth, titleWidth), alignment: .leading)
         }
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
-        .padding(.top, small ? 21 : bigTop)
+        .padding(.top, lyricsHeader ? 22.5 : (small ? 21 : bigTop))
         // Lyrics toggle follows the Apple Music recording
         // (2026-12-21): the artwork's left edge stays pinned
         // while it shrinks to the header square in about
