@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.12.1
+
+- Everything below the artist logo on the artist page sits 4pt lower now (the user's request, 2026-12-25: lower the block below the artist logo by 4pt). The logo itself does not move: the logo-to-play gap grows from 12pt to 16pt and the block's hang below the hero grows by the same 4pt, so the two cancel for the logo while the play row lands 4pt lower, and the content below (latest release card, top songs and the carousels) carries the same extra 4pt in its top padding so it moves down together with the play row and the gap between button and card stays as it was. The hero photo, its blur and tint, the logo's size, and the top songs' rows are unchanged.
+- アーティストページで、アーティストロゴから下の塊が4pt下に座るようになった（ユーザーの指定。2026-12-25に「アーティストロゴから下の塊を4ptさげて」）。ロゴ自体は動かない。ロゴから再生行までの間隔が12ptから16ptになり、ヒーローから下への垂れも同じ4ptだけ増えるため、ロゴについては2つが打ち消し合い、再生行だけが4pt下に着く。その下の中身（最新リリースのカード、トップソング、カルーセル）も上側の余白に同じ4ptを乗せているため、再生行と一緒に下がり、ボタンとカードの間の間隔は今までどおりである。ヒーロー写真、そのぼかしと色味、ロゴの大きさ、トップソングの行は変えていない。
+
 ## v17.12.0
 
 - The favourite star in the artist page's top songs sits back in the left margin where it belongs (the user's report, 2026-12-25, with a screenshot: the top songs star's position has changed -- it was touching the artwork's left edge). The row content shifts 4pt left from the page's 20pt inset so the artwork sits at 16pt, but the overlay aligns to the padded row frame at the inset, not to the shifted artwork, so the star's -12 offset put it at about 8...16pt against the artwork instead of the intended about 4...12pt. The offset is -16 now, restoring the same spacing as the search and album pages: 4pt from the screen edge to the 8pt star and about 4pt from the star to the artwork. The title and artist sizes from v17.11.7, the artwork, the row spacing and the ellipsis menu are unchanged.
