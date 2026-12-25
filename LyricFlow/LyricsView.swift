@@ -2851,10 +2851,10 @@ private struct ActiveSweepLine: View {
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
         // visible stutter. The lift is back (v17.90); since
-        // v17.97 it is an animated offset on glyphs at fixed
-        // measured positions under the same row mask -- no
-        // Canvas, and no per-frame Text re-layout (see
-        // sweepRow).
+        // v17.97 it is an offset transform on glyphs at
+        // fixed measured positions under the same row mask
+        // -- no Canvas, and no per-frame Text re-layout
+        // (see sweepRow).
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
         let anchors = sweepAnchors()
         // The display-rate timeline only runs while the scene
@@ -3189,37 +3189,48 @@ private struct ActiveSweepLine: View {
 
     /// One wrapped row of the active line: dim base glyphs
     /// with the bright sung glyphs revealed by a moving
-    /// gradient mask (feather ~6.5pt, constant), each glyph
-    /// rising 1.4pt as the front reaches it and staying
+    /// gradient mask (feather ~6.5pt, constant), the sung
+    /// stretch rising 1.4pt behind the front and staying
     /// raised for the rest of the line (the user's
     /// instruction, 2026-12-25: don't let them return).
     ///
     /// The rise is an offset transform on glyphs placed at
-    /// their measured x positions, animated by SwiftUI
-    /// when a glyph's lifted state flips -- NOT a
-    /// baselineOffset recomputed from the clock every
-    /// frame. That was the v17.90-v17.96 shape, and it
-    /// stayed jerky (the user's report on v17.96: the
-    /// floating movement is still jerky) even after the
-    /// 0.05pt quantisation came out: a changing
-    /// baselineOffset invalidates the whole concatenated
-    /// Text's layout on every TimelineView frame, in both
-    /// layers, so dropped frames showed directly in the
-    /// 1.4pt travel, and the lift's speed also followed
-    /// the sweep anchors' segment speeds, changing
-    /// abruptly at every phrase boundary. Here the glyph
-    /// Texts never change -- same characters, same fonts,
-    /// same fixed positions -- so nothing re-lays-out per
-    /// frame; the only per-frame change is the mask, and
-    /// the rise itself is interpolated by the animation
-    /// system at display rate once the front reaches a
-    /// glyph, ease-out and hold, the way Apple Music's
-    /// rising glyphs behave. This is not the old failed
-    /// per-character shape either: those glyphs sat in a
-    /// flow layout that re-laid-out around their changing
-    /// baselines every frame. These sit at fixed measured
-    /// positions with stable identities, and only their
-    /// transform moves.
+    /// their measured x positions -- NOT a baselineOffset
+    /// recomputed from the clock every frame. That was the
+    /// v17.90-v17.96 shape, and it stayed jerky (the
+    /// user's report on v17.96: the floating movement is
+    /// still jerky) even after the 0.05pt quantisation
+    /// came out: a changing baselineOffset invalidates the
+    /// whole concatenated Text's layout on every
+    /// TimelineView frame, in both layers, so dropped
+    /// frames showed directly in the 1.4pt travel. Here
+    /// the glyph Texts never change -- same characters,
+    /// same fonts, same fixed positions -- so nothing
+    /// re-lays-out per frame; only transforms and the mask
+    /// move. This is not the old failed per-character
+    /// shape either: those glyphs sat in a flow layout
+    /// that re-laid-out around their changing baselines
+    /// every frame. These sit at fixed measured positions
+    /// with stable identities.
+    ///
+    /// Since v17.103 the lift amount is one continuous
+    /// slope tied to the sweep front itself, not a
+    /// per-glyph animation triggered ahead of it. The
+    /// v17.97-v17.102 shape flipped each glyph's lifted
+    /// state half a character BEFORE the front reached it
+    /// and ran its own 0.45s ease-out, so glyphs floated
+    /// up ahead of the highlight and each one read as
+    /// floating on its own (the user's report,
+    /// 2026-12-25). Now a glyph does not move at all until
+    /// the front is a quarter character into it, then
+    /// climbs along a smoothstep spread over the next
+    /// four characters of front travel: neighbours always
+    /// differ by a fraction of the 1.4pt, several glyphs
+    /// are always mid-climb together, and the sung stretch
+    /// reads as one connected raised run with a gentle
+    /// slope at the front, at any singing speed. The
+    /// amount follows the same sung count the mask does,
+    /// so lift and highlight can never drift apart.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
                           sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {
@@ -3258,11 +3269,13 @@ private struct ActiveSweepLine: View {
     /// The row's glyphs at their measured positions, dim
     /// or bright depending on the caller's foreground.
     /// Both layers carry the same lift, so no dim ghost
-    /// sits under a raised bright glyph. A glyph lifts
-    /// when the front is half a character from it and
-    /// stays lifted; whitespace never lifts. Lines
-    /// without syllable timing pass sung = -10, so
-    /// nothing lifts, exactly as before.
+    /// sits under a raised bright glyph. The lift is the
+    /// continuous slope described on sweepRow: zero until
+    /// the front is a quarter character into the glyph,
+    /// full 1.4pt four characters of front travel later,
+    /// raised for the rest of the line; whitespace never
+    /// lifts. Lines without syllable timing pass
+    /// sung = -10, so nothing lifts, exactly as before.
     private func glyphLayer(_ row: RowLayout, sung: Double,
                             backgroundRanges: [Range<Int>],
                             rowHeight: CGFloat) -> some View {
@@ -3288,9 +3301,16 @@ private struct ActiveSweepLine: View {
         return ZStack(alignment: .topLeading) {
             ForEach(placed.indices, id: \.self) { i in
                 let item = placed[i]
-                let lifted = item.glyph.countableIndex.map {
-                    sung >= Double($0) - 0.5
-                } ?? false
+                // Continuous lift slope (see sweepRow):
+                // u runs 0 -> 1 as the front travels from
+                // a quarter character into this glyph to
+                // four characters past that, smoothstepped
+                // so the climb enters and leaves with zero
+                // slope and neighbours never step apart.
+                let lift: CGFloat = item.glyph.countableIndex.map { index in
+                    let u = min(max((sung - Double(index) - 0.25) / 4.0, 0), 1)
+                    return CGFloat(-1.4 * u * u * (3 - 2 * u))
+                } ?? 0
                 Text(item.glyph.char)
                     .font(.system(
                         size: item.isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize),
@@ -3303,8 +3323,7 @@ private struct ActiveSweepLine: View {
                     // difference so their baseline sits on
                     // the row's baseline, as it did inline.
                     .padding(.top, item.isBackground ? mainAscender - bgAscender : 0)
-                    .offset(x: item.glyph.x, y: lifted ? -1.4 : 0)
-                    .animation(.easeOut(duration: 0.45), value: lifted)
+                    .offset(x: item.glyph.x, y: lift)
             }
         }
         .frame(width: max(row.width, 1), height: rowHeight,
