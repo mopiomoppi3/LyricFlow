@@ -3196,37 +3196,41 @@ private struct ActiveSweepLine: View {
     /// How far one glyph rises, in points, when the sweep
     /// front is `sung` countable characters into the line
     /// and this glyph is countable character `index`. The
-    /// whole travel is 3.5pt: the earlier rising glyphs
-    /// used 2pt, but at 2pt the rise did not read on
-    /// device (the v17.92 report). A glyph starts rising
-    /// half a character before the front reaches it,
-    /// peaks 3.5pt up one character
-    /// after the front passes its start, and settles back
-    /// by two and a half characters behind the front, so
-    /// the lift is a small wave travelling with the
-    /// highlight rather than the sung half of the line
-    /// sitting raised over its dim base. sin^2 enters and
-    /// leaves with zero slope, so there is no pop at either
-    /// end; the result is quantised to 0.05pt so identical
-    /// frames do not re-lay-out for sub-pixel changes.
-    private func glyphLift(sung: Double, index: Int) -> CGFloat {
-        let u = (sung - Double(index) + 0.5) / 3.0
+    /// wave is wide and shallow on purpose: seven
+    /// characters across and 2.6pt tall. The v17.90-v17.94
+    /// wave was three characters across and 3.5pt tall, so
+    /// neighbouring glyphs differed by up to ~3.7pt of
+    /// baseline -- on device the line read as a staircase
+    /// of doubled, jagged characters (the v17.94 screen
+    /// recording). At seven across the largest neighbour
+    /// step is ~1.2pt, so the line bends smoothly instead
+    /// of stepping. A glyph starts rising half a character
+    /// before the front reaches it, peaks 2.6pt up three
+    /// characters behind the front, and settles back by
+    /// six and a half characters behind it. sin^2 enters
+    /// and leaves with zero slope, so there is no pop at
+    /// either end; the result is quantised to 0.05pt so
+    /// identical frames do not re-lay-out for sub-pixel
+    /// changes. `index` is a Double so sweepRow can ask
+    /// for the wave's continuous peak, not just the peak
+    /// over whole glyphs.
+    private func glyphLift(sung: Double, index: Double) -> CGFloat {
+        let u = (sung - index + 0.5) / 7.0
         guard u > 0, u < 1 else { return 0 }
         let s = sin(Double.pi * u)
         // Positive is the rising side (Apple's
         // baselineOffset documentation: negative lowers
-        // the text, positive raises it). The sign was
-        // never the whole story, though: positive also
+        // the text, positive raises it). Positive also
         // grows the Text bounds upward by the largest
         // offset in the row, and sweepRow has to cancel
         // that growth or the top-aligned row sinks by it.
-        return CGFloat((3.5 * s * s * 20).rounded() / 20)
+        return CGFloat((2.6 * s * s * 20).rounded() / 20)
     }
 
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather ~9pt, constant), its glyphs
-    /// rising 3.5pt in a wave around the front.
+    /// rising 2.6pt in a wide wave around the front.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
                           sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {
@@ -3260,7 +3264,7 @@ private struct ActiveSweepLine: View {
         let liftForOffset: (Int) -> CGFloat = { offset in
             guard offset < countableByOffset.count,
                   let index = countableByOffset[offset] else { return 0 }
-            return glyphLift(sung: sung, index: index)
+            return glyphLift(sung: sung, index: Double(index))
         }
         // The largest lift in this row right now. A
         // positive baselineOffset grows the Text bounds
@@ -3277,12 +3281,28 @@ private struct ActiveSweepLine: View {
         // Offsetting both layers up by maxLift cancels
         // the growth, so the baseline stays where the
         // plain rows have it and the peak glyph really
-        // is 3.5pt above it. The fixed row height keeps
+        // is 2.6pt above it. The fixed row height keeps
         // the grown bounds from pushing the rows below
         // around in the stack.
-        let maxLift = row.glyphs.compactMap(\.countableIndex)
-            .map { glyphLift(sung: sung, index: $0) }
-            .max() ?? 0
+        // The compensation must be the wave's CONTINUOUS
+        // peak, not the largest lift among whole glyphs:
+        // that discrete maximum dips between characters
+        // (down to ~3/4 of the amplitude), so offsetting
+        // by it made the whole row bob up and down once
+        // per character -- part of the jagged look in the
+        // v17.94 recording. The wave peaks three
+        // characters behind the front; clamped into this
+        // row's countable range, that point's lift is
+        // exactly the bounds growth, and it is constant
+        // at the full amplitude while the peak is inside
+        // the row.
+        let countableIndices = row.glyphs.compactMap(\.countableIndex)
+        let maxLift: CGFloat = {
+            guard let first = countableIndices.first,
+                  let last = countableIndices.last else { return 0 }
+            let peak = min(max(sung - 3.0, Double(first)), Double(last))
+            return glyphLift(sung: sung, index: peak)
+        }()
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
         return ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
             // The dim base carries the same lift as the
@@ -3298,6 +3318,11 @@ private struct ActiveSweepLine: View {
                 .foregroundStyle(Color.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
+                // Ideal height, so the fixed row frame
+                // below cannot shrink the grown bounds
+                // (minimumScaleFactor would scale the
+                // whole line down as the lift grows).
+                .fixedSize(horizontal: false, vertical: true)
                 .offset(y: -maxLift)
             if localFraction > 0.001 {
                 weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
@@ -3306,6 +3331,7 @@ private struct ActiveSweepLine: View {
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
+                    .fixedSize(horizontal: false, vertical: true)
                     .mask(sweepMask)
                     .offset(y: -maxLift)
             }
