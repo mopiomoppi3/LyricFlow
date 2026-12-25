@@ -3169,7 +3169,7 @@ private struct ActiveSweepLine: View {
     /// One wrapped row of the active line: dim base glyphs
     /// with the bright sung glyphs revealed by a moving
     /// gradient mask (feather ~6.5pt, constant), each glyph
-    /// rising 2.6pt as the front reaches it and staying
+    /// rising 1.4pt as the front reaches it and staying
     /// raised for the rest of the line (the user's
     /// instruction, 2026-12-25: don't let them return).
     ///
@@ -3184,7 +3184,7 @@ private struct ActiveSweepLine: View {
     /// baselineOffset invalidates the whole concatenated
     /// Text's layout on every TimelineView frame, in both
     /// layers, so dropped frames showed directly in the
-    /// 2.6pt travel, and the lift's speed also followed
+    /// 1.4pt travel, and the lift's speed also followed
     /// the sweep anchors' segment speeds, changing
     /// abruptly at every phrase boundary. Here the glyph
     /// Texts never change -- same characters, same fonts,
@@ -3282,7 +3282,7 @@ private struct ActiveSweepLine: View {
                     // difference so their baseline sits on
                     // the row's baseline, as it did inline.
                     .padding(.top, item.isBackground ? mainAscender - bgAscender : 0)
-                    .offset(x: item.glyph.x, y: lifted ? -2.6 : 0)
+                    .offset(x: item.glyph.x, y: lifted ? -1.4 : 0)
                     .animation(.easeOut(duration: 0.45), value: lifted)
             }
         }

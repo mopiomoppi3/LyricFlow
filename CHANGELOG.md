@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.98
+
+- The lyric glyphs float up by less now (the user's report on v17.97: the floating width is too big). The rise shrinks from 2.6pt to 1.4pt, in line with public implementations of Apple Music's rising glyphs, which travel about 1.1-1.5pt at a 30pt lyric size. The glyphs still stay raised for the rest of the line, the rise is still the smooth animated offset from v17.97, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
+- 歌詞の文字が浮く幅が小さくなった（ユーザーの指摘。v17.97について「浮く幅が大きすぎ」）。持ち上がり量を2.6ptから1.4ptへ小さくした。Apple Musicの持ち上がる文字の公開実装では、歌詞の大きさ30ptで1.1〜1.5pt程度の移動量である。その範囲に合わせた。文字が行の残りの間上がったままなのは今までどおりで、上がる動きもv17.97の滑らかなアニメーション付きoffsetのままである。スイープ、改行、スクロール位置、左右の振り分け、翻訳、間奏ドットは変えていない。
+
 ## v17.97
 
 - The rising lyric glyphs float smoothly now (the user's report on v17.96: the floating movement is still jerky). Removing the quantisation in v17.96 was not the whole cause. The lift was a baselineOffset recomputed from the clock on every TimelineView frame, in both the dim and bright layers, and a changing baselineOffset invalidates the whole concatenated Text's layout each frame -- so dropped frames showed directly in the small 2.6pt travel, and the lift's speed also followed the sweep anchors' phrase speeds, changing abruptly at every phrase boundary. The glyphs now sit at their fixed measured positions with stable identities, their Texts never change, and the rise is an offset transform animated by SwiftUI -- ease-out over 0.45s and hold, interpolated at display rate -- triggered once when the front reaches each glyph. Nothing re-lays-out per frame; the only per-frame change left is the highlight mask, whose timeline now runs at up to 120Hz like the interlude dots. The glyphs still stay raised for the rest of the line, both layers still move together so no dim ghost sits underneath, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
