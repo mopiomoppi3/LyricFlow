@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.1
+
+- 拡張アートワーク／モーションアートワークのアルバムページをスクロールしたとき、アーティストページみたいに引っかかる形にした（ユーザーの指示。2026-12-25に「拡張アートワーク、モーションアートワークのアルバムページをスクロールした時の処理はアーティストページみたいに引っかかる？やつにできる？」）。今まではアートワークが背景に固定されていて、ページだけがその上をスクロールしていた。今は最初の72ptはページと一緒に上がり、そこで引っかかって残り、曲リストがその上をスクロールする間にぼかしながら消えていく（アーティストページのヒーロー写真と同じ72pt・260pt・ぼかし24）。上へ引っ張ると上端を軸に伸びて、下端が内容についてくる。鏡面帯、ぼかしの開始位置、下端、生成背景、曲リストは変えていない。
+- Scrolling an album page with extended or motion artwork now catches and pins the way the artist page does (the user's request, 2026-12-25: can the scroll handling on album pages with extended / motion artwork be the catching kind, like the artist page?). The artwork used to sit fixed in the background while only the page scrolled over it. Now it rises with the page for the first 72pt, catches there, and blurs and fades away over the next 260pt while the track list scrolls over it -- the artist hero photo's own 72pt / 260pt / blur 24. Pulling down past the top stretches it from its top edge, its foot following the content. The mirror band, the fade's starting place, the bottom edge, the generated background and the track list are unchanged.
+
 ## v17.15.0
 
 - ハイライトが通った歌詞の文字だけ、ほんの少し太くなった（ユーザーの指示。2026-12-25に「ハイライト通った文字だけすこーーーしだけ太くできる？」）。明るい層の文字を、元のウェイトよりごくわずか（+0.04。セミボールドからボールドへの一段は+0.10）重いウェイトで描いた画像に替えた。通っていない文字は今のまま。浮き、ハイライトの境界、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。

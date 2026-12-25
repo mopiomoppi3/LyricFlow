@@ -4888,6 +4888,21 @@ private struct AlbumActionRowTopKey: PreferenceKey {
     }
 }
 
+/// The album page scroll content's top edge in
+/// the scroll view's own space: 0 at rest,
+/// negative as the page scrolls up, positive
+/// on a pull past the top. It drives the
+/// extended / motion artwork's catch-and-pin
+/// scroll behaviour, the same one the artist
+/// page's hero photo has (the request,
+/// 2026-12-25).
+private struct AlbumScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Artist thumbnails with their baked-in white
 /// margins trimmed away. Some channel images (Mrs.
 /// GREEN APPLE is the known case) are a wide photo
@@ -5050,6 +5065,10 @@ struct AlbumPageView: View {
     /// top like the reference app (the
     /// request).
     @State private var actionRowTop: CGFloat = .greatestFiniteMagnitude
+    /// The scroll content's top edge, for the
+    /// artwork's catch-and-pin scroll behaviour
+    /// (see AlbumScrollTopKey).
+    @State private var albumScrollTop: CGFloat = 0
     /// The shelves under the footer, like the
     /// reference album page (the request,
     /// 2026-12-25): the artist's other works,
@@ -5145,9 +5164,17 @@ struct AlbumPageView: View {
             .padding(.horizontal, 16)
             .padding(.top, 22)
             .frame(maxWidth: .infinity)
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: AlbumScrollTopKey.self,
+                        value: geo.frame(in: .scrollView).minY)
+                }
+            }
         }
         .coordinateSpace(name: "albumScroll")
         .onPreferenceChange(AlbumActionRowTopKey.self) { actionRowTop = $0 }
+        .onPreferenceChange(AlbumScrollTopKey.self) { albumScrollTop = $0 }
         if let page, actionRowTop < 56 {
             pinnedActionBar(page)
                 .transition(.opacity)
@@ -5276,6 +5303,33 @@ struct AlbumPageView: View {
                 // stay exactly where they are on top.
                 if let page {
                     GeometryReader { geo in
+                        // The artwork catches and pins
+                        // the way the artist page's
+                        // hero photo does (the
+                        // request, 2026-12-25): for
+                        // the first 72 pt of scrolling
+                        // it moves up with the page,
+                        // past that it stays where it
+                        // caught while the content
+                        // scrolls over it, blurring
+                        // and fading away over the
+                        // next 260 pt. Pulling down
+                        // past the top stretches it
+                        // from its top edge, its foot
+                        // following the content. The
+                        // artwork lives in the fixed
+                        // background, so the measured
+                        // scroll top stands in for the
+                        // artist hero's visualEffect;
+                        // the mirror band, the fade's
+                        // starting place inside the
+                        // artwork and its bottom edge
+                        // are untouched.
+                        let pull = max(0, albumScrollTop)
+                        let scrolled = max(0, -albumScrollTop)
+                        let pinned = max(0, scrolled - 72)
+                        let progress = min(1, pinned / 260)
+                        let fade = max(0, (progress - 0.35) / 0.65)
                         MotionArtworkView(
                             title: page.tracks.first?.title ?? page.title,
                             artist: page.artist,
@@ -5287,8 +5341,16 @@ struct AlbumPageView: View {
                         }
                         .frame(width: geo.size.width, height: geo.size.height * 0.62)
                         .clipped()
-                        .opacity(motionActive ? 1 : 0)
+                        .scaleEffect(
+                            pull > 0
+                                ? 1 + pull / (geo.size.height * 0.62)
+                                : 1 + progress * 0.08,
+                            anchor: pull > 0 ? .top : .center
+                        )
+                        .blur(radius: progress * 24)
+                        .opacity(motionActive ? Double(1 - fade) : 0)
                         .animation(.easeInOut(duration: 0.45), value: motionActive)
+                        .offset(y: pull > 0 ? 0 : -min(scrolled, 72))
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     }
                     .allowsHitTesting(false)
