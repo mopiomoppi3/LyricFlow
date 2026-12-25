@@ -726,11 +726,11 @@ struct MiniPlayerAccessory: View {
                             text: track.title,
                             uiFont: .systemFont(ofSize: 12.5, weight: .semibold),
                             color: .primary,
-                            height: 17,
+                            height: 15,
                             width: geo.size.width
                         )
                     }
-                    .frame(height: 17)
+                    .frame(height: 15)
                     if !track.artist.isEmpty {
                         // The artist scrolls the same
                         // way as the title when it does
@@ -744,11 +744,11 @@ struct MiniPlayerAccessory: View {
                                 text: track.displayArtist,
                                 uiFont: .systemFont(ofSize: 10),
                                 color: .secondary,
-                                height: 14,
+                                height: 12,
                                 width: geo.size.width
                             )
                         }
-                        .frame(height: 14)
+                        .frame(height: 12)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
