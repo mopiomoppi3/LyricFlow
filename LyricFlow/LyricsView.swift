@@ -861,7 +861,7 @@ private func wordBalancedRows(text: String, font: UIFont, effectiveWidth: CGFloa
     return rows.isEmpty ? nil : rows
 }
 
-/// The user's space-break rule (2026-12-17): in a
+/// The space-break rule: in a
 /// Japanese lyric line, a space (half- or full-width)
 /// with four or more characters after it is a line
 /// break — the row folds at that space and the space
@@ -1016,8 +1016,7 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     // space even though it fit whole (Yes! 東京:
     // ようこそ / ここは / yes 東京 in three rows, and
     // おのおの / のスタイルで with the particle
-    // stranded at a row start — the user's screenshot,
-    // 2026-12-20). It also made the Gemini breaks look
+    // stranded at a row start). It also made the Gemini breaks look
     // ignored: the AI branch above only applies when
     // the line needs to wrap, so the space rule then
     // decided alone. Measured with the same per-run
@@ -1224,12 +1223,12 @@ struct SyncedLyricsScroller: View, Equatable {
     /// line change: landing there must not run the
     /// cascade, or entering lyrics mode shows the
     /// lines arriving one after another from below
-    /// (the user's report, 2026-12-25). The flag is
+    ///. The flag is
     /// consumed by that first change; ordinary line
     /// changes afterwards cascade as before.
     @State private var initialFollowPending = true
     /// Every line taking part in an overlap right
-    /// now (the user's requests 2026-12-21): the
+    /// now (the requests 2026-12-21): the
     /// earlier line still singing past a later
     /// line's start, and that later line too, so
     /// both keep the full highlight together.
@@ -1584,8 +1583,7 @@ struct SyncedLyricsScroller: View, Equatable {
     }
 
     /// When the credits line's turn comes: one beat
-    /// after the last line's sung part ends. The user's
-    /// sequence : while the last line is
+    /// after the last line's sung part ends. the sequence: while the last line is
     /// being sung the credits stay blurred; when it
     /// ends, a beat passes with nothing changing; then
     /// the highlight hands over to the credits in place
@@ -1678,8 +1676,7 @@ struct SyncedLyricsScroller: View, Equatable {
             // lines pass needsTranslationText, so
             // they reserved an empty row under
             // themselves -- the mystery gap under
-            // "Boys and girls" in ANTENNA (the
-            // user's report, 2026-12-21). The same
+            // "Boys and girls" in ANTENNA. The same
             // goes for a translation that arrived
             // identical to the line, which is
             // never drawn. Lines that will show a
@@ -1842,8 +1839,7 @@ struct SyncedLyricsScroller: View, Equatable {
                             // out. The whole row used to
                             // seek, so there was nowhere
                             // to tap for the controls
-                            // without jumping (the user's
-                            // report, 2026-12-25).
+                            // without jumping.
                         })
                     .onLongPressGesture(minimumDuration: 0.45) {
                         beginSelection(at: lineIndex)
@@ -2065,7 +2061,6 @@ struct SyncedLyricsScroller: View, Equatable {
                     // fall into the instant-scroll
                     // branch below and the highlight
                     // teleported instead of travelling
-                    // (the user's report, 2026-12-23).
                     // Moves crossing a dots slot keep
                     // the dots choreography's own
                     // paths, and larger jumps (a real
@@ -2183,8 +2178,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // from its slot until the next line
                 // change snapped it back -- the
                 // highlight position jumping
-                // mid-line (the user's report,
-                // 2026-12-23). Re-anchor exactly as
+                // mid-line. Re-anchor exactly as
                 // for a translation row change. A
                 // width change (rotation, split
                 // view) re-wraps everything the
@@ -2577,8 +2571,7 @@ struct SyncedLyricsScroller: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Left or right only, never centre (the
-    /// user's instruction, 2026-12-24): the
+    /// Left or right only, never centre: the
     /// first singer sits left, the second right,
     /// a third or later singer takes the next
     /// side in turn, and a group or other part
@@ -2791,8 +2784,7 @@ struct SyncedLyricsScroller: View, Equatable {
                 // The faint highlight on the current
                 // line's translation brightens and
                 // dims on exactly the lyric line's
-                // timing (the user's request,
-                // 2026-12-20): same animation, same
+                // timing: same animation, same
                 // trigger as the base line above.
                 .animation(followAnimation, value: followPos)
                 .animation(followAnimation, value: isCurrent)
@@ -2851,7 +2843,7 @@ private struct CascadeTravelEffect: GeometryEffect {
         // Per-row stagger: at 0.065s the spread of
         // start times read as too wide -- the last of
         // ten rows below only started 0.65s after the
-        // focus (the user's report, 2026-12-24) --
+        // focus --
         // and 0.03 read as rows moving in lockstep,
         // so 0.04: the last row starts at 0.40s.
         let delay = distance > 0 ? steps * 0.04 : 0
@@ -2912,8 +2904,7 @@ private struct ActiveSweepLine: View {
     /// characters are sung; those glyphs are already
     /// behind the front when the line arrives, so they
     /// sit fully raised instead of only partway up the
-    /// lift slope (the user's report, 2026-12-25:
-    /// where the scroll kept the line from entering
+    /// lift slope (where the scroll kept the line from entering
     /// from the first character's highlight, just that
     /// stretch was not floating -- places the
     /// highlight has already passed should be raised).
@@ -2975,8 +2966,7 @@ private struct ActiveSweepLine: View {
         // every time; with dozens of one-character Text
         // views to diff on top of that, frames dropped
         // irregularly and the 2.3pt float showed every
-        // drop as a stutter (the user's report,
-        // 2026-12-25: the floating movement is jerky).
+        // drop as a stutter (the floating movement is jerky).
         let rowBgRanges = rowBackgroundRanges(line: line, rows: rowLayouts.map(\.text))
         let placedRows = rowLayouts.enumerated().map {
             placedGlyphs(row: $0.element, backgroundRanges: rowBgRanges[$0.offset])
@@ -3153,7 +3143,7 @@ private struct ActiveSweepLine: View {
         // into the later segment's interval already
         // partway through it -- the highlight
         // position leapt forward mid-line in one
-        // frame (the user's report, 2026-12-23).
+        // frame.
         // Cap every anchor at the next anchor's
         // time (a segment ends where the next one
         // begins at the latest), then spread any
@@ -3255,8 +3245,7 @@ private struct ActiveSweepLine: View {
     /// anchor). The highlight's feathered edge hides
     /// those steps, but the glyphs' 2.3pt float shows
     /// every one: sampled from the raw clock, the lift
-    /// sat still, then jumped to catch up (the user's
-    /// report, 2026-12-25, again after v17.11.4: the
+    /// sat still, then jumped to catch up (the
     /// floating movement is jerky -- interpolating each
     /// glyph's offset over 1/30s in that version only
     /// smoothed the landing of each step, it did not
@@ -3305,7 +3294,7 @@ private struct ActiveSweepLine: View {
         // it back to the sung position in 0.18s,
         // which read as the highlight jumping
         // backwards and flying forward mid-line
-        // (the user's report, 2026-12-23). A late
+        //. A late
         // remount now shows the front where the
         // singing actually is.
         if mountedLine == line.index, mountedAt > line.time,
@@ -3355,8 +3344,7 @@ private struct ActiveSweepLine: View {
             // two characters of travel (see drawGlyphs)
             // -- finish rising during the gap before
             // the next line instead of snapping up
-            // inside the line's last character (the
-            // user's report, 2026-12-25: only the last
+            // inside the line's last character (only the last
             // glyph floats up fast). The highlight
             // fraction stays capped at the line's end.
             if adjusted > spanEnd {
@@ -3424,14 +3412,12 @@ private struct ActiveSweepLine: View {
     /// with the bright sung glyphs revealed by a moving
     /// gradient mask (feather ~6.5pt, constant), the sung
     /// stretch rising 2.0pt behind the front and staying
-    /// raised for the rest of the line (the user's
-    /// instruction, 2026-12-25: don't let them return).
+    /// raised for the rest of the line (don't let them return).
     ///
     /// The rise is an offset transform on glyphs placed at
     /// their measured x positions -- NOT a baselineOffset
     /// recomputed from the clock every frame. That was the
-    /// v17.90-v17.96 shape, and it stayed jerky (the
-    /// user's report on v17.96: the floating movement is
+    /// v17.90-v17.96 shape, and it stayed jerky (the floating movement is
     /// still jerky) even after the 0.05pt quantisation
     /// came out: a changing baselineOffset invalidates the
     /// whole concatenated Text's layout on every
@@ -3453,8 +3439,7 @@ private struct ActiveSweepLine: View {
     /// state half a character BEFORE the front reached it
     /// and ran its own 0.45s ease-out, so glyphs floated
     /// up ahead of the highlight and each one read as
-    /// floating on its own (the user's report,
-    /// 2026-12-25). Now a glyph does not move at all until
+    /// floating on its own. Now a glyph does not move at all until
     /// the front is a quarter character into it, then
     /// climbs along a smoothstep spread over the next
     /// four characters of front travel: neighbours always
@@ -3485,8 +3470,7 @@ private struct ActiveSweepLine: View {
         // kept dropping frames and jerking the float
         // through the v17.11.4 and v17.12.8 fixes,
         // which smoothed the values but not the work
-        // of drawing them (the user's report,
-        // 2026-12-25, again: the float is still
+        // of drawing them (the float is still
         // jerky). The canvas is taller than the row
         // by the headroom on both sides so a raised
         // glyph is never clipped; the outer frame
@@ -3532,8 +3516,7 @@ private struct ActiveSweepLine: View {
     /// bright glyph. The bright (sung) layer blits
     /// the very slightly heavier rendering of each
     /// glyph, so only the stretch the highlight has
-    /// passed reads a touch bolder (the user's
-    /// request, 2026-12-25); the feathered mask that
+    /// passed reads a touch bolder; the feathered mask that
     /// reveals it is unchanged, so the highlight's
     /// boundary does not move.
     private func drawGlyphs(_ context: inout GraphicsContext,
@@ -3564,15 +3547,13 @@ private struct ActiveSweepLine: View {
                 // runway no longer exists: the front stops
                 // at the last character, so a fixed four
                 // left the final glyphs only partway up
-                // when the line scrolled away (the user's
-                // report, 2026-12-25). The slope therefore
+                // when the line scrolled away. The slope therefore
                 // compresses over the last few glyphs --
                 // but no further than two characters of
                 // travel. Compressing to exactly the
                 // travel remaining left the last glyph
                 // climbing inside 0.75 characters, over
-                // five times the others' speed (the
-                // user's report, 2026-12-25: only the
+                // five times the others' speed (only the
                 // last glyph floats up fast). At the
                 // two-character floor the last two glyphs
                 // climb at the same speed as each other,
@@ -3620,8 +3601,7 @@ private struct ActiveSweepLine: View {
         /// The countable index the lift slope is
         /// anchored to. For a Latin word every glyph
         /// shares the word's first index, so the whole
-        /// word rises as one piece (the user's
-        /// instruction, 2026-12-25: in English, rise
+        /// word rises as one piece (in English, rise
         /// one word at a time); every other glyph
         /// anchors to itself, as before.
         var liftIndex: Int? = nil
@@ -3890,8 +3870,7 @@ struct InterludeDotsView: View {
     /// regular pulse peak (1.35) — the request,
     ///: 最後の収縮はもっと大きく膨らんで.
     /// The split: half the window swelling, then a
-    /// fifth held at the peak, then the shrink — the
-    /// user asked for the swell a little longer and a
+    /// fifth held at the peak, then the shrink — the swell runs a little longer and a
     /// real beat of hold once it has swelled (:
     /// 膨らみだけちょっと長く / 膨らんだら少しだけ
     /// タメて), so the window itself also grew from
@@ -3920,7 +3899,7 @@ struct InterludeDotsView: View {
             // used 1 - p*p, which barely moves for half
             // the phase and then darts away in the last
             // instant — one called the vanishing
-            // wrong , so the shrink now
+            // wrong, so the shrink now
             // starts immediately and stays steady.
             return CGFloat(1.6 * (0.5 + 0.5 * cos(p * Double.pi)))
         }
@@ -4379,8 +4358,7 @@ final class TranslationStore: ObservableObject {
     @Published var map: [Int: String] = [:]
 }
 
-/// Hand-written translations (the user's request,
-/// 2026-12-20): a translation typed for a lyric line
+/// Hand-written translations: a translation typed for a lyric line
 /// in the per-track lyrics settings, saved per track
 /// and shown ahead of the automatic translation.
 /// Lines are keyed by their text (whitespace
@@ -4539,7 +4517,7 @@ final class ManualTranslationStore: ObservableObject {
 }
 
 /// One line's hand-made correction to the synced
-/// lyrics (the user's request, 2026-12-21): the line
+/// lyrics: the line
 /// is deleted, its text is replaced, and/or the
 /// interlude dots before it are suppressed. Every
 /// field is optional; an edit with nothing set is
@@ -5016,8 +4994,7 @@ final class CustomLyricsStore: ObservableObject {
 
 /// The lyric card preview: the chosen lines on a
 /// translucent rounded card over the same
-/// background lyrics mode shows (the user's
-/// instruction, 2026-12-24: the card background
+/// background lyrics mode shows (the card background
 /// is the lyrics-mode background, and the card
 /// itself is translucent), with the jacket,
 /// title, artist and LyricFlow under a divider

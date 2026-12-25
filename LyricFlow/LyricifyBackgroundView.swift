@@ -51,8 +51,7 @@ import QuartzCore
 enum LyricifyBackgroundVariant {
     case modern
     case classic
-    /// LyricFlow's own hybrid (the user's request,
-    /// 2026-12-21): the Lyricify pinch-mesh warp --
+    /// LyricFlow's own hybrid: the Lyricify pinch-mesh warp --
     /// including the one sharp diagonal wave -- over
     /// colours scattered pool-style like the current
     /// background instead of the rotating artwork
@@ -64,8 +63,7 @@ enum LyricifyBackgroundVariant {
     /// a cover with few colours stays natural), the
     /// way the blurred artwork itself picks colours.
     case hybrid
-    /// Current colours, hybrid pattern (the user's
-    /// request, 2026-12-25: make one with the
+    /// Current colours, hybrid pattern (make one with the
     /// current colouring and the hybrid pattern).
     /// The pool colours are the current background's
     /// own palette colours, treated exactly as its
@@ -78,8 +76,7 @@ enum LyricifyBackgroundVariant {
     /// not run, so the colours stay the current
     /// background's.
     case currentHybrid
-    /// AMLL-style (the user's request, 2026-12-21,
-    /// after finding AMLL's background the closest
+    /// AMLL-style (after finding AMLL's background the closest
     /// to Apple Music's): the artwork itself, colour-
     /// treated in AMLL's order and warped by a slowly
     /// drifting mesh, instead of rotating layers or
@@ -355,8 +352,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     /// 0.75, clamped to bytes), then box-blur it
     /// (radius 2, four passes). Treating the 160px
     /// artwork instead left a colourful cover's
-    /// stripes standing as saturated bands (the
-    /// user's ANTENNA screenshot); on the averaged
+    /// stripes standing as saturated bands; on the averaged
     /// canvas the same numbers land melted and calm,
     /// and a cover with few colours keeps its hue
     /// instead of crushing to grey.
@@ -468,8 +464,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         case .modern: return lyricsMode ? 42.5 : 80
         // The hybrid's pool field is already smooth, so
         // the modern blur on top of it only averaged the
-        // pools back into one thin tone (the user's
-        // ANTENNA screenshot: a colourful cover over a
+        // pools back into one thin tone (the ANTENNA screenshot: a colourful cover over a
         // near-uniform pale brown). Half the radius
         // keeps the pools distinct; the mesh pattern
         // and pool placement are unchanged.
@@ -506,7 +501,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
         let isVertical = outputHeight >= outputWidth
         // The hybrid keeps the mesh warp in both modes:
-        // the wave pattern is the part the user liked.
+        // the wave pattern is the part worth keeping.
         if lyricsMode || variant == .hybrid
             || variant == .currentHybrid {
             ensureMesh(device: device, isVertical: isVertical)
@@ -532,12 +527,11 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // pixels regardless of window size. On a phone
         // (393pt wide) that same absolute radius covers
         // three times the fraction of the width and the
-        // artwork colours mix into one flat tone (the
-        // user's norn screenshot: a colourful cover over
+        // artwork colours mix into one flat tone (the norn screenshot: a colourful cover over
         // a near-uniform brown). Scaling by the logical
         // width against the full 1200pt tuning width
         // overshot the other way once the shader
-        // actually drew (the user's Yes! Tokyo
+        // actually drew (the Yes! Tokyo
         // screenshot: hard-edged blue/orange/cyan pools,
         // far more vivid than Apple Music's calm drift),
         // so the reference is 600pt: a phone gets about
@@ -568,7 +562,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // power is LyricFlow's audio level through the
         // same smootherstep the original applies, at
         // about an eighth of the original's depth
-        // (the user's reports, 2026-12-25: the pulse
+        // (the pulse
         // movement is too big, then still too strong
         // at half depth, then far too much movement
         // and too big again at a quarter).
@@ -1239,8 +1233,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // they mix, and the artwork-average base weighs
         // far less than it did: averaging seven sampled
         // colours over a strong average base washed a
-        // colourful cover out to a thin brown (the
-        // user's ANTENNA screenshot), the same reason
+        // colourful cover out to a thin brown, the same reason
         // the current background saturates its palette
         // colours before drawing its pools.
         // Variant 4 keeps the current background's
@@ -1255,8 +1248,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // background's way, not as a normalised
         // weighted average: averaging let a pool's
         // colour stand pure and deep where its
-        // weight won (the user's side-by-side,
-        // 2026-12-25: the current background pale
+        // weight won (the current background pale
         // grey-pink, this variant deep blue over
         // deep red). The current background lays
         // translucent pools in order over its
@@ -1578,8 +1570,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             // Hybrid only: the modern treatment's second
             // saturation cut and 0.4 scrim are tuned for
             // the rotating artwork layers and thinned
-            // the pool field out (the user's report:
-            // the colours are too pale). Keep more of
+            // the pool field out (the colours are too pale). Keep more of
             // the colour and scrim less; the modern and
             // classic treatments are unchanged.
             color = applySaturation(color, 0.85);

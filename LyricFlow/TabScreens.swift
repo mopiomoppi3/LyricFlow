@@ -1295,8 +1295,8 @@ struct ReplayView: View {
     }
 }
 
-/// Haptics for the Replay story: the user asked for
-/// plenty of them, so page turns, reveals, share and
+/// Haptics for the Replay story: there are plenty of
+/// them, so page turns, reveals, share and
 /// button taps all tick, with varied styles and
 /// intensity instead of one flat buzz.
 enum ReplayHaptics {
@@ -1509,7 +1509,7 @@ struct ReplayStoryView: View {
         switch page {
         case .intro:
             // Cream paper, black ink, red poster
-            // shapes — restored at the user's request,
+            // shapes — restored at,
             // but confined to bands with no text:
             // the black ring only arcs through the
             // top-left corner (clear of the header,
@@ -4221,8 +4221,7 @@ struct ArtistPageView: View {
             Spacer()
             Menu {
                 // Same items and order as the search
-                // results menu (the user's request,
-                // 2026-12-21): play next, add to
+                // results menu: play next, add to
                 // queue, favourite, share.
                 Button {
                     player.playNextAfterCurrent(track, library: library)
@@ -4255,7 +4254,7 @@ struct ArtistPageView: View {
         // to the star and about 4pt from the
         // star to the artwork, at the album
         // page's small 8pt size on every screen
-        // (the user's reports, 2026-12-22: unify
+        // (unify
         // with the other screens, the artist
         // page's is too big as well, make it
         // exactly the album page's. v17.40 had
@@ -4272,8 +4271,7 @@ struct ArtistPageView: View {
         // so the star needs a -16 offset to
         // span about 4...12pt; -12 left it at
         // about 8...16pt, touching the
-        // artwork (the user's report,
-        // 2026-12-25: the top songs star's
+        // artwork (the top songs star's
         // position has changed).
         .padding(.leading, -4)
         .overlay(alignment: .leading) {
@@ -5205,8 +5203,7 @@ struct AlbumPageView: View {
                 // to the top of the page. Below the
                 // bottom edge at 62% of the screen
                 // height (the motion frame's bottom)
-                // no jacket is used at all (the
-                // user's instruction, 2026-12-24: do
+                // no jacket is used at all (do
                 // not use the jacket at the bottom
                 // edge), so the track list and footer
                 // sit on the plain tint gradient
@@ -5284,8 +5281,7 @@ struct AlbumPageView: View {
                 // When this album has motion artwork,
                 // the video itself runs full-bleed over
                 // the generated background behind the
-                // header, dissolving into it (the
-                // user's follow-up, 2026-12-23: on the
+                // header, dissolving into it (on the
                 // album page too). The fetch is the
                 // player's existing one -- album +
                 // artist first, tall variant preferred,
@@ -5753,9 +5749,7 @@ struct AlbumPageView: View {
                             // Leading-aligned so the
                             // number's left edge sits
                             // 4pt from the favourite
-                            // star's right edge (the
-                            // user's request,
-                            // 2026-12-21): the page is
+                            // star's right edge: the page is
                             // inset 16pt, the 8pt star
                             // in its 10pt marker frame
                             // at -13 spans about
@@ -5801,8 +5795,7 @@ struct AlbumPageView: View {
                     .buttonStyle(.plain)
                     Menu {
                         // Same items and order as the
-                        // search results menu (the
-                        // user's request, 2026-12-21):
+                        // search results menu:
                         // play next, add to queue,
                         // favourite, share.
                         Button {
@@ -6188,7 +6181,7 @@ struct AlbumPageView: View {
               let release = matched["releaseDate"] as? String
         else { return }
         // "2022-03-18T07:00:00Z" -> "22 3 18", the
-        // YY M D shape the user asked for. The date
+        // YY M D shape. The date
         // part alone is read, so the UTC time of day
         // never shifts the day.
         let parts = release.prefix(10).split(separator: "-")
@@ -6519,8 +6512,7 @@ struct RadioView: View {
     private func load() async {
         isLoading = true
         loadError = nil
-        // The official tab's own source first (the
-        // user's screenshot, 2026-12-21): the
+        // The official tab's own source first: the
         // personal mixes page, Your Mixes on top
         // with the big cards, then the category
         // mixes, same artwork and bylines. It needs

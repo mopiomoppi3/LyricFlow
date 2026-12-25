@@ -10,7 +10,7 @@ import CryptoKit
 /// ("作詞・作曲：X"), bracketed ("【作詞】X"), in Korean
 /// (작사/작곡/편곡) as well as Japanese/Chinese/English — and
 /// every shape that slipped through showed up as a lyric line
-/// (the user's report), so the matcher covers them all.
+///so the matcher covers them all.
 private let creditPrefixes = ["作詞・作曲", "作詞/作曲", "作詞／作曲", "作詞&作曲", "作詞＆作曲", "作詞作曲", "作曲・編曲", "作詞者", "作曲者", "編曲者", "作词", "作曲", "编曲", "編曲", "制作人", "製作人", "監製", "监制", "混音", "母帶", "母带", "錄音", "录音", "和聲", "和声", "吉他", "貝斯", "贝斯", "鍵盤", "键盘", "弦樂", "弦乐", "作詞", "作詩", "歌詞", "制作", "プロデュース", "コーラス", "작사", "작곡", "편곡", "프로듀싱", "프로듀서", "词", "曲", "Words and Music by", "Music and Lyrics by", "Lyrics and Music by", "Lyrics & Music by", "Music & Lyrics by", "Written & Produced by", "Produced & Written by", "Composed & Arranged by", "Produced by", "Lyrics by", "Composed by", "Arranged by", "Written by", "Music by", "Words by", "Mixed by", "Mastered by", "Recorded by", "Engineered by", "Additional Production by", "Vocal Production by", "Composers", "Lyricists", "Producers", "Songwriters", "Songwriter", "Composer", "Lyricist", "Producer", "Executive Producer", "Arranger", "Credits", "Credit", "Guitar", "Bass", "Drums", "Piano", "Keyboard", "Chorus Arrange", "Chorus", "Arrange", "Arrangement", "Vocal", "Vocals", "Mix", "Mastering", "Recording", "Programming", "Strings", "Brass"]
 
 /// The line with any leading bracket decoration removed, so
@@ -208,7 +208,7 @@ final class LyricsClient {
         // 2026年"), the header line carries the real
         // artist name, which only the display artist
         // recovers — with the raw value alone the
-        // header survived (the user's report with
+        // header survived (the report with
         // Brand New, 2026-12-09).
         let artistCandidates = [track.artist, track.displayArtist]
             .map { normalizedForMatch($0) }
@@ -252,7 +252,7 @@ final class LyricsClient {
         // and the artist across two lines ("Yes! 東京 -"
         // / "恵比寿学園男子部)"), so neither line alone
         // contains both and the header survived into the
-        // lyrics (the user's report, 2026-12-08). A
+        // lyrics. A
         // leading pair is a split header when each line
         // is itself a fragment of the combined
         // title+artist string, the pair contains the
@@ -322,7 +322,6 @@ final class LyricsClient {
                 // re-indexing left the tail lines pointing past
                 // the end of the array, and opening lyrics mode
                 // on a song with a baked-in title header crashed
-                // (the user's report, 2026-12-08).
                 for i in lines.indices { lines[i].index = i }
             }
             result.syncedLines = lines
@@ -373,7 +372,7 @@ final class LyricsClient {
     /// J-Lyric page's fallback scrape swallowed the
     /// page's HTML after the name (the credit rendered
     /// as "大森元貴</p><p id=...>" plus the whole lyric
-    /// text, the user's report, 2026-12-09), so every
+    /// text), so every
     /// credit passes through here: cut at the first
     /// tag, drop a trailing です, and reject anything
     /// that still carries markup, a label colon, a
@@ -390,8 +389,7 @@ final class LyricsClient {
         guard !value.isEmpty, value.count <= 40,
               !value.contains(">"), !value.contains("\n"),
               !value.contains("："), !value.contains(":") else { return nil }
-        // One composer only (the user's rule,
-        // 2026-12-09): when a source lists several
+        // One composer only: when a source lists several
         // names, keep just the first.
         let first = value
             .split(whereSeparator: { "、・，,／/＆&".contains($0) })
@@ -403,8 +401,7 @@ final class LyricsClient {
     private func fillComposer(_ result: LyricsResult, track: Track, tried: Set<String>) async -> LyricsResult {
         guard result.composer?.isEmpty != false else { return result }
         var result = result
-        // The designated credit source first (the
-        // user's rule, 2026-12-09): the song's Apple
+        // The designated credit source first: the song's Apple
         // Music credits. The older sources below stay
         // as fallbacks for songs Apple Music has no
         // credit for.
@@ -703,8 +700,7 @@ final class LyricsClient {
         let artistOK = nameMatch(json["artistName"] as? String ?? "", track.artist)
             || (!track.displayArtist.isEmpty
                 && nameMatch(json["artistName"] as? String ?? "", track.displayArtist))
-        // Same-title different-song guard (the user's
-        // report, 2026-12-10): LRCLIB search — the
+        // Same-title different-song guard: LRCLIB search — the
         // title-only lookup especially — returns other
         // artists' songs with the same name, and with
         // no adoption floor they won by default.
@@ -716,7 +712,7 @@ final class LyricsClient {
         // right song. For a non-ASCII artist that
         // exception adopted a different song outright:
         // "Puzzle" by 変な人 (214s) matched CNBLUE's
-        // "Puzzle" at exactly 214s (user's report,
+        // "Puzzle" at exactly 214s (report,
         // 2026-12-16), so there the artist must match.
         let exactTitle = normalized(json["trackName"] as? String ?? "") == normalized(track.title)
         let durationOK = delta.map { $0 <= 2 } ?? false
@@ -891,8 +887,7 @@ enum QQMusic {
             }
         }
         guard let bestId, bestScore >= 50 else { return nil }
-        // Same-title different-song guard (the user's
-        // report, 2026-12-10): an exact title alone
+        // Same-title different-song guard: an exact title alone
         // scored 60, over the old threshold, so
         // another artist's same-name song was adopted
         // whenever the right song was missing. Now
@@ -1227,8 +1222,7 @@ private enum QrcDes {
 
 /// Composer lookup against J-Lyric (j-lyric.net), a
 /// plain-HTML lyrics site whose song pages carry a
-/// credit line (作詞：…　作曲：…) — the user asked for
-/// credits to be gathered from other sites too
+/// credit line (作詞：…　作曲：…) — credits are gathered from other sites too
 /// (2026-12-08). The search filters by title AND
 /// artist, and only an exact normalized title match
 /// is followed, so a same-title song by someone else
@@ -1345,8 +1339,8 @@ private enum JLyricComposer {
 // MARK: - Composer lookup (MusicBrainz)
 
 /// Composer lookup against MusicBrainz, the open music
-/// database, for the end-of-lyrics credits line: the
-/// user wants the credit on every song, and the lyric
+/// database, for the end-of-lyrics credits line: the credit belongs on every
+/// song, and the lyric
 /// providers' own credit blocks are often empty for
 /// Japanese releases. A recording links to its work,
 /// and the work carries the composer relationships.
@@ -1356,7 +1350,7 @@ private enum JLyricComposer {
 /// not cached and is retried next time.
 
 /// Composer credit from the song's Apple Music page
-/// (the user's designated source, 2026-12-09). The
+///. The
 /// song page embeds a "composer-and-lyrics" section
 /// (作詞／作曲) whose items carry a name and roleNames;
 /// the person whose roles include 作曲者 is the
@@ -2433,8 +2427,7 @@ enum LrcRedParts {
     /// the album's 4:11), and the duration gate
     /// alone rejected the right song while
     /// same-length songs by the same artist used
-    /// up the TTML budget (the user's report,
-    /// 2026-12-25: the part split is gone for
+    /// up the TTML budget (the part split is gone for
     /// ブルーアンビエンス).
     private static func plausible(track: Track, candidate: Candidate) -> Bool {
         guard artistMatches(track: track, candidate: candidate) else { return false }

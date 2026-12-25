@@ -6,7 +6,7 @@ import Compression
 import UIKit
 
 /// Apple Music Sing-style vocal control by ML stem
-/// separation (the user's request, 2026-12-18).
+/// separation.
 ///
 /// Pipeline: the downloaded local audio file is decoded
 /// to 44.1 kHz stereo, split into overlapping chunks,

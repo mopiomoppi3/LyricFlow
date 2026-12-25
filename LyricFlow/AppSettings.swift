@@ -244,7 +244,7 @@ final class LyricsPrefsStore: ObservableObject {
 }
 
 
-/// The user's own photo for the account icon at
+/// A custom photo for the account icon at
 /// the top right of every tab (the request,
 /// 2026-12-22). The cropped square image lives in
 /// Application Support so it survives updates and

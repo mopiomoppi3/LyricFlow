@@ -1610,8 +1610,7 @@ final class InnertubeClient {
         var rank: Int
     }
 
-    /// The recommendation engine (the user's request,
-    /// 2026-12-25: おすすめは違うエンジン使った方が
+    /// The recommendation engine (おすすめは違うエンジン使った方が
     /// 良さそう; then Last.fmで; then デフォは
     /// ListenBrainzで元から埋め込められてるように).
     /// The default engine is ListenBrainz, embedded
@@ -2259,8 +2258,7 @@ final class InnertubeClient {
     }
 
     /// The personal mixes behind the official app's
-    /// Radio tab (the user's screenshot, 2026-12-21:
-    /// Your Mixes with マイ ミックス 1, 2… on top,
+    /// Radio tab (Your Mixes with マイ ミックス 1, 2… on top,
     /// then エネルギー ミックス and the other
     /// category mixes, each with its own generated
     /// artwork and artist byline). They live on the
@@ -2325,8 +2323,7 @@ final class InnertubeClient {
         // The signed-in page is one untitled grid
         // of cards (My Mixes, the mood/category
         // mixes, recaps), not titled carousels.
-        // The cards are classified by kind (the
-        // user's request, 2026-12-22: workout
+        // The cards are classified by kind (workout
         // mixes and the like were mixed into
         // Your Mixes, so sort them into groups):
         // Your Mixes proper first, then discovery

@@ -140,8 +140,7 @@ struct LyricLine: Identifiable {
 }
 
 /// Which side of the lyrics screen a part line
-/// sits on. There is no centre any more (the
-/// user's instruction, 2026-12-24): every line
+/// sits on. There is no centre any more: every line
 /// of a song with part data is left or right.
 enum LyricPartSide {
     case leading

@@ -68,8 +68,7 @@ struct PlayerView: View {
     /// seek, whose handler cancels this wake before
     /// anything shows. Waking first and putting the
     /// controls back afterwards flashed them for an
-    /// instant on every seek (the user's report,
-    /// 2026-12-25).
+    /// instant on every seek.
     @State private var controlsWakeTask: Task<Void, Never>? = nil
     /// A tap on a lyric line seeks and nothing else: it
     /// must not wake the auto-hidden playback controls.
@@ -82,7 +81,7 @@ struct PlayerView: View {
     @State private var isVolumeScrubbing: Bool = false
     /// The bars grow to twice their resting thickness
     /// once a touch has been held on them for half a
-    /// second (the user's request); a quick scrub keeps
+    /// second; a quick scrub keeps
     /// them thin.
     @State private var volumeBarThick: Bool = false
     @State private var volumePressTask: Task<Void, Never>?
@@ -132,7 +131,6 @@ struct PlayerView: View {
                 VStack(spacing: 0) {
                     // The grab handle stays visible even
                     // while the lyrics controls are hidden
-                    // (the user's request, 2026-12-08).
                     grabHandle
                     if let track = player.currentTrack {
                         ZStack(alignment: .topLeading) {
@@ -203,12 +201,11 @@ struct PlayerView: View {
                         // fill the whole screen once the
                         // controls are gone; here they
                         // stopped at the old region boundary
-                        // and left an empty band (the user's
-                        // report). 302 = 331 - 29 (the grab
+                        // and left an empty band. 302 = 331 - 29 (the grab
                         // row keeps its height). The block
                         // grew from 274 to 302 in v2.49: the
                         // circled control area read cramped
-                        // (the user's report, 2026-12-09), so
+                        //so
                         // the rows inside got more air and
                         // the region above gave up the
                         // height (the artwork stays 330).
@@ -221,8 +218,7 @@ struct PlayerView: View {
                             // in v1.8 so the device name
                             // under the route button ends
                             // 3 pt above the container's
-                            // bottom edge (the user's
-                            // adjustments).
+                            // bottom edge (the adjustments).
                             progressSection.offset(y: isShortScreen(geo: geo) ? 0 : 10)
                             transportRow.offset(y: isShortScreen(geo: geo) ? 6 : 14)
                             volumeRow.offset(y: isShortScreen(geo: geo) ? 8 : 18)
@@ -232,8 +228,7 @@ struct PlayerView: View {
                         // shows: the name is an overlay
                         // hanging below the bottom row,
                         // and this container's clip cut it
-                        // off entirely (the user's report,
-                        // 2026-12-09) — the extra height
+                        // off entirely — the extra height
                         // opens the space it lives in
                         // without moving any content (the
                         // frame is top-aligned). 22/17
@@ -245,9 +240,7 @@ struct PlayerView: View {
                         .overlay(alignment: .topTrailing) {
                             // The Sing button rises out of
                             // the controls instead of
-                            // appearing all at once (the
-                            // user's request, 2026-12-25:
-                            // when switching to lyrics
+                            // appearing all at once (when switching to lyrics
                             // mode it should come out of
                             // where the playback controls
                             // and seek bar hide it). The
@@ -271,8 +264,7 @@ struct PlayerView: View {
                             // button's left edge outside
                             // the clipped window and cut
                             // the circle flat on that
-                            // side (the user's screenshot,
-                            // 2026-12-25).
+                            // side.
                             singControl
                                 .offset(y: showLyrics && !controlsHidden ? -6 : 48)
                                 .frame(height: 174, alignment: .bottomTrailing)
@@ -430,8 +422,7 @@ struct PlayerView: View {
     /// screen, edge to edge, fading into the background
     /// behind the title. Albums without motion but
     /// with tall still artwork show that extended
-    /// jacket the same way (the user's instruction,
-    /// 2026-12-24: tracks with extended artwork show
+    /// jacket the same way (tracks with extended artwork show
     /// it in the player just like motion artwork);
     /// motion stays first choice. The height is derived from the
     /// existing layout (grab row + artwork + gaps +
@@ -449,9 +440,7 @@ struct PlayerView: View {
             + layout.size + layout.gapTop + 49 + layout.gapBottom + 24
         // The artwork's dissolve (its blur into the
         // background) starts a little above the title,
-        // the way Apple Music's does (the user's
-        // instruction, 2026-12-25, with a Brand New
-        // player screenshot: the blur starts around
+        // the way Apple Music's does (the blur starts around
         // the same place as the gradient, so for
         // motion and extended artwork start the blur
         // a little above the title in this image).
@@ -517,8 +506,7 @@ struct PlayerView: View {
     /// gapTop == gapBottom + 18 (the control block's offset,
     /// v1.8) + 12 (progress top padding) + 6.5 (bar top in
     /// its hit area). Lowering the control block in v1.8
-    /// without touching this left the lower gap wider (the
-    /// user's report, 2026-12-11).
+    /// without touching this left the lower gap wider.
     private func landscapeLayout(track: Track, geo: GeometryProxy) -> some View {
         let leftWidth = geo.size.width * 0.42
         let artSide = min(leftWidth - 40, geo.size.height * 0.52)
@@ -622,8 +610,7 @@ struct PlayerView: View {
     /// (both 12pt inside the region's 20pt page margin).
     /// It used to follow the big artwork's corner inset
     /// (~5.5pt on a 393pt phone), which left the small
-    /// artwork and title ~6.5pt left of that edge (the
-    /// user's report). Position only: the artwork and
+    /// artwork and title ~6.5pt left of that edge. Position only: the artwork and
     /// title keep their sizes.
     private func headerInset(geo: GeometryProxy) -> CGFloat {
         isShortScreen(geo: geo) ? 2 : 12
@@ -697,8 +684,7 @@ struct PlayerView: View {
         // Do not wake yet. This watcher also sees a
         // lyric-line tap, and waking here then hiding
         // again in the seek handler flashed the
-        // controls for an instant (the user's report,
-        // 2026-12-25). The wake waits a beat; a lyric
+        // controls for an instant. The wake waits a beat; a lyric
         // seek cancels it, and only a tap that is not
         // on lyric text -- the empty space beside or
         // below a line -- brings the controls out.
@@ -715,8 +701,7 @@ struct PlayerView: View {
 
     /// Seeking by tapping a lyric line. The whole-player
     /// tap watcher also sees that tap and would wake the
-    /// auto-hidden controls (the user's report,
-    /// 2026-12-25: tapping a lyric to jump brings the
+    /// auto-hidden controls (tapping a lyric to jump brings the
     /// playback controls out). Whichever gesture ends
     /// first, the controls end up as they were before
     /// the tap: the watcher's wake is delayed and
@@ -749,7 +734,7 @@ struct PlayerView: View {
         guard showLyrics, !showHistory else { return }
         controlsHideTask = Task { @MainActor in
             // 8s: the 4s auto-hide in lyrics mode was
-            // too fast (the user's report, 2026-12-10).
+            // too fast.
             try? await Task.sleep(nanoseconds: 8_000_000_000)
             guard !Task.isCancelled, showLyrics, !showHistory else { return }
             withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
@@ -760,8 +745,7 @@ struct PlayerView: View {
         player.isFullPlayerPresented = false
     }
 
-    /// Drag down to dismiss, restored after the user missed
-    /// it (v0.79 removed it while fixing the open motion).
+    /// Drag down to dismiss, restored after it went missing (v0.79 removed it while fixing the open motion).
     /// It hangs only on places no other gesture competes
     /// for — the grab handle row, the artwork block, the
     /// lyrics/history header — so it can never be cancelled
@@ -870,15 +854,14 @@ struct PlayerView: View {
     // MARK: - Artwork mode
 
     @ViewBuilder
-    /// THE artwork — one single view for both modes (the
-    /// user's drawing: こうなって欲しい). It sits with its
+    /// THE artwork — one single view for both modes (こうなって欲しい). It sits with its
     /// top-left corner at the big artwork's top-left corner
     /// and only its SIZE animates between the big square
     /// and the 70pt header square, so the corner is pinned
     /// by construction. The earlier matched-geometry morph
     /// never delivered this on device — the small artwork
     /// landed offset and the shrink did not read as
-    /// corner-pinned (the user's repeated report) — so the
+    /// corner-pinned — so the
     /// morph is done by hand here instead.
     private func morphArtwork(track: Track, bigSize: CGFloat, inset: CGFloat, headerInset: CGFloat, topPad: CGFloat) -> some View {
         let small = showLyrics || showHistory
@@ -916,8 +899,7 @@ struct PlayerView: View {
         // after that frame, so the whole region width
         // was the artwork's hit area and, as an overlay
         // above the lyrics header, it swallowed taps
-        // meant for the star and the ellipsis (the
-        // user's report, 2026-12-19).
+        // meant for the star and the ellipsis.
         .contentShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
         .onTapGesture {
             // Tapping the small artwork returns to the
@@ -946,8 +928,7 @@ struct PlayerView: View {
     }
 
     /// The title / artist as a single overlay view, the
-    /// same trick as the artwork (the user's request:
-    /// ジャケ写と同様に移動する). One view whose leading
+    /// same trick as the artwork (ジャケ写と同様に移動する). One view whose leading
     /// and top offsets and type sizes animate on the
     /// artwork morph's spring between the big title
     /// block under the artwork and the slot beside the
@@ -964,16 +945,15 @@ struct PlayerView: View {
         // inside this overlay the measurement came back
         // as the text's full ideal width, so it never
         // scrolled and long titles punched straight
-        // through the star / menu (the user's report).
+        // through the star / menu.
         let titleWidth = max(regionWidth - (small ? inset + 82 : 12) - 96, 80)
         // The buttons hug their words: at the full
         // available width, the empty stretch beside a
         // short title was still part of the button, so
         // tapping the background in the lyrics header
-        // opened the album page (the user's report,
-        // 2026-12-09).
+        // opened the album page.
         // The lyrics header's type sizes follow the
-        // Apple Music crop the user sent (2026-12-25):
+        // reference Apple Music crop (2026-12-25):
         // measured at 3x, the title's cap height is
         // 32px (10.7pt, a 15pt font) against the 72pt
         // artwork, and the artist's is 27px (9pt, a
@@ -987,8 +967,7 @@ struct PlayerView: View {
         let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
         let artistTextWidth = ceil((track.displayArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
         // The lyrics header's two lines sit closer
-        // together (the user's report, 2026-12-25:
-        // the gap between the artist name and the
+        // together (the gap between the artist name and the
         // title in lyrics mode is wide): no spacing
         // between the line boxes, whose own heights
         // already carry the leading. The top padding
@@ -1014,7 +993,7 @@ struct PlayerView: View {
             }
             // Not straight to the artist page: the
             // name carries a pop-up menu in the Apple
-            // Music form the user sent (2026-12-09) —
+            // Music form (2026-12-09) —
             // "アルバムへ移動" with the album name under
             // it, then "アーティストへ移動" with the
             // artist name under it. SwiftUI menus
@@ -1053,7 +1032,7 @@ struct PlayerView: View {
 
     /// The star + ellipsis as a single overlay view,
     /// the same trick as the artwork and the title
-    /// (the user's request, 2026-12-25: when switching
+    /// (when switching
     /// to lyrics mode, the favourite button and such
     /// should also shrink and travel to the lyrics
     /// mode position, like the artwork). One view
@@ -1106,7 +1085,6 @@ struct PlayerView: View {
             if let ref = try? await InnertubeClient.shared.searchArtist(query: track.artist) {
                 // A real page in the selected tab's
                 // stack, not a cover inside the player
-                // (the user's request, 2026-12-08):
                 // route it, then close the player so
                 // the page is what is on screen.
                 router.openArtist(ref)
@@ -1259,8 +1237,7 @@ struct PlayerView: View {
     /// observes the playback clock directly, so the
     /// twenty-times-a-second time ticks re-render only
     /// the bar — never the rest of the player, whose
-    /// menus must stay tappable during playback (the
-    /// user's prescribed fix, 2026-12-08).
+    /// menus must stay tappable during playback.
     private struct DolbyMark: View {
         private static let image: UIImage? = {
             guard let data = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAEsAAAA0CAYAAADCOsX+AAAC1klEQVR4nM2bTYhNYRjHf3dWEztpUkj5jpnFJSU7srBR5GMhKSXKRhYsrJUiNrPQJAuZSZHFyMbKRtGUMT4SU/JRCDFZUBa8Fq8jXXXOc855nvd5f3Xv5rzv//zv79z7drvnvZ0QQqAeL4DLwDDwpeZcbzYCR4DNwOwa86aALqE9p0MIZPzohhAmWr7GhyEE+hSu1jEgAPcVsjTZR+w1CaxrmdX390mJNcRyNxQzm7D8T49L2sGasgq2EsuuNsiu4hrw3CrcQlbBE2DEML+XAOy0PIGlLICDwLTxOYaIosyxlgWwDPhglD0EPDLK/o8UsgAGgFfKmQtJKArSyQJYRFyAtXijmCUipSyIC/ABhZwka1QvqWUBXGg5f0ylRQM8ZAE8bjhvFrBHs0gdvGQNAksbzEu6oPfiJQvqv7vmA0ssikjxlNUPLK4x/p5VESmesgDGa4xdYNZCiLesQeG4c6YthHjLAtguGHPUvIWAHGSd9C4gJQdZqyqO70rSQkAOsqrY7V2gIBdZQyXH1idrUUEusso+iu5fGQpykbXSu4CEXGTN9S4gIRdZufQoJZeSX70LSMhF1jPvAhJykVX2c81MshYV5CLrQcmxO8laVJCLrDKuehcoyEHW64rjo0laCMhB1lnvAlJykDUsGHPRvIUAb1nvhOMOmbYQ4i1rh3DcT+CbZREJ3rLq3LHZZNZCiKesui9+AvhuUUSKl6yPwO0G85rcxVbDS9a8hvPeA3c1i9TBQ9YZ2m0Z2qBVpC6pZb0Ejivk9Ctk1Ca1rDp7G8r4AWxRyhKTUlZHOe8Wcc99MlLJ0hZVcJOEm9usZU1hJ6rgCrDC+ByArazDQNcw/1+miRflk+VJLGRNEoufN8iuYgDDv6Roypoh3j1eq5jZhOvEi3VKO1hD1jjxis4B3irkaXGCKG0v8Lll1i9oLmuUuGuvA2zDeK1oyRjxjncH2A88bRr0GzGPV0yS/eDRAAAAAElFTkSuQmCC") else { return nil }
@@ -1362,8 +1339,7 @@ struct PlayerView: View {
                 // While dragging, the fill follows the finger's
                 // fraction directly: the system volume moves
                 // in 1/16 steps, so filling from outputVolume
-                // alone made the bar jump in steps (the user's
-                // "only the volume bar doesn't move smoothly").
+                // alone made the bar jump in steps (the "only the volume bar doesn't move smoothly").
                 let shownVolume = volumeDragFraction ?? player.outputVolume
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -1375,16 +1351,14 @@ struct PlayerView: View {
                         // full round nub: at a few points
                         // wide the capsule clip ate the
                         // whole fill and the bar looked
-                        // empty (the user's report,
-                        // 2026-12-08). The minimum width
+                        // empty. The minimum width
                         // is fixed at the thick bar's
                         // height, not the current one:
                         // tied to barHeight, the nub
                         // shrank from 14 to 7 points wide
                         // when the finger lifted and the
                         // bar thinned, so the white part
-                        // visibly moved (the user's
-                        // report, 2026-12-20).
+                        // visibly moved.
                         .frame(width: shownVolume > 0
                                ? max(geo.size.width * CGFloat(shownVolume), 14)
                                : 0, height: barHeight)
@@ -1395,7 +1369,7 @@ struct PlayerView: View {
                 // Hardware-button volume changes arrive
                 // in 1/16 steps; glide the fill to the
                 // new value instead of snapping to it
-                // (the user's report, 2026-12-11). While
+                //. While
                 // dragging, the fill follows the finger
                 // directly with no animation lag. This
                 // also smooths the hand-back to the
@@ -1424,8 +1398,7 @@ struct PlayerView: View {
                             // fill showed while dragging
                             // and vanished on release,
                             // looking exactly like zero
-                            // volume (the user's report,
-                            // 2026-12-20). Any position
+                            // volume. Any position
                             // off the left edge therefore
                             // means at least one step,
                             // and the fill shows that
@@ -1490,8 +1463,7 @@ struct PlayerView: View {
 
     /// The expanded Sing capsule collapses back to the
     /// round button a few seconds after the last touch,
-    /// even while Sing stays on (the user's request,
-    /// 2026-12-18) — like the system volume HUD.
+    /// even while Sing stays on — like the system volume HUD.
     private func scheduleSingCollapse() {
         singCollapseTask?.cancel()
         singCollapseTask = Task { @MainActor in
@@ -1555,7 +1527,7 @@ struct PlayerView: View {
 
     /// Apple Music Sing-style control: the round mic
     /// button itself stretches upward into a vertical
-    /// Liquid Glass capsule (the user's screenshot).
+    /// Liquid Glass capsule.
     /// The white fill rising from the bottom is the
     /// vocal level, the mic glyph stays at the bottom
     /// of the capsule, and dragging anywhere on the
@@ -1718,8 +1690,7 @@ struct PlayerView: View {
             } label: {
                 Group {
                     if showLyrics {
-                        // Active state (the user's
-                        // correction, 2026-12-23): keep
+                        // Active state: keep
                         // the v17.48 look -- pale disc,
                         // pale quote marks -- but the
                         // part that was black (the
@@ -1739,8 +1710,7 @@ struct PlayerView: View {
                         // included, and the clear
                         // quote layer protects
                         // nothing -- so the quotes
-                        // vanished with it (the user's
-                        // screenshot, 2026-12-23). The
+                        // vanished with it. The
                         // same symbol is therefore
                         // drawn once more on top with
                         // only its quote layer opaque,
@@ -1784,8 +1754,7 @@ struct PlayerView: View {
                 .frame(width: 44, height: 44)
                 .opacity(hasLyrics ? 1 : 0.3)
                 // The icon itself swaps the instant it
-                // is tapped (the user's report,
-                // 2026-12-21: it felt laggy). The
+                // is tapped (it felt laggy). The
                 // toggle runs inside the 0.26s lyrics
                 // spring, and a conditional swap
                 // inside an animated transaction
@@ -1801,7 +1770,7 @@ struct PlayerView: View {
             .disabled(!hasLyrics)
             Spacer()
             // The route button: while AirPods are the output
-            // it shows the AirPods glyph (the user's request);
+            // it shows the AirPods glyph;
             // otherwise the usual AirPlay glyph. v0.81 put a
             // nearly transparent AVRoutePickerView on top of
             // the glyph as the tap target and it never
@@ -1814,8 +1783,7 @@ struct PlayerView: View {
                 routePickerStore.present()
             } label: {
                 if isAirPodsOutput {
-                    // The SF Symbol for the user's
-                    // first-generation AirPods Pro (their
+                    // The SF Symbol for the first-generation AirPods Pro (their
                     // pick, 2026-12-09; it replaces the
                     // embedded image of their own AirPods
                     // used until v1.97).
@@ -1875,8 +1843,7 @@ struct PlayerView: View {
                 Group {
                     if showHistory {
                         // Same disc as the lyrics button's
-                        // active state (the user's request:
-                        // same size, same colour) — a pale
+                        // active state (same size, same colour) — a pale
                         // translucent 34pt disc with the
                         // glyph cut out of it. (It used to be
                         // a solid white disc filling the
@@ -1900,8 +1867,7 @@ struct PlayerView: View {
                 .frame(width: 44, height: 44)
                 .overlay(alignment: .topTrailing) {
                     // The playback-mode badge on the list
-                    // mark's top-right corner (the user's
-                    // request, with Apple Music's crop: show
+                    // mark's top-right corner (show
                     // the playback mode at the list mark's
                     // top right, like the image). A pale
                     // disc overlapping the corner carries
@@ -1963,8 +1929,7 @@ struct PlayerView: View {
     /// artwork is inset to that same corner, so the
     /// matched-geometry shrink keeps the corner exactly
     /// where it was and the image simply gets smaller in
-    /// place — the real app's behaviour, and the user's
-    /// explicit request.
+    /// place — the real app's behaviour, and the explicit request.
     private func artworkCornerInset(geo: GeometryProxy) -> CGFloat {
         max((geo.size.width - 40 - artworkLayout(geo: geo).size) / 2, 0)
     }
@@ -1976,7 +1941,7 @@ struct PlayerView: View {
             // it sits on the player's gradient exactly like
             // the lyrics-mode header. The grey
             // ultraThinMaterial band it used to carry is
-            // gone (the user's report: なぞの背景の灰色
+            // gone (なぞの背景の灰色
             // やめて), and the rows scroll in the area
             // below the header instead of underneath it.
             if let track = player.currentTrack {
@@ -1985,15 +1950,14 @@ struct PlayerView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             // The four playback pills from the stock app's
-            // panel (the user's screenshots): shuffle,
+            // panel: shuffle,
             // repeat, autoplay, crossfade — all wired to
             // the real modes in PlayerController. Below
             // them the panel shows the history normally,
             // and the up-next tracks (in effective play
             // order, so a shuffled order during shuffle).
             // Each pill is exactly as wide as the small
-            // artwork at the panel's top-left (70pt, the
-            // user's request), spread across the artwork
+            // artwork at the panel's top-left (70pt), spread across the artwork
             // column with spacers so the row starts and
             // ends flush with the artwork above.
             HStack(spacing: 0) {
@@ -2017,8 +1981,7 @@ struct PlayerView: View {
             .padding(.top, 10)
             .padding(.bottom, 6)
             // The history sits ABOVE the queue in the
-            // scroll content, like the stock app (the
-            // user's annotated screenshot, 2026-12-08):
+            // scroll content, like the stock app:
             // the panel opens scrolled to the up-next
             // section, and swiping down pulls the history
             // tracks out from under the header. Display
@@ -2305,7 +2268,7 @@ struct PlayerView: View {
         // v0.81 matched the port name against "AirPods" and
         // the icon never changed on device (a renamed unit,
         // or a name in another form, slips past). A Bluetooth
-        // audio output on this phone is the user's AirPods;
+        // audio output on this phone is AirPods;
         // the model still comes from the name when it has one.
         if let portType = output?.portType {
             outputIsBluetooth = portType == .bluetoothA2DP
@@ -2324,8 +2287,7 @@ struct PlayerView: View {
     /// connected device's name while the output is
     /// external (AirPods, an AirPlay speaker, wired
     /// headphones...), and nothing at all while the
-    /// iPhone itself is playing (the user's request,
-    /// 2026-12-09).
+    /// iPhone itself is playing.
     private var externalRouteName: String? {
         outputIsExternal && !outputName.isEmpty ? outputName : nil
     }
@@ -2353,11 +2315,10 @@ struct PlayerView: View {
     }
 
     private var isAirPodsOutput: Bool {
-        // Bluetooth AND a name match (the user's correction:
-        // Bluetooth alone would flip the icon for any
+        // Bluetooth AND a name match (Bluetooth alone would flip the icon for any
         // Bluetooth speaker). The name is either the stock
         // "AirPods" name, or the custom name registered in
-        // Settings — the user's own unit is renamed (to
+        // Settings — a renamed unit (to
         // "だいふくさん"), which no built-in rule could
         // ever match, so they register it themselves.
         guard outputIsBluetooth else { return false }
@@ -2465,8 +2426,7 @@ extension UIColor {
     // Lift a color toward the vivid treatment the real
     // app gives its player background: more saturation,
     // more brightness. The plain average color read a
-    // bit dark and grey next to it in the user's
-    // side-by-side.
+    // bit dark and grey next to it in .
     /// For background pools: a touch more saturation,
     /// slightly darker — the reference pools are
     /// vivid but never bright.
@@ -2563,8 +2523,7 @@ extension UIColor {
 /// replace transition — the same clean animation the stock
 /// app uses. The old hand-built path morph self-intersected
 /// at the seam mid-animation and spat out a small flipped
-/// triangle at the right edge, so it was retired (the user's
-/// call, 2026-12-07).
+/// triangle at the right edge, so it was retired.
 
 private struct SkipGlyph: View {
     let forward: Bool
@@ -2757,8 +2716,7 @@ struct MiniPlayerView: View {
 /// for long song titles. It rests, then scrolls one full
 /// loop (the text is duplicated with a gap, so the second
 /// copy takes the first copy's place and the wrap is
-/// invisible) instead of scrolling back (the user's
-/// request, 2026-12-11). The text width is measured with
+/// invisible) instead of scrolling back. The text width is measured with
 /// UIKit so no layout feedback loop is involved.
 struct MarqueeText: View {
     var text: String
@@ -2825,8 +2783,7 @@ struct MarqueeText: View {
     /// the whole loop. It used to scale with the
     /// scroll position (each edge fading in/out over
     /// the first/last 30pt of travel), which read as
-    /// the fade limit not being fixed (the user's
-    /// report, 2026-12-11). When the text fits, the
+    /// the fade limit not being fixed. When the text fits, the
     /// mask is solid throughout. The ramp drops
     /// faster in its outer half, which makes the fade
     /// unmissable on bold glyphs (v2.52).
@@ -2863,14 +2820,12 @@ struct MarqueeText: View {
             offsetX = 0
         }
         guard overflow > 4, width > 0 else { return }
-        // 30pt/s (24pt/s x 1.25, the user's request,
-        // 2026-12-10). One loop travels the full text
+        // 30pt/s (24pt/s x 1.25). One loop travels the full text
         // width plus the gap between copies, then
         // wraps: at that offset the second copy sits
         // exactly where the first started, so snapping
         // back to zero is invisible and the scroll
-        // never reverses (the user's request,
-        // 2026-12-11).
+        // never reverses.
         let distance = textWidth + loopGap
         let scrollDuration = Double(distance) / 30.0
         // With a shared cycle, the time left over
@@ -2885,8 +2840,7 @@ struct MarqueeText: View {
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.3)) { isScrolling = true }
                 // Constant speed, no easing into or out
-                // of the scroll (the user's request,
-                // 2026-12-10).
+                // of the scroll.
                 withAnimation(.linear(duration: scrollDuration)) {
                     offsetX = -distance
                 }
@@ -2917,7 +2871,7 @@ struct MarqueeText: View {
 /// the playback clock (the progress observer fires about
 /// twenty times a second), and a SwiftUI Menu whose
 /// anchor keeps re-rendering stops taking taps while it
-/// is open — the user's report: 再生中だとメニューが
+/// is open — 再生中だとメニューが
 /// 押せない. Compared only on (track, favourite, header
 /// mode), the cluster's body — and its Menu — is left
 /// alone by the clock, so the menu stays tappable
@@ -2982,8 +2936,7 @@ private struct ArtistNameMenuButton: UIViewRepresentable {
 /// Music's menu lets the purple behind it show
 /// through a dark translucent material, which is
 /// what a dark-styled UIMenu does. The items
-/// follow Apple Music's menu (the user's
-/// instruction: mimic every item that can be
+/// follow Apple Music's menu (mimic every item that can be
 /// mimicked) -- favourite/share as the top
 /// palette, pin, playlist, station, album and
 /// artist with their names as subtitles,
@@ -3022,7 +2975,7 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
         // context chose a larger symbol scale, so the
         // lyrics header's ellipsis came up bigger than
         // the ordinary player's SwiftUI one at the same
-        // point size (the user's report, 2026-12-25). Medium
+        // point size. Medium
         // scale at regular weight is what the SwiftUI
         // glyph renders as.
         let symbolConfiguration = UIImage.SymbolConfiguration(
@@ -3051,7 +3004,7 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
         // also inline; with displayAsPalette alone
         // it became an untitled submenu row -- the
         // blank row with just a chevron at the top
-        // of the menu (the user's report).
+        // of the menu.
         let palette = UIMenu(title: "",
                              options: [.displayInline, .displayAsPalette],
                              children: [favorite, share])
@@ -3228,8 +3181,7 @@ private struct PlayerMenuCluster: View, Equatable {
         HStack(spacing: inHeader ? 8 : 14) {
             Button(action: onFavorite) {
                 // Same size in the lyrics header as in
-                // ordinary mode (the user's report:
-                // they shrank in lyrics mode), and no
+                // ordinary mode (they shrank in lyrics mode), and no
                 // disc behind either glyph.
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.system(size: 21))
@@ -3304,8 +3256,7 @@ private struct PlayerMenuCluster: View, Equatable {
                 // is only a few points tall, so taps
                 // beside the dots missed and the
                 // button read as dead outside lyrics
-                // mode (the user's report,
-                // 2026-12-09). Same size and hit area
+                // mode. Same size and hit area
                 // in the lyrics header.
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18))
@@ -3369,8 +3320,7 @@ private struct ProgressSection: View {
                         .frame(height: barHeight)
                     // The fill is a plain rectangle clipped
                     // by the track's capsule shape: the
-                    // playhead edge stays flat (the user's
-                    // request). Held for half a second or
+                    // playhead edge stays flat. Held for half a second or
                     // more, the bar grows to twice its
                     // resting thickness (also requested).
                     Rectangle()
@@ -3425,8 +3375,7 @@ private struct ProgressSection: View {
 }
 
 
-/// Per-track lyrics settings (the user's request,
-/// 2026-12-09): pick the provider for this song only
+/// Per-track lyrics settings: pick the provider for this song only
 /// and/or give it its own timing offset. Saved in
 /// LyricsPrefsStore; unset values fall back to the
 /// global Settings.
@@ -3605,8 +3554,7 @@ struct TrackLyricsSettingsView: View {
     }
 }
 
-/// Custom synced-lyrics editor (the user's requests,
-/// 2026-12-21): every synced line with its start
+/// Custom synced-lyrics editor: every synced line with its start
 /// time, a text box holding the line as displayed,
 /// start/end time steppers, a delete toggle, and --
 /// only where interlude dots would actually be
@@ -4051,8 +3999,7 @@ struct CustomLyricsEditorView: View {
     /// no unit and the buttons are a fixed width
     /// with one line each: with "秒" attached they
     /// wrapped to two lines and swelled into
-    /// circles that crowded the whole row (the
-    /// user's screenshot). The value never steps
+    /// circles that crowded the whole row. The value never steps
     /// below zero.
     @ViewBuilder
     private func timeStepper(title: String, value: Double,
@@ -4133,8 +4080,7 @@ struct CustomLyricsEditorView: View {
     }
 }
 
-/// Hand-written translation editor (the user's
-/// request, 2026-12-20): every lyric line with a text
+/// Hand-written translation editor: every lyric line with a text
 /// box directly under it for that line's translation.
 /// Typing saves at once; clearing a box removes that
 /// line's hand-written translation so the automatic
@@ -4425,8 +4371,7 @@ struct ManualTranslationEditorView: View {
     }
 }
 
-/// Paste a whole translation at once (the user's
-/// follow-up request, 2026-12-20): the pasted text
+/// Paste a whole translation at once (the follow-up request, 2026-12-20): the pasted text
 /// is split into lines (blank lines ignored) and
 /// dealt onto the lyric lines in order. A preview
 /// shows exactly which translation lands on which
@@ -4440,7 +4385,7 @@ struct ManualTranslationEditorView: View {
 /// previous one can be merged away in the preview:
 /// it takes no pasted line, the assignments after
 /// it shift up, and it is saved as an explicit
-/// blank (the user's follow-up, 2026-12-20).
+/// blank.
 struct ManualTranslationBulkPasteView: View {
     var track: Track
     var lines: [(index: Int?, text: String)]
@@ -4626,7 +4571,7 @@ struct ManualTranslationBulkPasteView: View {
 }
 /// The player's generated background: soft pools of
 /// the artwork's own colours wandering freely, the
-/// way the real app does it (the user's reference
+/// way the real app does it (the reference
 /// screenshots and description, 2026-12-12) — no
 /// fixed shapes, every boundary a blurred gradient,
 /// mostly muted dark tones with vivid streaks, and
@@ -4646,7 +4591,7 @@ struct PlayerBackgroundView: View {
     var fallbackImage: UIImage?
     var trackId: String
     /// Outside lyrics mode the background is blurred
-    /// further (the user's request, 2026-12-12).
+    /// further.
     var softened: Bool
     /// While the player is being dragged closed (or
     /// closing), the pool drift and the audio-level
@@ -4691,14 +4636,13 @@ struct PlayerBackgroundView: View {
     /// "auto" measures the cover: a colourful,
     /// high-contrast cover keeps the current
     /// background, everything else uses hybrid
-    /// (the user's call). Measured once per track.
+    ///. Measured once per track.
     @State private var autoUseCurrent: Bool?
     @State private var autoMeasuredTrackId: String?
 
     private var lyricifyVariant: LyricifyBackgroundVariant? {
         // The album page background is the generated
-        // colour pools alone (the user's call,
-        // 2026-12-24: no extended background), so no
+        // colour pools alone (no extended background), so no
         // artwork-warping style runs there whatever
         // the normal-mode style setting says. Tall
         // artwork and motion albums still show that
@@ -4965,7 +4909,7 @@ struct PlayerBackgroundView: View {
         .brightness(softened ? bgBrightnessNormal : bgBrightnessLyrics)
         .saturation(bgSaturation)
         // Lyrics mode sits a little darker (darken,
-        // not desaturate — the user's standing call).
+        // not desaturate).
         .overlay(Color.black.opacity(softened || lyricifyActive ? 0.0 : 0.24))
         .allowsHitTesting(false)
         // (A no-op onChange writing @State at audio
@@ -4996,8 +4940,7 @@ struct PlayerBackgroundView: View {
         // Three overlapping soft circles whose offsets
         // orbit at different rates: their union is a
         // blob whose outline keeps morphing, never a
-        // fixed ellipse (the user's report,
-        // 2026-12-12).
+        // fixed ellipse.
         let offset2X: CGFloat = diameter * 0.30 * CGFloat(sin(twoPi * t / (pool.period * 0.47) + pool.phase * 2.1))
         let offset2Y: CGFloat = diameter * 0.22 * CGFloat(cos(twoPi * t / (pool.period * 0.53) + pool.phase))
         let offset3X: CGFloat = diameter * 0.36 * CGFloat(cos(twoPi * t / (pool.period * 0.71) + pool.phase * 3.7))
@@ -5099,9 +5042,7 @@ struct MotionArtworkView: View {
                 // flipped vertically, padding the
                 // artwork up to the top edge of the
                 // frame the way Apple Music does
-                // (the user's note, 2026-12-24, with
-                // a New My Normal album-page crop:
-                // probably only the top edge is
+                // (probably only the top edge is
                 // mirror-padded a little -- that is
                 // the original's doing). The seam is
                 // the image's top edge against its
@@ -5114,7 +5055,7 @@ struct MotionArtworkView: View {
                 // while Apple Music's seam sits a
                 // little below the top with the
                 // mirrored strip visible above it
-                // (the user's crop, 2026-12-25: the
+                // (the
                 // top edge is a little hard to see,
                 // but mirror it like this). The band
                 // is therefore at least 30pt -- the

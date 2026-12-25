@@ -125,8 +125,7 @@ struct SongRow: View {
         // left-margin star is the same small 8pt
         // marker on every screen -- search, the
         // artist page's top songs and the album
-        // page (the user's reports, 2026-12-22:
-        // the search screen's favourite mark is
+        // page (the search screen's favourite mark is
         // clearly too big, unify it with the
         // other screens; the artist page's is
         // too big as well. v17.40 had raised
@@ -192,8 +191,7 @@ struct SongRow: View {
 /// The track menu's go-to-album item, shared by
 /// every track menu (search results, the artist
 /// page's top songs, the album page's track list)
-/// so they all carry the same items (the user's
-/// instruction, 2026-12-24: put an item that jumps
+/// so they all carry the same items (put an item that jumps
 /// to the album page in places like this too).
 /// It resolves through the same verified
 /// albumPageItem the player uses, so it never

@@ -4,8 +4,7 @@ import CoreImage
 import MediaPlayer
 import UIKit
 
-/// The playback clock, split off the controller (the
-/// user's prescribed fix, 2026-12-08): the periodic
+/// The playback clock, split off the controller: the periodic
 /// observer ticks it twenty times a second, and only
 /// the views that truly need the live time — the seek
 /// bar, the lyrics follow — observe it. While the time
@@ -330,8 +329,7 @@ final class PlayerController: ObservableObject {
         case off, all, one
     }
 
-    /// The history panel's four pills (the user's
-    /// request, modelled on the stock app's panel):
+    /// The history panel's four pills ( modelled on the stock app's panel):
     /// shuffle, repeat, autoplay (the infinity pill) and
     /// crossfade. All four are real modes — no decorative
     /// controls.
@@ -403,8 +401,7 @@ final class PlayerController: ObservableObject {
     /// The artwork's colour palette for the generated
     /// player background: the real app does not just
     /// blur the cover, it rearranges its colours into
-    /// soft pools (the user's observation, 2026-12-12:
-    /// the blue sits at the bottom, not where the
+    /// soft pools (the blue sits at the bottom, not where the
     /// artwork has it). Vivid colours first.
     @Published private(set) var backgroundPalette: [UIColor] = []
     /// The artwork URL views should show for the current track:
@@ -624,7 +621,7 @@ final class PlayerController: ObservableObject {
     /// automix the autoplay setting gates. The
     /// button used to grey out on `hasNext` alone
     /// even when playNext would have worked through
-    /// the automix (the user's report, 2026-12-08).
+    /// the automix.
     var canPlayNext: Bool {
         if hasNext { return true }
         if repeatMode == .all, !queue.isEmpty { return true }
@@ -976,7 +973,7 @@ final class PlayerController: ObservableObject {
     /// are appended to the queue and playback
     /// advances into them. YouTube Music's automix
     /// is only the engine's emergency fallback now
-    /// (the user's request, 2026-12-25: おすすめは
+    /// (おすすめは
     /// 違うエンジン使った方が良さそう).
     /// The player menu's ステーションを作成: the
     /// queue becomes this song followed by its
@@ -1614,7 +1611,7 @@ final class PlayerController: ObservableObject {
                             // the vocal's stereo reverb/delay
                             // at full level over the removed
                             // dry vocal — the reverb-like
-                            // layered stem the user heard.
+                            // layered stem.
                             let newMid = box.fallbackMidLowpass
                                 + level * (mid - box.fallbackMidLowpass)
                             let sideFactor = 0.25 + 0.75 * level
@@ -1759,8 +1756,7 @@ final class PlayerController: ObservableObject {
                     }
                 }
                 // React mainly to low frequencies — kick
-                // drum and bass (the user's request,
-                // 2026-12-12): a one-pole lowpass around
+                // drum and bass: a one-pole lowpass around
                 // 150 Hz per channel before measuring.
                 // 5-band peaking EQ from Settings
                 // (gains in dB, keys eqBand0...eqBand4).
@@ -1916,7 +1912,7 @@ final class PlayerController: ObservableObject {
         player.currentItem?.audioMix = nil
         let itemGeneration = SingController.shared.trackInstalled(videoId: videoId, localURL: localURL, playhead: 0)
         // Observe the audio level for the background
-        // pulse (the user's request, 2026-12-12). The
+        // pulse. The
         // same tap carries EQ and Sing, so if the
         // audio track is not loadable yet (HLS items
         // in particular) it must be retried: giving up
@@ -2245,8 +2241,7 @@ final class PlayerController: ObservableObject {
     private func loadArtwork(for track: Track) async {
         // The player's artwork is shown at up to ~330pt
         // wide (nearly 1000 device pixels), so the shared
-        // 540px thumbnail renders soft (the user's
-        // report: ジャケ写の画質が悪い). The display copy
+        // 540px thumbnail renders soft (ジャケ写の画質が悪い). The display copy
         // is fetched at 1080 instead; list rows keep 540.
         displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
         var url = displayArtworkURL
@@ -2494,8 +2489,7 @@ final class PlayerController: ObservableObject {
         // time observer, and pushing the whole Now
         // Playing dictionary to the media server twenty
         // times a second, forever, was a standing
-        // background cost while music played (the
-        // user's report: the phone gets heavy during
+        // background cost while music played (the phone gets heavy during
         // background playback, 2026-12-08). The lock
         // screen interpolates from elapsed + rate, so
         // 1Hz pushes keep it accurate.
