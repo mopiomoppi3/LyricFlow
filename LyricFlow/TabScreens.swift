@@ -3580,6 +3580,12 @@ struct ArtistPageView: View {
     /// artwork once it loads (the reference tints the whole
     /// page to match the artist photo).
     @State private var tint: UIColor = UIColor(white: 0.13, alpha: 1)
+    /// Whether the hero photo itself reads light
+    /// (a white-background artist photo): the top
+    /// buttons then stay black, since white glyphs
+    /// would wash out on it. On any darker photo
+    /// they are white.
+    @State private var heroIsLight = false
     @State private var latestTrackCount: Int?
     /// The hero photo: Apple Music's official artist
     /// photo when it could be fetched (the
@@ -3597,6 +3603,10 @@ struct ArtistPageView: View {
 
     private var tintColor: Color { Color(tint) }
     private var accentColor: Color { Color(tint.vibrantized()) }
+    /// The top buttons' glyph colour: white unless
+    /// the hero photo behind them is light or pale
+    /// enough that white would be hard to read.
+    private var topChromeColor: Color { heroIsLight ? .black : .white }
 
     var body: some View {
         GeometryReader { geo in
@@ -3687,11 +3697,14 @@ struct ArtistPageView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .tint(.black)
+        .toolbarColorScheme(heroIsLight ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
+        .tint(topChromeColor)
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
+                        .foregroundStyle(topChromeColor)
                 }
             }
             // The reference's top-right cluster: share
@@ -3700,7 +3713,7 @@ struct ArtistPageView: View {
                 if let channelURL = URL(string: "https://music.youtube.com/channel/\(ref.id)") {
                     ShareLink(item: channelURL) {
                         Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(.black)
+                            .foregroundStyle(topChromeColor)
                     }
                 }
                 Menu {
@@ -3720,7 +3733,7 @@ struct ArtistPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(topChromeColor)
                 }
             }
         }
@@ -3751,6 +3764,9 @@ struct ArtistPageView: View {
             do {
                 let data = try await InnertubeClient.shared.fetchArtistPage(ref)
                 page = data
+                if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
+                    await loadHeroLightness(from: Self.smallVariant(of: url))
+                }
                 if let latest = data.latestRelease {
                     latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
@@ -3775,6 +3791,21 @@ struct ArtistPageView: View {
         else { return url }
         let swapped = string.replacingCharacters(in: range, with: "/120x120bb.jpg")
         return URL(string: swapped) ?? url
+    }
+
+    /// Downloads the hero photo small and reads
+    /// whether its average colour is light, for
+    /// the top buttons' glyph colour. The 0.55
+    /// luminance line is the same one the logo
+    /// buttons use to decide a glyph reads dark.
+    private func loadHeroLightness(from url: URL) async {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data),
+              let average = Self.rawAverageColor(of: image) else { return }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard average.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        heroIsLight = luminance > 0.55
     }
 
     /// Downloads the banner and takes its average colour
@@ -5115,6 +5146,10 @@ struct AlbumPageView: View {
     }
 
     private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
+    /// The top buttons' glyph colour: white unless
+    /// the page background is light or pale enough
+    /// that white would be hard to read.
+    private var topChromeColor: Color { isLight ? .black : .white }
     private var secondaryText: Color { isLight ? Color.black.opacity(0.55) : Color.white.opacity(0.6) }
     private var faintText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.5) }
     private var separatorColor: Color { isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.15) }
@@ -5364,28 +5399,29 @@ struct AlbumPageView: View {
             .ignoresSafeArea()
         }
         .preferredColorScheme(isLight ? .light : .dark)
-        .tint(primaryText)
+        .tint(topChromeColor)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(isLight ? .light : .dark, for: .navigationBar, .tabBar)
         .toolbar {
-            // The top buttons sit on pale glass, and
-            // the system back chevron on that glass is
-            // black (the report: the top buttons'
-            // colours are not unified -- back black,
-            // share and ellipsis white). The artist
-            // page's top cluster is black for the same
-            // reason, so these match it instead of
-            // taking the page's white text colour.
+            // The top buttons -- back chevron, share
+            // and ellipsis -- are white on a dark or
+            // rich page background, and black only
+            // when the page is light or pale enough
+            // that white glyphs would wash out. The
+            // toolbar colour scheme carries the same
+            // choice to the system back chevron and
+            // to the tab bar's unselected icons.
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
-                        .foregroundStyle(.black)
+                        .foregroundStyle(topChromeColor)
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(topChromeColor)
                 }
                 Menu {
                     if let page, !page.tracks.isEmpty {
@@ -5407,7 +5443,7 @@ struct AlbumPageView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.black)
+                        .foregroundStyle(topChromeColor)
                 }
             }
         }

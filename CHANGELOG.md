@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.5
+
+- 背景が白・明るめ・薄めで分かりにくい時以外は、タブバーの選択されていないタブのアイコンと、戻る・共有・三点リーダー等の上部ボタンを白にした。アルバムページは既存の明るいページ判定（ジャケット平均の明るさ）で切り替え、明るいページでは今までどおり黒いグリフになる。アーティストページはヒーロー写真の平均色で判定し、白背景の写真では黒、それ以外は白になる。システムの戻るシェブロンとタブバーの未選択アイコンにはツールバーのカラースキームで同じ切り替えを伝え、旧来の浮動タブバーも暗い背景では未選択アイコンが白になる。選択中タブの色、タブの配置、ボタンの形・大きさは変えていない。
+- Unless the background is white, bright or pale enough that white would be hard to read, the tab bar's unselected icons and the top buttons -- back, share and ellipsis -- are now white. The album page switches on its existing light-page judgement from the jacket's average brightness, keeping black glyphs on a light page as before. The artist page judges by the hero photo's average colour: black on a white-background photo, white otherwise. The same switch reaches the system back chevron and the tab bar's unselected icons through the toolbar colour scheme, and the legacy floating tab bar's unselected icons are white on a dark background too. The selected tab's colour, the tab layout and the buttons' shapes and sizes are unchanged.
+
 ## v17.16.4
 
 - アルバムページの再生ボタンを、基本的に白地で、再生アイコンと「再生」の文字が中抜きになる形にした。明るいアルバムでは黒いピルに白文字だったが、今は明るい・暗いどちらのページでも白いピルで、アイコンと文字の部分は白が抜けて後ろのページの色が見える。周りのシャッフルと追加／チェックの円も同じ白地・中抜きにし、スクロールで上に張り付く縮小版のボタン列も同じ形にした。タイトル、アーティスト名、ジャンル等のメタ行の文字も白に合わせ、明るいページでは淡いジャケットの上でも読めるよう柔らかい影を付けた。白い形が淡い背景に溶けないよう影を残し、明るいページでは薄い縁も付けた。大きさ（再生ピル156×44pt、円48pt）は変えていない。

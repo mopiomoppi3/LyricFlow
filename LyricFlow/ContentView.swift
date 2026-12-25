@@ -865,7 +865,7 @@ struct FloatingTabBar: View {
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }
-                    .foregroundStyle(selection == tab ? accent : Color.secondary)
+                    .foregroundStyle(selection == tab ? accent : (colorScheme == .dark ? Color.white : Color.secondary))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
                     .background {
