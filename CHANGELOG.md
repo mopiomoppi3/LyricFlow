@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.3
+
+- 拡張アートワーク上端の鏡面部分を少しぼかした。鏡面バンドだけに半径4ptのぼかしをかけ、継ぎ目から下のジャケット自体は今までどおり鮮明なまま。鏡面バンドの高さ（最低30pt）、画像の位置、下端、モーションアートワーク、生成背景、アルバムページのスクロール時の引っかかりとぼかし、タイトル周りのぼかし開始位置は変えていない。
+- The mirrored strip at the top of the extended artwork is slightly blurred. Only the mirror band gets a 4pt-radius blur, and the jacket below the seam stays sharp as before. The band height (30pt minimum), image position, bottom edge, motion artwork, generated background, the album page's scroll catch and blur, and where the blur starts around the title are unchanged.
+
 ## v17.17.2
 
 - キャッシュとSingモデルを消しても「書類とデータ」が数百MB残る問題を直した。ダウンロード済みの音源は一時フォルダに曲ごとに残り続け、上限設定も実際には効いておらず、一般のキャッシュ削除でも消えなかった。Singの分離キャッシュは最大300MB、選択中以外のモデルも残り、画像・通信キャッシュとは別に数えられていなかった。今は設定の「データと情報」に音源、画像・通信、Sing分離、Singモデル（全モデル）、その他一時データの内訳と合計が出て、キャッシュ削除でまとめて消える。再生中の曲の音源だけは次の曲まで残る。曲キャッシュ上限も実際に効き、古い音源から自動で消える。ライブラリ、お気に入り、再生履歴、設定、手動翻訳、カスタム歌詞、ログイン情報は消えない。

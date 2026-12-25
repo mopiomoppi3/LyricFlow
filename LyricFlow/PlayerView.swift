@@ -5102,6 +5102,13 @@ struct MotionArtworkView: View {
                                 .resizable()
                                 .frame(width: fittedWidth, height: fittedHeight)
                                 .scaleEffect(y: -1)
+                                // A slight blur softens the
+                                // mirrored strip without
+                                // touching the artwork below
+                                // the seam. Opaque keeps the
+                                // strip covering the frame
+                                // edges instead of fading out.
+                                .blur(radius: 4, opaque: true)
                                 .position(x: geo.size.width / 2,
                                           y: bandHeight - fittedHeight / 2)
                         }
