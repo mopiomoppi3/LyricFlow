@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.3
+
+- The lyric glyphs float up by 2.3pt now (the user's instruction, 2026-12-25: asked how many points they float -- 1.4pt -- then make it 2.3). Only the amount changes, from 1.4pt to 2.3pt; the connected slope tied to the highlight, staying raised for the rest of the line, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
+- 歌詞の文字が浮く量が2.3ptになった（ユーザーの指定。2026-12-25に「何pt浮くようにしてる？」と聞かれて1.4ptと答えたところ、「2.3にして」）。変わるのは量だけで、1.4ptから2.3ptになった。ハイライトに結び付いた一続きの傾斜、行の残りの間上がったままなこと、既に通った文字が上がりきった状態で座ること、スイープ、改行、スクロール位置、左右の振り分け、翻訳、間奏ドットは変えていない。
+
 ## v17.11.2
 
 - The version number is three-part now (the user's request, 2026-12-25: 17.108's numbering looks odd -- make it like 17.10.8, and step bug fixes and small improvements finely like that). Up to v17.111 the number was two-part with a plain counter after the dot, so it had reached three digits there. Reading that counter split in two, v17.108 is 17.10.8 and v17.111 is 17.11.1, and this release continues from there as 17.11.2. From here bug fixes and small improvements step the third part, and every ten of those step the second (17.11.9 -> 17.12.0). The update check reads an old two-part version by splitting its counter the same way, so 17.11.2 counts as newer than 17.111 and 17.108, and later three-part versions keep comparing in order. Nothing else changes in this release.

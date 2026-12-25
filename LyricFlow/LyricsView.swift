@@ -3229,7 +3229,7 @@ private struct ActiveSweepLine: View {
     /// One wrapped row of the active line: dim base glyphs
     /// with the bright sung glyphs revealed by a moving
     /// gradient mask (feather ~6.5pt, constant), the sung
-    /// stretch rising 1.4pt behind the front and staying
+    /// stretch rising 2.3pt behind the front and staying
     /// raised for the rest of the line (the user's
     /// instruction, 2026-12-25: don't let them return).
     ///
@@ -3242,7 +3242,7 @@ private struct ActiveSweepLine: View {
     /// came out: a changing baselineOffset invalidates the
     /// whole concatenated Text's layout on every
     /// TimelineView frame, in both layers, so dropped
-    /// frames showed directly in the 1.4pt travel. Here
+    /// frames showed directly in the 2.3pt travel. Here
     /// the glyph Texts never change -- same characters,
     /// same fonts, same fixed positions -- so nothing
     /// re-lays-out per frame; only transforms and the mask
@@ -3264,7 +3264,7 @@ private struct ActiveSweepLine: View {
     /// the front is a quarter character into it, then
     /// climbs along a smoothstep spread over the next
     /// four characters of front travel: neighbours always
-    /// differ by a fraction of the 1.4pt, several glyphs
+    /// differ by a fraction of the 2.3pt, several glyphs
     /// are always mid-climb together, and the sung stretch
     /// reads as one connected raised run with a gentle
     /// slope at the front, at any singing speed. The
@@ -3311,7 +3311,7 @@ private struct ActiveSweepLine: View {
     /// sits under a raised bright glyph. The lift is the
     /// continuous slope described on sweepRow: zero until
     /// the front is a quarter character into the glyph,
-    /// full 1.4pt four characters of front travel later,
+    /// full 2.3pt four characters of front travel later,
     /// raised for the rest of the line; whitespace never
     /// lifts. Lines without syllable timing pass
     /// sung = -10, so nothing lifts, exactly as before.
@@ -3352,10 +3352,10 @@ private struct ActiveSweepLine: View {
                     // line became visible: fully raised,
                     // not partway up the slope.
                     if Double(index) < liftedThrough {
-                        return CGFloat(-1.4)
+                        return CGFloat(-2.3)
                     }
                     let u = min(max((sung - Double(index) - 0.25) / 4.0, 0), 1)
-                    return CGFloat(-1.4 * u * u * (3 - 2 * u))
+                    return CGFloat(-2.3 * u * u * (3 - 2 * u))
                 } ?? 0
                 Text(item.glyph.char)
                     .font(.system(
