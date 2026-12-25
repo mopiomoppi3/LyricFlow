@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.2
+
+- おすすめのエンジンをLast.fmにした（ユーザーの決定。2026-12-25に「Last.fmで」）。設定→再生に「Last.fm APIキー（おすすめの曲）」の欄が付き、キーを入れるとおすすめの曲・自動再生・ステーション作成がLast.fmの類似曲で選ばれる。再生中の曲のtrack.getSimilarを一致度順に使い、足りないときはartist.getSimilarのアーティストの人気曲（artist.getTopTracks）で補う。選んだ曲は曲名とアーティスト名の完全一致で再生可能な曲に解決する。キーが無い場合と、Last.fmが何も返さない場合は、v17.14.1のApple Musicカタログ方式に落ち、それも駄目なときだけYouTube Musicのautomixが緊急用に残る。APIキーはLast.fmのサイトで無料で取得できる。
+- Recommendations now run on Last.fm (the user's decision, 2026-12-25: Last.fmで). Settings → 再生 gains a Last.fm APIキー（おすすめの曲） field; with a key entered, おすすめの曲, autoplay and station creation are picked from Last.fm's similar tracks -- track.getSimilar for the playing song in match order, topped up with the top tracks of artist.getSimilar's artists (artist.getTopTracks) when the similar list runs short. Chosen songs resolve to playable tracks by exact title-and-artist match. Without a key, or when Last.fm answers nothing usable, it falls back to v17.14.1's Apple Music catalog engine, and only then to YouTube Music's automix as the emergency fallback. The API key is free from Last.fm's site.
+
 ## v17.14.1
 
 - 次に再生・おすすめの曲・検索を作り直した（ユーザーの指示。2026-12-25に「次に再生、おすすめの曲、検索とかの機能を新しくしたい」「使い物にならない」「おすすめは違うエンジン使った方が良さそう」）。おすすめのエンジンを替えた。今まではYouTube Musicのautomix（relatedTracks）に任せて並び替えだけしていたが、今はApple Musicカタログ（キー不要のiTunes Search API）から、再生中のアーティストの人気曲と、履歴・お気に入りでよく聴くアーティストの人気曲を集め、こちらで採点して（同じアーティストを先に、よく聴くアーティスト順に、アーティストごとの上限付きで）並べ、各曲を曲名とアーティスト名の完全一致で再生可能な曲に解決する。automixはカタログが何も返さないときの緊急用にだけ残した。自動再生とステーション作成も同じエンジンを使う。キューの画面には「おすすめの曲」の欄が付き、タップでその曲を再生し（残りのキューはその後ろに残る）、＋でキューに追加、長押しで次に再生／キューに追加ができる。次に再生の行は長押しで上に移動／下に移動／キューから削除ができ、欄の消去でキューを空にできる。キューが空のときも欄は出て、自動再生がオンならおすすめが続くことが分かる。検索は、すべて／曲／アルバム／アーティスト／プレイリストの絞り込みチップが付き、プレイリストの結果も出るようになった。今まではアルバムが2件、アーティストが1件で打ち切られ、残りを見る方法がなく、プレイリストは一切出なかった。すべてでは種類ごとに欄が分かれて残りも全部見える。

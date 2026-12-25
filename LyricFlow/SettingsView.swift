@@ -53,6 +53,7 @@ struct SettingsView: View {
     @AppStorage("translationScale") private var translationScale: Double = 0.55
     @AppStorage("translationOpacity") private var translationOpacity: Double = 0.75
     @AppStorage(AppSettings.geminiApiKeyKey) private var geminiApiKey: String = ""
+    @AppStorage(AppSettings.lastfmApiKeyKey) private var lastfmApiKey: String = ""
     @AppStorage(AppSettings.geminiModelKey) private var geminiModel: String = AppSettings.geminiDefaultModel
     @AppStorage(UpdateChecker.notificationsEnabledKey) private var updateNotifications: Bool = true
     @AppStorage(SeasonalGreeting.enabledKey) private var seasonalGreeting: Bool = true
@@ -266,6 +267,9 @@ struct SettingsView: View {
                         Text(option.label).tag(option.id)
                     }
                 }
+                SecureField("Last.fm APIキー（おすすめの曲）", text: $lastfmApiKey)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
                 Picker("クロスフェードの長さ", selection: $crossfadeSeconds) {
                     Text("2秒").tag(2.0)
                     Text("4秒").tag(4.0)
@@ -275,7 +279,7 @@ struct SettingsView: View {
             } header: {
                 Text("再生")
             } footer: {
-                Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
+                Text("曲ごとの音量のばらつきを揃えます（Apple Musicのサウンドチェックと同じ考え方）。YouTube側のラウドネスデータを使い、音量の大きい曲を少し下げて揃えます。AirPods の名前は、Bluetooth 設定に表示される名前をそのまま入力してください。その名前の機器に接続中は、プレイヤーの出力ボタンが AirPods マークになります（名前を変更している場合用）。デバイス名を表示を切ると、出力ボタンの下の接続先の名前が出なくなります。Last.fm APIキーを入れると、おすすめの曲と自動再生がLast.fmの類似曲（track.getSimilar）で選ばれます。キーが無い場合はApple Musicカタログの人気曲から選ばれます。AirPods のアイコンは、出力ボタンに出る絵柄の世代・モデルです。")
             }
         }
         .navigationTitle("再生")

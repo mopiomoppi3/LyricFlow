@@ -20,6 +20,7 @@ enum AppSettings {
     static let audioQualityWifiKey = "audioQualityWifi"
     static let audioQualityCellularKey = "audioQualityCellular"
     static let geminiApiKeyKey = "geminiApiKey"
+    static let lastfmApiKeyKey = "lastfmApiKey"
     static let geminiModelKey = "geminiModel"
     static let geminiDefaultModel = "gemini-3.5-flash-lite"
 

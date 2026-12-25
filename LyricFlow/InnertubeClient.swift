@@ -1481,7 +1481,7 @@ final class InnertubeClient {
         return tracks
     }
 
-    // MARK: - Recommendations (catalog engine)
+    // MARK: - Recommendations (Last.fm engine)
 
     /// One Apple Music catalog song from the iTunes
     /// Search API, before it is resolved to a playable
@@ -1498,23 +1498,33 @@ final class InnertubeClient {
 
     /// The recommendation engine (the user's request,
     /// 2026-12-25: おすすめは違うエンジン使った方が
-    /// 良さそう). It no longer asks YouTube Music's
-    /// automix what to play. Candidates come from the
-    /// Apple Music catalog through the keyless iTunes
-    /// Search API: the seed artist's most popular songs,
-    /// plus the most popular songs of the artists the
-    /// listener actually plays (history and favourites,
-    /// passed in as `tasteArtists`, most-played first).
-    /// They are scored here -- same artist first, then
-    /// taste artists by how much they are played, with
-    /// a per-artist cap so one artist cannot fill the
-    /// list -- and each chosen song is resolved to a
-    /// playable track by an exact title-and-artist song
-    /// search. The automix (`relatedTracks`) survives
-    /// only as an emergency fallback when the catalog
-    /// answers nothing usable, so autoplay never dies.
+    /// 良さそう, then the decision: Last.fmで). With a
+    /// Last.fm API key in Settings it asks Last.fm:
+    /// track.getSimilar for the seed song, topped up
+    /// with the top tracks of artist.getSimilar's
+    /// artists when the similar list runs short, scored
+    /// by Last.fm's match values. Without a key (or
+    /// when Last.fm answers nothing usable) it falls
+    /// back to the Apple Music catalog through the
+    /// keyless iTunes Search API -- the seed artist's
+    /// most popular songs plus those of the artists
+    /// the listener actually plays (`tasteArtists`,
+    /// most-played first), scored here with a
+    /// per-artist cap. Either way each chosen song is
+    /// resolved to a playable track by an exact
+    /// title-and-artist song search, and YouTube
+    /// Music's automix (`relatedTracks`) survives only
+    /// as the emergency fallback so autoplay never
+    /// dies.
     func recommendedTracks(seed: Track, tasteArtists: [String],
                            excludingIds: Set<String>, limit: Int = 15) async -> [Track] {
+        let lastfmKey = (UserDefaults.standard.string(forKey: AppSettings.lastfmApiKeyKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        if !lastfmKey.isEmpty {
+            let similar = await lastfmSimilarSongs(seed: seed, apiKey: lastfmKey, limit: limit + 10)
+            let tracks = await resolveChosen(similar, excludingIds: excludingIds, limit: limit)
+            if tracks.count >= 5 { return tracks }
+        }
         var artistNames: [String] = []
         var seenArtists = Set<String>()
         for name in [seed.artist] + tasteArtists {
@@ -1566,8 +1576,25 @@ final class InnertubeClient {
             chosen.append(entry.song)
             if chosen.count >= limit + 5 { break }
         }
-        // Resolve to playable tracks in parallel,
-        // keeping the scored order.
+        var tracks = await resolveChosen(chosen, excludingIds: excludingIds, limit: limit)
+        if tracks.count >= 5 { return tracks }
+        var seenIds = excludingIds.union(tracks.map { $0.videoId })
+        // Emergency fallback only: the catalog gave
+        // nothing usable (offline, unknown artist), so
+        // the automix keeps autoplay alive.
+        let related = (try? await relatedTracks(videoId: seed.videoId)) ?? []
+        for track in related where seenIds.insert(track.videoId).inserted {
+            tracks.append(track)
+            if tracks.count >= limit { break }
+        }
+        return tracks
+    }
+
+    /// Resolves chosen songs to playable tracks in
+    /// parallel, keeping the chosen order and dropping
+    /// anything already excluded or duplicated.
+    private func resolveChosen(_ chosen: [CatalogSong],
+                               excludingIds: Set<String>, limit: Int) async -> [Track] {
         var resolved: [Int: Track] = [:]
         await withTaskGroup(of: (Int, Track?).self) { group in
             for (index, song) in chosen.enumerated() {
@@ -1584,16 +1611,121 @@ final class InnertubeClient {
             tracks.append(track)
             if tracks.count >= limit { break }
         }
-        if tracks.count >= 5 { return tracks }
-        // Emergency fallback only: the catalog gave
-        // nothing usable (offline, unknown artist), so
-        // the automix keeps autoplay alive.
-        let related = (try? await relatedTracks(videoId: seed.videoId)) ?? []
-        for track in related where seenIds.insert(track.videoId).inserted {
-            tracks.append(track)
-            if tracks.count >= limit { break }
-        }
         return tracks
+    }
+
+    /// One Last.fm API call as JSON, nil on any
+    /// failure (including the API's own error body,
+    /// which is how a bad key answers).
+    private func lastfmFetch(_ items: [URLQueryItem], apiKey: String) async -> [String: Any]? {
+        var components = URLComponents(string: "https://ws.audioscrobbler.com/2.0/")
+        components?.queryItems = items + [
+            URLQueryItem(name: "api_key", value: apiKey),
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "autocorrect", value: "1")
+        ]
+        guard let url = components?.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["error"] == nil else { return nil }
+        return json
+    }
+
+    /// Last.fm's similar songs for the seed, scored by
+    /// match: track.getSimilar first, then the top
+    /// tracks of the most similar artists
+    /// (artist.getSimilar + artist.getTopTracks) when
+    /// the similar list is short, which it often is
+    /// for Japanese tracks. Empty on any failure --
+    /// a bad key, an unknown track, no network -- so
+    /// the caller falls back instead of failing.
+    private func lastfmSimilarSongs(seed: Track, apiKey: String, limit: Int) async -> [CatalogSong] {
+        func song(title: String, artist: String, score: Double) -> (CatalogSong, Double)? {
+            let title = title.trimmingCharacters(in: .whitespaces)
+            let artist = artist.trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty, !artist.isEmpty else { return nil }
+            if LyricsClient.normalizedForMatch(title) == LyricsClient.normalizedForMatch(seed.title),
+               LyricsClient.normalizedForMatch(artist) == LyricsClient.normalizedForMatch(seed.artist) {
+                return nil
+            }
+            return (CatalogSong(title: title, artist: artist, album: "",
+                                durationSeconds: 0, artworkURLString: "", rank: 0), score)
+        }
+        var scored: [(CatalogSong, Double)] = []
+        if let json = await lastfmFetch([
+            URLQueryItem(name: "method", value: "track.getsimilar"),
+            URLQueryItem(name: "artist", value: seed.artist),
+            URLQueryItem(name: "track", value: seed.title),
+            URLQueryItem(name: "limit", value: "30")
+        ], apiKey: apiKey), let similar = json["similartracks"] as? [String: Any],
+           let list = similar["track"] as? [[String: Any]] {
+            for entry in list {
+                let match = Double(entry["match"] as? String ?? "") ?? 0
+                let artist = (entry["artist"] as? [String: Any])?["name"] as? String ?? ""
+                if let item = song(title: entry["name"] as? String ?? "",
+                                   artist: artist, score: 100 + match * 100) {
+                    scored.append(item)
+                }
+            }
+        }
+        if scored.count < limit,
+           let json = await lastfmFetch([
+               URLQueryItem(name: "method", value: "artist.getsimilar"),
+               URLQueryItem(name: "artist", value: seed.artist),
+               URLQueryItem(name: "limit", value: "8")
+           ], apiKey: apiKey), let similar = json["similarartists"] as? [String: Any],
+           let list = similar["artist"] as? [[String: Any]] {
+            let artists: [(String, Double)] = list.prefix(4).compactMap { entry in
+                guard let name = entry["name"] as? String, !name.isEmpty else { return nil }
+                return (name, Double(entry["match"] as? String ?? "") ?? 0)
+            }
+            var topByArtist: [String: [(CatalogSong, Double)]] = [:]
+            await withTaskGroup(of: (String, [(CatalogSong, Double)]).self) { group in
+                for (name, match) in artists {
+                    group.addTask {
+                        var items: [(CatalogSong, Double)] = []
+                        if let json = await self.lastfmFetch([
+                            URLQueryItem(name: "method", value: "artist.gettoptracks"),
+                            URLQueryItem(name: "artist", value: name),
+                            URLQueryItem(name: "limit", value: "5")
+                        ], apiKey: apiKey), let top = json["toptracks"] as? [String: Any],
+                           let tracks = top["track"] as? [[String: Any]] {
+                            for (rank, entry) in tracks.enumerated() {
+                                let title = (entry["name"] as? String ?? "")
+                                    .trimmingCharacters(in: .whitespaces)
+                                guard !title.isEmpty else { continue }
+                                items.append((CatalogSong(
+                                    title: title, artist: name, album: "",
+                                    durationSeconds: 0, artworkURLString: "", rank: 0
+                                ), 50 + match * 50 - Double(rank)))
+                            }
+                        }
+                        return (name, items)
+                    }
+                }
+                for await (name, items) in group {
+                    topByArtist[name] = items
+                }
+            }
+            for (name, _) in artists {
+                scored.append(contentsOf: topByArtist[name] ?? [])
+            }
+        }
+        scored.sort { $0.1 > $1.1 }
+        var chosen: [CatalogSong] = []
+        var seen = Set<String>()
+        var perArtist: [String: Int] = [:]
+        for (item, _) in scored {
+            let key = LyricsClient.normalizedForMatch(item.title)
+                + "|" + LyricsClient.normalizedForMatch(item.artist)
+            guard seen.insert(key).inserted else { continue }
+            let artistKey = LyricsClient.normalizedForMatch(item.artist)
+            guard (perArtist[artistKey] ?? 0) < 4 else { continue }
+            perArtist[artistKey, default: 0] += 1
+            chosen.append(item)
+            if chosen.count >= limit { break }
+        }
+        return chosen
     }
 
     /// An artist's most popular catalog songs: resolve
