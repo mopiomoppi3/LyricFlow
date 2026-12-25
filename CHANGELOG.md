@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.102
+
+- Pulling down on the artist page stretches the artist photo now, the way Apple Music's does (the user's instruction, with a screen recording of the original artist page being pulled down). The photo's top stays pinned to the top edge and the photo scales up in proportion to the overscroll, so its foot stays with the content moving down and no tint gap opens above it; letting go settles it back with the scroll. The name and play block still move down with the page, and the scroll-up pin, blur and fade, the photo's resting size and place, and every spacing below are unchanged.
+- アーティストページで下に引っ張ると、アーティスト写真が伸びるようになった。Apple Musicの形である（ユーザーの指定。本家のアーティストページを下に引っ張る画面録画付きで「アーティストページで下に引っ張った時の挙動こんな感じで」）。写真の上端は画面の上端に固定されたままで、写真は引っ張った量に比例して拡大する。下端は下へ動く内容と一緒にいて、上に色味の隙間が開くこともない。離すとスクロールと一緒に元の形へ収まる。名前と再生ボタンの塊は今までどおりページと一緒に下へ動き、上へスクロールしたときの固定・ぼかし・フェード、写真の通常の大きさと位置、下の間隔は変えていない。
+
 ## v17.101
 
 - The blur at the foot of the artist photo can be seen now (the user's report: the blur at the artist photo's bottom edge loses to the gradient and is invisible). The tint gradient started at 70% of the photo's height at 95% opacity, so it covered the two blurred copies of the photo almost as soon as their masks let them in, and the lower stretch read as plain tint. The blurred copies now start higher -- the 12pt blur from 40% and the 30pt blur from 52% -- and the tint only closes over the last stretch from 86%, so the photo is seen to blur out before the page tint takes it, and the very bottom still lands on the full tint. The photo's size and place, the name and logo spacing, and the scroll pin, blur and fade are unchanged.

@@ -3801,15 +3801,32 @@ struct ArtistPageView: View {
         heroPhoto(width: width)
             .frame(width: width, height: heroPhotoHeight(width: width))
             .visualEffect { content, proxy in
+                // Pulling down past the top stretches
+                // the photo the way Apple Music's
+                // artist page does (the request, with
+                // a screen recording of the original):
+                // the photo's top stays pinned to the
+                // top edge and it scales up in
+                // proportion to the overscroll, so its
+                // foot stays with the content moving
+                // down and no tint gap opens above it.
+                // The name / play block is in the
+                // scroll flow and moves down as before.
+                let pull = max(0, proxy.frame(in: .scrollView).minY)
                 let scrolled = max(0, -proxy.frame(in: .scrollView).minY)
                 let pinned = max(0, scrolled - 72)
                 let progress = min(1, pinned / 260)
                 let fade = max(0, (progress - 0.35) / 0.65)
                 return content
-                    .scaleEffect(1 + progress * 0.08)
+                    .scaleEffect(
+                        pull > 0
+                            ? 1 + pull / heroPhotoHeight(width: width)
+                            : 1 + progress * 0.08,
+                        anchor: pull > 0 ? .top : .center
+                    )
                     .blur(radius: progress * 24)
                     .opacity(Double(1 - fade))
-                    .offset(y: pinned)
+                    .offset(y: pull > 0 ? -pull : pinned)
             }
             // The pinned, fading photo sits behind the
             // content scrolling over it; it must never
