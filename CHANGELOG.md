@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.9
+
+- 歌詞の文字の浮きを少し小さくした（ユーザーの指示。2026-12-25に「浮きをもう少し小さく」）。2.3ptから2.0ptにした。傾斜の形、英語の単語単位、日本語の文字単位、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+- The lyric glyph float is a little smaller (the user's instruction, 2026-12-25: make the float a little smaller). It goes from 2.3pt to 2.0pt. The slope's shape, the English word-by-word rise, the Japanese letter-by-letter rise, highlight, scroll, wrapping, left/right part sides, translation and interlude dots are unchanged.
+
 ## v17.14.8
 
 - ブルーアンビエンスでパート分けが出なくなっていたのを直した（ユーザーの指摘。2026-12-25に「パート分けなくなった？」「ブルーアンビエンス」）。パート情報の候補はアーティストと曲長（約3秒以内）で絞っていたが、再生中の曲がMV版だと長さがアルバム版と大きく違い（ブルーアンビエンスはPVが4分49秒、アルバム版が4分11秒）、正しい曲が長さで落ちて、同じくらいの長さの別の曲で照合の試行を使い切っていた。日本語タイトルだけではlrc.redのカタログ（ローマ字表記「Blue Ambience」）で見つからないことも確認した。今は曲名の「feat.」の相手（asmi）を先にアーティスト名と合わせて検索し、候補の曲名やアーティストにその名前があれば曲長が違っても候補に入れる。最終的には今までどおり歌詞の開始時刻と本文で照合できた場合だけ付けるので、別の曲のパートが付くことはない。歌詞の本文・タイミングの取得順、浮き、スクロール、改行、翻訳、間奏ドットは変えていない。

@@ -3405,7 +3405,7 @@ private struct ActiveSweepLine: View {
     /// One wrapped row of the active line: dim base glyphs
     /// with the bright sung glyphs revealed by a moving
     /// gradient mask (feather ~6.5pt, constant), the sung
-    /// stretch rising 2.3pt behind the front and staying
+    /// stretch rising 2.0pt behind the front and staying
     /// raised for the rest of the line (the user's
     /// instruction, 2026-12-25: don't let them return).
     ///
@@ -3440,7 +3440,7 @@ private struct ActiveSweepLine: View {
     /// the front is a quarter character into it, then
     /// climbs along a smoothstep spread over the next
     /// four characters of front travel: neighbours always
-    /// differ by a fraction of the 2.3pt, several glyphs
+    /// differ by a fraction of the 2.0pt, several glyphs
     /// are always mid-climb together, and the sung stretch
     /// reads as one connected raised run with a gentle
     /// slope at the front, at any singing speed. The
@@ -3532,7 +3532,7 @@ private struct ActiveSweepLine: View {
                 // line became visible: fully raised,
                 // not partway up the slope.
                 if Double(index) < liftedThrough {
-                    return CGFloat(-2.3)
+                    return CGFloat(-2.0)
                 }
                 // Near the line's end the four-character
                 // runway no longer exists: the front stops
@@ -3542,13 +3542,13 @@ private struct ActiveSweepLine: View {
                 // report, 2026-12-25). The slope therefore
                 // compresses over the last few glyphs to
                 // exactly the travel remaining, so every
-                // glyph reaches the full 2.3pt as the
+                // glyph reaches the full 2.0pt as the
                 // front completes the line, while the
                 // start of each climb still waits for the
                 // front to enter the glyph.
                 let travel = min(4.0, max(total - Double(index) - 0.25, 0.25))
                 let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
-                return CGFloat(-2.3 * u * u * (3 - 2 * u))
+                return CGFloat(-2.0 * u * u * (3 - 2 * u))
             } ?? 0
             context.draw(
                 Image(decorative: image, scale: UIScreen.main.scale),
@@ -3565,7 +3565,7 @@ private struct ActiveSweepLine: View {
     /// sits under a raised bright glyph. The lift is the
     /// continuous slope described on sweepRow: zero until
     /// the front is a quarter character into the glyph,
-    /// full 2.3pt four characters of front travel later,
+    /// full 2.0pt four characters of front travel later,
     /// raised for the rest of the line; whitespace never
     /// lifts. Lines without syllable timing pass
     /// sung = -10, so nothing lifts, exactly as before.
