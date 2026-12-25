@@ -441,15 +441,25 @@ final class InnertubeClient {
         // carries album art.
         let type = await musicVideoType(videoId: track.videoId)
         let looksLikeVideo = track.thumbnailURLString.contains("ytimg.com")
-        if type == "MUSIC_VIDEO_TYPE_ATV" || (type == nil && !looksLikeVideo) {
+        if type == "MUSIC_VIDEO_TYPE_ATV" {
             return await unavailableFallback(for: track)
         }
-        if let substitute = await albumAudioVersion(of: track) {
+        // A failed type lookup used to pass on the
+        // thumbnail alone, but an MV track reached
+        // from search or an album row often carries
+        // album art, so those kept playing the MV
+        // whenever the player metadata lookup failed
+        // (the report). Look for the album audio
+        // anyway then; only a confirmed album version
+        // is taken, so a track that really is album
+        // audio is not swapped for a lookalike.
+        if let substitute = await albumAudioVersion(
+            of: track, requireConfirmed: type == nil && !looksLikeVideo) {
             UserDefaults.standard.set(substitute, forKey: key)
             AppLog.log("MV音源のためアルバム音源に差し替え: \(track.videoId) -> \(substitute) (type=\(type ?? "不明"))")
             return substitute
         }
-        AppLog.log("アルバム音源が見つからずMV音源のまま再生: \(track.videoId) (type=\(type ?? "不明"))")
+        AppLog.log("アルバム音源が見つからず\(type == nil ? "そのまま" : "MV音源のまま")再生: \(track.videoId) (type=\(type ?? "不明"))")
         return await unavailableFallback(for: track)
     }
 
@@ -485,14 +495,33 @@ final class InnertubeClient {
     /// three exact matches were type-checked, so a
     /// few MVs or karaoke uploads ahead of the album
     /// version exhausted the budget.
-    private func albumAudioVersion(of track: Track) async -> String? {
+    private func albumAudioVersion(of track: Track, requireConfirmed: Bool = false) async -> String? {
         let artistName = track.displayArtist.isEmpty ? track.artist : track.displayArtist
         let cleanTitle = Self.titleWithoutVideoSuffix(track.title)
-        let title = LyricsClient.normalizedForMatch(cleanTitle)
-        let artist = LyricsClient.normalizedForMatch(artistName)
+        let title = Self.baseTitleForMatch(cleanTitle, artistName: artistName)
+        // Every name the stored artist might be: the
+        // display name, and each byline segment, since
+        // some feeds store the whole byline (or the
+        // album name) in the artist slot and the one
+        // name checked before rejected every real
+        // counterpart.
+        var artistNames = [artistName]
+        artistNames += track.artist.components(separatedBy: " \u{2022} ")
+        let artists = Array(Set(artistNames
+            .map { LyricsClient.normalizedForMatch($0) }
+            .filter { $0.count >= 2 }))
+        let album = LyricsClient.normalizedForMatch(
+            Self.releaseBaseTitle(track.displayAlbum))
         guard title.count >= 2 else { return nil }
+        func artistMatches(_ candidate: String) -> Bool {
+            let candidateNorm = LyricsClient.normalizedForMatch(candidate)
+            guard candidateNorm.count >= 2 else { return artists.isEmpty }
+            return artists.contains {
+                candidateNorm.contains($0) || $0.contains(candidateNorm)
+            }
+        }
         var queries = ["\(cleanTitle) \(artistName)"]
-        if artist.count < 2 { queries = [cleanTitle] }
+        if artists.isEmpty { queries = [cleanTitle] }
         else { queries.append(cleanTitle) }
         var seen = Set<String>()
         var albumArtFallback: String?
@@ -501,38 +530,187 @@ final class InnertubeClient {
             guard let candidates = try? await searchSongs(query: query) else { continue }
             // Album-art rows first: they are the album
             // versions, while video-still rows are MVs.
+            // This comparator used to run backwards --
+            // video rows first -- so a run of MV and
+            // karaoke uploads ahead of the album version
+            // exhausted the type-check budget before the
+            // album row was ever reached, and the track
+            // stayed on the MV (the report).
             let ordered = candidates.sorted {
-                $0.thumbnailURLString.contains("ytimg.com") && !$1.thumbnailURLString.contains("ytimg.com")
+                !$0.thumbnailURLString.contains("ytimg.com")
+                    && $1.thumbnailURLString.contains("ytimg.com")
             }
             for candidate in ordered {
                 guard candidate.videoId != track.videoId, !seen.contains(candidate.videoId) else { continue }
                 seen.insert(candidate.videoId)
-                let candidateTitle = LyricsClient.normalizedForMatch(
-                    Self.titleWithoutVideoSuffix(candidate.title))
+                let candidateTitle = Self.baseTitleForMatch(
+                    Self.titleWithoutVideoSuffix(candidate.title),
+                    artistName: candidate.displayArtist)
                 guard candidateTitle == title else { continue }
                 let candidateName = candidate.displayArtist.isEmpty ? candidate.artist : candidate.displayArtist
-                let candidateArtist = LyricsClient.normalizedForMatch(candidateName)
-                if artist.count >= 2, candidateArtist.count >= 2,
-                   !candidateArtist.contains(artist), !artist.contains(candidateArtist) {
-                    continue
-                }
+                // The artist must agree, unless the
+                // candidate sits on the very album this
+                // track names -- then the album is the
+                // agreement, for tracks whose stored
+                // artist is a fragment that matches
+                // nothing.
+                let candidateAlbum = LyricsClient.normalizedForMatch(
+                    Self.releaseBaseTitle(candidate.displayAlbum))
+                guard artistMatches(candidateName)
+                    || (!album.isEmpty && candidateAlbum == album)
+                else { continue }
                 if albumArtFallback == nil,
                    !candidate.thumbnailURLString.contains("ytimg.com") {
                     albumArtFallback = candidate.videoId
                 }
                 checked += 1
-                if checked > 8 { break }
+                if checked > 20 { break }
                 if await musicVideoType(videoId: candidate.videoId) == "MUSIC_VIDEO_TYPE_ATV" {
                     return candidate.videoId
                 }
             }
-            if checked > 8 || albumArtFallback != nil { break }
+            if checked > 20 { break }
+        }
+        // The song search does not index every album
+        // track as a song, so a counterpart can exist
+        // and still never appear above (Brand New's
+        // album audio was missed this way). The album
+        // page itself always lists its tracks, and
+        // those rows are the album audio by
+        // construction, so pull the matching track
+        // out of the page before giving up.
+        if let pageVersion = await albumPageAudioVersion(
+            of: track, cleanTitle: cleanTitle, title: title,
+            artistName: artistName, artistMatches: artistMatches) {
+            return pageVersion
         }
         // No confirmed ATV, but an exact title/artist
         // match carrying album art is the album
         // version in practice; its type lookup is the
-        // part that can fail. Take it over the MV.
-        return albumArtFallback
+        // part that can fail. Take it over the MV --
+        // unless the original might already be album
+        // audio (its type lookup failed and its
+        // thumbnail is album art), where only a
+        // confirmed version may replace it.
+        return requireConfirmed ? nil : albumArtFallback
+    }
+
+    /// The album-audio version pulled from the
+    /// track's own album (or single) page: search
+    /// the release by the stored album name, then
+    /// by the song title, fetch the page, and take
+    /// the row with the same base title. Page rows
+    /// are album audio even when the song search
+    /// never surfaces them.
+    private func albumPageAudioVersion(
+        of track: Track, cleanTitle: String, title: String,
+        artistName: String,
+        artistMatches: (String) -> Bool
+    ) async -> String? {
+        var names: [String] = []
+        let storedAlbum = Self.releaseBaseTitle(track.displayAlbum)
+        if !storedAlbum.isEmpty { names.append(storedAlbum) }
+        if !names.contains(cleanTitle) { names.append(cleanTitle) }
+        let originalNorm = LyricsClient.normalizedForMatch(track.title)
+        var seenPages = Set<String>()
+        for name in names {
+            let query = artistName.isEmpty ? name : "\(name) \(artistName)"
+            guard let candidates = try? await searchAlbums(query: query)
+            else { continue }
+            let nameNorm = LyricsClient.normalizedForMatch(
+                Self.releaseBaseTitle(name))
+            for candidate in candidates.prefix(6) {
+                guard LyricsClient.normalizedForMatch(
+                        Self.releaseBaseTitle(candidate.title)) == nameNorm,
+                      seenPages.insert(candidate.browseId).inserted
+                else { continue }
+                let bylineArtist = Self.parseAlbumByline(candidate.subtitle).artist
+                guard bylineArtist.isEmpty || artistMatches(bylineArtist)
+                else { continue }
+                guard let page = try? await fetchAlbumPage(candidate),
+                      page.artist.isEmpty || artistMatches(page.artist)
+                else { continue }
+                let matches = page.tracks.filter { row in
+                    guard row.videoId != track.videoId,
+                          Self.baseTitleForMatch(
+                            Self.titleWithoutVideoSuffix(row.title),
+                            artistName: row.displayArtist) == title
+                    else { return false }
+                    // A same-titled instrumental, karaoke
+                    // or live take on the same page is a
+                    // different recording; skip it unless
+                    // the track itself is that version.
+                    let rowNorm = LyricsClient.normalizedForMatch(row.title)
+                    for word in ["instrumental", "karaoke", "live"] {
+                        if rowNorm.contains(word), !originalNorm.contains(word) {
+                            return false
+                        }
+                    }
+                    return true
+                }
+                // Prefer a playable row, then the length
+                // closest to the track's own.
+                let best = matches.sorted {
+                    if $0.unavailable != $1.unavailable {
+                        return !$0.unavailable
+                    }
+                    let a = track.durationSeconds > 0 && $0.durationSeconds > 0
+                        ? abs($0.durationSeconds - track.durationSeconds) : Int.max
+                    let b = track.durationSeconds > 0 && $1.durationSeconds > 0
+                        ? abs($1.durationSeconds - track.durationSeconds) : Int.max
+                    return a < b
+                }.first
+                if let best { return best.videoId }
+            }
+        }
+        return nil
+    }
+
+    /// A title reduced to the song itself for
+    /// matching the MV against its album version:
+    /// featuring tails and an artist name riding on
+    /// either end ("Artist - Title" uploads, album
+    /// rows carrying "(feat. X)" the MV title lacks)
+    /// are not part of the song's name, and keeping
+    /// them made exact-title matching miss real
+    /// counterparts.
+    private static func baseTitleForMatch(_ raw: String, artistName: String) -> String {
+        var title = raw.trimmingCharacters(in: .whitespaces)
+        let artist = artistName.trimmingCharacters(in: .whitespaces)
+        if !artist.isEmpty {
+            for separator in [" - ", " – ", " — ", " / "] {
+                if title.lowercased().hasPrefix((artist + separator).lowercased()) {
+                    title = String(title.dropFirst(artist.count + separator.count))
+                } else if title.lowercased().hasSuffix((separator + artist).lowercased()) {
+                    title = String(title.dropLast(artist.count + separator.count))
+                }
+            }
+        }
+        for _ in 0..<2 {
+            var stripped = false
+            for open in ["(", "（", "[", "【"] {
+                guard let range = title.range(of: open, options: .backwards)
+                else { continue }
+                let tail = title[range.lowerBound...].lowercased()
+                if tail.contains("feat") || tail.contains("ft.")
+                    || tail.contains("with ") {
+                    title = String(title[..<range.lowerBound])
+                        .trimmingCharacters(in: .whitespaces)
+                    stripped = true
+                    break
+                }
+            }
+            if !stripped { break }
+        }
+        // A trailing "feat. X" without brackets.
+        if let range = title.range(
+            of: " feat", options: [.caseInsensitive, .backwards]) {
+            title = String(title[..<range.lowerBound])
+                .trimmingCharacters(in: .whitespaces)
+        }
+        let normalized = LyricsClient.normalizedForMatch(title)
+        return normalized.isEmpty
+            ? LyricsClient.normalizedForMatch(raw) : normalized
     }
 
     /// A track title with video-announcing suffixes
