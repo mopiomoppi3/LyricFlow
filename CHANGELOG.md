@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.6
+
+- アルバムページの曲行で、再生中の曲の番号の場所に出していた波形を消した。再生中の曲も他の行と同じく番号のままで、曲名が太字になる表示は今までどおり。曲リストの他の表示、星、三点リーダー、ヘッダーは変えていない。
+- The waveform that replaced the track number on the playing track's row on the album page is gone. The playing track keeps its number like every other row, and its title stays semibold as before. The rest of the track list, the star, the ellipsis and the header are unchanged.
+
 ## v17.16.5
 
 - 背景が白・明るめ・薄めで分かりにくい時以外は、タブバーの選択されていないタブのアイコンと、戻る・共有・三点リーダー等の上部ボタンを白にした。アルバムページは既存の明るいページ判定（ジャケット平均の明るさ）で切り替え、明るいページでは今までどおり黒いグリフになる。アーティストページはヒーロー写真の平均色で判定し、白背景の写真では黒、それ以外は白になる。システムの戻るシェブロンとタブバーの未選択アイコンにはツールバーのカラースキームで同じ切り替えを伝え、旧来の浮動タブバーも暗い背景では未選択アイコンが白になる。選択中タブの色、タブの配置、ボタンの形・大きさは変えていない。

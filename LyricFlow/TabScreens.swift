@@ -5836,22 +5836,14 @@ struct AlbumPageView: View {
                             // The frame width is
                             // unchanged, so titles stay
                             // where they were.
-                            // The playing track shows
-                            // the waveform where its
-                            // number sat, like the
-                            // reference; every other
-                            // row keeps its number.
-                            if player.currentTrack?.videoId == track.videoId {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(primaryText)
-                                    .frame(width: 16, alignment: .leading)
-                            } else {
-                                Text("\(index + 1)")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(secondaryText)
-                                    .frame(width: 16, alignment: .leading)
-                            }
+                            // The playing track keeps
+                            // its number like every
+                            // other row; its title is
+                            // semibold instead.
+                            Text("\(index + 1)")
+                                .font(.system(size: 14))
+                                .foregroundStyle(secondaryText)
+                                .frame(width: 16, alignment: .leading)
                             Text(track.title)
                                 .font(.system(size: 16,
                                               weight: player.currentTrack?.videoId == track.videoId
