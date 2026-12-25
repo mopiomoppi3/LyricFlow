@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.4
+
+- The floating movement of the lyric glyphs is smooth now (the user's report, 2026-12-25: the floating movement is jerky). The lift amount is sampled at display rate from the same sung count the highlight follows, but each frame was also rebuilding every glyph's placement -- segmenting the row text for Latin runs and scanning the background-vocal ranges, twice over for the dim and bright layers -- and re-laying out dozens of one-character Text views, so frames dropped irregularly and the float jumped to catch up after each drop. Placement is now settled once per line outside the frame loop, the glyph Texts are equatable so SwiftUI skips re-laying them out while only their offsets move, and each offset change is interpolated over a thirtieth of a second so the presentation glides between samples and across a dropped frame. The 2.3pt amount, the connected slope tied to the highlight, staying raised for the rest of the line, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
+- 歌詞の文字が浮く動きが滑らかになった（ユーザーの指摘。2026-12-25に「浮く動作がカクカクしてる」）。浮く量はハイライトと同じ歌唱済み文字数から表示の速さで取られていたが、毎フレーム、文字の配置も作り直されていた。行の文字をラテン文字の並びに分け、背景ボーカルの範囲を走査する処理が、淡い層と明るい層の2回分走り、何十もの1文字Textも毎回レイアウトし直されていたため、フレームが不規則に落ち、浮きがそのたびに追いつくように跳んでいた。今は配置を行ごとに1回だけ、フレームの外で決め、文字のTextは変わらないものとして扱われて再レイアウトを飛ばし、動くのは位置だけになった。位置の変化も30分の1秒かけて補間されるため、表示はサンプルの間も、フレームが落ちたところも滑らかにつながる。2.3ptの量、ハイライトに結び付いた一続きの傾斜、行の残りの間上がったままなこと、既に通った文字が上がりきった状態で座ること、スイープ、改行、スクロール位置、左右の振り分け、翻訳、間奏ドットは変えていない。
+
 ## v17.11.3
 
 - The lyric glyphs float up by 2.3pt now (the user's instruction, 2026-12-25: asked how many points they float -- 1.4pt -- then make it 2.3). Only the amount changes, from 1.4pt to 2.3pt; the connected slope tied to the highlight, staying raised for the rest of the line, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.

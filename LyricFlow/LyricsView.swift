@@ -2873,6 +2873,20 @@ private struct ActiveSweepLine: View {
         // (see sweepRow).
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
         let anchors = sweepAnchors()
+        // Placed glyphs (Latin/background membership, top
+        // padding) are also settled once here. They used
+        // to be rebuilt inside the frame loop, twice per
+        // frame (dim and bright layers), segmenting the
+        // row text and scanning the background ranges
+        // every time; with dozens of one-character Text
+        // views to diff on top of that, frames dropped
+        // irregularly and the 2.3pt float showed every
+        // drop as a stutter (the user's report,
+        // 2026-12-25: the floating movement is jerky).
+        let rowBgRanges = rowBackgroundRanges(line: line, rows: rowLayouts.map(\.text))
+        let placedRows = rowLayouts.enumerated().map {
+            placedGlyphs(row: $0.element, backgroundRanges: rowBgRanges[$0.offset])
+        }
         // The display-rate timeline only runs while the scene
         // is active: backgrounded or inactive, the
         // sweep freezes on a single static frame
@@ -2881,10 +2895,10 @@ private struct ActiveSweepLine: View {
         return Group {
             if scenePhase == .active {
                 TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { _ in
-                    sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+                    sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors)
                 }
             } else {
-                sweepContent(rowLayouts: rowLayouts, anchors: anchors)
+                sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors)
             }
         }
         .onAppear {
@@ -3173,7 +3187,7 @@ private struct ActiveSweepLine: View {
         return (Double(sweepCharCount(line.text)), 1)
     }
 
-    private func sweepContent(rowLayouts: [RowLayout], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
+    private func sweepContent(rowLayouts: [RowLayout], placedRows: [[PlacedGlyph]], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
         // The v0.75 Canvas rewrite (per-glyph immediate-mode
         // drawing) is REVERTED: on device the highlight no
         // longer advanced across the line (the
@@ -3187,16 +3201,15 @@ private struct ActiveSweepLine: View {
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
         let progress = sweepProgress(anchors: anchors)
-        let rowBgRanges = rowBackgroundRanges(line: line, rows: rowLayouts.map(\.text))
         return VStack(alignment: alignment, spacing: 0) {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
                 sweepRow(rowLayouts[rowIndex],
+                         placed: placedRows[rowIndex],
                          localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung),
                          // No syllable timing: the whole line
                          // is simply lit, with no travelling
                          // front for a lift wave to ride.
-                         sung: anchors.total > 0 ? progress.sung : -10,
-                         backgroundRanges: rowBgRanges[rowIndex])
+                         sung: anchors.total > 0 ? progress.sung : -10)
             }
         }
     }
@@ -3270,9 +3283,9 @@ private struct ActiveSweepLine: View {
     /// slope at the front, at any singing speed. The
     /// amount follows the same sung count the mask does,
     /// so lift and highlight can never drift apart.
-    private func sweepRow(_ row: RowLayout, localFraction: Double,
-                          sung: Double = 0,
-                          backgroundRanges: [Range<Int>] = []) -> some View {
+    private func sweepRow(_ row: RowLayout, placed: [PlacedGlyph],
+                          localFraction: Double,
+                          sung: Double = 0) -> some View {
         // The feather is a constant ~6.5pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
@@ -3291,11 +3304,11 @@ private struct ActiveSweepLine: View {
         )
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
         return ZStack(alignment: .topLeading) {
-            glyphLayer(row, sung: sung, liftedThrough: liftedThrough, backgroundRanges: backgroundRanges,
+            glyphLayer(row, placed: placed, sung: sung, liftedThrough: liftedThrough,
                        rowHeight: rowHeight)
                 .foregroundStyle(Color.white.opacity(0.45))
             if localFraction > 0.001 {
-                glyphLayer(row, sung: sung, liftedThrough: liftedThrough, backgroundRanges: backgroundRanges,
+                glyphLayer(row, placed: placed, sung: sung, liftedThrough: liftedThrough,
                            rowHeight: rowHeight)
                     .foregroundStyle(Color.white)
                     .mask(sweepMask)
@@ -3315,15 +3328,26 @@ private struct ActiveSweepLine: View {
     /// raised for the rest of the line; whitespace never
     /// lifts. Lines without syllable timing pass
     /// sung = -10, so nothing lifts, exactly as before.
-    private func glyphLayer(_ row: RowLayout, sung: Double,
-                            liftedThrough: Double,
-                            backgroundRanges: [Range<Int>],
-                            rowHeight: CGFloat) -> some View {
-        let base = AppSettings.fontWeight(for: fontWeightName)
-        let latin = AppSettings.fontWeight(for: oneStepUpWeight(fontWeightName))
-        // Character offset -> Latin-run membership, the
-        // same weighting weightedLyricText applies, so a
-        // glyph here matches the plain rows exactly.
+
+    /// One glyph settled for drawing: its character and
+    /// measured x, whether it takes the Latin weight,
+    /// whether it is a background vocal, and the top
+    /// padding that puts a smaller background glyph's
+    /// baseline on the row's baseline.
+    private struct PlacedGlyph {
+        var glyph: RowGlyph
+        var isLatin: Bool
+        var isBackground: Bool
+        var topPadding: CGFloat
+    }
+
+    /// Settle a row's glyphs once per line (called from
+    /// body, outside the frame loop): Latin-run
+    /// membership, the same weighting weightedLyricText
+    /// applies, so a glyph here matches the plain rows
+    /// exactly, and background-vocal membership.
+    private func placedGlyphs(row: RowLayout,
+                              backgroundRanges: [Range<Int>]) -> [PlacedGlyph] {
         var latinByOffset: [Bool] = []
         for seg in latinSegments(of: row.text) {
             latinByOffset += Array(repeating: seg.isLatin, count: seg.text.count)
@@ -3331,13 +3355,20 @@ private struct ActiveSweepLine: View {
         let mainAscender = UIFont.systemFont(ofSize: CGFloat(fontSize)).ascender
         let bgAscender = UIFont.systemFont(ofSize: CGFloat(fontSize) * 0.78).ascender
         var charOffset = 0
-        let placed: [(glyph: RowGlyph, isLatin: Bool, isBackground: Bool)] =
-            row.glyphs.map { glyph in
-                defer { charOffset += max(glyph.char.count, 1) }
-                return (glyph,
-                        charOffset < latinByOffset.count ? latinByOffset[charOffset] : false,
-                        backgroundRanges.contains { $0.contains(charOffset) })
-            }
+        return row.glyphs.map { glyph in
+            defer { charOffset += max(glyph.char.count, 1) }
+            let isBackground = backgroundRanges.contains { $0.contains(charOffset) }
+            return PlacedGlyph(
+                glyph: glyph,
+                isLatin: charOffset < latinByOffset.count ? latinByOffset[charOffset] : false,
+                isBackground: isBackground,
+                topPadding: isBackground ? mainAscender - bgAscender : 0)
+        }
+    }
+
+    private func glyphLayer(_ row: RowLayout, placed: [PlacedGlyph], sung: Double,
+                            liftedThrough: Double,
+                            rowHeight: CGFloat) -> some View {
         return ZStack(alignment: .topLeading) {
             ForEach(placed.indices, id: \.self) { i in
                 let item = placed[i]
@@ -3357,23 +3388,62 @@ private struct ActiveSweepLine: View {
                     let u = min(max((sung - Double(index) - 0.25) / 4.0, 0), 1)
                     return CGFloat(-2.3 * u * u * (3 - 2 * u))
                 } ?? 0
-                Text(item.glyph.char)
-                    .font(.system(
-                        size: item.isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize),
-                        weight: item.isBackground ? .regular
-                            : (item.isLatin ? latin : base)))
-                    .lineLimit(1)
-                    .fixedSize()
-                    // Background-vocal glyphs are smaller;
-                    // pad their top by the ascender
-                    // difference so their baseline sits on
-                    // the row's baseline, as it did inline.
-                    .padding(.top, item.isBackground ? mainAscender - bgAscender : 0)
+                // The glyph Text itself never changes, so
+                // it is equatable and SwiftUI skips
+                // re-laying it out frame after frame; only
+                // the offset moves. The offset change is
+                // interpolated over a thirtieth of a
+                // second instead of landing in one frame:
+                // the sampled lift values arrive at
+                // display rate, but a dropped frame used
+                // to show as the float jumping to catch
+                // up (the user's report, 2026-12-25: the
+                // floating movement is jerky). With the
+                // interpolation the presentation glides
+                // between samples and across a dropped
+                // frame, lagging the sampled slope by a
+                // fraction of a point at most, so the
+                // float still reads as tied to the
+                // highlight and never ahead of it.
+                SweepGlyphText(char: item.glyph.char,
+                               fontSize: fontSize,
+                               fontWeightName: fontWeightName,
+                               isLatin: item.isLatin,
+                               isBackground: item.isBackground,
+                               topPadding: item.topPadding)
+                    .equatable()
                     .offset(x: item.glyph.x, y: lift)
+                    .animation(.linear(duration: 1.0 / 30.0), value: lift)
             }
         }
         .frame(width: max(row.width, 1), height: rowHeight,
                alignment: .topLeading)
+    }
+}
+
+/// One lyric glyph as a Text that never changes while
+/// its line is active. Equatable, so the sweep's frame
+/// loop skips re-laying out every glyph on every frame;
+/// only the offset applied by the caller moves.
+private struct SweepGlyphText: View, Equatable {
+    var char: String
+    var fontSize: Double
+    var fontWeightName: String
+    var isLatin: Bool
+    var isBackground: Bool
+    var topPadding: CGFloat
+
+    var body: some View {
+        Text(char)
+            .font(.system(
+                size: isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize),
+                weight: isBackground ? .regular
+                    : AppSettings.fontWeight(for: isLatin
+                        ? oneStepUpWeight(fontWeightName)
+                        : fontWeightName)))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.top, topPadding)
     }
 }
 
