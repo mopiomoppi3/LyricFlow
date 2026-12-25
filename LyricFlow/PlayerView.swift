@@ -1533,6 +1533,20 @@ struct PlayerView: View {
         return true
     }
 
+    /// The glyphs for the list mark's playback-mode
+    /// badge: shuffle while shuffling, repeat (or
+    /// repeat.1 for one song) while repeating, both
+    /// when both are on, and nothing in plain
+    /// sequential playback.
+    private var playbackModeBadgeSymbols: [String] {
+        var symbols: [String] = []
+        if player.shuffleEnabled { symbols.append("shuffle") }
+        if player.repeatMode != .off {
+            symbols.append(player.repeatMode == .one ? "repeat.1" : "repeat")
+        }
+        return symbols
+    }
+
     private var bottomRow: some View {
         HStack {
             Button {
@@ -1723,6 +1737,38 @@ struct PlayerView: View {
                     }
                 }
                 .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    // The playback-mode badge on the list
+                    // mark's top-right corner (the user's
+                    // request, with Apple Music's crop: show
+                    // the playback mode at the list mark's
+                    // top right, like the image). A pale
+                    // disc overlapping the corner carries
+                    // the shuffle and/or repeat glyph while
+                    // those modes are on, and follows them
+                    // as they change; with both on, the
+                    // disc stretches into a pill holding
+                    // both. Autoplay is not badged: it is
+                    // on by default, so its badge would sit
+                    // there permanently. An overlay, so the
+                    // frozen row layout never moves.
+                    if !playbackModeBadgeSymbols.isEmpty {
+                        HStack(spacing: 2) {
+                            ForEach(playbackModeBadgeSymbols, id: \.self) { symbol in
+                                Image(systemName: symbol)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(Color.white)
+                            }
+                        }
+                        .padding(.horizontal, playbackModeBadgeSymbols.count > 1 ? 6 : 0)
+                        .frame(minWidth: 23, minHeight: 23)
+                        .background(Color.white.opacity(0.35), in: Capsule())
+                        .offset(x: 6, y: -6)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.2), value: playbackModeBadgeSymbols)
             }
         }
         .background {

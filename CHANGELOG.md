@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.105
+
+- The list mark now carries the playback mode at its top-right corner, the way Apple Music's does (the user's request, with Apple Music's crop of the list mark and its badge: show the playback mode at the list mark's top right, like the image). A pale disc overlapping the corner holds the shuffle glyph while shuffling and the repeat glyph (repeat.1 for one song) while repeating, following the modes as they change from the history panel's pills; with shuffle and repeat both on, the disc stretches into a pill holding both glyphs. In plain sequential playback there is no badge. Autoplay is not badged, being on by default, so its badge would otherwise sit there permanently. The badge is an overlay, so the bottom row's layout, the list mark's form and its active disc are unchanged.
+- リストマークの右上に、Apple Musicと同じく再生モードが出るようになった（ユーザーの指定。リストマークとそのバッジのApple Musicの切り抜き付きで「リストマークの右上に再生モードでるようにして」「画像みたいな感じで」）。角に重なる淡い丸の中に、シャッフル中はシャッフルのマーク、リピート中はリピートのマーク（1曲リピートではrepeat.1）が入り、履歴パネルのピルでモードが変われば表示もそれに追随する。シャッフルとリピートが両方オンのときは、丸が伸びて両方のマークが入るピルになる。通常の順番再生ではバッジは出ない。自動再生はデフォルトでオンのため、バッジを付けると常時出たままになるので付けていない。バッジは重ね表示なので、下の行の配置、リストマークの形とオンのときの丸は変えていない。
+
 ## v17.104
 
 - The album page now continues under the footer the way Apple Music's does (the request, 2026-12-25, with a screenshot): a "<artist>のその他の作品" shelf, an "おすすめコンテンツ" shelf and a "他のおすすめ" shelf, each a horizontal row of square artwork cards with the title and a small line underneath (the year for a release, "- Single" riding on a single's title). Every shelf is real fetched data: the other works are the artist's own albums and singles from their artist page with the current album left out, newest first; the recommended content is the official playlists a featured-playlist search for the artist returns; the other recommendations are the current new releases. Tapping a card opens that album or playlist page, and the other-works heading opens the artist page. A shelf whose fetch fails or comes back empty is not shown at all rather than filled with substitutes. The header, track list and footer are unchanged.
