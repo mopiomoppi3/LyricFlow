@@ -2482,6 +2482,14 @@ struct MarqueeText: View {
     /// the text is clipped and scrolled within exactly
     /// this width.
     var width: CGFloat
+    /// A shared cycle length (rest plus scroll) for
+    /// lines that must start scrolling together, as
+    /// the mini player's title and artist do: the
+    /// shorter line rests at the start after its own
+    /// loop until the shared cycle ends, so every
+    /// loop of both lines begins at the same moment.
+    /// Nil keeps the line's own cycle.
+    var cycleDuration: Double? = nil
     @State private var offsetX: CGFloat = 0
     @State private var isScrolling = false
     @State private var loopTask: Task<Void, Never>?
@@ -2522,6 +2530,7 @@ struct MarqueeText: View {
         .onDisappear { loopTask?.cancel() }
         .onChange(of: text) { _, _ in runLoop() }
         .onChange(of: width) { _, _ in runLoop() }
+        .onChange(of: cycleDuration) { _, _ in runLoop() }
     }
 
     /// The edge fade: a fixed 30pt zone at both edges
@@ -2577,6 +2586,12 @@ struct MarqueeText: View {
         // 2026-12-11).
         let distance = textWidth + loopGap
         let scrollDuration = Double(distance) / 30.0
+        // With a shared cycle, the time left over
+        // after this line's own rest and scroll is
+        // spent resting at the start, so the next
+        // loop begins together with the line it is
+        // paired with.
+        let cycleWait = max(0, (cycleDuration ?? 0) - 1.6 - scrollDuration)
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -2599,6 +2614,10 @@ struct MarqueeText: View {
                 withTransaction(transaction) {
                     offsetX = 0
                     isScrolling = false
+                }
+                if cycleWait > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(cycleWait * 1_000_000_000))
+                    if Task.isCancelled { break }
                 }
             }
         }

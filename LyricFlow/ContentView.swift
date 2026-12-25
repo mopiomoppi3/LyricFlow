@@ -654,6 +654,31 @@ struct MiniPlayerAccessory: View {
     /// the title (one line) and play/pause fit.
     private var isInline: Bool { placement == .inline }
 
+    /// The shared marquee cycle for the title and
+    /// artist lines: the 1.6s rest plus the longer
+    /// line's scroll, so both lines start scrolling
+    /// at the same moment on every loop instead of
+    /// drifting apart on their own cycles (the
+    /// request, 2026-12-25: align the title and
+    /// artist scroll start timing). A line that
+    /// fits does not scroll and does not hold the
+    /// other line back.
+    private func marqueeCycleDuration(track: Track, width: CGFloat) -> Double? {
+        var lines: [(String, UIFont)] = [
+            (track.title, .systemFont(ofSize: 12.5, weight: .semibold))
+        ]
+        if !track.artist.isEmpty {
+            lines.append((track.displayArtist, .systemFont(ofSize: 10)))
+        }
+        let durations = lines.compactMap { text, font -> Double? in
+            let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+            guard textWidth - width > 4 else { return nil }
+            return Double(textWidth + 40) / 30.0
+        }
+        guard let longest = durations.max() else { return nil }
+        return 1.6 + longest
+    }
+
     var body: some View {
         content
             .onAppear { onInlineChange(isInline) }
@@ -714,45 +739,59 @@ struct MiniPlayerAccessory: View {
                 .frame(width: 30.5, height: 30.5)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
 
-                VStack(alignment: .leading, spacing: 0) {
-                    // The title scrolls when it is long
-                    // instead of truncating with an
-                    // ellipsis (the report,
-                    //); the artist stays
-                    // visible in the compact placement
-                    // too.
-                    GeometryReader { geo in
+                // One GeometryReader for both lines,
+                // so the title and artist share one
+                // viewport width and one marquee
+                // cycle and start scrolling together.
+                // The title scrolls when it is long
+                // instead of truncating with an
+                // ellipsis; the artist scrolls the
+                // same way when it does not fit, and
+                // stands still when it fits.
+                GeometryReader { geo in
+                    // In the inline placement the
+                    // viewport also uses the empty
+                    // space before the play glyph
+                    // (the row spacing and the button
+                    // frame's empty half): without it
+                    // "Mrs. GREEN APPLE" was treated
+                    // as overflowing even though the
+                    // remaining "PLE" had room to sit
+                    // in that space (the report,
+                    // 2026-12-25). The extended
+                    // viewport still ends clear of
+                    // the glyph itself.
+                    let viewportWidth = geo.size.width + (isInline ? 12 : 0)
+                    let cycle = marqueeCycleDuration(track: track, width: viewportWidth)
+                    VStack(alignment: .leading, spacing: 0) {
                         MarqueeText(
                             text: track.title,
                             uiFont: .systemFont(ofSize: 12.5, weight: .semibold),
                             color: .primary,
                             height: 15,
-                            width: geo.size.width
+                            width: viewportWidth,
+                            cycleDuration: cycle
                         )
-                    }
-                    .frame(height: 15)
-                    if !track.artist.isEmpty {
-                        // The artist scrolls the same
-                        // way as the title when it does
-                        // not fit, instead of truncating
-                        // with an ellipsis (the request:
-                        // Mrs. GREE... in the compact
-                        // row); when it fits it stands
-                        // still, exactly as before.
-                        GeometryReader { geo in
+                        if !track.artist.isEmpty {
                             MarqueeText(
                                 text: track.displayArtist,
                                 uiFont: .systemFont(ofSize: 10),
                                 color: .primary,
                                 height: 12,
-                                width: geo.size.width
+                                width: viewportWidth,
+                                cycleDuration: cycle
                             )
                         }
-                        .frame(height: 12)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 4)
+                .frame(height: track.artist.isEmpty ? 15 : 27)
+                // No Spacer here: the flexible text
+                // area already pushes the transport
+                // cluster to the right edge, and a
+                // Spacer only stole width from the
+                // text viewport, making lines that
+                // had room scroll anyway.
                 // The transport cluster is its own tight
                 // HStack: inside the row's spacing-10 stack
                 // the three buttons spread too wide (the
