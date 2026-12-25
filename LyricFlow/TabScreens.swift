@@ -4534,6 +4534,84 @@ struct TopSongsListView: View {
     }
 }
 
+/// The full other-works list behind the album
+/// page shelf heading: a light page with the
+/// releases in a two-column grid, artwork over
+/// the title (a single keeps its "- Single"
+/// tail) over the year. Every entry is one the
+/// shelf fetch already returned; tapping a card
+/// opens that release's album page.
+struct OtherWorksListView: View {
+    struct Entry: Identifiable {
+        var item: ReleaseItem
+        var title: String
+        var subtitle: String
+        var id: String { item.id }
+    }
+
+    var title: String
+    var entries: [Entry]
+    @EnvironmentObject private var player: PlayerController
+
+    private let columns: [GridItem] = [
+        GridItem(.flexible(), spacing: 16),
+        GridItem(.flexible(), spacing: 16)
+    ]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 24) {
+                ForEach(entries) { entry in
+                    NavigationLink {
+                        AlbumPageView(item: entry.item, showsDoneButton: false)
+                    } label: {
+                        card(entry)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
+        }
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .environment(\.colorScheme, .light)
+        .preferredColorScheme(.light)
+        .tint(.primary)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .floatingChromeInset(player: player)
+    }
+
+    private func card(_ entry: Entry) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Color(.secondarySystemBackground)
+                .overlay {
+                    if let url = entry.item.thumbnailURL {
+                        ArtworkImage(url: url) {
+                            Color.clear
+                        }
+                    }
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.bottom, 5)
+            Text(entry.title)
+                .font(.system(size: 16))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(entry.subtitle)
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Resolves an artist by name, then shows their page.
 /// Used where only the name is known (the album page's
 /// artist button), so the destination works as a plain
@@ -5106,6 +5184,11 @@ struct AlbumPageView: View {
     /// data and a shelf that comes back empty
     /// is not shown at all.
     @State private var otherWorks: [ReleaseItem] = []
+    /// Every other work the fetch returned, for
+    /// the list behind the shelf heading; the
+    /// shelf itself keeps showing the first
+    /// twenty.
+    @State private var otherWorksAll: [ReleaseItem] = []
     @State private var recommendedContent: [ReleaseItem] = []
     @State private var otherRecommendations: [ReleaseItem] = []
 
@@ -5983,7 +6066,8 @@ struct AlbumPageView: View {
             VStack(alignment: .leading, spacing: 30) {
                 if !otherWorks.isEmpty {
                     shelf(title: "\(page.artist)のその他の作品",
-                          items: otherWorks, kind: .album, artistName: page.artist)
+                          items: otherWorks, kind: .album, artistName: page.artist,
+                          listItems: otherWorksAll.isEmpty ? otherWorks : otherWorksAll)
                 }
                 if !recommendedContent.isEmpty {
                     shelf(title: "おすすめコンテンツ",
@@ -6002,11 +6086,23 @@ struct AlbumPageView: View {
     private enum ShelfKind { case album, playlist }
 
     private func shelf(title: String, items: [ReleaseItem],
-                       kind: ShelfKind, artistName: String?) -> some View {
+                       kind: ShelfKind, artistName: String?,
+                       listItems: [ReleaseItem]? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let artistName {
                 NavigationLink {
-                    ArtistNamePageView(name: artistName)
+                    if let listItems {
+                        OtherWorksListView(
+                            title: title,
+                            entries: listItems.map { entry in
+                                OtherWorksListView.Entry(
+                                    item: entry,
+                                    title: shelfTitle(entry),
+                                    subtitle: shelfSubtitle(entry, kind: .album))
+                            })
+                    } else {
+                        ArtistNamePageView(name: artistName)
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Text(title)
@@ -6144,15 +6240,17 @@ struct AlbumPageView: View {
                 return 0
             }
             // Newest first, server order kept
-            // inside one year.
-            return Array(merged.enumerated()
+            // inside one year. The whole list is
+            // kept for the page behind the shelf
+            // heading; the shelf shows the first
+            // twenty of it.
+            return merged.enumerated()
                 .sorted { a, b in
                     year(a.element) != year(b.element)
                         ? year(a.element) > year(b.element)
                         : a.offset < b.offset
                 }
                 .map(\.element)
-                .prefix(20))
         }()
         async let recommendedFetch: [ReleaseItem] = {
             guard !page.artist.isEmpty else { return [] }
@@ -6173,7 +6271,8 @@ struct AlbumPageView: View {
         }()
         let (works, recommended, other) = await (worksFetch, recommendedFetch, otherFetch)
         withAnimation(.easeInOut(duration: 0.3)) {
-            otherWorks = works
+            otherWorks = Array(works.prefix(20))
+            otherWorksAll = works
             recommendedContent = recommended
             otherRecommendations = other
         }

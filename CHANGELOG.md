@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.9
+
+- アルバムページ下部の「<アーティスト名>のその他の作品」の見出しをタップすると、一覧ページが開く形にした。白いページに同じタイトルで、作品が2列グリッドで並び、各カードはジャケット画像、タイトル（シングルは「- Single」付き）、年の順。カードをタップするとそのアルバムページへ進む。一覧に出るのは棚の取得で返った実データだけで、棚自体は今までどおり最初の20件を横スクロールで見せ、一覧では取得できた全件を新しい順に出す。他の棚と曲リストは変えていない。
+- Tapping the "<artist>のその他の作品" heading at the bottom of the album page now opens a list page. It is a light page under the same title, with the releases in a two-column grid: artwork, then the title (a single keeps its "- Single" tail), then the year. Tapping a card opens that release's album page. The list shows only what the shelf fetch actually returned; the shelf itself still scrolls sideways through the first twenty, while the list shows everything fetched, newest first. The other shelves and the track list are unchanged.
+
 ## v17.16.8
 
 - アルバムページ下部の棚の見出し文字を小さくした。「その他の作品」「おすすめコンテンツ」「他のおすすめ」の見出しは22ptから18ptにし、見出し横のシェブロンも15ptから12ptに合わせた。カードのジャケット画像・タイトル・年は変えていない。
