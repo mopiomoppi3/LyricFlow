@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.4
+
+- アルバムページの大きさを元に戻した（ユーザーの指摘。2026-12-25に「なんか色々でかい」、Brand Newのシングルの画像付き）。v17.14.7で本家に寄せて大きくした分がでかすぎたため、タイトル27→24pt、アーティスト名21→19pt、サブ情報14→13pt、シャッフル／追加の円58→48pt、再生ピル184×54→156×44ptに戻した。タイトル末尾、サブ情報の中身、説明文、Apple Digital Master、曲行の波形、背景、スクロール時の引っかかりは変えていない。
+- The album page sizes are back to what they were (the user's report, 2026-12-25: everything is kind of big, with a screenshot of the Brand New single). The enlargements v17.14.7 made toward the reference page overshot, so the title goes 27 to 24pt, the artist name 21 to 19pt, the meta line 14 to 13pt, the shuffle / add circles 58 to 48pt, and the play pill 184x54 to 156x44pt. The title tail, the meta line's contents, the editorial paragraph, Apple Digital Master, the playing track's waveform, the background and the scroll catch are unchanged.
+
 ## v17.15.3
 
 - 歌詞の最後の文字だけ浮くのが早かったのを直した（ユーザーの指摘。2026-12-25に「さいごの文字だけ浮くの早い」）。行末では浮きの傾斜を残りの文字数に合わせて圧縮していたため、最後の文字は0.75文字分の間に上がりきり、他より5倍以上速かった。今は圧縮の下限を2文字分にして、最後の2文字が同じ速さで上がる。行が終わった後も、歌う速さで1.25文字分だけ浮きが進むので、次の行にスクロールする前に上がりきる。浮きの大きさ2.0pt、英語の単語単位、日本語の文字単位、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。

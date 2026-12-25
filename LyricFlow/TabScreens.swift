@@ -5514,7 +5514,7 @@ struct AlbumPageView: View {
             .animation(.easeInOut(duration: 0.45), value: motionActive)
             Text(appleTitle.isEmpty ? (page?.title ?? item.title) : appleTitle)
                 .padding(.top, 20)
-                .font(.system(size: 27, weight: .bold))
+                .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -5524,7 +5524,7 @@ struct AlbumPageView: View {
                 } label: {
                     Text(page.artist)
                         .padding(.top, 7)
-                        .font(.system(size: 21))
+                        .font(.system(size: 19))
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
                 }
@@ -5558,7 +5558,7 @@ struct AlbumPageView: View {
                         // the year read too wide (the
                         // request).
                         .padding(.bottom, -10)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -5584,7 +5584,7 @@ struct AlbumPageView: View {
                 Image(systemName: "shuffle")
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(primaryText)
-                    .frame(width: 58, height: 58)
+                    .frame(width: 48, height: 48)
                     .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
@@ -5601,7 +5601,7 @@ struct AlbumPageView: View {
                         .font(.system(size: 18, weight: .semibold))
                 }
                 .foregroundStyle(isLight ? .white : .black.opacity(0.85))
-                .frame(width: 184, height: 54)
+                .frame(width: 156, height: 44)
                 .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
                 .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
             }
@@ -5613,7 +5613,7 @@ struct AlbumPageView: View {
                 Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(primaryText)
-                    .frame(width: 58, height: 58)
+                    .frame(width: 48, height: 48)
                     .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
