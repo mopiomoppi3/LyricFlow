@@ -6010,18 +6010,18 @@ struct AlbumPageView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(title)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(primaryText)
                             .lineLimit(1)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(secondaryText)
                     }
                 }
                 .buttonStyle(.plain)
             } else {
                 Text(title)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
             }
