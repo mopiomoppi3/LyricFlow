@@ -872,7 +872,15 @@ struct PlayerView: View {
         let artistHeight: CGFloat = lyricsHeader ? 18 : (small ? 20 : 22)
         let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
         let artistTextWidth = ceil((track.displayArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
-        return VStack(alignment: .leading, spacing: lyricsHeader ? 3 : (small ? 2 : 3)) {
+        // The lyrics header's two lines sit closer
+        // together (the user's report, 2026-12-25:
+        // the gap between the artist name and the
+        // title in lyrics mode is wide): no spacing
+        // between the line boxes, whose own heights
+        // already carry the leading. The top padding
+        // below grows by half the removed spacing so
+        // the block stays centred on the artwork.
+        return VStack(alignment: .leading, spacing: lyricsHeader ? 0 : (small ? 2 : 3)) {
             HStack(spacing: 8) {
                 Button {
                     openAlbum()
@@ -919,7 +927,7 @@ struct PlayerView: View {
         }
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
-        .padding(.top, lyricsHeader ? 22.5 : (small ? 21 : bigTop))
+        .padding(.top, lyricsHeader ? 24 : (small ? 21 : bigTop))
         // Lyrics toggle follows the Apple Music recording
         // (2026-12-21): the artwork's left edge stays pinned
         // while it shrinks to the header square in about

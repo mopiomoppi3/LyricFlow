@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.5
+
+- The title and artist name sit closer together in the lyrics-mode header (the user's report, 2026-12-25: the gap between the artist name and the title in lyrics mode is wide). The 3pt spacing between the two line boxes is gone -- the boxes' own heights already carry the leading -- and the block's top padding grows by half of that so the two lines stay centred on the artwork. The type sizes (title 15pt, artist 13pt), the normal-mode title block and the history header are unchanged.
+- 歌詞モード上部の曲名とアーティスト名の間隔が狭くなった（ユーザーの指摘。2026-12-25に「歌詞モードの時のアーティスト名と曲名の間隔が広い」）。2つの行の箱の間にあった3ptの間隔をなくした。箱自体の高さに既に行間が含まれているためである。塊の上側の余白はその半分だけ増え、2行はジャケ写に対して中央に座ったままになる。文字の大きさ（曲名15pt、アーティスト13pt）、通常モードの曲名の塊、履歴の上部は変えていない。
+
 ## v17.11.4
 
 - The floating movement of the lyric glyphs is smooth now (the user's report, 2026-12-25: the floating movement is jerky). The lift amount is sampled at display rate from the same sung count the highlight follows, but each frame was also rebuilding every glyph's placement -- segmenting the row text for Latin runs and scanning the background-vocal ranges, twice over for the dim and bright layers -- and re-laying out dozens of one-character Text views, so frames dropped irregularly and the float jumped to catch up after each drop. Placement is now settled once per line outside the frame loop, the glyph Texts are equatable so SwiftUI skips re-laying them out while only their offsets move, and each offset change is interpolated over a thirtieth of a second so the presentation glides between samples and across a dropped frame. The 2.3pt amount, the connected slope tied to the highlight, staying raised for the rest of the line, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
