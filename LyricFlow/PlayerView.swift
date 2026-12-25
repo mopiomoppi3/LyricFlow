@@ -175,7 +175,7 @@ struct PlayerView: View {
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
-                        .animation(.spring(response: 0.32, dampingFraction: 1.0), value: showLyrics)
+                        .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
                             errorBanner(error)
@@ -834,9 +834,9 @@ struct PlayerView: View {
         // Lyrics toggle follows the Apple Music recording
         // (2026-12-21): the artwork's left edge stays pinned
         // while it shrinks to the header square in about
-        // 0.32s with no overshoot, the title travelling with
+        // 0.26s with no overshoot, the title travelling with
         // it. History keeps its own spring.
-        .animation(.spring(response: 0.32, dampingFraction: 1.0), value: showLyrics)
+        .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
         // Hit testing is scoped to the artwork square
         // itself, BEFORE the padding / full-width frame
@@ -972,9 +972,9 @@ struct PlayerView: View {
         // Lyrics toggle follows the Apple Music recording
         // (2026-12-21): the artwork's left edge stays pinned
         // while it shrinks to the header square in about
-        // 0.32s with no overshoot, the title travelling with
+        // 0.26s with no overshoot, the title travelling with
         // it. History keeps its own spring.
-        .animation(.spring(response: 0.32, dampingFraction: 1.0), value: showLyrics)
+        .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
     }
 
@@ -1096,7 +1096,7 @@ struct PlayerView: View {
             onArtist: { openArtist() },
             onAlbum: { openAlbum() },
             onLyrics: {
-                withAnimation(.spring(response: 0.32, dampingFraction: 1.0)) {
+                withAnimation(.spring(response: 0.26, dampingFraction: 1.0)) {
                     showHistory = false
                     showLyrics = true
                 }
@@ -1616,7 +1616,7 @@ struct PlayerView: View {
     private var bottomRow: some View {
         HStack {
             Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 1.0)) {
+                withAnimation(.spring(response: 0.26, dampingFraction: 1.0)) {
                     showHistory = false
                     showLyrics.toggle()
                 }
@@ -1691,7 +1691,7 @@ struct PlayerView: View {
                 // The icon itself swaps the instant it
                 // is tapped (the user's report,
                 // 2026-12-21: it felt laggy). The
-                // toggle runs inside the 0.32s lyrics
+                // toggle runs inside the 0.26s lyrics
                 // spring, and a conditional swap
                 // inside an animated transaction
                 // crossfades on that spring, so the

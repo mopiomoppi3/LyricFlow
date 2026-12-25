@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.4
+
+- Switching into lyrics mode is quicker again (the user's report, 2026-12-25, after v17.12.3: the movement when switching to lyrics mode is still slow). The artwork and title morph spring's response goes from 0.32 to 0.26, keeping the same critically damped shape with no overshoot; the lyrics region, artwork, title and both toggle entry points all use the same faster spring, and the history panel keeps its own. The player layout, artwork and title positions, and controls are unchanged.
+- 歌詞モードへの切り替えがさらに早くなった（ユーザーの指摘。2026-12-25にv17.12.3のあともう一度「歌詞モードにする時の動きがまだ遅い」）。ジャケ写と曲名のモーフのスプリングのresponseが0.32から0.26になり、行き過ぎのない同じ形のまま速くなった。歌詞の領域、ジャケ写、曲名、2つの切り替え入口はすべて同じ速いスプリングを使い、履歴パネルは今までのスプリングのままである。プレイヤーの配置、ジャケ写と曲名の位置、操作部は変えていない。
+
 ## v17.13.3
 
 - The ellipsis in lyrics mode is the same size as in the ordinary player now (the user's report, 2026-12-25: only in lyrics mode does the ellipsis get bigger). Both were nominally 21pt, but the lyrics header's is a UIKit button whose symbol configuration carried only a point size, so the button context chose a larger symbol scale than the SwiftUI glyph in ordinary mode. The configuration now pins regular weight and medium scale alongside the 21pt point size -- what the SwiftUI glyph renders as -- and is also handed to the button as its preferred symbol configuration so the button cannot re-scale it. The star beside it, the menu items and the ordinary player's ellipsis are unchanged.
