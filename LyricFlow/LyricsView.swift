@@ -3205,32 +3205,48 @@ private struct ActiveSweepLine: View {
     /// recording). At seven across the largest neighbour
     /// step is ~1.2pt, so the line bends smoothly instead
     /// of stepping. A glyph starts rising half a character
-    /// before the front reaches it, peaks 2.6pt up three
-    /// characters behind the front, and settles back by
-    /// six and a half characters behind it. sin^2 enters
-    /// and leaves with zero slope, so there is no pop at
-    /// either end; the result is quantised to 0.05pt so
-    /// identical frames do not re-lay-out for sub-pixel
-    /// changes. `index` is a Double so sweepRow can ask
+    /// before the front reaches it, reaches 2.6pt up three
+    /// characters behind the front, and STAYS there for
+    /// the rest of the line -- it does not settle back
+    /// (the user's instruction, 2026-12-25: the characters
+    /// rise and then return to where they were -- don't
+    /// let them return). That is the Apple Music shape:
+    /// only the rising half of the old sin^2 wave is kept,
+    /// and past its peak the lift is the full amplitude,
+    /// so the sung part of the line sits raised as one
+    /// level stretch and only the few glyphs around the
+    /// front are still climbing. sin^2 enters with zero
+    /// slope and meets the plateau with zero slope too,
+    /// so there is no pop at either join. When the line
+    /// ends, the raised sweep layer crossfades to the
+    /// plain rows as it always has (see lineView), so the
+    /// glyphs settle with the highlight's fade instead of
+    /// dropping in one frame. The value is NOT quantised:
+    /// rounding to 0.05pt steps made slow passages move
+    /// in visible ticks -- at a character a second the
+    /// lift only changed every other frame or so, which
+    /// read as jerky motion (the user's report the same
+    /// day). `index` is a Double so sweepRow can ask
     /// for the wave's continuous peak, not just the peak
     /// over whole glyphs.
     private func glyphLift(sung: Double, index: Double) -> CGFloat {
         let u = (sung - index + 0.5) / 7.0
-        guard u > 0, u < 1 else { return 0 }
-        let s = sin(Double.pi * u)
+        guard u > 0 else { return 0 }
         // Positive is the rising side (Apple's
         // baselineOffset documentation: negative lowers
         // the text, positive raises it). Positive also
         // grows the Text bounds upward by the largest
         // offset in the row, and sweepRow has to cancel
         // that growth or the top-aligned row sinks by it.
-        return CGFloat((2.6 * s * s * 20).rounded() / 20)
+        if u >= 0.5 { return 2.6 }
+        let s = sin(Double.pi * u)
+        return CGFloat(2.6 * s * s)
     }
 
     /// One wrapped row of the active line: dim base text
     /// with the bright sung text revealed by a moving
     /// gradient mask (feather ~9pt, constant), its glyphs
-    /// rising 2.6pt in a wide wave around the front.
+    /// rising 2.6pt around the front and staying raised.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
                           sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {
@@ -3290,12 +3306,13 @@ private struct ActiveSweepLine: View {
         // (down to ~3/4 of the amplitude), so offsetting
         // by it made the whole row bob up and down once
         // per character -- part of the jagged look in the
-        // v17.94 recording. The wave peaks three
-        // characters behind the front; clamped into this
-        // row's countable range, that point's lift is
-        // exactly the bounds growth, and it is constant
-        // at the full amplitude while the peak is inside
-        // the row.
+        // v17.94 recording. The lift reaches its full
+        // amplitude three characters behind the front and
+        // stays there; clamped into this row's countable
+        // range, that point's lift is exactly the bounds
+        // growth, and it is constant at the full amplitude
+        // once the front is three characters into the row,
+        // for the rest of the row.
         let countableIndices = row.glyphs.compactMap(\.countableIndex)
         let maxLift: CGFloat = {
             guard let first = countableIndices.first,
