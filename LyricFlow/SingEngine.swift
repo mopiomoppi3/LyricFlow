@@ -750,6 +750,15 @@ final class SingController: ObservableObject {
         if case .separating = status { status = .idle }
     }
 
+    /// Settings is clearing every cache, models and
+    /// stems included: stop separation/download work
+    /// first so it cannot recreate files mid-delete.
+    /// A stem already in memory keeps applying to
+    /// the installed track.
+    func cacheWillClear() {
+        modelDeleted()
+    }
+
     /// The tap is ground truth for what is audible:
     /// if it recently subtracted the stem, never
     /// display a failure/simple-mode claim over it.
@@ -1853,6 +1862,19 @@ enum SingEngine {
         try? FileManager.default.removeItem(at: compiledModelURL(model))
         try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent(
             model.packageName, isDirectory: true))
+    }
+
+    /// Every downloaded model, not just the selected
+    /// one: deleting the selected model used to leave
+    /// the others behind with no total anywhere.
+    static var allModelsSizeBytes: Int64 {
+        SingModel.allCases.reduce(0) { $0 + modelSizeBytes($1) }
+    }
+
+    static func deleteAllModels() {
+        for model in SingModel.allCases {
+            deleteModel(model)
+        }
     }
 
     static var stemCacheSizeBytes: Int64 {

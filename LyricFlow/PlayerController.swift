@@ -367,6 +367,11 @@ final class PlayerController: ObservableObject {
     private var prefetchedTracks: [String: PrefetchedTrack] = [:]
     private var prefetchTask: Task<Void, Never>?
     private var prefetchingVideoId: String?
+    /// The installed track's downloaded file, when it
+    /// has one. Cache clearing preserves this file
+    /// so playback and seeking cannot break; every
+    /// older downloaded song is clearable.
+    private var currentLocalURL: URL?
     /// The crossfade's current gain multiplier (1 = full).
     private var fadeFactor: Double = 1
     /// Set when a track ended in a fade-out: the next
@@ -1931,6 +1936,8 @@ final class PlayerController: ObservableObject {
     }
 
     private func install(_ item: AVPlayerItem, localURL: URL?, videoId: String) {
+        currentLocalURL = localURL
+        pruneAudioCache()
         // Detach the old item's tap before the new
         // item exists, so old/new taps never coexist.
         player.currentItem?.audioMix = nil
@@ -2053,6 +2060,34 @@ final class PlayerController: ObservableObject {
         schedulePrefetch()
     }
 
+    /// Settings is about to clear every cache: stop
+    /// the prefetch so it cannot recreate a deleted
+    /// file, drop prefetch records, and hand back
+    /// the installed track's file to preserve.
+    func prepareForCacheClear() -> URL? {
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        prefetchingVideoId = nil
+        prefetchedTracks.removeAll()
+        return currentLocalURL
+    }
+
+    /// Keeps downloaded songs within the Settings
+    /// track-cache limit, preserving the installed
+    /// track and the next prefetched track.
+    private func pruneAudioCache() {
+        let nextURL = nextTrackForPrefetch.flatMap {
+            prefetchedTracks[$0.videoId]?.localURL
+        }
+        let deleted = AppSettings.pruneAudioCache(
+            preserving: [currentLocalURL, nextURL])
+        if !deleted.isEmpty {
+            prefetchedTracks = prefetchedTracks.filter {
+                !deleted.contains($0.value.localURL)
+            }
+        }
+    }
+
     // MARK: - Next-track prefetch
 
     /// The track that starts when the current one
@@ -2149,6 +2184,7 @@ final class PlayerController: ObservableObject {
                 playId: playId, localURL: localURL,
                 loudnessDb: resolved.loudnessDb,
                 lengthSeconds: resolved.lengthSeconds)
+            pruneAudioCache()
             AppLog.log("先読み完了: \(track.title)")
         } catch {
             // Silent by design — no error surface; the

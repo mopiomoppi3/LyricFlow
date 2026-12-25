@@ -58,10 +58,11 @@ struct SettingsView: View {
     @AppStorage(UpdateChecker.notificationsEnabledKey) private var updateNotifications: Bool = true
     @AppStorage(SeasonalGreeting.enabledKey) private var seasonalGreeting: Bool = true
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
     @State private var confirmClearHistory = false
     @State private var confirmResetTrackPrefs = false
     @State private var cacheCleared = false
-    @State private var cacheSizeText = AppSettings.formattedCacheSize()
+    @State private var cacheBreakdown = AppSettings.cacheStorageBreakdown()
     @Environment(\.dismiss) private var dismiss
     @State private var showLog = false
     @State private var logText = ""
@@ -86,6 +87,16 @@ struct SettingsView: View {
             withAnimation(.easeOut(duration: 0.25)) {
                 showCopiedToast = false
             }
+        }
+    }
+
+    private func cacheStorageRow(_ title: String, bytes: Int64) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(AppSettings.formattedCacheBytes(bytes))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
         }
     }
 
@@ -334,20 +345,28 @@ struct SettingsView: View {
                 Toggle("ハイレゾ（高域補完）", isOn: $hiResAudio)
             }
             Section {
+                cacheStorageRow("音源キャッシュ", bytes: cacheBreakdown.audioBytes)
+                cacheStorageRow("画像・通信キャッシュ", bytes: cacheBreakdown.urlBytes)
+                cacheStorageRow("Sing分離キャッシュ", bytes: cacheBreakdown.stemBytes)
+                cacheStorageRow("Singモデル（全モデル）", bytes: cacheBreakdown.modelBytes)
+                cacheStorageRow("その他一時データ", bytes: cacheBreakdown.otherBytes)
                 Button {
-                    AppSettings.clearCaches()
+                    let preserved = player.prepareForCacheClear()
+                    AppSettings.clearCaches(preservingAudioURL: preserved)
                     cacheCleared = true
-                    cacheSizeText = AppSettings.formattedCacheSize()
+                    cacheBreakdown = AppSettings.cacheStorageBreakdown()
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 2_000_000_000)
                         cacheCleared = false
+                        cacheBreakdown = AppSettings.cacheStorageBreakdown()
                     }
                 } label: {
                     HStack {
                         Text(cacheCleared ? "キャッシュを削除しました" : "キャッシュを削除")
                         Spacer()
-                        Text(cacheSizeText)
+                        Text(AppSettings.formattedCacheBytes(cacheBreakdown.totalBytes))
                             .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
                 Button("再生履歴を消去", role: .destructive) {
@@ -389,11 +408,14 @@ struct SettingsView: View {
             } header: {
                 Text("データと情報")
             } footer: {
-                Text("キャッシュは画像やアーティスト情報などの一時データです。消してもライブラリやお気に入りは消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。アップデート通知をオンにすると、新しいバージョンが公開されたときに通知でお知らせします。確認はアプリの起動時・復帰時とバックグラウンドで定期的に行いますが、バックグラウンドでの実行時刻はiOSが決めるため、公開直後に届くとは限りません。")
+                Text("キャッシュを削除すると、ダウンロード済みの音源、画像・通信キャッシュ、Singの分離キャッシュと全モデル、その他一時データをまとめて削除します。再生中の曲の音源だけは、再生が止まらないよう次の曲まで残ります。次にSingを使うときはモデルをまたダウンロードします。ライブラリ、お気に入り、再生履歴、設定、手動翻訳、カスタム歌詞、ログイン情報は消えません。再生履歴を消去すると、ライブラリの「最近再生した曲」とプレイヤーの履歴が空になります（リプレイの記録は消えません）。データの書き出しは、ライブラリ・設定・YouTubeログインを1つのファイルにまとめます。ログイン情報が含まれるため、ファイルは他人に渡さないでください。アップデート通知をオンにすると、新しいバージョンが公開されたときに通知でお知らせします。確認はアプリの起動時・復帰時とバックグラウンドで定期的に行いますが、バックグラウンドでの実行時刻はiOSが決めるため、公開直後に届くとは限りません。")
             }
         }
         .navigationTitle("データと情報")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            cacheBreakdown = AppSettings.cacheStorageBreakdown()
+        }
 
     }
 
@@ -612,7 +634,7 @@ struct SettingsView: View {
                 Button("置き換える", role: .destructive) {
                     if let backup = pendingBackup {
                         BackupManager.apply(backup, library: library)
-                        cacheSizeText = AppSettings.formattedCacheSize()
+                        cacheBreakdown = AppSettings.cacheStorageBreakdown()
                         importMessage = "読み込みが完了しました。反映されない設定がある場合は、アプリを再起動してください。"
                     }
                     pendingBackup = nil
@@ -648,6 +670,7 @@ struct SettingsView: View {
 @MainActor
 private final class SingSettingsModel: ObservableObject {
     @Published var downloaded: [SingModel: Bool] = [:]
+    @Published var modelSizes: [SingModel: Int64] = [:]
     @Published var modelSizeText = ""
     @Published var stemCount = 0
     @Published var stemSizeText = ""
@@ -658,6 +681,7 @@ private final class SingSettingsModel: ObservableObject {
     func refresh() {
         for model in SingModel.allCases {
             downloaded[model] = SingEngine.isModelDownloaded(model)
+            modelSizes[model] = SingEngine.modelSizeBytes(model)
         }
         modelSizeText = Self.format(
             SingEngine.modelSizeBytes(SingController.shared.selectedModel))
@@ -784,7 +808,7 @@ private struct SingSettingsView: View {
                             }
                             Spacer()
                             if model.downloaded[candidate] == true {
-                                Text("ダウンロード済み")
+                                Text("ダウンロード済み（\(AppSettings.formattedCacheBytes(model.modelSizes[candidate] ?? 0))）")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }

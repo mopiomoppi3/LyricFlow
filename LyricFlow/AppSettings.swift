@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Combine
 import Network
+import WebKit
 
 enum AppSettings {
     static let fontSizeKey = "lyricsFontSize"
@@ -47,16 +48,90 @@ enum AppSettings {
             ?? defaults.string(forKey: audioQualityKey) ?? "high"
     }
 
-    /// Clears the disposable caches: the URL cache
-    /// (artwork and page downloads) and the scraped
-    /// info caches (artist info, composer lookups,
-    /// MV-type / album-version lookups). Library,
-    /// favourites and per-track lyrics settings are
+    /// The disposable storage Settings can clear,
+    /// split by where it actually lives. Downloaded
+    /// songs sit in the temporary directory and were
+    /// never pruned or cleared, separated Sing stems
+    /// can reach their own 300 MB cap, every Sing
+    /// model is separate, and the URL cache has a
+    /// 256 MB disk capacity. Counting only the URL
+    /// cache made the rest look like unexplained
+    /// Documents & Data.
+    struct CacheStorageBreakdown {
+        var audioBytes: Int64 = 0
+        var urlBytes: Int64 = 0
+        var stemBytes: Int64 = 0
+        var modelBytes: Int64 = 0
+        var otherBytes: Int64 = 0
+
+        var totalBytes: Int64 {
+            audioBytes + urlBytes + stemBytes + modelBytes + otherBytes
+        }
+    }
+
+    static func cacheStorageBreakdown() -> CacheStorageBreakdown {
+        CacheStorageBreakdown(
+            audioBytes: audioCacheFiles().reduce(0) { $0 + $1.size },
+            urlBytes: urlCacheBytes(),
+            stemBytes: SingEngine.stemCacheSizeBytes,
+            modelBytes: SingEngine.allModelsSizeBytes,
+            otherBytes: otherCacheBytes())
+    }
+
+    static func formattedCacheBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    /// Clears every disposable cache in the
+    /// breakdown: downloaded songs, artwork/page
+    /// responses, separated stems, all Sing models,
+    /// framework caches and scraped-info lookups.
+    /// The installed track's own file is preserved
+    /// so clearing cannot interrupt playback or a
+    /// seek; it becomes clearable at the next track.
+    /// Library, favourites, history, settings,
+    /// manual translations, custom lyrics, the
+    /// custom account icon and login cookies are
     /// user data and are NOT touched.
-    static func clearCaches() {
+    @MainActor
+    static func clearCaches(preservingAudioURL: URL? = nil) {
+        SingController.shared.cacheWillClear()
+        SingEngine.clearStemCache()
+        SingEngine.deleteAllModels()
+
+        let preserved = preservingAudioURL?.standardizedFileURL.path
+        for file in audioCacheFiles()
+        where file.url.standardizedFileURL.path != preserved {
+            try? FileManager.default.removeItem(at: file.url)
+        }
+        for url in temporaryBackupFiles() {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let url = geminiLineBreakCacheURL() {
+            try? FileManager.default.removeItem(at: url)
+        }
+
         URLCache.shared.removeAllCachedResponses()
+        clearOtherSystemCaches()
+        // Web-view disk/memory caches only: cookies
+        // and local storage carry the YouTube login
+        // and stay.
+        WKWebsiteDataStore.default().removeData(
+            ofTypes: [
+                WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeOfflineWebApplicationCache
+            ],
+            modifiedSince: .distantPast) {}
+
         let defaults = UserDefaults.standard
-        let prefixes = ["amArtistInfo5:", "amComposer1:", "jlComposer2:", "mbComposer2:", "mvType:", "atvVersion:"]
+        let prefixes = [
+            "amArtistInfo", "amComposer", "jlComposer", "mbComposer",
+            "mvType:", "atvVersion", "altVersion",
+            "motion1:", "motion2:", "motion3:", "motion4:", "motion5:",
+            "motion6:", "motion7:", "motion8:", "motion9:",
+            "tall1:", "genreCardArtwork:", "genreCardColor:"
+        ]
         for key in defaults.dictionaryRepresentation().keys
         where prefixes.contains(where: { key.hasPrefix($0) }) {
             defaults.removeObject(forKey: key)
@@ -64,14 +139,161 @@ enum AppSettings {
         defaults.removeObject(forKey: "lyricsPlusLastGoodMirror")
     }
 
-    /// Current size of the disposable caches, for
-    /// the Settings row (the request,
-    ///). The URL cache is the bulk of
-    /// it; the scraped-info entries in UserDefaults
-    /// are a few KB and not counted.
-    static func formattedCacheSize() -> String {
-        let bytes = URLCache.shared.currentDiskUsage + URLCache.shared.currentMemoryUsage
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    /// Downloaded-song files in the temporary
+    /// directory, oldest first.
+    static func audioCacheFiles()
+        -> [(url: URL, size: Int64, modified: Date)] {
+        let directory = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [
+                .fileSizeKey, .totalFileAllocatedSizeKey,
+                .contentModificationDateKey, .isRegularFileKey
+            ])) ?? []
+        return files
+            .filter {
+                $0.lastPathComponent.hasPrefix("lyricflow-")
+                    && $0.pathExtension == "m4a"
+            }
+            .map { url in
+                let values = try? url.resourceValues(forKeys: [
+                    .fileSizeKey, .totalFileAllocatedSizeKey,
+                    .contentModificationDateKey
+                ])
+                return (
+                    url,
+                    Int64(values?.totalFileAllocatedSize
+                        ?? values?.fileSize ?? 0),
+                    values?.contentModificationDate ?? .distantPast)
+            }
+            .sorted { $0.modified < $1.modified }
+    }
+
+    /// Enforces the track-cache limit from Settings,
+    /// which previously only stored the number.
+    /// Preserved files (the installed track and the
+    /// next prefetched track) are never pruned.
+    /// Returns the deleted files so callers can drop
+    /// records pointing at them.
+    @discardableResult
+    static func pruneAudioCache(preserving preservedURLs: [URL?])
+        -> Set<URL> {
+        let limitMB = min(
+            max(UserDefaults.standard.object(forKey: "cacheLimitMB")
+                as? Double ?? 1024, 256), 5120)
+        let limit = Int64(limitMB * 1024 * 1024)
+        let preserved = Set(
+            preservedURLs.compactMap { $0?.standardizedFileURL.path })
+        let files = audioCacheFiles()
+        var total = files.reduce(Int64(0)) { $0 + $1.size }
+        var deleted: Set<URL> = []
+        for file in files where total > limit {
+            guard !preserved.contains(
+                file.url.standardizedFileURL.path) else { continue }
+            if (try? FileManager.default.removeItem(at: file.url)) != nil {
+                total -= file.size
+                deleted.insert(file.url)
+            }
+        }
+        return deleted
+    }
+
+    private static func urlCacheDirectory() -> URL? {
+        guard let caches = FileManager.default.urls(
+            for: .cachesDirectory, in: .userDomainMask).first,
+              let bundleId = Bundle.main.bundleIdentifier else {
+            return nil
+        }
+        return caches.appendingPathComponent(bundleId, isDirectory: true)
+    }
+
+    private static func urlCacheBytes() -> Int64 {
+        let onDisk = urlCacheDirectory().map(directorySize) ?? 0
+        return max(onDisk, Int64(URLCache.shared.currentDiskUsage))
+    }
+
+    /// Framework caches under Library/Caches other
+    /// than the URL cache's own directory (media and
+    /// model-compilation caches land there), plus
+    /// the small disposable files kept elsewhere.
+    private static func otherCacheURLs() -> [URL] {
+        var urls: [URL] = []
+        if let caches = FileManager.default.urls(
+            for: .cachesDirectory, in: .userDomainMask).first {
+            let own = urlCacheDirectory()?.standardizedFileURL.path
+            let children = (try? FileManager.default.contentsOfDirectory(
+                at: caches, includingPropertiesForKeys: nil)) ?? []
+            urls += children.filter {
+                $0.standardizedFileURL.path != own
+            }
+        }
+        if let url = geminiLineBreakCacheURL() { urls.append(url) }
+        urls += temporaryBackupFiles()
+        return urls
+    }
+
+    private static func otherCacheBytes() -> Int64 {
+        otherCacheURLs().reduce(0) { $0 + directorySize($1) }
+    }
+
+    private static func clearOtherSystemCaches() {
+        guard let caches = FileManager.default.urls(
+            for: .cachesDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let own = urlCacheDirectory()?.standardizedFileURL.path
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: caches, includingPropertiesForKeys: nil)) ?? []
+        for child in children
+        where child.standardizedFileURL.path != own {
+            try? FileManager.default.removeItem(at: child)
+        }
+    }
+
+    private static func geminiLineBreakCacheURL() -> URL? {
+        FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("gemini-line-breaks-v4.json")
+    }
+
+    private static func temporaryBackupFiles() -> [URL] {
+        let directory = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter {
+            $0.lastPathComponent.hasPrefix("LyricFlow-backup-")
+                && $0.pathExtension == "json"
+        }
+    }
+
+    private static func directorySize(_ url: URL) -> Int64 {
+        let values = try? url.resourceValues(forKeys: [
+            .fileSizeKey, .totalFileAllocatedSizeKey, .isRegularFileKey
+        ])
+        if values?.isRegularFile == true {
+            return Int64(values?.totalFileAllocatedSize
+                ?? values?.fileSize ?? 0)
+        }
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: [
+                .fileSizeKey, .totalFileAllocatedSizeKey,
+                .isRegularFileKey
+            ]) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            let fileValues = try? file.resourceValues(forKeys: [
+                .fileSizeKey, .totalFileAllocatedSizeKey,
+                .isRegularFileKey
+            ])
+            if fileValues?.isRegularFile == true {
+                total += Int64(fileValues?.totalFileAllocatedSize
+                    ?? fileValues?.fileSize ?? 0)
+            }
+        }
+        return total
     }
     static let airpodsIconKey = "airpodsIconChoice"
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.2
+
+- キャッシュとSingモデルを消しても「書類とデータ」が数百MB残る問題を直した。ダウンロード済みの音源は一時フォルダに曲ごとに残り続け、上限設定も実際には効いておらず、一般のキャッシュ削除でも消えなかった。Singの分離キャッシュは最大300MB、選択中以外のモデルも残り、画像・通信キャッシュとは別に数えられていなかった。今は設定の「データと情報」に音源、画像・通信、Sing分離、Singモデル（全モデル）、その他一時データの内訳と合計が出て、キャッシュ削除でまとめて消える。再生中の曲の音源だけは次の曲まで残る。曲キャッシュ上限も実際に効き、古い音源から自動で消える。ライブラリ、お気に入り、再生履歴、設定、手動翻訳、カスタム歌詞、ログイン情報は消えない。
+- Clearing the cache and deleting the Sing model no longer leaves hundreds of megabytes in Documents & Data. Downloaded songs accumulated per track in the temporary directory, the track-cache limit setting never actually applied, and the general cache clear did not touch them. Separated Sing stems can reach their own 300 MB cap, models other than the selected one stayed behind, and none of that was counted beside the artwork/communication cache. Settings > Data now shows the breakdown -- audio, artwork/communication, Sing stems, all Sing models and other temporary data -- with a total, and clearing the cache removes them together. Only the playing track's own audio file stays until the next track. The track-cache limit now applies for real, pruning the oldest downloaded songs. The library, favourites, history, settings, manual translations, custom lyrics and login information are not deleted.
+
 ## v17.17.1
 
 - トップソング一覧の見た目を、一覧を出す前のアーティストページのトップソングと同じ形にした。ジャケット画像は48ptから44pt、曲名は17ptから14pt、その下はアルバム名と年（15pt）ではなくアーティスト名12ptになり、行の間隔・星の位置・三点リーダーの大きさもアーティストページ側に合わせ、行間の区切り線はなくなった。曲数、行タップ、星、三点リーダーの動作は変えていない。
