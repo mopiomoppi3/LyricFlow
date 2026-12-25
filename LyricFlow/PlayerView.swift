@@ -2771,9 +2771,20 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
         button.showsMenuAsPrimaryAction = true
         button.accessibilityLabel = "その他の操作"
         var config = UIButton.Configuration.plain()
+        // Pin the weight and scale as well as the point
+        // size: with only a point size, the button
+        // context chose a larger symbol scale, so the
+        // lyrics header's ellipsis came up bigger than
+        // the ordinary player's SwiftUI one at the same
+        // 21pt (the user's report, 2026-12-25). Medium
+        // scale at regular weight is what the SwiftUI
+        // glyph renders as.
+        let symbolConfiguration = UIImage.SymbolConfiguration(
+            pointSize: 21, weight: .regular, scale: .medium)
         config.image = UIImage(
             systemName: "ellipsis",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 21))
+            withConfiguration: symbolConfiguration)
+        config.preferredSymbolConfigurationForImage = symbolConfiguration
         config.baseForegroundColor = .white
         config.contentInsets = .zero
         button.configuration = config

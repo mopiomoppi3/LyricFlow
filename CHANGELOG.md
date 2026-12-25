@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.3
+
+- The ellipsis in lyrics mode is the same size as in the ordinary player now (the user's report, 2026-12-25: only in lyrics mode does the ellipsis get bigger). Both were nominally 21pt, but the lyrics header's is a UIKit button whose symbol configuration carried only a point size, so the button context chose a larger symbol scale than the SwiftUI glyph in ordinary mode. The configuration now pins regular weight and medium scale alongside the 21pt point size -- what the SwiftUI glyph renders as -- and is also handed to the button as its preferred symbol configuration so the button cannot re-scale it. The star beside it, the menu items and the ordinary player's ellipsis are unchanged.
+- 歌詞モードの三点リーダーが、通常のプレイヤーと同じ大きさになった（ユーザーの指摘。2026-12-25に「歌詞モードだけ三点リーダー大きくなる」）。どちらも名目上は21ptだったが、歌詞ヘッダーのものはUIKitのボタンで、そのシンボル設定にはポイントサイズしか入っていなかったため、ボタンの文脈が通常モードのSwiftUIの字形より大きいシンボルスケールを選んでいた。今は設定が21ptのポイントサイズに加えて通常の太さと中間のスケール（SwiftUIの字形が描かれる形）を固定し、ボタンが拡大し直せないよう、ボタンの優先シンボル設定としても渡している。隣の星、メニューの項目、通常のプレイヤーの三点リーダーは変えていない。
+
 ## v17.13.2
 
 - The background pulse moves about half as much now (the user's report, 2026-12-25: the pulse movement is too big). The lyrics-mode background pulse (the 背景の鼓動 setting) scaled the backdrop by up to 1 + 0.33 at the loudest moments, the original Lyricify depth; the depth is 0.16 now, so the backdrop swells roughly half as far with the music. The colours, the pattern, the pulse setting itself and every background style are unchanged.
