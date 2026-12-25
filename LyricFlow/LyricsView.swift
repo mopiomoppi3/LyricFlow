@@ -2640,7 +2640,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             .opacity(isCurrent ? 0 : 1)
             if showSweep {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment, isCurrent: isCurrent)
                     .opacity(isCurrent ? 1 : 0)
                     // The crossfade animation applies to
                     // the SWEEP layer only. It used to
@@ -2813,8 +2813,24 @@ private struct ActiveSweepLine: View {
     /// sweep itself still travels left to right
     /// in reading order on every side.
     var alignment: HorizontalAlignment = .leading
+    /// Whether this line is the focused one. The sweep
+    /// pre-mounts before the line starts, so mounting
+    /// alone does not say when the line became visible.
+    var isCurrent: Bool = false
 
     @State private var mountedAt: Double = 0
+    /// Sung count the highlight had already passed when
+    /// this line became visible. Scroll travel can keep
+    /// the line out of the focus slot while its first
+    /// characters are sung; those glyphs are already
+    /// behind the front when the line arrives, so they
+    /// sit fully raised instead of only partway up the
+    /// lift slope (the user's report, 2026-12-25:
+    /// where the scroll kept the line from entering
+    /// from the first character's highlight, just that
+    /// stretch was not floating -- places the
+    /// highlight has already passed should be raised).
+    @State private var liftedThrough: Double = 0
     @State private var mountedLine: Int = -1
     @Environment(\.scenePhase) private var scenePhase
 
@@ -2874,11 +2890,34 @@ private struct ActiveSweepLine: View {
         .onAppear {
             mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = line.index
+            liftedThrough = isCurrent ? passedSungCount() : 0
         }
         .onChange(of: line.index) { _, newIndex in
             mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = newIndex
+            liftedThrough = isCurrent ? passedSungCount() : 0
         }
+        .onChange(of: isCurrent) { _, nowCurrent in
+            // The line only became visible now, however
+            // long the sweep has been pre-mounted: every
+            // glyph the front has already passed counts
+            // as raised from here on.
+            if nowCurrent {
+                liftedThrough = max(liftedThrough, passedSungCount())
+            }
+        }
+    }
+
+    /// How much of the line the highlight front has
+    /// already passed at this moment, on the same
+    /// anchors the sweep follows (without the mount
+    /// ramp: that ramp only softens how the front is
+    /// drawn, it does not un-sing the characters).
+    private func passedSungCount() -> Double {
+        let anchors = sweepAnchors()
+        guard anchors.total > 0 else { return 0 }
+        return sungCount(at: player.livePlaybackTime() + timingOffset,
+                         anchors: anchors.anchors, total: anchors.total)
     }
 
     /// Sweep anchors (time -> sung character count), built
@@ -3252,11 +3291,11 @@ private struct ActiveSweepLine: View {
         )
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
         return ZStack(alignment: .topLeading) {
-            glyphLayer(row, sung: sung, backgroundRanges: backgroundRanges,
+            glyphLayer(row, sung: sung, liftedThrough: liftedThrough, backgroundRanges: backgroundRanges,
                        rowHeight: rowHeight)
                 .foregroundStyle(Color.white.opacity(0.45))
             if localFraction > 0.001 {
-                glyphLayer(row, sung: sung, backgroundRanges: backgroundRanges,
+                glyphLayer(row, sung: sung, liftedThrough: liftedThrough, backgroundRanges: backgroundRanges,
                            rowHeight: rowHeight)
                     .foregroundStyle(Color.white)
                     .mask(sweepMask)
@@ -3277,6 +3316,7 @@ private struct ActiveSweepLine: View {
     /// lifts. Lines without syllable timing pass
     /// sung = -10, so nothing lifts, exactly as before.
     private func glyphLayer(_ row: RowLayout, sung: Double,
+                            liftedThrough: Double,
                             backgroundRanges: [Range<Int>],
                             rowHeight: CGFloat) -> some View {
         let base = AppSettings.fontWeight(for: fontWeightName)
@@ -3308,6 +3348,12 @@ private struct ActiveSweepLine: View {
                 // so the climb enters and leaves with zero
                 // slope and neighbours never step apart.
                 let lift: CGFloat = item.glyph.countableIndex.map { index in
+                    // Already behind the front when the
+                    // line became visible: fully raised,
+                    // not partway up the slope.
+                    if Double(index) < liftedThrough {
+                        return CGFloat(-1.4)
+                    }
                     let u = min(max((sung - Double(index) - 0.25) / 4.0, 0), 1)
                     return CGFloat(-1.4 * u * u * (3 - 2 * u))
                 } ?? 0
