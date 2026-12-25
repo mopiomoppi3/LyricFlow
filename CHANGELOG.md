@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.5
+
+- 英語の歌詞では、文字の浮きが1単語ずつ上がる形になった（ユーザーの指示。2026-12-25に「英語では1単語づつ上がるように」）。今まではラテン文字も1文字ずつ傾斜に沿って上がっていたため、単語の中で文字ごとに高さがずれていた。今は単語の全文字（単語の中のアポストロフィやハイフン、単語の終わりに付いた句読点を含む）が単語の先頭に合わせて同じ量だけ上がり、単語がまとまって浮く。浮きの大きさ2.3pt、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。日本語などラテン文字以外は今までどおり1文字ずつ上がる。
+- In English lyrics the glyph float now rises one word at a time (the user's instruction, 2026-12-25: in English, make it rise word by word). Latin letters used to climb the slope one letter at a time, so letters inside a word sat at different heights. Now every letter of a word -- internal apostrophes and hyphens, and punctuation stuck to the word's end, included -- rises by the same amount, anchored to the word's first letter, so the word floats up as one piece. The 2.3pt amount, highlight, scroll, wrapping, left/right part sides, translation and interlude dots are unchanged. Japanese and other non-Latin glyphs still rise letter by letter as before.
+
 ## v17.14.4
 
 - 歌詞タップまわりとSingボタンの3点を直した（ユーザーの指摘。2026-12-25に「飛ばす時一瞬再生コントロールが出る」「再生コントロール出したいのに飛ばされる」「Singボタンがおかしい」、Singボタンの円が左で切れた画像付き）。歌詞で飛ばすときの一瞬の表示は、全体タップ監視が先に操作部を起こし、シーク側が後から隠し直していたためで、監視側の起床を少し遅らせてシークが先に取り消す形にした。飛ばすのは歌詞の文字自体をタップしたときだけで、短い行の横や行の下の余白をタップすると飛ばずに再生コントロールが出る。今までは行全体がシーク範囲で、操作部を出すためにタップできる場所がなかった。Singボタンは、横のずらしが切り取り窓の内側にあったため円の左側が平らに切れていた。ずらしを窓の外へ移し、円全体が見える。歌詞の浮き、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
