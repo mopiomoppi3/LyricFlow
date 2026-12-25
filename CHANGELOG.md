@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.4
+
+- 歌詞タップまわりとSingボタンの3点を直した（ユーザーの指摘。2026-12-25に「飛ばす時一瞬再生コントロールが出る」「再生コントロール出したいのに飛ばされる」「Singボタンがおかしい」、Singボタンの円が左で切れた画像付き）。歌詞で飛ばすときの一瞬の表示は、全体タップ監視が先に操作部を起こし、シーク側が後から隠し直していたためで、監視側の起床を少し遅らせてシークが先に取り消す形にした。飛ばすのは歌詞の文字自体をタップしたときだけで、短い行の横や行の下の余白をタップすると飛ばずに再生コントロールが出る。今までは行全体がシーク範囲で、操作部を出すためにタップできる場所がなかった。Singボタンは、横のずらしが切り取り窓の内側にあったため円の左側が平らに切れていた。ずらしを窓の外へ移し、円全体が見える。歌詞の浮き、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+- Fixed three lyric-tap and Sing-button problems (the user's report, 2026-12-25: the playback controls flash for an instant when jumping by lyric tap; trying to bring the controls out jumps instead; the Sing button looks wrong, with a screenshot of its circle cut flat on the left). The flash was the whole-player tap watcher waking the controls first and the seek handler hiding them again afterwards; the watcher's wake is now delayed a beat and a lyric seek cancels it before anything shows. Only a tap on the lyric text itself seeks now -- a tap in the empty space beside a short line or below a line brings the playback controls out without jumping. The whole row used to be the seek target, leaving nowhere to tap for the controls. The Sing button's sideways offset sat inside its clipped rise window, cutting the circle flat on the left; the offset now sits outside the clip and the whole circle shows. The lyric float, scroll, wrapping, left/right part sides, translation and interlude dots are unchanged.
+
 ## v17.14.3
 
 - おすすめのデフォルトエンジンをListenBrainzにした（ユーザーの指示。2026-12-25に「デフォはListenBrainzで元から埋め込められてるように」）。キー不要で最初から入っている。再生中の曲をMusicBrainzで照合し、ListenBrainzの類似曲（similar-recordings）を一致度順に使い、類似アーティスト（similar-artists）の人気曲で補う。類似曲だけだと日本の曲では数が少ないためである。Last.fmは、設定でAPIキーを入れた人だけが使える形のまま（キーがあればLast.fmが優先される）。どちらも返さないときはApple Musicカタログ方式、それも駄目なときだけYouTube Musicのautomixが緊急用に残る。

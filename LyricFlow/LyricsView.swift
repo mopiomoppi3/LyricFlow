@@ -1776,6 +1776,34 @@ struct SyncedLyricsScroller: View, Equatable {
         cascadeDelta = 0
     }
 
+    /// Whether a tap landed on the lyric text itself
+    /// (within a small tolerance), as opposed to the
+    /// empty space beside a short line, the reserved
+    /// translation row, or the spacing below it. Only
+    /// a text tap seeks; empty-space taps are left
+    /// for the player to wake its controls with.
+    private func isLyricTextTap(_ location: CGPoint, line: LyricLine,
+                                contentWidth: CGFloat) -> Bool {
+        let rows = wrappedRows(text: line.text, syllables: line.syllables,
+                               maxWidth: contentWidth, fontSize: fontSize,
+                               weightName: fontWeightName, aiBreaks: line.aiBreaks)
+        let rowHeight = focusSlotHeight - spacing
+        guard rowHeight > 0, location.y >= -6,
+              location.y < CGFloat(rows.count) * rowHeight + 6 else { return false }
+        let rowIndex = min(max(Int(max(location.y, 0) / rowHeight), 0), rows.count - 1)
+        let textWidth = mixedLyricAttributed(rows[rowIndex], fontSize: fontSize,
+                                             baseWeightName: fontWeightName).size().width
+        // The drawn line scales a little with distance
+        // (and background-vocal lines sit smaller), so
+        // allow a generous edge rather than measuring
+        // the exact drawn glyphs.
+        let reach = textWidth * 1.06 + 14
+        if partAlignment(for: line) == .trailing {
+            return location.x >= contentWidth - reach
+        }
+        return location.x <= reach
+    }
+
     /// One flow row's content: a lyric line, the
     /// credits row, or an interlude-dots slot.
     @ViewBuilder
@@ -1793,14 +1821,27 @@ struct SyncedLyricsScroller: View, Equatable {
                     }
                     .padding(.bottom, spacing)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        if selectionAnchor != nil {
-                            extendSelection(to: lineIndex)
-                        } else {
-                            endInteractionNow()
-                            onSeek(lines[lineIndex].time)
-                        }
-                    }
+                    .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local)
+                        .onEnded { value in
+                            if selectionAnchor != nil {
+                                extendSelection(to: lineIndex)
+                            } else if isLyricTextTap(value.location,
+                                                      line: lines[lineIndex],
+                                                      contentWidth: contentWidth) {
+                                endInteractionNow()
+                                onSeek(lines[lineIndex].time)
+                            }
+                            // A tap in the empty space
+                            // beside or below the text is
+                            // not a seek: it falls to the
+                            // player's tap watcher, which
+                            // brings the playback controls
+                            // out. The whole row used to
+                            // seek, so there was nowhere
+                            // to tap for the controls
+                            // without jumping (the user's
+                            // report, 2026-12-25).
+                        })
                     .onLongPressGesture(minimumDuration: 0.45) {
                         beginSelection(at: lineIndex)
                     }

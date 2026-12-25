@@ -63,13 +63,20 @@ struct PlayerView: View {
     /// Music form) instead of sitting inside the card.
     @State private var motionActive: Bool = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
+    /// A tap that would wake the hidden controls waits
+    /// a beat first: the same tap may be a lyric-line
+    /// seek, whose handler cancels this wake before
+    /// anything shows. Waking first and putting the
+    /// controls back afterwards flashed them for an
+    /// instant on every seek (the user's report,
+    /// 2026-12-25).
+    @State private var controlsWakeTask: Task<Void, Never>? = nil
     /// A tap on a lyric line seeks and nothing else: it
     /// must not wake the auto-hidden playback controls.
     /// The whole-player tap watcher below runs alongside
     /// the line's own tap, in either order, so a lyric
-    /// seek suppresses the watcher for a beat and, if
-    /// the watcher already ran for that same tap and
-    /// woke the controls from hidden, puts them back.
+    /// seek cancels the watcher's pending wake before
+    /// anything shows, so the controls never flash.
     @State private var suppressControlsPokeUntil: Date = .distantPast
     @State private var controlsWokeFromHiddenAt: Date = .distantPast
     @State private var isVolumeScrubbing: Bool = false
@@ -258,11 +265,19 @@ struct PlayerView: View {
                             // It sinks back the same way
                             // when the controls auto-hide
                             // or lyrics mode ends.
+                            // The sideways offset sits
+                            // AFTER the clip: inside it,
+                            // the 12pt shift pushed the
+                            // button's left edge outside
+                            // the clipped window and cut
+                            // the circle flat on that
+                            // side (the user's screenshot,
+                            // 2026-12-25).
                             singControl
-                                .offset(x: -12, y: showLyrics && !controlsHidden ? -6 : 48)
+                                .offset(y: showLyrics && !controlsHidden ? -6 : 48)
                                 .frame(height: 174, alignment: .bottomTrailing)
                                 .clipped()
-                                .offset(y: -174)
+                                .offset(x: -12, y: -174)
                                 .allowsHitTesting(showLyrics && !controlsHidden)
                                 .accessibilityHidden(!(showLyrics && !controlsHidden))
                                 .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
@@ -300,6 +315,7 @@ struct PlayerView: View {
                     DragGesture(minimumDistance: 40)
                         .onEnded { value in
                             if showLyrics && value.translation.height < -60 {
+                                controlsWakeTask?.cancel()
                                 withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
                             }
                         }
@@ -674,11 +690,27 @@ struct PlayerView: View {
     private func pokeControls() {
         let now = Date()
         guard now >= suppressControlsPokeUntil else { return }
-        if controlsHidden {
-            controlsWokeFromHiddenAt = now
-            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
+        guard controlsHidden else {
+            scheduleControlsHide()
+            return
         }
-        scheduleControlsHide()
+        // Do not wake yet. This watcher also sees a
+        // lyric-line tap, and waking here then hiding
+        // again in the seek handler flashed the
+        // controls for an instant (the user's report,
+        // 2026-12-25). The wake waits a beat; a lyric
+        // seek cancels it, and only a tap that is not
+        // on lyric text -- the empty space beside or
+        // below a line -- brings the controls out.
+        controlsWakeTask?.cancel()
+        controlsWakeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled, controlsHidden,
+                  Date() >= suppressControlsPokeUntil else { return }
+            controlsWokeFromHiddenAt = Date()
+            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
+            scheduleControlsHide()
+        }
     }
 
     /// Seeking by tapping a lyric line. The whole-player
@@ -687,19 +719,25 @@ struct PlayerView: View {
     /// 2026-12-25: tapping a lyric to jump brings the
     /// playback controls out). Whichever gesture ends
     /// first, the controls end up as they were before
-    /// the tap: if this runs first, the watcher is
-    /// suppressed for a beat; if the watcher ran first
-    /// and woke the controls from hidden for this same
-    /// tap, they go back to hidden. Controls that were
+    /// the tap: the watcher's wake is delayed and
+    /// this cancels it. Controls that were
     /// already showing stay showing, with the auto-hide
     /// countdown restarted as for any other tap.
     private func seekFromLyricTap(to time: Double) {
         let now = Date()
         suppressControlsPokeUntil = now.addingTimeInterval(0.25)
+        // Cancel the pending wake before it can show
+        // anything; if a wake from this same tap has
+        // somehow already landed, undo it without
+        // animation so there is no visible flash.
+        controlsWakeTask?.cancel()
+        controlsWakeTask = nil
         if now.timeIntervalSince(controlsWokeFromHiddenAt) < 0.25 {
             controlsWokeFromHiddenAt = .distantPast
             controlsHideTask?.cancel()
-            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) { controlsHidden = true }
         } else if !controlsHidden {
             scheduleControlsHide()
         }
