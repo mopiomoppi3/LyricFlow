@@ -102,6 +102,11 @@ struct LyricifyBackgroundView: UIViewRepresentable {
     /// reads them.
     var poolColors: [UIColor] = []
     var baseColor: UIColor = .black
+    /// The current background's base gradient stops
+    /// above and below baseColor (its middle stop).
+    /// Only the current-colours variant reads them.
+    var baseTopColor: UIColor = .black
+    var baseBottomColor: UIColor = .black
     var lyricsMode: Bool
     /// Bass pulse (lyrics mode only, user setting).
     var pulse: Bool
@@ -134,6 +139,8 @@ struct LyricifyBackgroundView: UIViewRepresentable {
         context.coordinator.update(
             image: image, trackId: trackId, variant: variant,
             poolColors: poolColors, baseColor: baseColor,
+            baseTopColor: baseTopColor,
+            baseBottomColor: baseBottomColor,
             lyricsMode: lyricsMode, pulse: pulse,
             audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
@@ -144,6 +151,8 @@ struct LyricifyBackgroundView: UIViewRepresentable {
         context.coordinator.update(
             image: image, trackId: trackId, variant: variant,
             poolColors: poolColors, baseColor: baseColor,
+            baseTopColor: baseTopColor,
+            baseBottomColor: baseBottomColor,
             lyricsMode: lyricsMode, pulse: pulse,
             audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
@@ -176,13 +185,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     private var lastImage: UIImage?
     private var lastTrackId: String?
     // Current-colours variant: seven pool colours
-    // plus the base, current and previous, packed
+    // plus the base gradient's middle, top and
+    // bottom stops, current and previous, packed
     // for the hybrid fragment shader. The previous
     // set crossfades with the artwork.
     private var currentPoolColors: [SIMD4<Float>] =
-        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 8)
+        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 10)
     private var previousPoolColors: [SIMD4<Float>] =
-        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 8)
+        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 10)
     private var transitionStart: Double = 0
     private var hasArtwork = false
 
@@ -237,6 +247,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         image: UIImage, trackId: String,
         variant: LyricifyBackgroundVariant,
         poolColors: [UIColor], baseColor: UIColor,
+        baseTopColor: UIColor, baseBottomColor: UIColor,
         lyricsMode: Bool,
         pulse: Bool, audioLevel: Double, paused: Bool
     ) {
@@ -246,7 +257,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         self.audioLevel = audioLevel
         self.paused = paused
         let packed = Self.packPoolColors(
-            poolColors: poolColors, baseColor: baseColor)
+            poolColors: poolColors, baseColor: baseColor,
+            baseTopColor: baseTopColor,
+            baseBottomColor: baseBottomColor)
         guard let device else { return }
         let imageChanged = lastImage !== image
         let trackChanged = lastTrackId != trackId
@@ -278,7 +291,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     private static func packPoolColors(
-        poolColors: [UIColor], baseColor: UIColor
+        poolColors: [UIColor], baseColor: UIColor,
+        baseTopColor: UIColor, baseBottomColor: UIColor
     ) -> [SIMD4<Float>] {
         func components(_ color: UIColor) -> SIMD4<Float> {
             var red: CGFloat = 0
@@ -297,6 +311,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 : SIMD4<Float>(0, 0, 0, 0)
         }
         packed.append(components(baseColor))
+        packed.append(components(baseTopColor))
+        packed.append(components(baseBottomColor))
         return packed
     }
 
@@ -1227,18 +1243,45 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // colours before drawing its pools.
         // Variant 4 keeps the current background's
         // colours: poolColors holds its seven pool
-        // colours and its base (current set first,
+        // colours and its base gradient's middle,
+        // top and bottom stops (current set first,
         // then the previous track's, crossfaded on
         // the same schedule as the artwork), and no
         // saturation treatment runs on them. The
         // pattern below is the hybrid's either way.
+        // The colours must also combine the current
+        // background's way, not as a normalised
+        // weighted average: averaging let a pool's
+        // colour stand pure and deep where its
+        // weight won (the user's side-by-side,
+        // 2026-12-25: the current background pale
+        // grey-pink, this variant deep blue over
+        // deep red). The current background lays
+        // translucent pools in order over its
+        // vertical base gradient, so later pools
+        // wash over earlier ones and the base
+        // shows through everywhere; variant 4
+        // composites exactly that way below, with
+        // the hybrid falloff as each pool's alpha.
         bool currentColors = uniforms.variant > 3.5;
+        float3 baseMiddle = mix(
+            poolColors[17].rgb, poolColors[7].rgb,
+            uniforms.transitionMix);
+        float3 baseTop = mix(
+            poolColors[18].rgb, poolColors[8].rgb,
+            uniforms.transitionMix);
+        float3 baseBottom = mix(
+            poolColors[19].rgb, poolColors[9].rgb,
+            uniforms.transitionMix);
         float3 base = currentColors
-            ? mix(poolColors[15].rgb, poolColors[7].rgb,
-                  uniforms.transitionMix)
+            ? (input.uv.y < 0.5
+                ? mix(baseTop, baseMiddle, input.uv.y * 2.0)
+                : mix(baseMiddle, baseBottom,
+                      (input.uv.y - 0.5) * 2.0))
             : hybridSaturate(hybridSample(
                 current, previous, float2(0.5, 0.5),
                 uniforms.transitionMix), 1.35);
+        float3 color = base;
         float3 colorSum = base * 0.2;
         float weightSum = 0.2;
         for (int index = 0; index < 7; index++) {
@@ -1269,7 +1312,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             float weight = falloff * falloff;
             float3 poolColor;
             if (currentColors) {
-                float4 previousColor = poolColors[8 + index];
+                float4 previousColor = poolColors[10 + index];
                 float4 currentColor = poolColors[index];
                 poolColor = mix(
                     previousColor.rgb, currentColor.rgb,
@@ -1277,19 +1320,28 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 // A pool the palette has no colour
                 // for carries alpha 0 and drops out,
                 // the way the current background
-                // simply does not draw it.
-                weight *= mix(
+                // simply does not draw it. The 0.9 is
+                // the current background's main blob
+                // alpha at a pool's centre; the
+                // hybrid falloff carries it outward,
+                // and pools composite in the current
+                // background's order over the base
+                // gradient, later over earlier.
+                float alpha = 0.9 * weight * mix(
                     previousColor.a, currentColor.a,
                     uniforms.transitionMix);
+                color = mix(color, poolColor, alpha);
             } else {
                 poolColor = hybridSaturate(hybridSample(
                     current, previous, samplePoints[index],
                     uniforms.transitionMix), 1.35);
+                colorSum += poolColor * weight;
+                weightSum += weight;
             }
-            colorSum += poolColor * weight;
-            weightSum += weight;
         }
-        return float4(colorSum / weightSum, 1.0);
+        return float4(
+            currentColors ? color : colorSum / weightSum,
+            1.0);
     }
 
     // AMLL-style mesh (LyricFlow's own code,

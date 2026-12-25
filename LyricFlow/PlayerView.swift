@@ -4685,11 +4685,14 @@ struct PlayerBackgroundView: View {
                     variant: lyricifyVariant,
                     // The current background's own pool
                     // colours, in its pools' order and
-                    // treatment, over its base colour
-                    // (the lifted pastel base outside
+                    // treatment, over its base gradient
+                    // (the lifted pastel stops outside
                     // lyrics mode, the dominant colour
-                    // in it). Only the current-colours
-                    // variant reads them.
+                    // and its darkened stops in it --
+                    // the same three stops the gradient
+                    // above uses). Only the
+                    // current-colours variant reads
+                    // them.
                     poolColors: pools.map { pool in
                         pool.index < palette.count
                             ? palette[pool.index]
@@ -4699,6 +4702,12 @@ struct PlayerBackgroundView: View {
                     baseColor: softened
                         ? saturatedBase.lightened(by: lift * 0.65)
                         : base,
+                    baseTopColor: softened
+                        ? saturatedBase.lightened(by: lift)
+                        : base.darkened(by: 0.08),
+                    baseBottomColor: softened
+                        ? saturatedBase.lightened(by: lift * 0.25)
+                        : base.darkened(by: 0.45),
                     lyricsMode: !softened,
                     pulse: bgLyricifyPulse,
                     audioLevel: animationsPaused
