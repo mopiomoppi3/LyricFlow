@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.12.7
+
+- The mini player's artist name is no longer grey (the user's request, 2026-12-25: do not make the mini player's artist name grey). It now takes the same primary colour as the title above it; the sizes (title 12.5pt, artist 10pt), the tightened line boxes, the marquee scrolling, the artwork and the transport buttons are unchanged.
+- ミニプレイヤーのアーティスト名が灰色ではなくなった（ユーザーの指定。2026-12-25に「ミニプレイヤーのアーティスト名は灰色にしないで」）。上の曲名と同じ主の色になった。文字の大きさ（曲名12.5pt、アーティスト名10pt）、詰めた行の箱、マーキー、ジャケ写、再生ボタンは変えていない。
+
 ## v17.12.6
 
 - The =LOVE artist page no longer sits on a black background (the user's report, 2026-12-25, with a screenshot: the background image is wrong -- checking around, everywhere except =LOVE was normal). Since v17.11.8 the page tint comes from the bgColor in Apple Music's artist header data when one is present, and some headers carry a near-black placeholder there even over a bright photo; taking it at face value turned the whole page black, and the cached entry kept serving it. A near-black bgColor is now skipped, so the next artwork in the header -- or, failing that, the hero photo's average colour as before v17.11.8 -- supplies the tint, and the artist-info cache key moves to v8 so entries cached with the black colour are fetched again. Artists whose bgColor is a real colour keep exactly the background they had, and the hero photo, its staged blur, the logo and the top songs are unchanged.

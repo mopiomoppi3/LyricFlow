@@ -743,7 +743,7 @@ struct MiniPlayerAccessory: View {
                             MarqueeText(
                                 text: track.displayArtist,
                                 uiFont: .systemFont(ofSize: 10),
-                                color: .secondary,
+                                color: .primary,
                                 height: 12,
                                 width: geo.size.width
                             )
