@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.0
+
+- Singボタンの裏に見えていた謎の黒い四角を消した。iOS 26のガラスは矩形のレイヤーに描かれるため、カプセル形で切り取らないと、その矩形の背景と影が丸いボタンの裏に暗い四角として見えていた。ガラスを描いているカプセル形で切り取る形にした。Singボタンの位置、大きさ、せり上がり、展開、動作は変えていない。
+- The mystery dark square behind the Sing button is gone. On iOS 26 the glass renders into a rectangular layer, so without a capsule clip that rectangle's backdrop and shadow showed as a dark square behind the round button. The glass is now clipped to the capsule it is drawn in. The Sing button's position, size, rise, expansion and behaviour are unchanged.
+
 ## v17.15.9
 
 - アルバムへ移動で、同じ音源が入っている別のアルバムページに飛ばされることがあったのを直した（2026-12-25の指摘）。アルバム名を持っていない曲は、曲名と同じ名前のリリース（シングル等）のページにその曲自体が入っていても、収録アルバムの検索に進んでしまい、同じ音源を含む別のアルバムが開いていた。今は、その曲自体が入っている同名リリースは曲の属するリリースとしてそのまま開く。収録アルバムの検索は、自分のリリースがそうやって確認できなかった曲だけに残る。アルバムページの表示、曲リスト、歌詞、背景は変えていない。
