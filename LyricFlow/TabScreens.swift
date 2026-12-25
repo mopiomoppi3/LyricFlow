@@ -5117,7 +5117,6 @@ struct AlbumPageView: View {
     private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
     private var secondaryText: Color { isLight ? Color.black.opacity(0.55) : Color.white.opacity(0.6) }
     private var faintText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.5) }
-    private var circleFill: Color { isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.14) }
     private var separatorColor: Color { isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.15) }
 
     /// The same rigid tock the player's favourite
@@ -5521,7 +5520,14 @@ struct AlbumPageView: View {
             Text(appleTitle.isEmpty ? (page?.title ?? item.title) : appleTitle)
                 .padding(.top, 20)
                 .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(primaryText)
+                // The header text is white like the
+                // action row below it; on a light
+                // page a soft shadow keeps the white
+                // letters readable over the pale
+                // artwork and tint.
+                .foregroundStyle(Color.white)
+                .shadow(color: .black.opacity(isLight ? 0.45 : 0),
+                        radius: 6, x: 0, y: 2)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let page {
@@ -5531,7 +5537,9 @@ struct AlbumPageView: View {
                     Text(page.artist)
                         .padding(.top, 7)
                         .font(.system(size: 19))
-                        .foregroundStyle(primaryText)
+                        .foregroundStyle(Color.white)
+                        .shadow(color: .black.opacity(isLight ? 0.45 : 0),
+                                radius: 6, x: 0, y: 2)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
@@ -5565,7 +5573,9 @@ struct AlbumPageView: View {
                         // request).
                         .padding(.bottom, -10)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(secondaryText)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                        .shadow(color: .black.opacity(isLight ? 0.45 : 0),
+                                radius: 6, x: 0, y: 2)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -5574,11 +5584,41 @@ struct AlbumPageView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// A white shape with its glyph knocked out of
+    /// it: the play pill, the shuffle circle and the
+    /// add-to-library circle are all white, and the
+    /// icon (and the play pill's text) is cut out of
+    /// the white so the page behind shows through
+    /// the glyph itself. A shadow and, on a light
+    /// page, a faint edge keep the white shape
+    /// visible over pale artwork.
+    private func whiteKnockout<ShapeType: Shape, Content: View>(
+        shape: ShapeType,
+        shadowRadius: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        ZStack {
+            shape
+                .fill(Color.white)
+                .shadow(color: .black.opacity(isLight ? 0.22 : 0.25),
+                        radius: shadowRadius, x: 0, y: 4)
+            content()
+                .foregroundStyle(Color.black)
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .overlay {
+            shape.stroke(Color.black.opacity(isLight ? 0.10 : 0),
+                         lineWidth: 1)
+        }
+        .contentShape(shape)
+    }
+
     /// The reference's button row at a modest size: a
-    /// translucent shuffle circle, the big play pill,
-    /// and a translucent add-to-library circle.
-    /// Playing no longer closes the page (the
-    /// report).
+    /// white shuffle circle, the big white play pill,
+    /// and a white add-to-library circle, every glyph
+    /// knocked out of the white. Playing no longer
+    /// closes the page.
     private func actionRow(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
@@ -5587,11 +5627,11 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                Image(systemName: "shuffle")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(primaryText)
-                    .frame(width: 48, height: 48)
-                    .background(circleFill, in: Circle())
+                whiteKnockout(shape: Circle(), shadowRadius: 8) {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 19, weight: .semibold))
+                }
+                .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
             Button {
@@ -5600,27 +5640,26 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: queue)
                 }
             } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                    Text("再生")
-                        .font(.system(size: 18, weight: .semibold))
+                whiteKnockout(shape: Capsule(), shadowRadius: 10) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("再生")
+                            .font(.system(size: 18, weight: .semibold))
+                    }
                 }
-                .foregroundStyle(isLight ? .white : .black.opacity(0.85))
                 .frame(width: 156, height: 44)
-                .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
-                .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
             }
             .buttonStyle(.plain)
             Button {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(primaryText)
-                    .frame(width: 48, height: 48)
-                    .background(circleFill, in: Circle())
+                whiteKnockout(shape: Circle(), shadowRadius: 8) {
+                    Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                }
+                .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
         }
@@ -5639,11 +5678,11 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                Image(systemName: "shuffle")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(primaryText)
-                    .frame(width: 44, height: 44)
-                    .background(circleFill, in: Circle())
+                whiteKnockout(shape: Circle(), shadowRadius: 6) {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             Button {
@@ -5652,27 +5691,27 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: queue)
                 }
             } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("再生")
-                        .font(.system(size: 15, weight: .semibold))
+                whiteKnockout(shape: Capsule(), shadowRadius: 6) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("再生")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
                 }
-                .foregroundStyle(isLight ? .white : .black.opacity(0.85))
                 .frame(maxWidth: 200)
                 .frame(height: 44)
-                .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
             }
             .buttonStyle(.plain)
             Button {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(primaryText)
-                    .frame(width: 44, height: 44)
-                    .background(circleFill, in: Circle())
+                whiteKnockout(shape: Circle(), shadowRadius: 6) {
+                    Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
         }

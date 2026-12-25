@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.4
+
+- アルバムページの再生ボタンを、基本的に白地で、再生アイコンと「再生」の文字が中抜きになる形にした。明るいアルバムでは黒いピルに白文字だったが、今は明るい・暗いどちらのページでも白いピルで、アイコンと文字の部分は白が抜けて後ろのページの色が見える。周りのシャッフルと追加／チェックの円も同じ白地・中抜きにし、スクロールで上に張り付く縮小版のボタン列も同じ形にした。タイトル、アーティスト名、ジャンル等のメタ行の文字も白に合わせ、明るいページでは淡いジャケットの上でも読めるよう柔らかい影を付けた。白い形が淡い背景に溶けないよう影を残し、明るいページでは薄い縁も付けた。大きさ（再生ピル156×44pt、円48pt）は変えていない。
+- The album page's play button is now basically white, with the play icon and the 再生 text knocked out of it. On a light album it was a black pill with white text; now the pill is white on light and dark pages alike, and the icon and text are cut out of the white so the page colour behind shows through the glyphs. The shuffle and add/check circles beside it are the same white with knocked-out icons, and so is the compact button row that pins to the top on scroll. The title, artist name and genre meta line are white to match, with a soft shadow on light pages so the white letters stay readable over pale artwork. The white shapes keep their shadow, and on light pages a faint edge, so they do not melt into a pale background. Sizes are unchanged: the play pill stays 156x44pt and the circles 48pt.
+
 ## v17.16.3
 
 - 歌詞モードの左上にジャケ写が出ないことがあったのを直した。プレイヤーは背景用にジャケ写を既にダウンロードしていたが、左上の小さいジャケ写は同じURLをAsyncImageで読み直していて、その読み込みが失敗すると音符のプレースホルダーのままになっていた。今はダウンロード済みのジャケ写をそのまま表示し、まだ届いていない間も、拡大したカバーURLが失敗したら曲自体のサムネイルに落ちる。ジャケ写の取得自体も、拡大・解決したカバーが失敗したら元のサムネイルで取り直す。曲が変わったときに前の曲のジャケ写URLが残ることもなくなった。ヘッダーの配置、曲名・アーティスト名の大きさ、星・三点リーダー、歌詞は変えていない。
