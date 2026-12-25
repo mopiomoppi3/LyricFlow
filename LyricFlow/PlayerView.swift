@@ -16,11 +16,14 @@ struct PlayerView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.openURL) private var openURL
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showHistory: Bool = false
     @AppStorage("showLyrics") private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
     @State private var showShareSheet = false
+    @State private var showCredits = false
+    @State private var shareLyricsRequest = 0
     @State private var showCreatePlaylistAlert = false
     @State private var newPlaylistName = ""
     @ObservedObject private var lyricsPrefs = LyricsPrefsStore.shared
@@ -126,7 +129,8 @@ struct PlayerView: View {
                                         player: player,
                                         transparentBackground: true,
                                         compact: isShortScreen(geo: geo),
-                                        animationsPaused: animationsPaused
+                                        animationsPaused: animationsPaused,
+                                        shareLyricsRequest: shareLyricsRequest
                                     ) { time in
                                         player.seek(to: time)
                                     }
@@ -297,6 +301,13 @@ struct PlayerView: View {
         .sheet(isPresented: $showLyricsSettings) {
             if let track = player.currentTrack {
                 TrackLyricsSettingsView(track: track, currentProviderLabel: currentLyricsProviderLabel, lyricsState: lyricsState)
+            }
+        }
+        .sheet(isPresented: $showCredits) {
+            if let track = player.currentTrack {
+                TrackCreditsView(track: track,
+                                 composer: currentLyricsComposer,
+                                 provider: currentLyricsProviderLabel)
             }
         }
         .onAppear { refreshOutputName() }
@@ -484,7 +495,8 @@ struct PlayerView: View {
                     player: player,
                     transparentBackground: true,
                     focusTopFraction: max((37 + artSide / 2 - 29) / max(geo.size.height - 29, 1), 0),
-                    animationsPaused: animationsPaused
+                    animationsPaused: animationsPaused,
+                    shareLyricsRequest: shareLyricsRequest
                 ) { time in
                     player.seek(to: time)
                 }
@@ -961,12 +973,55 @@ struct PlayerView: View {
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
     }
 
+    /// Whether the loaded lyrics can be shared as
+    /// a lyric card (synced lines with text).
+    private var canShareLyrics: Bool {
+        guard case .loaded(let result) = lyricsState,
+              let lines = result.syncedLines else { return false }
+        return lines.contains {
+            !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private var currentLyricsComposer: String? {
+        guard case .loaded(let result) = lyricsState else { return nil }
+        return result.composer
+    }
+
+    /// 問題を報告: opens a prefilled GitHub issue
+    /// for this song (nothing is sent until the
+    /// user submits it there).
+    private func reportProblem(track: Track) {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "github.com"
+        components.path = "/nununununununununununununu/LyricFlow/issues/new"
+        components.queryItems = [
+            URLQueryItem(name: "title", value: "問題の報告: \(track.title)"),
+            URLQueryItem(name: "body", value: """
+            曲名: \(track.title)
+            アーティスト: \(track.displayArtist)
+            アルバム: \(track.displayAlbum)
+            videoId: \(track.videoId)
+            LyricFlow: v\(version)
+
+            問題の内容:
+            """)
+        ]
+        if let url = components.url {
+            openURL(url)
+        }
+    }
+
     /// The star + ellipsis cluster for the title block
     /// and the lyrics header.
     private func menuCluster(track: Track, inHeader: Bool) -> some View {
         PlayerMenuCluster(
             track: track,
             isFavorite: library.isFavorite(track),
+            isPinned: library.isPinned(track),
+            canShareLyrics: canShareLyrics,
             inHeader: inHeader,
             onFavorite: {
                 favoriteTock()
@@ -986,7 +1041,17 @@ struct PlayerView: View {
                 library.addToPlaylist(track, playlistId: playlist.id)
             },
             onShare: { showShareSheet = true },
-            onCreatePlaylist: { showCreatePlaylistAlert = true }
+            onCreatePlaylist: { showCreatePlaylistAlert = true },
+            onPin: { library.togglePinned(track) },
+            onStation: { player.createStation(track, library: library) },
+            onCredits: { showCredits = true },
+            onShareLyrics: {
+                showHistory = false
+                showLyrics = true
+                shareLyricsRequest += 1
+            },
+            onReport: { reportProblem(track: track) },
+            onRemoveFromLibrary: { library.removeFromLibrary(track) }
         )
         .equatable()
     }
@@ -2531,9 +2596,211 @@ private struct ArtistNameMenuButton: UIViewRepresentable {
     }
 }
 
+
+/// The lyrics header's ellipsis menu, as a UIKit
+/// button whose interface style is pinned dark.
+/// The SwiftUI Menu it replaces took the window's
+/// (light) appearance, so over the lyrics
+/// background it came up as a white blur; Apple
+/// Music's menu lets the purple behind it show
+/// through a dark translucent material, which is
+/// what a dark-styled UIMenu does. The items
+/// follow Apple Music's menu (the user's
+/// instruction: mimic every item that can be
+/// mimicked) -- favourite/share as the top
+/// palette, pin, playlist, station, album and
+/// artist with their names as subtitles,
+/// credits, share lyrics, report, and remove
+/// from library. Download is the one item left
+/// out: there is no offline library to download
+/// into (playback files are only a temp cache).
+private struct DarkPlayerMenuButton: UIViewRepresentable {
+    var track: Track
+    var isFavorite: Bool
+    var isPinned: Bool
+    var canShareLyrics: Bool
+    var playlists: [UserPlaylist]
+    var onFavorite: () -> Void
+    var onShare: () -> Void
+    var onPin: () -> Void
+    var onCreatePlaylist: () -> Void
+    var onAddToPlaylist: (UserPlaylist) -> Void
+    var onStation: () -> Void
+    var onAlbum: () -> Void
+    var onArtist: () -> Void
+    var onCredits: () -> Void
+    var onShareLyrics: () -> Void
+    var onLyricsSettings: () -> Void
+    var onReport: () -> Void
+    var onRemoveFromLibrary: () -> Void
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.overrideUserInterfaceStyle = .dark
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityLabel = "その他の操作"
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(
+            systemName: "ellipsis",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 21))
+        config.baseForegroundColor = .white
+        config.contentInsets = .zero
+        button.configuration = config
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        button.overrideUserInterfaceStyle = .dark
+        let favorite = UIAction(
+            title: isFavorite ? "取り消し" : "お気に入り",
+            image: UIImage(systemName: isFavorite ? "star.slash" : "star")
+        ) { _ in onFavorite() }
+        let share = UIAction(
+            title: "共有",
+            image: UIImage(systemName: "square.and.arrow.up")
+        ) { _ in onShare() }
+        let palette = UIMenu(title: "", options: .displayAsPalette,
+                             children: [favorite, share])
+
+        let pin = UIAction(
+            title: isPinned ? "ピン留めを解除" : "曲をピン留め",
+            image: UIImage(systemName: isPinned ? "pin.slash" : "pin")
+        ) { _ in onPin() }
+        var playlistChildren: [UIMenuElement] = [
+            UIAction(title: "新規プレイリストを作成",
+                     image: UIImage(systemName: "plus")) { _ in onCreatePlaylist() }
+        ]
+        if !playlists.isEmpty {
+            playlistChildren.append(UIMenu(title: "", options: .displayInline,
+                                           children: playlists.map { playlist in
+                UIAction(title: playlist.name) { _ in onAddToPlaylist(playlist) }
+            }))
+        }
+        let playlistMenu = UIMenu(
+            title: "プレイリストに追加",
+            image: UIImage(systemName: "text.badge.plus"),
+            children: playlistChildren)
+
+        let station = UIAction(
+            title: "ステーションを作成",
+            image: UIImage(systemName: "dot.radiowaves.left.and.right")
+        ) { _ in onStation() }
+
+        let albumSubtitle = track.displayAlbum.isEmpty ? nil : track.displayAlbum
+        let album = UIAction(
+            title: "アルバムへ移動",
+            subtitle: albumSubtitle,
+            image: UIImage(systemName: "rectangle.stack")
+        ) { _ in onAlbum() }
+        let artistSubtitle = track.displayArtist.isEmpty ? nil : track.displayArtist
+        let artist = UIAction(
+            title: "アーティストへ移動",
+            subtitle: artistSubtitle,
+            image: UIImage(systemName: "music.mic")
+        ) { _ in onArtist() }
+        let credits = UIAction(
+            title: "クレジットを表示",
+            image: UIImage(systemName: "info.circle")
+        ) { _ in onCredits() }
+        var songChildren: [UIMenuElement] = [album, artist, credits]
+        if canShareLyrics {
+            songChildren.append(UIAction(
+                title: "歌詞を共有",
+                image: UIImage(systemName: "quote.bubble")
+            ) { _ in onShareLyrics() })
+        }
+        songChildren.append(UIAction(
+            title: "この曲の歌詞設定",
+            image: UIImage(systemName: "slider.horizontal.3")
+        ) { _ in onLyricsSettings() })
+
+        let report = UIAction(
+            title: "問題を報告",
+            image: UIImage(systemName: "exclamationmark.bubble")
+        ) { _ in onReport() }
+
+        var sections: [UIMenuElement] = [
+            palette,
+            UIMenu(title: "", options: .displayInline,
+                   children: [pin, playlistMenu]),
+            UIMenu(title: "", options: .displayInline,
+                   children: [station]),
+            UIMenu(title: "", options: .displayInline,
+                   children: songChildren),
+            UIMenu(title: "", options: .displayInline,
+                   children: [report])
+        ]
+        if isFavorite || isPinned {
+            let remove = UIAction(
+                title: "ライブラリから削除",
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { _ in onRemoveFromLibrary() }
+            sections.append(UIMenu(title: "", options: .displayInline,
+                                   children: [remove]))
+        }
+        button.menu = UIMenu(children: sections)
+    }
+}
+
+/// クレジットを表示: what is actually known
+/// about the song -- title, artist, album, the
+/// composer the lyrics credits carry, and the
+/// lyrics provider. Nothing is invented: a
+/// composer that was not found simply has no
+/// row.
+private struct TrackCreditsView: View {
+    var track: Track
+    var composer: String?
+    var provider: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("曲名", track.title)
+                if !track.displayArtist.isEmpty {
+                    row("アーティスト", track.displayArtist)
+                }
+                if !track.displayAlbum.isEmpty {
+                    row("アルバム", track.displayAlbum)
+                }
+                if let composer, !composer.isEmpty {
+                    row("作成", composer)
+                }
+                if let provider, !provider.isEmpty {
+                    row("歌詞提供", provider)
+                }
+            }
+            .navigationTitle("クレジット")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
 private struct PlayerMenuCluster: View, Equatable {
     var track: Track
     var isFavorite: Bool
+    var isPinned: Bool
+    var canShareLyrics: Bool
     var inHeader: Bool
     var onFavorite: () -> Void
     var onArtist: () -> Void
@@ -2544,10 +2811,18 @@ private struct PlayerMenuCluster: View, Equatable {
     var onAddToPlaylist: (UserPlaylist) -> Void
     var onShare: () -> Void
     var onCreatePlaylist: () -> Void
+    var onPin: () -> Void
+    var onStation: () -> Void
+    var onCredits: () -> Void
+    var onShareLyrics: () -> Void
+    var onReport: () -> Void
+    var onRemoveFromLibrary: () -> Void
 
     static func == (lhs: PlayerMenuCluster, rhs: PlayerMenuCluster) -> Bool {
         lhs.track.videoId == rhs.track.videoId
             && lhs.isFavorite == rhs.isFavorite
+            && lhs.isPinned == rhs.isPinned
+            && lhs.canShareLyrics == rhs.canShareLyrics
             && lhs.inHeader == rhs.inHeader
             && lhs.playlists.map(\.id) == rhs.playlists.map(\.id)
     }
@@ -2568,6 +2843,29 @@ private struct PlayerMenuCluster: View, Equatable {
                     .shadow(color: .white.opacity(0.22), radius: 3)
                     .shadow(color: .white.opacity(0.12), radius: 6)
             }
+            if inHeader {
+                DarkPlayerMenuButton(
+                    track: track,
+                    isFavorite: isFavorite,
+                    isPinned: isPinned,
+                    canShareLyrics: canShareLyrics,
+                    playlists: playlists,
+                    onFavorite: onFavorite,
+                    onShare: onShare,
+                    onPin: onPin,
+                    onCreatePlaylist: onCreatePlaylist,
+                    onAddToPlaylist: onAddToPlaylist,
+                    onStation: onStation,
+                    onAlbum: onAlbum,
+                    onArtist: onArtist,
+                    onCredits: onCredits,
+                    onShareLyrics: onShareLyrics,
+                    onLyricsSettings: onLyricsSettings,
+                    onReport: onReport,
+                    onRemoveFromLibrary: onRemoveFromLibrary
+                )
+                .frame(width: 30, height: 40)
+            } else {
             Menu {
                 ControlGroup {
                     Button(action: onFavorite) {
@@ -2617,6 +2915,7 @@ private struct PlayerMenuCluster: View, Equatable {
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 40)
                     .contentShape(Rectangle())
+            }
             }
         }
     }

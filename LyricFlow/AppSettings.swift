@@ -305,6 +305,9 @@ struct LibraryBackup: Codable {
     var favoriteAlbums: [ReleaseItem]
     var userPlaylists: [UserPlaylist]
     var playLog: [PlayRecord]
+    /// Optional so backups written before pinned
+    /// songs existed still import.
+    var pinnedTracks: [Track]? = nil
 }
 
 /// The Settings values of a backup file. Every

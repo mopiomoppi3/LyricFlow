@@ -924,6 +924,19 @@ struct LibraryView: View {
                     // playlists, and the albums and
                     // singles added to the library
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
+                        // Pinned songs sit at the very
+                        // top of the library grid, the
+                        // way Apple Music pins them;
+                        // tapping one plays the pinned
+                        // row as its queue.
+                        ForEach(library.pinnedTracks) { track in
+                            Button {
+                                player.select(track, library: library, queue: library.pinnedTracks)
+                            } label: {
+                                pinnedCard(track)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Button {
                             openPlaylistSource = .favorites
                         } label: {
@@ -1035,6 +1048,36 @@ struct LibraryView: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Text(item.subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func pinnedCard(_ track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Color(.secondarySystemBackground)
+                if let url = track.thumbnailURL {
+                    ArtworkImage(url: url) {
+                        Color.clear
+                    }
+                }
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 3)
+                    .padding(8)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(track.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(track.displayArtist)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

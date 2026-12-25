@@ -888,6 +888,30 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    /// The player menu's ステーションを作成: the
+    /// queue becomes this song followed by its
+    /// automix (YouTube Music's related tracks,
+    /// ordered as autoplay orders them), and
+    /// autoplay stays on so the station keeps
+    /// going when those run out. The playing song
+    /// itself is not restarted.
+    func createStation(_ track: Track, library: LibraryStore) {
+        self.library = library
+        autoplayEnabled = true
+        Task {
+            let related = (try? await InnertubeClient.shared.relatedTracks(videoId: track.videoId)) ?? []
+            let fresh = related.filter { $0.videoId != track.videoId }
+            let station = [track] + orderedAutoplay(fresh, current: track)
+            if currentTrack?.videoId == track.videoId {
+                queue = station
+                if shuffleEnabled { originalQueue = station }
+                schedulePrefetch()
+            } else {
+                select(track, library: library, queue: station)
+            }
+        }
+    }
+
     private func startRadio() {
         guard let current = currentTrack, !radioLoading else { return }
         radioLoading = true

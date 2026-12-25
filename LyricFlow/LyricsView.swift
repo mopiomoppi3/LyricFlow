@@ -24,6 +24,11 @@ struct LyricsView: View {
     /// the follow/blur/scale animations pause (the
     /// current-line judgement itself keeps running).
     var animationsPaused: Bool = false
+    /// Bumped by the player menu's 歌詞を共有:
+    /// opens the lyric-card selection popup on
+    /// the line being sung, the same popup a
+    /// long press opens.
+    var shareLyricsRequest: Int = 0
     var onSeek: (Double) -> Void
 
     @AppStorage(AppSettings.fontSizeKey) private var fontSize: Double = 30
@@ -248,6 +253,7 @@ struct LyricsView: View {
             focusTopFraction: focusTopFraction,
             trackId: track?.videoId ?? "",
             animationsPaused: animationsPaused,
+            shareLyricsRequest: shareLyricsRequest,
             cardTitle: track?.title ?? "",
             cardArtist: track?.displayArtist ?? "",
             cardArtworkURL: track.flatMap { player.artworkURL(for: $0) }
@@ -1164,6 +1170,7 @@ struct SyncedLyricsScroller: View, Equatable {
     /// hand-written translations.
     var trackId: String = ""
     var animationsPaused: Bool = false
+    var shareLyricsRequest: Int = 0
     /// Song identity for the lyric card made by
     /// long-pressing lines (Apple Music style).
     var cardTitle: String = ""
@@ -1191,6 +1198,7 @@ struct SyncedLyricsScroller: View, Equatable {
             && lhs.timingOffset == rhs.timingOffset
             && lhs.trackId == rhs.trackId
             && lhs.animationsPaused == rhs.animationsPaused
+            && lhs.shareLyricsRequest == rhs.shareLyricsRequest
             && lhs.cardTitle == rhs.cardTitle
             && lhs.cardArtist == rhs.cardArtist
             && lhs.cardArtworkURL == rhs.cardArtworkURL
@@ -2198,6 +2206,19 @@ struct SyncedLyricsScroller: View, Equatable {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: selectionPopupPresented)
+        .onChange(of: shareLyricsRequest) { _, _ in
+            // 歌詞を共有 from the player menu: the
+            // selection popup opens on the line
+            // being sung (or the nearest sung line
+            // with text around an interlude).
+            let reference = max(referenceLineIndex, 0)
+            let candidates = Array(reference..<lines.count) + Array((0..<reference).reversed())
+            if let index = candidates.first(where: {
+                !lines[$0].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                beginSelection(at: index)
+            }
+        }
         .sheet(isPresented: $cardSheetPresented,
                onDismiss: { cancelSelection() }) {
             LyricCardSheet(texts: selectedTexts,
