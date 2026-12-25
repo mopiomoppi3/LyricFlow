@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.7
+
+- アルバムページをApple Music本家に合わせた（ユーザーの指摘。2026-12-25に「なんか違うんだよなぁ」、ニュー・マイ・ノーマルのシングルでLyricFlowと本家の並べ比べ画像付き）。照合できたApple Musicのアルバムページから実データを出す。タイトルは「ニュー・マイ・ノーマル - Single」のように末尾まで付く。サブ情報は「2022・1曲」ではなく「ロック・2022年・Dolby Atmos・ハイレゾロスレス」の形で、ジャンルと音質バッジはそのアルバムに付いているものだけ出す。説明文は本家の編集文（「新たなスタイルで、次なる旅へ。…」）を出し、短いときは「さらに表示」を付けない。下部には付いているアルバムだけ「Apple Digital Master」が出る。再生中の曲の行は番号の場所に波形が出て曲名が太くなる。タイトル・アーティスト名・再生ボタンまわりも本家の大きさに寄せた。右のボタンは、ライブラリに入っていなければ＋、入っていればチェックのまま（本家も同じ状態表示）。照合できないアルバムでは今までの表示のままで、推測では出さない。背景は変えていない。
+- The album page now matches the reference Apple Music page (the user's report, 2026-12-25: something is different -- side-by-side screenshots of the New My Normal single). Real data comes from the matched Apple Music album page: the title carries its tail (ニュー・マイ・ノーマル - Single); the meta line reads ロック・2022年・Dolby Atmos・ハイレゾロスレス instead of 2022・1曲, with only the genre and audio badges that album actually carries; the editorial paragraph shows, without a さらに表示 button when it is short; Apple Digital Master appears in the footer only on albums that carry it; the playing track shows a waveform where its number sat and its title turns semibold; and the title, artist name and play row take the reference's sizes. The right-hand button stays + when the album is not in the library and a check when it is, the same state display as the reference. Albums that cannot be matched keep the old display -- nothing is guessed. The background is unchanged.
+
 ## v17.14.6
 
 - 拡張アートワークの上端が、Apple Musicみたいに鏡面で続く形になった（ユーザーの指示。2026-12-25に「上端は少し見づらいけどこんな感じで鏡面処理して」、Apple Musicの上端の画像付き）。今までは画像の上の余りだけを上下反転して埋めていたが、アルバムページではその余りが数ptしかなく、境目が画面の上端に来て模様がそこで切れて始まっていた。今は境目が上端から30pt下に来て、その上が画像の上端の帯を上下反転した鏡面になる。ぼかしの開始位置、下端、モーションアートワーク、生成背景は変えていない。

@@ -5017,6 +5017,23 @@ struct AlbumPageView: View {
     /// than borrowing another edition's date or label.
     @State private var releaseDateText = ""
     @State private var labelText = ""
+    /// The reference album page's own header data,
+    /// from the matched Apple Music album page
+    /// (the report, 2026-12-25: something is
+    /// different -- side-by-side screenshots of
+    /// the New My Normal single): the full title
+    /// with its " - Single" tail, the genre, the
+    /// editorial paragraph, and the audio badges.
+    /// All empty/false until the matched page
+    /// lands, and left that way when nothing
+    /// matches safely -- never guessed.
+    @State private var appleTitle = ""
+    @State private var genreText = ""
+    @State private var editorialText = ""
+    @State private var dolbyAtmos = false
+    @State private var hiResLossless = false
+    @State private var lossless = false
+    @State private var digitalMaster = false
     /// Total length from the matched album's track
     /// listing, used only when the page's own tracks
     /// carry no durations (the New My Normal single's
@@ -5106,7 +5123,7 @@ struct AlbumPageView: View {
                                     value: geo.frame(in: .named("albumScroll")).minY)
                             }
                         }
-                    if !page.description.isEmpty {
+                    if !page.description.isEmpty || !editorialText.isEmpty {
                         descriptionBlock(page)
                     }
                     trackList(page)
@@ -5433,9 +5450,9 @@ struct AlbumPageView: View {
             // over the generated background as before.
             .opacity(motionActive ? 0 : 1)
             .animation(.easeInOut(duration: 0.45), value: motionActive)
-            Text(page?.title ?? item.title)
+            Text(appleTitle.isEmpty ? (page?.title ?? item.title) : appleTitle)
                 .padding(.top, 20)
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 27, weight: .bold))
                 .foregroundStyle(primaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -5445,14 +5462,32 @@ struct AlbumPageView: View {
                 } label: {
                     Text(page.artist)
                         .padding(.top, 7)
-                        .font(.system(size: 19))
+                        .font(.system(size: 21))
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
-                let meta = [page.year, page.tracks.isEmpty ? "" : "\(page.tracks.count)曲"]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ・ ")
+                // The reference meta line: genre,
+                // year, and the audio badges
+                // (ロック・2022年・Dolby Atmos・
+                // ハイレゾロスレス). Until the
+                // matched page supplies any of
+                // that, the old year-and-count
+                // line stands.
+                let badgeParts: [String] = {
+                    var parts: [String] = []
+                    if !genreText.isEmpty { parts.append(genreText) }
+                    if !page.year.isEmpty { parts.append("\(page.year)年") }
+                    if dolbyAtmos { parts.append("Dolby Atmos") }
+                    if hiResLossless { parts.append("ハイレゾロスレス") }
+                    else if lossless { parts.append("ロスレス") }
+                    return parts
+                }()
+                let meta = (!genreText.isEmpty || dolbyAtmos || hiResLossless || lossless)
+                    ? badgeParts.joined(separator: "・")
+                    : [page.year, page.tracks.isEmpty ? "" : "\(page.tracks.count)曲"]
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " ・ ")
                 if !meta.isEmpty {
                     Text(meta)
                         .padding(.top, 4)
@@ -5461,8 +5496,10 @@ struct AlbumPageView: View {
                         // the year read too wide (the
                         // request).
                         .padding(.bottom, -10)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
@@ -5483,9 +5520,9 @@ struct AlbumPageView: View {
                 }
             } label: {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(primaryText)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 58, height: 58)
                     .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
@@ -5497,12 +5534,12 @@ struct AlbumPageView: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("再生")
                         .font(.system(size: 16, weight: .semibold))
+                    Text("再生")
+                        .font(.system(size: 18, weight: .semibold))
                 }
                 .foregroundStyle(isLight ? .white : .black.opacity(0.85))
-                .frame(width: 156, height: 44)
+                .frame(width: 184, height: 54)
                 .background(isLight ? Color.black.opacity(0.88) : Color.white, in: Capsule())
                 .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
             }
@@ -5512,9 +5549,9 @@ struct AlbumPageView: View {
                 library.toggleFavoriteAlbum(item)
             } label: {
                 Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(primaryText)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 58, height: 58)
                     .background(circleFill, in: Circle())
             }
             .buttonStyle(.plain)
@@ -5589,11 +5626,16 @@ struct AlbumPageView: View {
     /// Music carries one, three lines with an expand
     /// button like the reference.
     private func descriptionBlock(_ page: AlbumPageData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(page.description)
-                .font(.system(size: 14))
+        // Apple Music's editorial paragraph when
+        // the matched page carries one; YouTube
+        // Music's own description otherwise.
+        let text = editorialText.isEmpty ? page.description : editorialText
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(text)
+                .font(.system(size: 16))
                 .foregroundStyle(isLight ? Color.black.opacity(0.75) : Color.white.opacity(0.78))
                 .lineLimit(showFullDescription ? nil : 3)
+            if text.count > 90 {
             Button(showFullDescription ? "閉じる" : "さらに表示") {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     showFullDescription.toggle()
@@ -5602,6 +5644,7 @@ struct AlbumPageView: View {
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(primaryText)
             .buttonStyle(.plain)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -5652,12 +5695,26 @@ struct AlbumPageView: View {
                             // The frame width is
                             // unchanged, so titles stay
                             // where they were.
-                            Text("\(index + 1)")
-                                .font(.system(size: 14))
-                                .foregroundStyle(secondaryText)
-                                .frame(width: 16, alignment: .leading)
+                            // The playing track shows
+                            // the waveform where its
+                            // number sat, like the
+                            // reference; every other
+                            // row keeps its number.
+                            if player.currentTrack?.videoId == track.videoId {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(primaryText)
+                                    .frame(width: 16, alignment: .leading)
+                            } else {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(secondaryText)
+                                    .frame(width: 16, alignment: .leading)
+                            }
                             Text(track.title)
-                                .font(.system(size: 16))
+                                .font(.system(size: 16,
+                                              weight: player.currentTrack?.videoId == track.videoId
+                                                  ? .semibold : .regular))
                                 .foregroundStyle(primaryText)
                                 .lineLimit(1)
                             Spacer()
@@ -5762,6 +5819,12 @@ struct AlbumPageView: View {
         let dateText = releaseDateText.isEmpty ? page.year : releaseDateText
         let lines = [dateText, countText, labelText].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
+            if digitalMaster {
+                Text("Apple Digital Master")
+                    .font(.system(size: 15))
+                    .foregroundStyle(faintText)
+                    .padding(.bottom, 10)
+            }
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.caption)
@@ -6064,6 +6127,24 @@ struct AlbumPageView: View {
         if let copyright = matched["copyright"] as? String, !copyright.isEmpty {
             labelText = copyright
         }
+        if let genre = matched["primaryGenreName"] as? String, !genre.isEmpty {
+            genreText = genre
+        }
+        // The " - Single" / " - EP" tail the
+        // reference title carries, from the matched
+        // collection name, until the album page
+        // itself supplies the full localised title
+        // below. Only the tail is borrowed -- the
+        // collection name may be in another
+        // language (New My Normal for
+        // ニュー・マイ・ノーマル).
+        if let collection = matched["collectionName"] as? String {
+            for suffix in [" - Single", " - EP"]
+            where collection.hasSuffix(suffix) && !page.title.hasSuffix(suffix) {
+                appleTitle = page.title + suffix
+            }
+        }
+        await loadAppleHeader(matched)
         // Total length fallback from the matched
         // listing, only when the page's own tracks
         // have no durations and the listing's track
@@ -6078,6 +6159,56 @@ struct AlbumPageView: View {
             if millis.count == page.tracks.count {
                 fallbackTotalSeconds = millis.reduce(0, +) / 1000
             }
+        }
+    }
+
+    /// The matched Apple Music album page's header
+    /// lockup, from its embedded JSON
+    /// (serialized-server-data, the same payload
+    /// the tall artwork is read from): the full
+    /// localised title, the editorial paragraph,
+    /// and the audio badges (Dolby Atmos,
+    /// hi-res lossless, Apple Digital Master).
+    /// Verified against the real New My Normal
+    /// page, 2026-12-25. Anything missing simply
+    /// stays unset; the page keeps what it had.
+    private func loadAppleHeader(_ matched: [String: Any]) async {
+        guard let address = matched["collectionViewUrl"] as? String,
+              let url = URL(string: address) else { return }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                         forHTTPHeaderField: "User-Agent")
+        request.setValue("ja-JP,ja;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              data.count <= 8 * 1024 * 1024,
+              let html = String(data: data, encoding: .utf8),
+              let marker = html.range(of: #"id="serialized-server-data""#),
+              let start = html[marker.upperBound...].firstIndex(of: ">"),
+              let end = html[start...].range(of: "</script>") else { return }
+        let payload = Data(html[html.index(after: start)..<end.lowerBound].utf8)
+        typealias Object = [String: Any]
+        guard let root = try? JSONSerialization.jsonObject(with: payload) as? Object,
+              let pages = root["data"] as? [Object],
+              let pageData = pages.first?["data"] as? Object,
+              let sections = pageData["sections"] as? [Object],
+              let header = sections.first(where: {
+                  $0["itemKind"] as? String == "containerDetailHeaderLockup"
+              }),
+              let item = (header["items"] as? [Object])?.first else { return }
+        if let title = item["title"] as? String, !title.isEmpty {
+            appleTitle = title
+        }
+        if let descriptor = item["modalPresentationDescriptor"] as? Object,
+           let paragraph = descriptor["paragraphText"] as? String,
+           !paragraph.isEmpty {
+            editorialText = paragraph
+        }
+        if let badges = item["audioBadges"] as? Object {
+            dolbyAtmos = badges["dolbyAtmos"] as? Bool ?? false
+            hiResLossless = badges["hiResLossless"] as? Bool ?? false
+            lossless = badges["lossless"] as? Bool ?? false
+            digitalMaster = badges["digitalMaster"] as? Bool ?? false
         }
     }
 }
