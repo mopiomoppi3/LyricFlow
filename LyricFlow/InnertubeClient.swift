@@ -3183,7 +3183,11 @@ enum AppleMusicArtistInfo {
         // broken (see bioText), so every v4 entry has
         // an empty biography; bump to force a refetch
         // with the fixed extractor.
-        "amArtistInfo7:" + name.lowercased()
+        // v8 : a near-black bgColor could be cached
+        // and turn the whole artist page black (the
+        // =LOVE report); bump so those entries are
+        // fetched again with the guard below.
+        "amArtistInfo8:" + name.lowercased()
     }
 
     /// Artists whose cached entry has an empty
@@ -3246,7 +3250,19 @@ enum AppleMusicArtistInfo {
             if let asset = artist[key] as? Object,
                let fields = asset["dictionary"] as? Object,
                let hex = fields["bgColor"] as? String, hex.count == 6,
-               UInt32(hex, radix: 16) != nil { return hex }
+               let rgb = UInt32(hex, radix: 16) {
+                // Some headers carry a near-black
+                // placeholder here even over a bright
+                // photo; taking it turned the whole
+                // page black (=LOVE, while other
+                // artists were fine). Skip it and let
+                // the next artwork -- or, failing
+                // that, the photo average -- supply
+                // the tint instead.
+                let brightest = max((rgb >> 16) & 255,
+                                    max((rgb >> 8) & 255, rgb & 255))
+                if brightest >= 0x20 { return hex }
+            }
         }
         return nil
     }
