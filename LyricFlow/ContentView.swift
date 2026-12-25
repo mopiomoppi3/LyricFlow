@@ -714,7 +714,7 @@ struct MiniPlayerAccessory: View {
                 .frame(width: 30.5, height: 30.5)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     // The title scrolls when it is long
                     // instead of truncating with an
                     // ellipsis (the report,
@@ -724,13 +724,13 @@ struct MiniPlayerAccessory: View {
                     GeometryReader { geo in
                         MarqueeText(
                             text: track.title,
-                            uiFont: .systemFont(ofSize: 13.5, weight: .semibold),
+                            uiFont: .systemFont(ofSize: 12.5, weight: .semibold),
                             color: .primary,
-                            height: 19,
+                            height: 17,
                             width: geo.size.width
                         )
                     }
-                    .frame(height: 19)
+                    .frame(height: 17)
                     if !track.artist.isEmpty {
                         // The artist scrolls the same
                         // way as the title when it does
@@ -742,13 +742,13 @@ struct MiniPlayerAccessory: View {
                         GeometryReader { geo in
                             MarqueeText(
                                 text: track.displayArtist,
-                                uiFont: .systemFont(ofSize: 11),
+                                uiFont: .systemFont(ofSize: 10),
                                 color: .secondary,
-                                height: 16,
+                                height: 14,
                                 width: geo.size.width
                             )
                         }
-                        .frame(height: 16)
+                        .frame(height: 14)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

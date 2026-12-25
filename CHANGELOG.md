@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.6
+
+- The mini player's title and artist name are a little smaller and sit closer together (the user's request, 2026-12-25: make the mini player's artist name and title a little smaller, and narrow the gap the same way as in lyrics mode). The title goes from 13.5pt to 12.5pt and the artist from 11pt to 10pt, their line boxes shrink with them (19pt to 17pt and 16pt to 14pt), and the 1pt spacing between the boxes is gone, so the two lines sit at the artwork's height together. The marquee scrolling for long titles and artist names, the artwork, the transport buttons and the mini player's height are unchanged.
+- ミニプレイヤーの曲名とアーティスト名が少し小さくなり、間隔も狭くなった（ユーザーの指定。2026-12-25に「ミニプレイヤーのアーティスト名と曲名をもう少し小さく、歌詞モードと同じく間隔も狭める」）。曲名は13.5ptから12.5pt、アーティスト名は11ptから10ptになり、行の箱も一緒に小さくなった（19ptから17pt、16ptから14pt）。箱の間にあった1ptの間隔もなくなり、2行はジャケ写の高さにそろって座る。長い曲名とアーティスト名のマーキー、ジャケ写、再生ボタン、ミニプレイヤーの高さは変えていない。
+
 ## v17.11.5
 
 - The title and artist name sit closer together in the lyrics-mode header (the user's report, 2026-12-25: the gap between the artist name and the title in lyrics mode is wide). The 3pt spacing between the two line boxes is gone -- the boxes' own heights already carry the leading -- and the block's top padding grows by half of that so the two lines stay centred on the artwork. The type sizes (title 15pt, artist 13pt), the normal-mode title block and the history header are unchanged.
