@@ -4034,13 +4034,13 @@ struct ArtistPageView: View {
     private func topSongRow(_ track: Track, queue: [Track]) -> some View {
         HStack(spacing: 12) {
             artwork(track.thumbnailURL, size: 44, radius: 6)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(track.displayArtist)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
             }

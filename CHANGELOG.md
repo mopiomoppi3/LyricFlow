@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.7
+
+- The title and artist name in the artist page's top songs are a little smaller and sit closer together, the same way as the mini player (the user's request, 2026-12-25: the artist page's top songs the same way too, after asking for the mini player's title and artist name a little smaller with a narrower gap). The title goes from 15pt to 14pt and the artist from 13pt to 12pt, and the 2pt spacing between the two lines is gone. The artwork, the row spacing, the favourite star and the ellipsis menu are unchanged.
+- アーティストページのトップソングの曲名とアーティスト名が、ミニプレイヤーと同じように少し小さくなり、間隔も狭くなった（ユーザーの指定。2026-12-25にミニプレイヤーの曲名とアーティスト名をもう少し小さくして間隔も狭めるよう頼んだあと、「アーティストページのトップソングも同様に」）。曲名は15ptから14pt、アーティスト名は13ptから12ptになり、2行の間にあった2ptの間隔もなくなった。ジャケ写、行の間隔、お気に入りの星、三点リーダーのメニューは変えていない。
+
 ## v17.11.6
 
 - The mini player's title and artist name are a little smaller and sit closer together (the user's request, 2026-12-25: make the mini player's artist name and title a little smaller, and narrow the gap the same way as in lyrics mode). The title goes from 13.5pt to 12.5pt and the artist from 11pt to 10pt, their line boxes shrink with them (19pt to 17pt and 16pt to 14pt), and the 1pt spacing between the boxes is gone, so the two lines sit at the artwork's height together. The marquee scrolling for long titles and artist names, the artwork, the transport buttons and the mini player's height are unchanged.
