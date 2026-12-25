@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.9
+
+- The artist page hero photo's foot blur is weaker now (the user's report, 2026-12-25: the blur is too strong, after the staged blur arrived in v17.11.8). The two staged copies halve, from blur 4 and 14 to blur 2 and 7; where they start (68% and 74.5% of the 400pt header), the page tint closing over the last stretch, and the background colour taken from Apple Music's own bgColor are unchanged.
+- アーティストページヒーロー写真の下端のぼかしが弱くなった（ユーザーの指摘。2026-12-25に、v17.11.8で段階ぼかしが入ったあと「ぼかし強すぎ」）。段階的に重なる2つのコピーは半分になり、ぼかし4と14から2と7になった。始まる位置（400ptヘッダーの68%と74.5%）、最後の部分で閉じるページの色味、Apple Music自身のbgColorから取る背景色は変えていない。
+
 ## v17.11.8
 
 - The artist page background now takes Apple Music's own background colour for the artist when the artist page data carries one (the user's patch, sent 2026-12-25), read from the header artwork's bgColor in the page's embedded data and darkened only as far as the white labels need; artists without one keep the tint read from the hero photo's average as before. The hero photo's foot also blends in stages now: a lightly blurred copy from 68% of the 400pt header, a softer one from 74.5%, and the page tint closing over the last stretch from 86% to 98%, leaving a band of fully blurred photo visible above where the tint takes over. The pull-down stretch, the scroll pinning and fade, the name and play block, and the top songs are unchanged.
