@@ -9,26 +9,45 @@ import SwiftUI
 /// times with backoff by recreating the AsyncImage.
 struct ArtworkImage<Placeholder: View>: View {
     let url: URL?
+    /// Tried when the main URL fails outright --
+    /// the player's upgraded cover URL can fail
+    /// where the track's own thumbnail works, and
+    /// retrying the same failing URL left the
+    /// lyrics header on its placeholder.
+    var fallbackURL: URL? = nil
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var attempt = 0
+    @State private var useFallback = false
     @State private var retryTask: Task<Void, Never>?
 
+    private var effectiveURL: URL? {
+        useFallback ? (fallbackURL ?? url) : url
+    }
+
     var body: some View {
-        AsyncImage(url: url) { phase in
+        AsyncImage(url: effectiveURL) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill()
             case .failure:
                 placeholder()
-                    .onAppear { scheduleRetry() }
+                    .onAppear {
+                        if !useFallback, let fallbackURL,
+                           fallbackURL != url {
+                            useFallback = true
+                        } else {
+                            scheduleRetry()
+                        }
+                    }
             default:
                 placeholder()
             }
         }
-        .id("\(url?.absoluteString ?? "")#\(attempt)")
+        .id("\(effectiveURL?.absoluteString ?? "")#\(attempt)")
         .onChange(of: url) { _, _ in
             retryTask?.cancel()
             attempt = 0
+            useFallback = false
         }
         .onDisappear { retryTask?.cancel() }
     }

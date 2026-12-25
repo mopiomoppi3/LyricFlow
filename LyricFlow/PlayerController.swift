@@ -391,7 +391,14 @@ final class PlayerController: ObservableObject {
     /// 0 until a stream resolves.
     private var streamLengthSeconds: Double = 0
     private var pendingMediaUA: String?
-    private var artworkImage: UIImage?
+    /// The downloaded cover itself. The player's
+    /// artwork view shows this copy when it has
+    /// arrived instead of loading the same URL a
+    /// second time through AsyncImage, whose one
+    /// transient failure left the lyrics header on
+    /// the music-note placeholder even though the
+    /// cover was already in hand for the background.
+    @Published private(set) var artworkImage: UIImage?
     /// A small copy of the artwork for the player's
     /// blurred background (Apple Music style: the
     /// cover blown up and blurred until only its
@@ -1056,6 +1063,7 @@ final class PlayerController: ObservableObject {
         clock.update(0)
         duration = Double(track.durationSeconds)
         artworkImage = nil
+        displayArtworkURL = nil
         dominantColor = .black
         usedDownloadFallback = false
         pendingRemoteURL = nil
@@ -2255,17 +2263,30 @@ final class PlayerController: ObservableObject {
             displayArtworkURL = resolvedURL
             url = resolvedURL
         }
-        guard let url else { return }
-        if let (data, _) = try? await URLSession.shared.data(from: url),
-           let image = UIImage(data: data) {
-            if currentTrack?.videoId == track.videoId {
-                artworkImage = image
-                backgroundImage = Self.downscaled(image, to: 160)
-                backgroundPalette = Self.palette(of: image)
-                if let average = Self.averageColor(of: image) {
-                    dominantColor = average
+        // The upgraded or resolved cover can fail to
+        // load where the track's own thumbnail would
+        // have worked; fall back to that rather than
+        // leaving the header on its placeholder.
+        var candidates: [URL] = []
+        if let url { candidates.append(url) }
+        if let own = track.thumbnailURL, !candidates.contains(own) {
+            candidates.append(own)
+        }
+        for candidate in candidates {
+            guard currentTrack?.videoId == track.videoId else { return }
+            if let (data, _) = try? await URLSession.shared.data(from: candidate),
+               let image = UIImage(data: data) {
+                if currentTrack?.videoId == track.videoId {
+                    artworkImage = image
+                    displayArtworkURL = candidate
+                    backgroundImage = Self.downscaled(image, to: 160)
+                    backgroundPalette = Self.palette(of: image)
+                    if let average = Self.averageColor(of: image) {
+                        dominantColor = average
+                    }
+                    updateNowPlayingInfo()
                 }
-                updateNowPlayingInfo()
+                return
             }
         }
     }

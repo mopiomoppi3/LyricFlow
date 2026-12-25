@@ -877,8 +877,18 @@ struct PlayerView: View {
         let small = showLyrics || showHistory
         let side = small ? 70 : bigSize
         return Group {
-            if let url = player.artworkURL(for: track) {
-                ArtworkImage(url: url) {
+            if track.videoId == player.currentTrack?.videoId,
+               let image = player.artworkImage {
+                // The cover already downloaded for the
+                // background and Now Playing: showing it
+                // directly keeps the header off the
+                // placeholder when a second load of the
+                // same URL through AsyncImage fails.
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if let url = player.artworkURL(for: track) {
+                ArtworkImage(url: url, fallbackURL: track.thumbnailURL) {
                         artworkPlaceholder
                 }
             } else {

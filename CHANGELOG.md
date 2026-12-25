@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.3
+
+- 歌詞モードの左上にジャケ写が出ないことがあったのを直した。プレイヤーは背景用にジャケ写を既にダウンロードしていたが、左上の小さいジャケ写は同じURLをAsyncImageで読み直していて、その読み込みが失敗すると音符のプレースホルダーのままになっていた。今はダウンロード済みのジャケ写をそのまま表示し、まだ届いていない間も、拡大したカバーURLが失敗したら曲自体のサムネイルに落ちる。ジャケ写の取得自体も、拡大・解決したカバーが失敗したら元のサムネイルで取り直す。曲が変わったときに前の曲のジャケ写URLが残ることもなくなった。ヘッダーの配置、曲名・アーティスト名の大きさ、星・三点リーダー、歌詞は変えていない。
+- The cover art shows in the lyrics header again. The player had already downloaded the cover for its background, but the small header artwork loaded the same URL a second time through AsyncImage, and one failure there left it on the music-note placeholder. It now shows the downloaded cover directly, and while that is still arriving, a failed upgraded cover URL falls back to the track's own thumbnail. The artwork fetch itself also retries with the original thumbnail when the upgraded or resolved cover fails, and the previous track's artwork URL no longer lingers across a track change. The header layout, title and artist sizes, star, ellipsis and lyrics are unchanged.
+
 ## v17.16.2
 
 - コーラスなどで歌詞が左右に分かれる行は、1行最大9文字で折り返す形にした。左右に分かれない通常の行は今までどおり画面幅で折り返す。パート分けの行でも、フレーズ・助詞・孤立行の既存の改行ルールを先に効かせ、9文字を超える行だけを単語の切れ目を優先して均等に分ける。表示、ハイライト、スクロール量、タップ判定は同じ折り返しを使う。浮き、ハイライトの境界、スクロール、翻訳、間奏ドットは変えていない。
