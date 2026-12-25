@@ -5311,9 +5311,18 @@ struct AlbumPageView: View {
                         // it moves up with the page,
                         // past that it stays where it
                         // caught while the content
-                        // scrolls over it, blurring
-                        // and fading away over the
-                        // next 260 pt. Pulling down
+                        // scrolls over it, fading away
+                        // over the next 260 pt. The
+                        // blur itself starts later and
+                        // stays weaker than the artist
+                        // hero's (the report,
+                        // 2026-12-25: the blur is too
+                        // strong and starts too
+                        // early): nothing blurs for the
+                        // first 90 pt past the catch,
+                        // then it rises to a radius of
+                        // 10 over the next 260 pt.
+                        // Pulling down
                         // past the top stretches it
                         // from its top edge, its foot
                         // following the content. The
@@ -5329,6 +5338,7 @@ struct AlbumPageView: View {
                         let scrolled = max(0, -albumScrollTop)
                         let pinned = max(0, scrolled - 72)
                         let progress = min(1, pinned / 260)
+                        let blurProgress = min(1, max(0, pinned - 90) / 260)
                         let fade = max(0, (progress - 0.35) / 0.65)
                         MotionArtworkView(
                             title: page.tracks.first?.title ?? page.title,
@@ -5347,7 +5357,7 @@ struct AlbumPageView: View {
                                 : 1 + progress * 0.08,
                             anchor: pull > 0 ? .top : .center
                         )
-                        .blur(radius: progress * 24)
+                        .blur(radius: blurProgress * 10)
                         .opacity(motionActive ? Double(1 - fade) : 0)
                         .animation(.easeInOut(duration: 0.45), value: motionActive)
                         .offset(y: pull > 0 ? 0 : -min(scrolled, 72))

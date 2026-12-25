@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.5
+
+- アルバムページのスクロール時のぼかしを弱く、始まるのを遅くした（ユーザーの指摘。2026-12-25に「ぼかし強すぎ、始まるの早い」）。v17.15.1で入れた引っかかりでは、72ptで引っかかった直後からぼかしが始まり、260ptで半径24まで強くなっていた。今は引っかかってから90pt（スクロール量で162pt）まではぼかさず、そこから260ptかけて半径10までだけぼかす。引っかかりの位置72pt、フェード、鏡面帯、下端、生成背景、曲リストは変えていない。
+- The album page's scroll blur is weaker and starts later (the user's report, 2026-12-25: the blur is too strong and starts too early). The catch v17.15.1 added began blurring the moment the artwork pinned at 72pt and reached a radius of 24 over 260pt. Now nothing blurs for the first 90pt past the catch (162pt of scrolling), and from there the radius rises only to 10 over the next 260pt. The 72pt catch, the fade, the mirror band, the bottom edge, the generated background and the track list are unchanged.
+
 ## v17.15.4
 
 - アルバムページの大きさを元に戻した（ユーザーの指摘。2026-12-25に「なんか色々でかい」、Brand Newのシングルの画像付き）。v17.14.7で本家に寄せて大きくした分がでかすぎたため、タイトル27→24pt、アーティスト名21→19pt、サブ情報14→13pt、シャッフル／追加の円58→48pt、再生ピル184×54→156×44ptに戻した。タイトル末尾、サブ情報の中身、説明文、Apple Digital Master、曲行の波形、背景、スクロール時の引っかかりは変えていない。
