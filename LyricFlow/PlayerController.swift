@@ -714,6 +714,119 @@ final class PlayerController: ObservableObject {
         schedulePrefetch()
     }
 
+    /// Removes one upcoming track from the queue (the
+    /// queue panel's row menu). The playing track is
+    /// never removed this way. While shuffling,
+    /// originalQueue loses it too, so turning shuffle
+    /// off does not bring it back.
+    func removeFromQueue(_ track: Track) {
+        guard track.videoId != currentTrack?.videoId else { return }
+        queue.removeAll { $0.videoId == track.videoId }
+        originalQueue.removeAll { $0.videoId == track.videoId }
+        schedulePrefetch()
+    }
+
+    /// Clears everything after the current track (the
+    /// queue panel's 次に再生 消去). History and the
+    /// playing track are untouched; autoplay, when on,
+    /// refills from the recommendations as before.
+    func clearUpcoming() {
+        guard let index = currentQueueIndex else { return }
+        queue = Array(queue[...index])
+        if shuffleEnabled {
+            originalQueue.removeAll { original in
+                !queue.contains { $0.videoId == original.videoId }
+            }
+        }
+        schedulePrefetch()
+    }
+
+    /// Moves one upcoming track a step earlier or
+    /// later in the queue (the queue panel's row
+    /// menu). It never crosses the playing track.
+    func moveUpcoming(_ track: Track, earlier: Bool) {
+        guard let currentIndex = currentQueueIndex,
+              let index = queue.firstIndex(where: { $0.videoId == track.videoId })
+        else { return }
+        let target = earlier ? index - 1 : index + 1
+        guard target > currentIndex, target < queue.count else { return }
+        queue.swapAt(index, target)
+        schedulePrefetch()
+    }
+
+    /// The artists the listener actually plays, most
+    /// played first: history counts double-weighted by
+    /// recency of appearance, favourites count too.
+    /// Feeds the recommendation engine's taste seeds.
+    private func tasteArtists() -> [String] {
+        var scores: [String: Double] = [:]
+        var names: [String: String] = [:]
+        func add(_ track: Track, _ weight: Double) {
+            let name = track.artist.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return }
+            let key = LyricsClient.normalizedForMatch(name)
+            guard !key.isEmpty else { return }
+            scores[key, default: 0] += weight
+            names[key] = name
+        }
+        let history = library?.history ?? []
+        for (index, track) in history.enumerated() {
+            // Newest first in the store, so earlier
+            // entries weigh more.
+            add(track, index < 20 ? 2 : 1)
+        }
+        for track in library?.favorites ?? [] { add(track, 3) }
+        return scores.sorted { $0.value > $1.value }
+            .prefix(6)
+            .compactMap { names[$0.key] }
+    }
+
+    /// Recommendations for the current track from the
+    /// catalog engine (see
+    /// InnertubeClient.recommendedTracks), excluding
+    /// everything already queued. The queue panel's
+    /// おすすめの曲 section shows these; autoplay and
+    /// stations draw from the same engine.
+    func recommendations(limit: Int = 15) async -> [Track] {
+        guard let current = currentTrack else { return [] }
+        return await InnertubeClient.shared.recommendedTracks(
+            seed: current,
+            tasteArtists: tasteArtists(),
+            excludingIds: Set(queue.map { $0.videoId }),
+            limit: limit
+        )
+    }
+
+    /// Plays a recommended track now, keeping the rest
+    /// of the queue after it: the track is inserted
+    /// right after the current one (or moved there)
+    /// and started, without reshuffling a shuffled
+    /// queue around it.
+    func playRecommended(_ track: Track, library: LibraryStore) {
+        self.library = library
+        guard let current = currentTrack else {
+            select(track, library: library, queue: [track])
+            return
+        }
+        if track.videoId != current.videoId {
+            queue.removeAll { $0.videoId == track.videoId }
+            if let index = currentQueueIndex {
+                queue.insert(track, at: index + 1)
+            } else {
+                queue = [current, track]
+            }
+            if shuffleEnabled {
+                originalQueue.removeAll { $0.videoId == track.videoId }
+                if let index = originalQueue.firstIndex(where: { $0.videoId == current.videoId }) {
+                    originalQueue.insert(track, at: index + 1)
+                } else {
+                    originalQueue.append(track)
+                }
+            }
+        }
+        playFromQueue(track)
+    }
+
     // MARK: - Shuffle / repeat (the history panel's pills)
 
     func toggleShuffle() {
@@ -857,41 +970,17 @@ final class PlayerController: ObservableObject {
 
     private var radioLoading = false
 
-    /// Continues playback with similar songs: YouTube Music's
-    /// automix for the current track is appended to the queue
-    /// and playback advances into it.
-    /// Autoplay ordering (the user's request): the same artist
-    /// first, then other Japanese tracks. Unrelated overseas
-    /// tracks are only used when there is almost nothing else,
-    /// so the automix does not wander off into random foreign
-    /// songs.
-    private func orderedAutoplay(_ tracks: [Track], current: Track) -> [Track] {
-        let sameArtist = tracks.filter { track in
-            !current.artist.isEmpty && !track.artist.isEmpty
-                && (track.artist.contains(current.artist) || current.artist.contains(track.artist))
-        }
-        let sameSet = Set(sameArtist.map { $0.videoId })
-        let japanese = tracks.filter { track in
-            !sameSet.contains(track.videoId)
-                && (containsJapanese(track.title) || containsJapanese(track.artist))
-        }
-        let jpSet = Set(japanese.map { $0.videoId })
-        let rest = tracks.filter { !sameSet.contains($0.videoId) && !jpSet.contains($0.videoId) }
-        var ordered = sameArtist + japanese
-        if ordered.count < 3 { ordered += rest }
-        return ordered
-    }
-
-    private func containsJapanese(_ text: String) -> Bool {
-        text.unicodeScalars.contains { scalar in
-            (0x3040...0x30FF).contains(scalar.value) || (0x4E00...0x9FFF).contains(scalar.value)
-        }
-    }
-
+    /// Continues playback with recommended songs:
+    /// the catalog engine's picks for the current
+    /// track (see InnertubeClient.recommendedTracks)
+    /// are appended to the queue and playback
+    /// advances into them. YouTube Music's automix
+    /// is only the engine's emergency fallback now
+    /// (the user's request, 2026-12-25: おすすめは
+    /// 違うエンジン使った方が良さそう).
     /// The player menu's ステーションを作成: the
     /// queue becomes this song followed by its
-    /// automix (YouTube Music's related tracks,
-    /// ordered as autoplay orders them), and
+    /// recommendations from the catalog engine, and
     /// autoplay stays on so the station keeps
     /// going when those run out. The playing song
     /// itself is not restarted.
@@ -899,9 +988,13 @@ final class PlayerController: ObservableObject {
         self.library = library
         autoplayEnabled = true
         Task {
-            let related = (try? await InnertubeClient.shared.relatedTracks(videoId: track.videoId)) ?? []
-            let fresh = related.filter { $0.videoId != track.videoId }
-            let station = [track] + orderedAutoplay(fresh, current: track)
+            let fresh = await InnertubeClient.shared.recommendedTracks(
+                seed: track,
+                tasteArtists: tasteArtists(),
+                excludingIds: [track.videoId],
+                limit: 25
+            )
+            let station = [track] + fresh
             if currentTrack?.videoId == track.videoId {
                 queue = station
                 if shuffleEnabled { originalQueue = station }
@@ -916,12 +1009,14 @@ final class PlayerController: ObservableObject {
         guard let current = currentTrack, !radioLoading else { return }
         radioLoading = true
         Task {
-            let related = (try? await InnertubeClient.shared.relatedTracks(videoId: current.videoId)) ?? []
+            let ordered = await InnertubeClient.shared.recommendedTracks(
+                seed: current,
+                tasteArtists: tasteArtists(),
+                excludingIds: Set(queue.map { $0.videoId }),
+                limit: 25
+            )
             radioLoading = false
             guard currentTrack?.videoId == current.videoId else { return }
-            let existing = Set(queue.map { $0.videoId })
-            let fresh = related.filter { $0.videoId != current.videoId && !existing.contains($0.videoId) }
-            let ordered = orderedAutoplay(fresh, current: current)
             guard !ordered.isEmpty else { return }
             if currentQueueIndex == nil { queue = [current] }
             queue.append(contentsOf: ordered)

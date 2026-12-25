@@ -19,6 +19,12 @@ struct PlayerView: View {
     @Environment(\.openURL) private var openURL
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showHistory: Bool = false
+    /// The queue panel's おすすめの曲, from the catalog
+    /// recommendation engine, and the track they were
+    /// fetched for (a track change refetches).
+    @State private var recommendedTracks: [Track] = []
+    @State private var recommendedForId: String?
+    @State private var recommendedLoading: Bool = false
     @AppStorage("showLyrics") private var showLyrics: Bool = false
     @State private var showLyricsSettings = false
     @State private var showShareSheet = false
@@ -2015,20 +2021,130 @@ struct PlayerView: View {
                                 }
                             }
                         }
-                        if !upcomingTracks.isEmpty {
+                        HStack {
                             Text("次に再生")
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 18)
-                                .padding(.bottom, 4)
-                                .id("panelUpNext")
-                            ForEach(upcomingTracks) { track in
-                                panelRow(track) {
-                                    player.select(track, library: library, queue: player.queue)
+                            Spacer()
+                            if !upcomingTracks.isEmpty {
+                                Button("消去") {
                                     withAnimation(.easeInOut(duration: 0.25)) {
-                                        showHistory = false
+                                        player.clearUpcoming()
                                     }
+                                }
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.85))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 18)
+                        .padding(.bottom, 4)
+                        .id("panelUpNext")
+                        if upcomingTracks.isEmpty {
+                            Text(player.autoplayEnabled
+                                 ? "キューは空です。終わるとおすすめの曲が続きます"
+                                 : "キューは空です")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
+                        }
+                        ForEach(upcomingTracks) { track in
+                            panelRow(track) {
+                                player.select(track, library: library, queue: player.queue)
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    showHistory = false
+                                }
+                            }
+                            .contextMenu {
+                                Button {
+                                    player.moveUpcoming(track, earlier: true)
+                                } label: {
+                                    Label("上に移動", systemImage: "arrow.up")
+                                }
+                                Button {
+                                    player.moveUpcoming(track, earlier: false)
+                                } label: {
+                                    Label("下に移動", systemImage: "arrow.down")
+                                }
+                                Button(role: .destructive) {
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        player.removeFromQueue(track)
+                                    }
+                                } label: {
+                                    Label("キューから削除", systemImage: "trash")
+                                }
+                            }
+                        }
+                        HStack {
+                            Text("おすすめの曲")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Button {
+                                loadRecommendations(force: true)
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 18)
+                        .padding(.bottom, 4)
+                        if recommendedLoading && recommendedTracks.isEmpty {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                    .tint(.white)
+                                Text("おすすめを読み込んでいます")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.white.opacity(0.55))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 4)
+                        } else if recommendedTracks.isEmpty {
+                            HStack(spacing: 12) {
+                                Text("おすすめを取得できませんでした")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.white.opacity(0.55))
+                                Button("再読み込み") {
+                                    loadRecommendations(force: true)
+                                }
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.85))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 4)
+                        }
+                        ForEach(recommendedTracks) { track in
+                            panelRow(track, trailingSymbol: "plus") {
+                                player.playRecommended(track, library: library)
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    showHistory = false
+                                }
+                            } trailingAction: {
+                                player.addToQueue(track, library: library)
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    recommendedTracks.removeAll { $0.videoId == track.videoId }
+                                }
+                            }
+                            .contextMenu {
+                                Button {
+                                    player.playNextAfterCurrent(track, library: library)
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        recommendedTracks.removeAll { $0.videoId == track.videoId }
+                                    }
+                                } label: {
+                                    Label("次に再生", systemImage: "text.line.first.and.arrowtriangle.forward")
+                                }
+                                Button {
+                                    player.addToQueue(track, library: library)
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        recommendedTracks.removeAll { $0.videoId == track.videoId }
+                                    }
+                                } label: {
+                                    Label("キューに追加", systemImage: "text.append")
                                 }
                             }
                         }
@@ -2040,6 +2156,10 @@ struct PlayerView: View {
                 }
                 .onAppear {
                     proxy.scrollTo("panelUpNext", anchor: .top)
+                    loadRecommendations()
+                }
+                .onChange(of: player.currentTrack?.videoId) { _, _ in
+                    loadRecommendations()
                 }
             }
         }
@@ -2051,6 +2171,28 @@ struct PlayerView: View {
             return []
         }
         return Array(player.queue.dropFirst(idx + 1))
+    }
+
+    /// Fetches the panel's おすすめの曲 from the
+    /// catalog recommendation engine, once per track
+    /// (the 更新 button forces a refetch). Tracks that
+    /// have since been queued drop out of the list.
+    private func loadRecommendations(force: Bool = false) {
+        guard let current = player.currentTrack else { return }
+        if !force, recommendedForId == current.videoId, !recommendedTracks.isEmpty {
+            let queued = Set(player.queue.map { $0.videoId })
+            recommendedTracks.removeAll { queued.contains($0.videoId) }
+            return
+        }
+        if recommendedLoading, recommendedForId == current.videoId { return }
+        recommendedForId = current.videoId
+        recommendedLoading = true
+        Task {
+            let tracks = await player.recommendations()
+            guard recommendedForId == current.videoId else { return }
+            recommendedTracks = tracks
+            recommendedLoading = false
+        }
     }
 
     /// One of the history panel's playback pills: a
@@ -2069,7 +2211,11 @@ struct PlayerView: View {
         .buttonStyle(.plain)
     }
 
-    private func panelRow(_ track: Track, action: @escaping () -> Void) -> some View {
+    private func panelRow(_ track: Track,
+                          trailingSymbol: String? = nil,
+                          action: @escaping () -> Void,
+                          trailingAction: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 4) {
         Button(action: action) {
             HStack(spacing: 12) {
                 Group {
@@ -2099,6 +2245,17 @@ struct PlayerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        if let trailingSymbol, let trailingAction {
+            Button(action: trailingAction) {
+                Image(systemName: trailingSymbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        }
     }
 
     // MARK: - Helpers

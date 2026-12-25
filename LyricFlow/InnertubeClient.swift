@@ -1481,6 +1481,245 @@ final class InnertubeClient {
         return tracks
     }
 
+    // MARK: - Recommendations (catalog engine)
+
+    /// One Apple Music catalog song from the iTunes
+    /// Search API, before it is resolved to a playable
+    /// YouTube Music track.
+    private struct CatalogSong {
+        var title: String
+        var artist: String
+        var album: String
+        var durationSeconds: Int
+        var artworkURLString: String
+        /// Lower is more popular (the lookup's order).
+        var rank: Int
+    }
+
+    /// The recommendation engine (the user's request,
+    /// 2026-12-25: おすすめは違うエンジン使った方が
+    /// 良さそう). It no longer asks YouTube Music's
+    /// automix what to play. Candidates come from the
+    /// Apple Music catalog through the keyless iTunes
+    /// Search API: the seed artist's most popular songs,
+    /// plus the most popular songs of the artists the
+    /// listener actually plays (history and favourites,
+    /// passed in as `tasteArtists`, most-played first).
+    /// They are scored here -- same artist first, then
+    /// taste artists by how much they are played, with
+    /// a per-artist cap so one artist cannot fill the
+    /// list -- and each chosen song is resolved to a
+    /// playable track by an exact title-and-artist song
+    /// search. The automix (`relatedTracks`) survives
+    /// only as an emergency fallback when the catalog
+    /// answers nothing usable, so autoplay never dies.
+    func recommendedTracks(seed: Track, tasteArtists: [String],
+                           excludingIds: Set<String>, limit: Int = 15) async -> [Track] {
+        var artistNames: [String] = []
+        var seenArtists = Set<String>()
+        for name in [seed.artist] + tasteArtists {
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            let key = LyricsClient.normalizedForMatch(trimmed)
+            guard !trimmed.isEmpty, !key.isEmpty, seenArtists.insert(key).inserted else { continue }
+            artistNames.append(trimmed)
+            if artistNames.count >= 5 { break }
+        }
+        // Fetch every artist's popular songs in parallel.
+        var songsByArtist: [String: [CatalogSong]] = [:]
+        await withTaskGroup(of: (String, [CatalogSong]).self) { group in
+            for name in artistNames {
+                group.addTask { (name, await self.catalogTopSongs(artist: name)) }
+            }
+            for await (name, songs) in group {
+                songsByArtist[name] = songs
+            }
+        }
+        // Score: the seed artist leads, taste artists
+        // follow in play order; within an artist the
+        // catalog's popularity rank decides. Caps keep
+        // the list from becoming one artist's best-of.
+        let seedKey = LyricsClient.normalizedForMatch(seed.artist)
+        var scored: [(song: CatalogSong, score: Double)] = []
+        var seenTitles = Set<String>()
+        for (position, name) in artistNames.enumerated() {
+            let isSeed = LyricsClient.normalizedForMatch(name) == seedKey
+            let cap = isSeed ? 6 : 3
+            let base = isSeed ? 100.0 : 60.0 - Double(position) * 8.0
+            for song in (songsByArtist[name] ?? []).prefix(cap * 2) {
+                let titleKey = LyricsClient.normalizedForMatch(song.title)
+                    + "|" + LyricsClient.normalizedForMatch(song.artist)
+                guard seenTitles.insert(titleKey).inserted else { continue }
+                if titleKey == LyricsClient.normalizedForMatch(seed.title) + "|" + seedKey { continue }
+                scored.append((song, base - Double(song.rank)))
+            }
+        }
+        scored.sort { $0.score > $1.score }
+        // Interleave by taking the scored order but
+        // enforcing the per-artist cap on the way out.
+        var chosen: [CatalogSong] = []
+        var perArtist: [String: Int] = [:]
+        for entry in scored {
+            let key = LyricsClient.normalizedForMatch(entry.song.artist)
+            let cap = key == seedKey ? 6 : 3
+            guard (perArtist[key] ?? 0) < cap else { continue }
+            perArtist[key, default: 0] += 1
+            chosen.append(entry.song)
+            if chosen.count >= limit + 5 { break }
+        }
+        // Resolve to playable tracks in parallel,
+        // keeping the scored order.
+        var resolved: [Int: Track] = [:]
+        await withTaskGroup(of: (Int, Track?).self) { group in
+            for (index, song) in chosen.enumerated() {
+                group.addTask { (index, await self.resolveCatalogSong(song)) }
+            }
+            for await (index, track) in group {
+                if let track { resolved[index] = track }
+            }
+        }
+        var tracks: [Track] = []
+        var seenIds = excludingIds
+        for index in chosen.indices {
+            guard let track = resolved[index], seenIds.insert(track.videoId).inserted else { continue }
+            tracks.append(track)
+            if tracks.count >= limit { break }
+        }
+        if tracks.count >= 5 { return tracks }
+        // Emergency fallback only: the catalog gave
+        // nothing usable (offline, unknown artist), so
+        // the automix keeps autoplay alive.
+        let related = (try? await relatedTracks(videoId: seed.videoId)) ?? []
+        for track in related where seenIds.insert(track.videoId).inserted {
+            tracks.append(track)
+            if tracks.count >= limit { break }
+        }
+        return tracks
+    }
+
+    /// An artist's most popular catalog songs: resolve
+    /// the artist in the iTunes Search API, then read
+    /// the lookup's song list, which Apple returns in
+    /// popularity order. Empty when the artist is not
+    /// in the catalog.
+    private func catalogTopSongs(artist: String) async -> [CatalogSong] {
+        var search = URLComponents(string: "https://itunes.apple.com/search")
+        search?.queryItems = [
+            URLQueryItem(name: "term", value: artist),
+            URLQueryItem(name: "entity", value: "musicArtist"),
+            URLQueryItem(name: "limit", value: "5"),
+            URLQueryItem(name: "country", value: "JP")
+        ]
+        guard let searchURL = search?.url,
+              let (searchData, _) = try? await URLSession.shared.data(from: searchURL),
+              let searchJSON = try? JSONSerialization.jsonObject(with: searchData) as? [String: Any],
+              let artists = searchJSON["results"] as? [[String: Any]] else { return [] }
+        let wanted = LyricsClient.normalizedForMatch(artist)
+        let match = artists.first {
+            LyricsClient.normalizedForMatch($0["artistName"] as? String ?? "") == wanted
+        } ?? artists.first
+        guard let artistId = match?["artistId"] as? Int else { return [] }
+        var lookup = URLComponents(string: "https://itunes.apple.com/lookup")
+        lookup?.queryItems = [
+            URLQueryItem(name: "id", value: String(artistId)),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "50"),
+            URLQueryItem(name: "country", value: "JP")
+        ]
+        guard let lookupURL = lookup?.url,
+              let (data, _) = try? await URLSession.shared.data(from: lookupURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]] else { return [] }
+        var songs: [CatalogSong] = []
+        var seen = Set<String>()
+        for result in results where (result["wrapperType"] as? String) == "track" {
+            let title = (result["trackName"] as? String ?? "")
+                .trimmingCharacters(in: .whitespaces)
+            let name = result["artistName"] as? String ?? artist
+            guard !title.isEmpty else { continue }
+            // Only the artist's own songs, not features
+            // credited to someone else.
+            guard LyricsClient.normalizedForMatch(name) == wanted
+                    || name.contains(artist) else { continue }
+            let key = LyricsClient.normalizedForMatch(title)
+            guard seen.insert(key).inserted else { continue }
+            var artwork = result["artworkUrl100"] as? String ?? ""
+            artwork = artwork.replacingOccurrences(of: "100x100", with: "600x600")
+            songs.append(CatalogSong(
+                title: title,
+                artist: name,
+                album: result["collectionName"] as? String ?? "",
+                durationSeconds: (result["trackTimeMillis"] as? Int ?? 0) / 1000,
+                artworkURLString: artwork,
+                rank: songs.count
+            ))
+        }
+        return songs
+    }
+
+    /// Resolves one catalog song to a playable track:
+    /// a song search for title and artist, accepting
+    /// only a title match by the same artist (duration
+    /// breaks ties), so a recommendation never plays
+    /// a cover or a different song with the same name.
+    private func resolveCatalogSong(_ song: CatalogSong) async -> Track? {
+        guard let candidates = try? await searchSongs(query: "\(song.title) \(song.artist)")
+        else { return nil }
+        let wantedTitle = LyricsClient.normalizedForMatch(song.title)
+        let wantedArtist = LyricsClient.normalizedForMatch(song.artist)
+        let matches = candidates.filter { candidate in
+            LyricsClient.normalizedForMatch(candidate.title) == wantedTitle
+                && (LyricsClient.normalizedForMatch(candidate.artist) == wantedArtist
+                    || candidate.artist.contains(song.artist)
+                    || song.artist.contains(candidate.artist))
+        }
+        guard !matches.isEmpty else { return nil }
+        if song.durationSeconds > 0 {
+            return matches.min {
+                abs($0.durationSeconds - song.durationSeconds)
+                    < abs($1.durationSeconds - song.durationSeconds)
+            }
+        }
+        return matches.first
+    }
+
+    /// Playlists for a raw search query, for the search
+    /// screen's playlist results: the featured-playlist
+    /// search without the genre page's token filtering,
+    /// keeping the official (YouTube byline) playlists.
+    func searchPlaylists(query: String) async throws -> [ReleaseItem] {
+        var body = webRemixContext()
+        body["query"] = query
+        body["params"] = "EgWKAQI4AWoKEAoQAxAEEAUQCg==" // featured (official) playlists
+        let json = try await post(path: "search", body: body)
+        var renderers: [[String: Any]] = []
+        collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
+        var items: [ReleaseItem] = []
+        var seen = Set<String>()
+        for renderer in renderers {
+            guard let nav = renderer["navigationEndpoint"] as? [String: Any],
+                  let browse = nav["browseEndpoint"] as? [String: Any],
+                  let browseId = browse["browseId"] as? String, !browseId.isEmpty,
+                  !seen.contains(browseId) else { continue }
+            guard let columns = renderer["flexColumns"] as? [[String: Any]], columns.count >= 2 else { continue }
+            func columnText(_ index: Int) -> String {
+                guard let column = columns[index]["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any] else { return "" }
+                return runText(column["text"] as? [String: Any])
+            }
+            let title = columnText(0)
+            let byline = columnText(1)
+            guard !title.isEmpty, byline.contains("YouTube") else { continue }
+            seen.insert(browseId)
+            items.append(ReleaseItem(
+                browseId: browseId,
+                title: title,
+                subtitle: byline,
+                thumbnailURLString: thumbnailString(from: renderer)
+            ))
+            if items.count >= 20 { break }
+        }
+        return items
+    }
+
     // MARK: - Artist and album pages
 
     /// Artist-filtered search; returns the best name match for

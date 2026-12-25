@@ -2852,6 +2852,11 @@ struct SearchView: View {
     @State private var results: [Track] = []
     @State private var artistResults: [ArtistRef] = []
     @State private var albumResults: [ReleaseItem] = []
+    @State private var playlistResults: [ReleaseItem] = []
+    /// The result-kind filter chips: 0 すべて,
+    /// 1 曲, 2 アルバム, 3 アーティスト,
+    /// 4 プレイリスト.
+    @State private var resultFilter: Int = 0
     @State private var selectedArtist: ArtistRef?
     @State private var isSearching: Bool = false
     @State private var errorMessage: String?
@@ -2922,6 +2927,9 @@ struct SearchView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                }
+                if searching, segment == 0, !query.isEmpty {
+                    filterChips
                 }
                 content
             }
@@ -3040,7 +3048,7 @@ struct SearchView: View {
             libraryContent
         } else if query.isEmpty {
             recentSection
-        } else if let errorMessage = errorMessage, results.isEmpty, artistResults.isEmpty, albumResults.isEmpty {
+        } else if let errorMessage = errorMessage, results.isEmpty, artistResults.isEmpty, albumResults.isEmpty, playlistResults.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("検索できませんでした")
                     .font(.headline)
@@ -3050,7 +3058,7 @@ struct SearchView: View {
                 Button("リトライ") { runSearchNow() }
                 LoginHintView()
             }
-        } else if !results.isEmpty || !artistResults.isEmpty || !albumResults.isEmpty {
+        } else if !results.isEmpty || !artistResults.isEmpty || !albumResults.isEmpty || !playlistResults.isEmpty {
             topResultsSection
         } else if isSearching {
             HStack {
@@ -3100,7 +3108,68 @@ struct SearchView: View {
         return results.first(where: { $0.title.lowercased() == q }) ?? results.first
     }
 
+    /// The kind filter chips above the results
+    /// (the rebuild, 2026-12-25: 検索が使い物に
+    /// ならない). すべて mixes the kinds like the
+    /// real app; each other chip shows only that
+    /// kind, in full -- before, albums stopped at
+    /// two and artists at one, with no way to see
+    /// the rest, and playlists never appeared.
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(["すべて", "曲", "アルバム", "アーティスト", "プレイリスト"].enumerated()),
+                        id: \.offset) { index, label in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { resultFilter = index }
+                    } label: {
+                        Text(label)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(resultFilter == index ? Color.white : Color.primary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(
+                                Capsule().fill(resultFilter == index
+                                               ? Color.accentColor
+                                               : Color(.secondarySystemBackground))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private var topResultsSection: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            switch resultFilter {
+            case 1:
+                if results.isEmpty { emptyKindText("曲") }
+                else { resultsList(results) }
+            case 2:
+                if albumResults.isEmpty { emptyKindText("アルバム") }
+                else { releaseList(albumResults, playlist: false) }
+            case 3:
+                if artistResults.isEmpty { emptyKindText("アーティスト") }
+                else { artistList(artistResults) }
+            case 4:
+                if playlistResults.isEmpty { emptyKindText("プレイリスト") }
+                else { releaseList(playlistResults, playlist: true) }
+            default:
+                allResultsSection
+            }
+        }
+    }
+
+    private func emptyKindText(_ kind: String) -> some View {
+        Text(isSearching ? "検索中..." : "\(kind)が見つかりませんでした")
+            .foregroundStyle(.secondary)
+    }
+
+    /// すべて: the best song first, then two albums,
+    /// one artist and two playlists, then the rest
+    /// of each kind under its own header.
+    private var allResultsSection: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(spacing: 0) {
                 if let top = topSong {
@@ -3119,16 +3188,105 @@ struct SearchView: View {
                     Divider()
                         .padding(.leading, 64)
                 }
+                ForEach(Array(playlistResults.prefix(2))) { playlist in
+                    playlistResultRow(playlist)
+                    Divider()
+                        .padding(.leading, 64)
+                }
             }
             let rest = results.filter { $0.id != topSong?.id }
             if !rest.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("曲")
-                        .font(.headline)
-                    resultsList(rest)
+                kindSection("曲") { resultsList(rest) }
+            }
+            if albumResults.count > 2 {
+                kindSection("アルバム") {
+                    releaseList(Array(albumResults.dropFirst(2)), playlist: false)
+                }
+            }
+            if artistResults.count > 1 {
+                kindSection("アーティスト") {
+                    artistList(Array(artistResults.dropFirst()))
+                }
+            }
+            if playlistResults.count > 2 {
+                kindSection("プレイリスト") {
+                    releaseList(Array(playlistResults.dropFirst(2)), playlist: true)
                 }
             }
         }
+    }
+
+    private func kindSection<Content: View>(_ title: String,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.headline)
+            content()
+        }
+    }
+
+    private func releaseList(_ items: [ReleaseItem], playlist: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                if playlist {
+                    playlistResultRow(item)
+                } else {
+                    albumResultRow(item)
+                }
+                Divider()
+                    .padding(.leading, 64)
+            }
+        }
+    }
+
+    private func artistList(_ artists: [ArtistRef]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(artists) { artist in
+                artistRow(artist)
+                Divider()
+                    .padding(.leading, 64)
+            }
+        }
+    }
+
+    /// One playlist in the results: square artwork,
+    /// title, the byline, and a chevron -- tapping
+    /// it opens the playlist page.
+    private func playlistResultRow(_ playlist: ReleaseItem) -> some View {
+        NavigationLink {
+            PlaylistPageView(item: playlist)
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if let url = playlist.thumbnailURL {
+                        ArtworkImage(url: url) {
+                                Color.secondary.opacity(0.15)
+                        }
+                    } else {
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playlist.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(playlist.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// One album in the top results: square artwork,
@@ -3298,6 +3456,7 @@ struct SearchView: View {
                 results = []
                 artistResults = []
                 albumResults = []
+                playlistResults = []
                 errorMessage = nil
                 isSearching = false
             }
@@ -3326,13 +3485,16 @@ struct SearchView: View {
             async let songsFetch = InnertubeClient.shared.searchSongs(query: trimmed)
             async let artistsFetch = InnertubeClient.shared.searchArtists(query: trimmed)
             async let albumsFetch = InnertubeClient.shared.searchAlbums(query: trimmed)
+            async let playlistsFetch = InnertubeClient.shared.searchPlaylists(query: trimmed)
             let found = try await songsFetch
             let artists = (try? await artistsFetch) ?? []
             let albums = (try? await albumsFetch) ?? []
+            let playlists = (try? await playlistsFetch) ?? []
             if Task.isCancelled { return }
             results = found.sorted { library.isFavorite($0) && !library.isFavorite($1) }
             artistResults = artists
             albumResults = albums
+            playlistResults = playlists
             errorMessage = nil
             // Some catalog tracks never surface in song
             // search at all; dig them out of album
@@ -3357,6 +3519,8 @@ struct SearchView: View {
         results = []
         artistResults = []
         albumResults = []
+        playlistResults = []
+        resultFilter = 0
         errorMessage = nil
         isSearching = false
         fieldFocused = false
