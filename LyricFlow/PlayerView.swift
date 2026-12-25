@@ -57,6 +57,15 @@ struct PlayerView: View {
     /// Music form) instead of sitting inside the card.
     @State private var motionActive: Bool = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
+    /// A tap on a lyric line seeks and nothing else: it
+    /// must not wake the auto-hidden playback controls.
+    /// The whole-player tap watcher below runs alongside
+    /// the line's own tap, in either order, so a lyric
+    /// seek suppresses the watcher for a beat and, if
+    /// the watcher already ran for that same tap and
+    /// woke the controls from hidden, puts them back.
+    @State private var suppressControlsPokeUntil: Date = .distantPast
+    @State private var controlsWokeFromHiddenAt: Date = .distantPast
     @State private var isVolumeScrubbing: Bool = false
     /// The bars grow to twice their resting thickness
     /// once a touch has been held on them for half a
@@ -132,7 +141,7 @@ struct PlayerView: View {
                                         animationsPaused: animationsPaused,
                                         shareLyricsRequest: shareLyricsRequest
                                     ) { time in
-                                        player.seek(to: time)
+                                        seekFromLyricTap(to: time)
                                     }
                                     .frame(height: lyricsHeight(geo: geo))
                                     .frame(maxWidth: .infinity)
@@ -340,7 +349,9 @@ struct PlayerView: View {
         }
         // Any tap anywhere (buttons included — this runs
         // alongside them) wakes the controls and restarts
-        // the auto-hide countdown.
+        // the auto-hide countdown, except a tap on a
+        // lyric line, which only seeks (see
+        // seekFromLyricTap).
         .simultaneousGesture(
             TapGesture().onEnded { pokeControls() }
         )
@@ -515,7 +526,7 @@ struct PlayerView: View {
                     animationsPaused: animationsPaused,
                     shareLyricsRequest: shareLyricsRequest
                 ) { time in
-                    player.seek(to: time)
+                    seekFromLyricTap(to: time)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 29)
@@ -624,11 +635,41 @@ struct PlayerView: View {
     /// restarts the countdown. Lyrics mode only, and never
     /// over the history panel (its 履歴/消去 live in the
     /// grab row). Positions never move; it is opacity only.
+    /// The one exception is a tap on a lyric line: that
+    /// tap seeks, and the controls stay as they were.
     private func pokeControls() {
+        let now = Date()
+        guard now >= suppressControlsPokeUntil else { return }
         if controlsHidden {
+            controlsWokeFromHiddenAt = now
             withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
         }
         scheduleControlsHide()
+    }
+
+    /// Seeking by tapping a lyric line. The whole-player
+    /// tap watcher also sees that tap and would wake the
+    /// auto-hidden controls (the user's report,
+    /// 2026-12-25: tapping a lyric to jump brings the
+    /// playback controls out). Whichever gesture ends
+    /// first, the controls end up as they were before
+    /// the tap: if this runs first, the watcher is
+    /// suppressed for a beat; if the watcher ran first
+    /// and woke the controls from hidden for this same
+    /// tap, they go back to hidden. Controls that were
+    /// already showing stay showing, with the auto-hide
+    /// countdown restarted as for any other tap.
+    private func seekFromLyricTap(to time: Double) {
+        let now = Date()
+        suppressControlsPokeUntil = now.addingTimeInterval(0.25)
+        if now.timeIntervalSince(controlsWokeFromHiddenAt) < 0.25 {
+            controlsWokeFromHiddenAt = .distantPast
+            controlsHideTask?.cancel()
+            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+        } else if !controlsHidden {
+            scheduleControlsHide()
+        }
+        player.seek(to: time)
     }
 
     private func scheduleControlsHide() {

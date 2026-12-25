@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.0
+
+- Tapping a lyric line to jump to it no longer brings the playback controls out (the user's report, 2026-12-25: tapping a lyric to skip through the song makes the playback controls appear). The whole-player tap watcher that wakes the auto-hidden controls also saw the lyric line's own tap, so every seek tap woke them. A lyric seek now leaves the controls exactly as they were: hidden controls stay hidden, and controls already showing stay showing with the auto-hide countdown restarted. Taps anywhere else still wake the controls as before, and the lyric float, scroll positions, wrapping, left/right part sides, translation and the interlude dots are unchanged.
+- 歌詞行をタップしてその位置へ飛んでも、再生コントロールが出てこなくなった（ユーザーの指摘。2026-12-25に「歌詞タップして曲飛ばそうとすると再生コントロールが出てくる」）。自動で隠れた操作部を起こす、プレイヤー全体のタップ監視が、歌詞行自身のタップも見ていたため、位置移動のタップのたびに操作部が起きていた。今は歌詞タップでの位置移動では操作部はそのままである。隠れていれば隠れたまま、既に出ていれば出たままで、自動で隠れるまでの数え直しだけが始まる。他の場所のタップでは今までどおり操作部が起きる。歌詞の浮き、スクロール位置、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+
 ## v17.12.9
 
 - The mini player's title and artist name start scrolling at the same moment now, and a line that has room no longer scrolls (the user's requests, 2026-12-25, with a screenshot: align the title and artist scroll start timing; the remaining "PLE" of "Mrs. GREEN APPLE" looked like it would fit, yet the line was treated as scrolling). Each line used to run its own marquee cycle, so the two starts drifted apart loop by loop; both lines now share one cycle -- the rest plus the longer line's scroll -- and the shorter line rests at its start until the shared cycle ends, so every loop begins together. The text viewport also uses the space that was sitting empty before the transport buttons: a redundant spacer was stealing width from it, and in the compact inline row the viewport now extends into the empty half of the play button's frame, still ending clear of the glyph, so "Mrs. GREEN APPLE" fits and stands still. The type sizes, line boxes, colours, artwork, transport buttons and the player header's marquee are unchanged.
