@@ -567,16 +567,17 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // 1 + 0.33 * power^2 (pulse scale 1). Here the
         // power is LyricFlow's audio level through the
         // same smootherstep the original applies, at
-        // about a quarter of the original's depth
+        // about an eighth of the original's depth
         // (the user's reports, 2026-12-25: the pulse
         // movement is too big, then still too strong
-        // at half depth).
+        // at half depth, then far too much movement
+        // and too big again at a quarter).
         var imageScale: Float = 1
         if lyricsMode, pulse, !paused {
             let level = Float(min(max(audioLevel, 0), 1))
             let power = level * level * level
                 * (level * (level * 6 - 15) + 10)
-            imageScale = 1 + 0.08 * power * power
+            imageScale = 1 + 0.04 * power * power
         }
         // Classic always samples the central 0.8 of the
         // backdrop (ClassicTextureScale); modern uses 1

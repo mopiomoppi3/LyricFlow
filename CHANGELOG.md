@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.6
+
+- 背景の鼓動の動きをさらに小さくした（ユーザーの指摘。2026-12-25に「鼓動があまりにも動きが多すぎる」「大きい」）。v17.15.2で深さを0.16から0.08に半分にしていたが、それでも広がりが大きいとのことで、さらに半分の0.04にした。最大の広がりは約1.08倍から約1.04倍になる。背景の色、模様、モード、歌詞は変えていない。
+- The background pulse movement is smaller again (the user's report, 2026-12-25: the pulse has far too much movement; it is big). v17.15.2 had halved its depth from 0.16 to 0.08; the expansion was still too big, so it is halved again to 0.04, taking the widest expansion from about 1.08x to about 1.04x. The background colours, pattern, modes and lyrics are unchanged.
+
 ## v17.15.5
 
 - アルバムページのスクロール時のぼかしを弱く、始まるのを遅くした（ユーザーの指摘。2026-12-25に「ぼかし強すぎ、始まるの早い」）。v17.15.1で入れた引っかかりでは、72ptで引っかかった直後からぼかしが始まり、260ptで半径24まで強くなっていた。今は引っかかってから90pt（スクロール量で162pt）まではぼかさず、そこから260ptかけて半径10までだけぼかす。引っかかりの位置72pt、フェード、鏡面帯、下端、生成背景、曲リストは変えていない。
