@@ -123,6 +123,7 @@ struct SettingsView: View {
                     Text("Lyricify現行").tag("lyricify")
                     Text("Lyricify Classic").tag("lyricifyClassic")
                     Text("ハイブリッド").tag("hybrid")
+                    Text("現行色ハイブリッド").tag("currentHybrid")
                     Text("AMLL風").tag("amll")
                     Text("自動").tag("auto")
                 }
@@ -131,6 +132,7 @@ struct SettingsView: View {
                     Text("Lyricify現行").tag("lyricify")
                     Text("Lyricify Classic").tag("lyricifyClassic")
                     Text("ハイブリッド").tag("hybrid")
+                    Text("現行色ハイブリッド").tag("currentHybrid")
                     Text("AMLL風").tag("amll")
                     Text("自動").tag("auto")
                 }
@@ -175,7 +177,7 @@ struct SettingsView: View {
             } header: {
                 Text("見た目")
             } footer: {
-                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。背景は歌詞モードと通常で別々に選べます。「自動」は、色が多くコントラストの強いジャケットでは今の背景を、それ以外ではハイブリッド背景を使います。背景の鼓動は、歌詞モードでLyricify背景、ハイブリッド背景、AMLL風背景のいずれかを選んだときに音に合わせて背景が脈打つ設定です。ハイブリッド背景は、Lyricifyのうねる模様のまま、色を今の背景のように散らして配置する背景です。AMLL風背景は、ジャケット自体をゆっくりうねるメッシュでゆがませる背景です。外観は「システム」のとき端末の設定に従います。")
+                Text("アクセントカラーはタブ・ボタン・スライダー・お気に入り・歌詞のハイライトに使われます。背景は歌詞モードと通常で別々に選べます。「自動」は、色が多くコントラストの強いジャケットでは今の背景を、それ以外ではハイブリッド背景を使います。背景の鼓動は、歌詞モードでLyricify背景、ハイブリッド背景、現行色ハイブリッド背景、AMLL風背景のいずれかを選んだときに音に合わせて背景が脈打つ設定です。ハイブリッド背景は、Lyricifyのうねる模様のまま、色を今の背景のように散らして配置する背景です。現行色ハイブリッド背景は、模様はハイブリッドのまま、色味だけを今の背景の色にそろえた背景です。AMLL風背景は、ジャケット自体をゆっくりうねるメッシュでゆがませる背景です。外観は「システム」のとき端末の設定に従います。")
             }
         }
         .navigationTitle("見た目")

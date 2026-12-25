@@ -2024,33 +2024,30 @@ final class InnertubeClient {
     }
 
     /// The release page to open from a track: the
-    /// album that contains it, not the pre-release
-    /// single it was first issued as (the report:
-    /// Hey! Say! JUMP's TRUE opened as a one-track
-    /// single wearing the Juliet jacket, while
-    /// Apple Music opens the album -- TRUE was a
-    /// 2026-11-01 advance single and Juliet
-    /// followed on 2026-11-10). A track's stored
-    /// album is often that single's name (or empty,
-    /// which falls back to the track title), so a
-    /// plain title search lands on the single and
-    /// stays pinned there. When the direct match
-    /// already is a multi-track album under its
-    /// own name it is returned as-is; otherwise the
-    /// containing album is looked up -- the iTunes
-    /// catalogue names the collection for the exact
-    /// song and artist (verified live for TRUE:
-    /// collection Juliet, 12 tracks) -- and only
-    /// adopted after its YouTube Music page is
-    /// fetched and shown to actually contain this
-    /// track among several, under the same artist.
-    /// Only the earliest such collection is ever
-    /// adopted -- never the fullest, which put
-    /// later best-of albums first -- and a tied or
-    /// unverified choice keeps the single.
-    /// A song that only exists as a single, or a
-    /// lookup that cannot be verified, keeps the
-    /// single exactly as before; opening a single
+    /// track's own release. When the track carries
+    /// a stored album name, that name is the release
+    /// it came from -- a single stays that single
+    /// even when a later album also contains the
+    /// song (the report, 2026-12-25: from the
+    /// single version of Brand New, go-to-album
+    /// opened POPS, the album that also contains
+    /// it, instead of the Brand New single). The
+    /// earlier containing-album rule (v17.88, for
+    /// a pre-release single pinned over its album)
+    /// sent every single-named track to the earliest
+    /// multi-track collection, which is exactly
+    /// that jump. Only a track with no stored album
+    /// name at all still gets the containing-album
+    /// lookup -- the iTunes catalogue names the
+    /// collection for the exact song and artist --
+    /// and only adopted after its YouTube Music
+    /// page is fetched and shown to actually
+    /// contain this track among several, under the
+    /// same artist. Only the earliest such
+    /// collection is ever adopted -- never the
+    /// fullest, which put later best-of albums
+    /// first -- and a tied or unverified choice
+    /// keeps the direct match. Opening a single
     /// itself (search results, the artist page's
     /// singles carousel) never comes through here.
     private var containingAlbumCache: [String: ReleaseItem] = [:]
@@ -2061,7 +2058,6 @@ final class InnertubeClient {
         let storedAlbum = track.displayAlbum
         let albumName = storedAlbum.isEmpty ? track.title : storedAlbum
         let titleNorm = LyricsClient.normalizedForMatch(track.title)
-        let albumNorm = LyricsClient.normalizedForMatch(albumName)
         let artistNorm = LyricsClient.normalizedForMatch(artist)
 
         func artistMatches(_ candidate: String) -> Bool {
@@ -2101,7 +2097,25 @@ final class InnertubeClient {
             let nameNorm = LyricsClient.normalizedForMatch(Self.releaseBaseTitle(name))
             guard let candidates = try? await searchAlbums(
                 query: "\(name) \(artist)") else { return nil }
-            for candidate in candidates.prefix(5) where
+            // The track's own release first: an exact
+            // full-title match ("Brand New - Single"
+            // for a single-named track) ahead of a
+            // same-base-name release of another kind,
+            // so the single is not crowded out of the
+            // checked prefix by album editions.
+            let ordered = candidates.sorted { a, b in
+                func score(_ item: ReleaseItem) -> Int {
+                    var value = 0
+                    if LyricsClient.normalizedForMatch(item.title)
+                        == LyricsClient.normalizedForMatch(name) { value += 2 }
+                    if item.subtitle.contains("シングル")
+                        == name.lowercased().contains("single") { value += 1 }
+                    return value
+                }
+                return score(a) > score(b)
+            }
+            var firstVerified: ReleaseItem?
+            for candidate in ordered.prefix(5) where
                 LyricsClient.normalizedForMatch(Self.releaseBaseTitle(candidate.title)) == nameNorm {
                 let bylineArtist = Self.parseAlbumByline(candidate.subtitle).artist
                 guard bylineArtist.isEmpty || artistMatches(bylineArtist) else { continue }
@@ -2109,22 +2123,27 @@ final class InnertubeClient {
                       page.tracks.count > 1 || !requireMultiTrack,
                       pageHoldsTrack(page)
                 else { continue }
-                return candidate
+                // The page holding this very video is
+                // the track's own release; a same-title
+                // page holding only a same-length take
+                // (the album version of a single's song)
+                // is kept only if no own release shows.
+                if page.tracks.contains(where: { $0.videoId == track.videoId }) {
+                    return candidate
+                }
+                if firstVerified == nil { firstVerified = candidate }
             }
-            return nil
+            return firstVerified
         }
 
-        // The track's own album first, verified on
-        // its page. A real album under its own name
-        // is opened as-is; a single (or an EP named
-        // after the song) is kept only as the
-        // fallback while the containing album is
-        // looked up.
+        // The track's own release first, verified on
+        // its page. A stored album name names the
+        // release this track came from, single or
+        // album alike, so a verified match opens
+        // as-is; the containing-album lookup below
+        // is only for tracks carrying no album name.
         let direct = await verifiedCandidate(named: albumName)
-        if let direct,
-           !storedAlbum.isEmpty,
-           albumNorm != titleNorm,
-           !direct.subtitle.contains("シングル") {
+        if let direct, !storedAlbum.isEmpty {
             return direct
         }
         containingAlbumCacheLock.lock()

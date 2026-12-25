@@ -64,6 +64,20 @@ enum LyricifyBackgroundVariant {
     /// a cover with few colours stays natural), the
     /// way the blurred artwork itself picks colours.
     case hybrid
+    /// Current colours, hybrid pattern (the user's
+    /// request, 2026-12-25: make one with the
+    /// current colouring and the hybrid pattern).
+    /// The pool colours are the current background's
+    /// own palette colours, treated exactly as its
+    /// pools treat them, over its dominant-colour
+    /// base; everything that makes the pattern --
+    /// the pool homes, orbits and falloff, the blur
+    /// passes, the pinch mesh and its wave -- is
+    /// the hybrid's unchanged. The hybrid's own
+    /// colour sampling and saturation treatment do
+    /// not run, so the colours stay the current
+    /// background's.
+    case currentHybrid
     /// AMLL-style (the user's request, 2026-12-21,
     /// after finding AMLL's background the closest
     /// to Apple Music's): the artwork itself, colour-
@@ -81,6 +95,13 @@ struct LyricifyBackgroundView: UIViewRepresentable {
     var image: UIImage
     var trackId: String
     var variant: LyricifyBackgroundVariant
+    /// The current background's pool colours, one
+    /// per hybrid pool (alpha 0 where the palette
+    /// has no colour for that pool), and its base
+    /// colour. Only the current-colours variant
+    /// reads them.
+    var poolColors: [UIColor] = []
+    var baseColor: UIColor = .black
     var lyricsMode: Bool
     /// Bass pulse (lyrics mode only, user setting).
     var pulse: Bool
@@ -112,6 +133,7 @@ struct LyricifyBackgroundView: UIViewRepresentable {
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         context.coordinator.update(
             image: image, trackId: trackId, variant: variant,
+            poolColors: poolColors, baseColor: baseColor,
             lyricsMode: lyricsMode, pulse: pulse,
             audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
@@ -121,6 +143,7 @@ struct LyricifyBackgroundView: UIViewRepresentable {
     func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.update(
             image: image, trackId: trackId, variant: variant,
+            poolColors: poolColors, baseColor: baseColor,
             lyricsMode: lyricsMode, pulse: pulse,
             audioLevel: audioLevel, paused: paused)
         view.isPaused = paused
@@ -152,6 +175,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
     private var previousAmllArtwork: MTLTexture?
     private var lastImage: UIImage?
     private var lastTrackId: String?
+    // Current-colours variant: seven pool colours
+    // plus the base, current and previous, packed
+    // for the hybrid fragment shader. The previous
+    // set crossfades with the artwork.
+    private var currentPoolColors: [SIMD4<Float>] =
+        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 8)
+    private var previousPoolColors: [SIMD4<Float>] =
+        [SIMD4<Float>](repeating: SIMD4<Float>(0, 0, 0, 0), count: 8)
     private var transitionStart: Double = 0
     private var hasArtwork = false
 
@@ -204,7 +235,9 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
 
     func update(
         image: UIImage, trackId: String,
-        variant: LyricifyBackgroundVariant, lyricsMode: Bool,
+        variant: LyricifyBackgroundVariant,
+        poolColors: [UIColor], baseColor: UIColor,
+        lyricsMode: Bool,
         pulse: Bool, audioLevel: Double, paused: Bool
     ) {
         self.variant = variant
@@ -212,10 +245,19 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         self.pulse = pulse
         self.audioLevel = audioLevel
         self.paused = paused
+        let packed = Self.packPoolColors(
+            poolColors: poolColors, baseColor: baseColor)
         guard let device else { return }
         let imageChanged = lastImage !== image
         let trackChanged = lastTrackId != trackId
-        guard imageChanged || trackChanged else { return }
+        guard imageChanged || trackChanged else {
+            // The palette can land after the artwork;
+            // take the colours without a crossfade.
+            currentPoolColors = packed
+            return
+        }
+        previousPoolColors = hasArtwork ? currentPoolColors : packed
+        currentPoolColors = packed
         lastImage = image
         lastTrackId = trackId
         guard let texture = Self.makeTexture(image: image, device: device) else {
@@ -233,6 +275,29 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         }
         currentArtwork = texture
         currentAmllArtwork = amllTexture
+    }
+
+    private static func packPoolColors(
+        poolColors: [UIColor], baseColor: UIColor
+    ) -> [SIMD4<Float>] {
+        func components(_ color: UIColor) -> SIMD4<Float> {
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            var alpha: CGFloat = 0
+            guard color.getRed(
+                &red, green: &green, blue: &blue, alpha: &alpha)
+            else { return SIMD4<Float>(0, 0, 0, 0) }
+            return SIMD4<Float>(
+                Float(red), Float(green), Float(blue), Float(alpha))
+        }
+        var packed = (0..<7).map { index in
+            index < poolColors.count
+                ? components(poolColors[index])
+                : SIMD4<Float>(0, 0, 0, 0)
+        }
+        packed.append(components(baseColor))
+        return packed
     }
 
     private static func makeTexture(image: UIImage, device: MTLDevice) -> MTLTexture? {
@@ -392,7 +457,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // near-uniform pale brown). Half the radius
         // keeps the pools distinct; the mesh pattern
         // and pool placement are unchanged.
-        case .hybrid: return lyricsMode ? 22 : 40
+        case .hybrid, .currentHybrid: return lyricsMode ? 22 : 40
         // The AMLL-style variant does not use these
         // blur passes at all: its artwork arrives
         // pre-blurred from the 32x32 canvas (see
@@ -426,7 +491,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         let isVertical = outputHeight >= outputWidth
         // The hybrid keeps the mesh warp in both modes:
         // the wave pattern is the part the user liked.
-        if lyricsMode || variant == .hybrid {
+        if lyricsMode || variant == .hybrid
+            || variant == .currentHybrid {
             ensureMesh(device: device, isVertical: isVertical)
         }
         if variant == .amll {
@@ -510,7 +576,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             rotationScale: 1,
             variant: variant == .classic ? 1
                 : (variant == .hybrid ? 2
-                    : (variant == .amll ? 3 : 0)),
+                    : (variant == .amll ? 3
+                        : (variant == .currentHybrid ? 4 : 0))),
             lyricsMode: lyricsMode ? 1 : 0,
             pinchTransform: SIMD4<Float>(
                 pinchTextureScale, pinchTextureScale,
@@ -562,7 +629,7 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             return
         }
 
-        if variant == .hybrid {
+        if variant == .hybrid || variant == .currentHybrid {
             // Pool pass instead of the rotating layers:
             // scattered colour pools sampled from the
             // artwork by area, so the colours never
@@ -573,7 +640,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                 pipeline: pipelines.hybridPools,
                 uniforms: &uniforms,
                 textures: [currentArtwork, previousArtwork ?? currentArtwork],
-                instanceCount: 1)
+                instanceCount: 1,
+                poolColors: currentPoolColors + previousPoolColors)
         } else {
             // Rotation pass: aspect-fill copy underneath,
             // then the three rotating layers instanced.
@@ -620,7 +688,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentTexture(verticalBlurSurface, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            if (lyricsMode || variant == .hybrid) && variant != .amll,
+            if (lyricsMode || variant == .hybrid
+                || variant == .currentHybrid) && variant != .amll,
                let meshVertexBuffer, let meshIndexBuffer, meshIndexCount > 0 {
                 encoder.setRenderPipelineState(pipelines.pinch)
                 encoder.setVertexBuffer(meshVertexBuffer, offset: 0, index: 1)
@@ -645,7 +714,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         uniforms: inout Uniforms,
         textures: [MTLTexture],
         instanceCount: Int,
-        clear: Bool = true
+        clear: Bool = true,
+        poolColors: [SIMD4<Float>]? = nil
     ) {
         let descriptor = MTLRenderPassDescriptor()
         descriptor.colorAttachments[0].texture = target
@@ -660,6 +730,14 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         for (index, texture) in textures.enumerated() {
             encoder.setFragmentTexture(texture, index: index)
+        }
+        if let poolColors {
+            poolColors.withUnsafeBytes { bytes in
+                if let baseAddress = bytes.baseAddress {
+                    encoder.setFragmentBytes(
+                        baseAddress, length: bytes.count, index: 1)
+                }
+            }
         }
         encoder.drawPrimitives(
             type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: instanceCount)
@@ -1093,7 +1171,8 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         QuadOutput input [[stage_in]],
         texture2d<float> current [[texture(0)]],
         texture2d<float> previous [[texture(1)]],
-        constant Uniforms &uniforms [[buffer(0)]])
+        constant Uniforms &uniforms [[buffer(0)]],
+        constant float4 *poolColors [[buffer(1)]])
     {
         const float twoPi = 6.2831853071795864769;
         float aspect = uniforms.viewScale.y / uniforms.viewScale.x;
@@ -1143,9 +1222,20 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
         // user's ANTENNA screenshot), the same reason
         // the current background saturates its palette
         // colours before drawing its pools.
-        float3 base = hybridSaturate(hybridSample(
-            current, previous, float2(0.5, 0.5),
-            uniforms.transitionMix), 1.35);
+        // Variant 4 keeps the current background's
+        // colours: poolColors holds its seven pool
+        // colours and its base (current set first,
+        // then the previous track's, crossfaded on
+        // the same schedule as the artwork), and no
+        // saturation treatment runs on them. The
+        // pattern below is the hybrid's either way.
+        bool currentColors = uniforms.variant > 3.5;
+        float3 base = currentColors
+            ? mix(poolColors[15].rgb, poolColors[7].rgb,
+                  uniforms.transitionMix)
+            : hybridSaturate(hybridSample(
+                current, previous, float2(0.5, 0.5),
+                uniforms.transitionMix), 1.35);
         float3 colorSum = base * 0.2;
         float weightSum = 0.2;
         for (int index = 0; index < 7; index++) {
@@ -1174,9 +1264,25 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
             float falloff = exp(
                 -dot(local, local) / (2.0 * sigma * sigma));
             float weight = falloff * falloff;
-            float3 poolColor = hybridSaturate(hybridSample(
-                current, previous, samplePoints[index],
-                uniforms.transitionMix), 1.35);
+            float3 poolColor;
+            if (currentColors) {
+                float4 previousColor = poolColors[8 + index];
+                float4 currentColor = poolColors[index];
+                poolColor = mix(
+                    previousColor.rgb, currentColor.rgb,
+                    uniforms.transitionMix);
+                // A pool the palette has no colour
+                // for carries alpha 0 and drops out,
+                // the way the current background
+                // simply does not draw it.
+                weight *= mix(
+                    previousColor.a, currentColor.a,
+                    uniforms.transitionMix);
+            } else {
+                poolColor = hybridSaturate(hybridSample(
+                    current, previous, samplePoints[index],
+                    uniforms.transitionMix), 1.35);
+            }
             colorSum += poolColor * weight;
             weightSum += weight;
         }
@@ -1389,6 +1495,22 @@ final class LyricifyBackgroundRenderer: NSObject, MTKViewDelegate {
                     uniforms.darkAppearanceMix);
             }
             // Preserve the full black-to-white output range.
+            return float4(clamp(color, 0.0, 1.0), 1.0);
+        }
+
+        if (uniforms.variant > 3.5) {
+            // Current colours, hybrid pattern: the
+            // colours arrive already treated the way
+            // the current background treats them, so
+            // no saturation cut or scrim runs here;
+            // the player's own scrim and darkening
+            // overlay sit over this exactly as they
+            // sit over the current background.
+            float dither = fract(
+                52.9829189 * fract(dot(
+                    input.position.xy,
+                    float2(0.06711056, 0.00583715)))) - 0.5;
+            color += dither * (uniforms.ditherStrength / 255.0);
             return float4(clamp(color, 0.0, 1.0), 1.0);
         }
 

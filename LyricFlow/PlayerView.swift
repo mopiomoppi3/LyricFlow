@@ -4346,9 +4346,11 @@ struct PlayerBackgroundView: View {
     /// Background style per mode: "current" (the pool /
     /// gradient background), "lyricify" (modern),
     /// "lyricifyClassic", "hybrid" (mesh warp over
-    /// scattered pools), or "amll" (the artwork
-    /// itself warped by a drifting mesh). Both
-    /// default to current.
+    /// scattered pools), "currentHybrid" (the
+    /// current background's colours in the hybrid
+    /// pattern), or "amll" (the artwork itself
+    /// warped by a drifting mesh). Both default to
+    /// current.
     @AppStorage("bgStyleLyrics") private var bgStyleLyrics = "current"
     @AppStorage("bgStyleNormal") private var bgStyleNormal = "current"
     @AppStorage("bgLyricifyPulse") private var bgLyricifyPulse = false
@@ -4372,6 +4374,12 @@ struct PlayerBackgroundView: View {
         case "lyricify": return .modern
         case "lyricifyClassic": return .classic
         case "hybrid": return .hybrid
+        case "currentHybrid":
+            // Without a palette there are no current
+            // colours to show, so the current
+            // background itself (with its blurred-
+            // artwork fallback) stays until one lands.
+            return palette.isEmpty ? nil : .currentHybrid
         case "amll": return .amll
         case "auto": return autoUseCurrent == false ? .hybrid : nil
         default: return nil
@@ -4490,7 +4498,13 @@ struct PlayerBackgroundView: View {
         // The Lyricify material has its own scrim, so
         // the pool background's darkening overlays only
         // apply when it is not showing.
-        let lyricifyActive = lyricifyVariant != nil && fallbackImage != nil
+        // The current-colours variant keeps the
+        // current background's scrim and darkening
+        // overlay, so it does not count as the
+        // Lyricify material here.
+        let lyricifyActive = lyricifyVariant != nil
+            && lyricifyVariant != .currentHybrid
+            && fallbackImage != nil
         return ZStack {
             LinearGradient(
                 colors: pageBackground ? (pageLight ? [
@@ -4530,6 +4544,22 @@ struct PlayerBackgroundView: View {
                     image: fallbackImage,
                     trackId: trackId,
                     variant: lyricifyVariant,
+                    // The current background's own pool
+                    // colours, in its pools' order and
+                    // treatment, over its base colour
+                    // (the lifted pastel base outside
+                    // lyrics mode, the dominant colour
+                    // in it). Only the current-colours
+                    // variant reads them.
+                    poolColors: pools.map { pool in
+                        pool.index < palette.count
+                            ? palette[pool.index]
+                                .backgroundPoolColor()
+                            : UIColor(white: 0, alpha: 0)
+                    },
+                    baseColor: softened
+                        ? saturatedBase.lightened(by: lift * 0.65)
+                        : base,
                     lyricsMode: !softened,
                     pulse: bgLyricifyPulse,
                     audioLevel: animationsPaused
