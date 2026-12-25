@@ -4708,6 +4708,32 @@ struct AlbumPageView: View {
         return tintColor
     }
 
+    /// The single flat colour behind an album with
+    /// no motion or tall artwork. The tint itself
+    /// is the jacket average already pulled down
+    /// to at most 0.46 brightness, and the page
+    /// then deepened further into deepTint, so a
+    /// bright green jacket (POPS) sat on a very
+    /// dark green page (the report, 2026-12-25:
+    /// too dark -- make it a single colour). The
+    /// flat colour lifts that tint back up and
+    /// eases its saturation, staying dark enough
+    /// for the white text. Light pages keep their
+    /// pastel tint as the single colour.
+    private var solidTintColor: Color {
+        if isLight { return tintColor }
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if tint.getHue(&h, saturation: &sat, brightness: &b, alpha: &a) {
+            return Color(UIColor(
+                hue: h,
+                saturation: min(sat, 0.82),
+                brightness: min(0.55, max(b * 1.45, b + 0.08)),
+                alpha: 1
+            ))
+        }
+        return tintColor
+    }
+
     private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
     private var secondaryText: Color { isLight ? Color.black.opacity(0.55) : Color.white.opacity(0.6) }
     private var faintText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.5) }
@@ -4849,6 +4875,22 @@ struct AlbumPageView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+                // An album with no motion or tall
+                // artwork sits on the single flat
+                // colour instead of the generated
+                // pools and the deepening gradient
+                // (the report, 2026-12-25: too dark
+                // -- make it a single colour). The
+                // flat colour covers those layers
+                // and fades out only when motion or
+                // tall artwork is actually on
+                // screen, so those albums keep the
+                // background they had, dissolving
+                // into the generated pools as
+                // before.
+                solidTintColor
+                    .opacity(motionActive ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.45), value: motionActive)
                 // When this album has motion artwork,
                 // the video itself runs full-bleed over
                 // the generated background behind the

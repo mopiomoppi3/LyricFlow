@@ -1,5 +1,11 @@
 # Changelog
 
+## v17.108
+
+- An album page with no motion or tall artwork sits on a single flat colour now, and a brighter one (the user's report, 2026-12-25, with the POPS album page: the colour is too dark -- make it a single colour). The page tint is the jacket average already pulled down to at most 0.46 brightness, and the background then deepened further into the deep tint under the generated pools, so a bright green jacket sat on a very dark green page. The flat colour lifts that tint back up (brightness x1.45, capped at 0.55) and eases its saturation to at most 0.82, staying dark enough for the white text; light pages keep their pastel tint as the single colour, with the dark text unchanged. Albums with motion or tall artwork keep the background they had: the flat colour fades out when that artwork is actually on screen, and it still dissolves into the generated pools as before. The square jacket, title, buttons, track list and footer are unchanged.
+
+- モーションアートワークも拡張アートワークもないアルバムページが、単色の背景になった。明るさも上がった（ユーザーの指摘。2026-12-25、POPSのアルバムページ付きで「色くらすぎー」「単色で」）。ページの色味はジャケ写の平均色を明るさ最大0.46まで落としたもので、背景はさらに生成背景の下で深い色味へ沈んでいたため、明るい緑のジャケ写がとても暗い緑のページの上に座っていた。単色はその色味を持ち上げ（明るさ1.45倍、上限0.55）、彩度を最大0.82まで緩めたもので、白い文字が読める暗さは保っている。明るいページは今までの淡い色味がそのまま単色になり、暗い文字も変えていない。モーションや拡張アートワークがあるアルバムは今までの背景のままである。そのアートワークが実際に画面に出たときに単色が薄れて消え、アートワークは今までどおり生成背景へ溶けていく。四角いジャケ写、タイトル、ボタン、曲リスト、フッターは変えていない。
+
 ## v17.107
 
 - In the player, motion artwork and extended artwork now start blurring out a little above the title, the way Apple Music's does (the user's instruction, 2026-12-25, with a Brand New player screenshot: the blur starts around the same place as the gradient, so for motion artwork and extended artwork start the blur a little above the title in this image). The motion video used to dissolve from 78% of its frame and the tall still only from 94% -- one well above the title, the other below it -- so both now take the title's own place in the frame and start dissolving 18pt above its top, and the title scrim dissolves on the same schedule instead of starting somewhere else. The album page keeps its own starts, the tall still there still shown to just above its bottom edge. The player's layout, the title's place and the buttons are unchanged.
