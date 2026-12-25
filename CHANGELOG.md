@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.2
+
+- The background pulse moves about half as much now (the user's report, 2026-12-25: the pulse movement is too big). The lyrics-mode background pulse (the 背景の鼓動 setting) scaled the backdrop by up to 1 + 0.33 at the loudest moments, the original Lyricify depth; the depth is 0.16 now, so the backdrop swells roughly half as far with the music. The colours, the pattern, the pulse setting itself and every background style are unchanged.
+- 背景の鼓動の動きが約半分になった（ユーザーの指摘。2026-12-25に「鼓動の動きが大きすぎる」）。歌詞モードの背景の鼓動（「背景の鼓動」の設定）は、最も大きい瞬間に背景を最大で1+0.33倍まで拡大していた。これは本家Lyricifyの深さである。深さは0.16になり、背景が音に合わせて膨らむ量はおよそ半分になった。色、模様、鼓動の設定そのもの、すべての背景スタイルは変えていない。
+
 ## v17.13.1
 
 - The lyric glyphs now finish floating up before their line scrolls away (the user's report, 2026-12-25: the lyrics scroll before they have finished floating up). The lift slope spread each glyph's climb over four characters of highlight travel, but the front stops at the line's last character, so the final glyphs had only a fraction of that runway and were still partway up when the focus moved on and the line scrolled. The slope now compresses over the last few glyphs to exactly the travel remaining in the line, so every glyph reaches the full 2.3pt as the highlight completes the line -- which the tail timing already lands just before the scroll -- while each climb still starts only once the front has entered the glyph, so nothing floats ahead of the highlight. The 2.3pt amount, staying raised, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
