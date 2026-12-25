@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.1
+
+- The lyric glyphs now finish floating up before their line scrolls away (the user's report, 2026-12-25: the lyrics scroll before they have finished floating up). The lift slope spread each glyph's climb over four characters of highlight travel, but the front stops at the line's last character, so the final glyphs had only a fraction of that runway and were still partway up when the focus moved on and the line scrolled. The slope now compresses over the last few glyphs to exactly the travel remaining in the line, so every glyph reaches the full 2.3pt as the highlight completes the line -- which the tail timing already lands just before the scroll -- while each climb still starts only once the front has entered the glyph, so nothing floats ahead of the highlight. The 2.3pt amount, staying raised, already-passed glyphs sitting fully raised, and the sweep, wrapping, scroll positions, left/right part sides, translation and the interlude dots are unchanged.
+- 歌詞の文字が、行がスクロールして去る前に浮ききるようになった（ユーザーの指摘。2026-12-25に「最後まで浮ききらずに歌詞がスクロールされる」）。浮きの傾斜は各文字の上昇をハイライト4文字分の移動に広げていたが、ハイライトの先端は行の最後の文字で止まるため、最後の文字たちにはその助走のほんの一部しかなく、焦点が移って行がスクロールする時点でまだ途中までしか上がっていなかった。今は傾斜が最後の数文字で、行に残っている移動ちょうどに詰まるため、ハイライトが行を終える時点で全ての文字が2.3ptまで上がりきる。行末のタイミングは既にスクロールの少し前に着地するようになっている。各文字の上昇が始まるのは今までどおり先端がその文字に入ってからで、ハイライトより先に浮くことはない。2.3ptの量、上がったままなこと、既に通った文字が上がりきった状態で座ること、スイープ、改行、スクロール位置、左右の振り分け、翻訳、間奏ドットは変えていない。
+
 ## v17.13.0
 
 - Tapping a lyric line to jump to it no longer brings the playback controls out (the user's report, 2026-12-25: tapping a lyric to skip through the song makes the playback controls appear). The whole-player tap watcher that wakes the auto-hidden controls also saw the lyric line's own tap, so every seek tap woke them. A lyric seek now leaves the controls exactly as they were: hidden controls stay hidden, and controls already showing stay showing with the auto-hide countdown restarted. Taps anywhere else still wake the controls as before, and the lyric float, scroll positions, wrapping, left/right part sides, translation and the interlude dots are unchanged.

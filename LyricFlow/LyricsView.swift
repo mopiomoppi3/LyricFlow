@@ -3287,7 +3287,8 @@ private struct ActiveSweepLine: View {
                          // No syllable timing: the whole line
                          // is simply lit, with no travelling
                          // front for a lift wave to ride.
-                         sung: anchors.total > 0 ? progress.sung : -10)
+                         sung: anchors.total > 0 ? progress.sung : -10,
+                         total: anchors.total)
             }
         }
     }
@@ -3363,7 +3364,8 @@ private struct ActiveSweepLine: View {
     /// so lift and highlight can never drift apart.
     private func sweepRow(_ row: RowLayout, placed: [PlacedGlyph],
                           localFraction: Double,
-                          sung: Double = 0) -> some View {
+                          sung: Double = 0,
+                          total: Double = 0) -> some View {
         // The feather is a constant ~6.5pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
@@ -3382,12 +3384,12 @@ private struct ActiveSweepLine: View {
         )
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
         return ZStack(alignment: .topLeading) {
-            glyphLayer(row, placed: placed, sung: sung, liftedThrough: liftedThrough,
-                       rowHeight: rowHeight)
+            glyphLayer(row, placed: placed, sung: sung, total: total,
+                       liftedThrough: liftedThrough, rowHeight: rowHeight)
                 .foregroundStyle(Color.white.opacity(0.45))
             if localFraction > 0.001 {
-                glyphLayer(row, placed: placed, sung: sung, liftedThrough: liftedThrough,
-                           rowHeight: rowHeight)
+                glyphLayer(row, placed: placed, sung: sung, total: total,
+                           liftedThrough: liftedThrough, rowHeight: rowHeight)
                     .foregroundStyle(Color.white)
                     .mask(sweepMask)
             }
@@ -3445,6 +3447,7 @@ private struct ActiveSweepLine: View {
     }
 
     private func glyphLayer(_ row: RowLayout, placed: [PlacedGlyph], sung: Double,
+                            total: Double,
                             liftedThrough: Double,
                             rowHeight: CGFloat) -> some View {
         return ZStack(alignment: .topLeading) {
@@ -3463,7 +3466,20 @@ private struct ActiveSweepLine: View {
                     if Double(index) < liftedThrough {
                         return CGFloat(-2.3)
                     }
-                    let u = min(max((sung - Double(index) - 0.25) / 4.0, 0), 1)
+                    // Near the line's end the four-character
+                    // runway no longer exists: the front stops
+                    // at the last character, so a fixed four
+                    // left the final glyphs only partway up
+                    // when the line scrolled away (the user's
+                    // report, 2026-12-25). The slope therefore
+                    // compresses over the last few glyphs to
+                    // exactly the travel remaining, so every
+                    // glyph reaches the full 2.3pt as the
+                    // front completes the line, while the
+                    // start of each climb still waits for the
+                    // front to enter the glyph.
+                    let travel = min(4.0, max(total - Double(index) - 0.25, 0.25))
+                    let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
                     return CGFloat(-2.3 * u * u * (3 - 2 * u))
                 } ?? 0
                 // The glyph Text itself never changes, so
