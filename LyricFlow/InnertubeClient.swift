@@ -1846,6 +1846,41 @@ final class InnertubeClient {
         return tracks
     }
 
+    /// The artist's top songs beyond the five the
+    /// artist page shelf carries: the catalog's
+    /// popularity-ordered songs for the artist
+    /// (catalogTopSongs, up to fifty from the
+    /// lookup), minus the titles already on the
+    /// shelf, each resolved to a playable track by
+    /// the same exact title-and-artist matching the
+    /// recommendations use. The shelf tracks lead,
+    /// in their own order; the resolved catalog
+    /// songs follow in popularity order. Empty
+    /// catalog (unknown artist, offline) returns
+    /// the shelf tracks alone, so the list page
+    /// never loses what it already showed.
+    func expandedTopSongs(artist: String,
+                          existing: [Track],
+                          limit: Int = 25) async -> [Track] {
+        let name = artist.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return existing }
+        let catalog = await catalogTopSongs(artist: name)
+        guard !catalog.isEmpty else { return existing }
+        let shelfTitles = Set(existing.map {
+            LyricsClient.normalizedForMatch(
+                Self.baseTitleForMatch($0.title, artistName: name))
+        })
+        let chosen = catalog.filter {
+            !shelfTitles.contains(LyricsClient.normalizedForMatch(
+                Self.baseTitleForMatch($0.title, artistName: name)))
+        }
+        let extra = await resolveChosen(
+            Array(chosen.prefix(limit + 10)),
+            excludingIds: Set(existing.map { $0.videoId }),
+            limit: limit)
+        return existing + extra
+    }
+
     /// ListenBrainz's similar songs for the seed, the
     /// default engine: no key, embedded. The seed is
     /// matched in MusicBrainz (one recording search

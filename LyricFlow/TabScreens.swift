@@ -3652,7 +3652,7 @@ struct ArtistPageView: View {
                                 }
                             }
                             if !page.songs.isEmpty {
-                                topSongsSection(page.songs, releases: page.albums + page.singles)
+                                topSongsSection(page.songs, artist: page.name, releases: page.albums + page.singles)
                             }
                             if !page.albums.isEmpty {
                                 releaseCarousel(title: "アルバム", items: page.albums)
@@ -4205,7 +4205,7 @@ struct ArtistPageView: View {
         .buttonStyle(.plain)
     }
 
-    private func topSongsSection(_ songs: [Track], releases: [ReleaseItem]) -> some View {
+    private func topSongsSection(_ songs: [Track], artist: String, releases: [ReleaseItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The heading opens the full top-songs
             // list page (the request, 2026-12-25:
@@ -4214,7 +4214,7 @@ struct ArtistPageView: View {
             // page). The rows below stay as they
             // are.
             NavigationLink {
-                TopSongsListView(songs: songs, releases: releases)
+                TopSongsListView(songs: songs, artist: artist, releases: releases)
             } label: {
                 HStack(spacing: 4) {
                     Text("トップソング")
@@ -4385,22 +4385,48 @@ struct ArtistPageView: View {
 /// guessed when no release matches.
 struct TopSongsListView: View {
     var songs: [Track]
+    var artist: String
     var releases: [ReleaseItem]
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
+    /// The shelf's five lead; the catalog's
+    /// popularity-ordered songs follow once they
+    /// resolve. Until then the shelf alone shows,
+    /// so the page is never blank or shorter than
+    /// what the artist page carried.
+    @State private var expanded: [Track] = []
+    @State private var loadingMore = false
+
+    private var displayed: [Track] {
+        expanded.isEmpty ? songs : expanded
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
+                ForEach(Array(displayed.enumerated()), id: \.element.id) { index, track in
                     row(track)
-                    if index < songs.count - 1 {
+                    if index < displayed.count - 1 {
                         Divider()
                             .padding(.leading, 80)
                     }
                 }
+                if loadingMore {
+                    ProgressView()
+                        .padding(.vertical, 16)
+                }
             }
             .padding(.vertical, 8)
+        }
+        .task {
+            guard expanded.isEmpty, !loadingMore else { return }
+            loadingMore = true
+            let name = artist.isEmpty
+                ? (songs.first?.displayArtist ?? "") : artist
+            let all = await InnertubeClient.shared
+                .expandedTopSongs(artist: name, existing: songs)
+            if all.count > songs.count { expanded = all }
+            loadingMore = false
         }
         .background(Color(.systemBackground).ignoresSafeArea())
         .environment(\.colorScheme, .light)
@@ -4472,7 +4498,7 @@ struct TopSongsListView: View {
         .padding(.trailing, 16)
         .padding(.vertical, 7)
         .contentShape(Rectangle())
-        .onTapGesture { player.select(track, library: library, queue: songs) }
+        .onTapGesture { player.select(track, library: library, queue: displayed) }
     }
 
     private func artwork(_ url: URL?) -> some View {

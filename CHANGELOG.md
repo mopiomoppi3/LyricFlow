@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.0
+
+- トップソング一覧を増やした。アーティストページの棚は5曲しか返らないため、一覧ページではその5曲を先頭に、カタログの人気順の曲を最大25曲追加で取得し、曲名とアーティスト名の完全一致で再生できる曲に解決して並べる。棚にある曲は重複させない。取得できるまでは棚の5曲だけが出て、取得できなかった場合はそのままになる。アーティストページ側の表示は変えていない。
+- The top-songs list carries more songs. The artist page shelf returns only five, so the list page keeps those five first and adds up to twenty-five more from the catalog's popularity order for the artist, each resolved to a playable track by exact title-and-artist matching. Songs already on the shelf are not duplicated. Until the extra songs resolve, the shelf's five show alone, and if nothing resolves the list stays as it was. The artist page itself is unchanged.
+
 ## v17.16.9
 
 - アルバムページ下部の「<アーティスト名>のその他の作品」の見出しをタップすると、一覧ページが開く形にした。白いページに同じタイトルで、作品が2列グリッドで並び、各カードはジャケット画像、タイトル（シングルは「- Single」付き）、年の順。カードをタップするとそのアルバムページへ進む。一覧に出るのは棚の取得で返った実データだけで、棚自体は今までどおり最初の20件を横スクロールで見せ、一覧では取得できた全件を新しい順に出す。他の棚と曲リストは変えていない。
