@@ -2372,6 +2372,53 @@ enum LrcRedParts {
         return cand.contains(title) || title.contains(cand)
     }
 
+    /// Featured singers named in the track title
+    /// ("ブルーアンビエンス (feat. asmi)"), in
+    /// order. A duet's second singer is exactly
+    /// who the part split is for, and their name
+    /// is often the only handle the catalogue
+    /// search can grip: the Japanese title alone
+    /// finds nothing there (it is romanised,
+    /// "Blue Ambience"), while the two artists'
+    /// names together return that one song.
+    private static func featuredNames(in title: String) -> [String] {
+        var tail: Substring? = nil
+        for marker in ["featuring", "feat.", "ft."] {
+            if let range = title.range(of: marker, options: .caseInsensitive) {
+                let rest = title[range.upperBound...]
+                if tail == nil || rest.count > tail!.count {
+                    tail = rest
+                }
+            }
+        }
+        guard var rest = tail else { return [] }
+        // The featured tail ends at the closing
+        // bracket, or at a dash starting a version
+        // note ("feat. asmi - Live").
+        for terminator in [")", "]", "}", "）", "】", " - "] {
+            if let range = rest.range(of: terminator) {
+                rest = rest[..<range.lowerBound]
+            }
+        }
+        let separators = CharacterSet(charactersIn: ",、&/＋+×")
+        return rest.components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " .・")) }
+            .filter { $0.count >= 2 }
+    }
+
+    /// The candidate carries one of the track's
+    /// featured singers in its title or artist
+    /// ("Blue Ambience (feat. asmi)").
+    private static func featuredMatches(track: Track, candidate: Candidate) -> Bool {
+        let haystack = LyricsClient.normalizedForMatch(
+            candidate.title + " " + candidate.artist)
+        guard !haystack.isEmpty else { return false }
+        return featuredNames(in: track.title).contains { name in
+            let needle = LyricsClient.normalizedForMatch(name)
+            return needle.count >= 2 && haystack.contains(needle)
+        }
+    }
+
     /// A candidate worth fetching TTML for: the
     /// artist agrees and the duration is within
     /// about three seconds (when both are known).
@@ -2379,24 +2426,54 @@ enum LrcRedParts {
     /// are romanised in the catalogue, so a title
     /// test would reject the right song; the final
     /// gate is the lyric text itself (see merge).
+    /// A featured singer named on both sides also
+    /// passes whatever the durations say: the
+    /// playing track can be the music video
+    /// (ブルーアンビエンス's PV runs 4:49 against
+    /// the album's 4:11), and the duration gate
+    /// alone rejected the right song while
+    /// same-length songs by the same artist used
+    /// up the TTML budget (the user's report,
+    /// 2026-12-25: the part split is gone for
+    /// ブルーアンビエンス).
     private static func plausible(track: Track, candidate: Candidate) -> Bool {
         guard artistMatches(track: track, candidate: candidate) else { return false }
+        if featuredMatches(track: track, candidate: candidate) {
+            return true
+        }
         if track.durationSeconds > 0, let duration = candidate.duration, duration > 0 {
             return abs(duration - Double(track.durationSeconds)) <= 3.5
         }
         return titleMatches(track: track, candidate: candidate)
     }
 
-    /// Fetches part lines for the track, trying the
-    /// match endpoint first, then a title+artist
-    /// search, then an artist-only search (the one
-    /// that finds romanised Japanese titles).
+    /// Fetches part lines for the track, trying a
+    /// featured-singer search first when the title
+    /// names one, then the match endpoint, then a
+    /// title+artist search, then an artist-only
+    /// search (the one that finds romanised
+    /// Japanese titles).
     /// Returns the first candidate whose TTML
     /// actually merges onto the loaded lines.
     static func mergedResult(_ result: LyricsResult, track: Track) async -> LyricsResult? {
         guard let lines = result.syncedLines, lines.count >= 4 else { return nil }
         let artist = track.displayArtist.isEmpty ? track.artist : track.displayArtist
         var queries: [URL] = []
+        // A featured singer goes first: searching
+        // the two artists' names together returns
+        // the duet itself, where the match query
+        // below can spend the whole TTML budget on
+        // same-length songs by the main artist
+        // when the playing track is the longer
+        // music video (ブルーアンビエンス, above).
+        let featured = featuredNames(in: track.title)
+        if !featured.isEmpty {
+            var components = URLComponents(string: "https://lrc.red/search.json")
+            components?.queryItems = [URLQueryItem(
+                name: "q",
+                value: artist + " " + featured.joined(separator: " "))]
+            if let url = components?.url { queries.append(url) }
+        }
         var matchComponents = URLComponents(string: "https://lrc.red/match.json")
         var matchItems = [
             URLQueryItem(name: "title", value: track.title),
@@ -2421,6 +2498,9 @@ enum LrcRedParts {
             let found = candidates(from: data)
                 .filter { plausible(track: track, candidate: $0) && !triedIsrc.contains($0.isrc) }
                 .sorted { a, b in
+                    let aFeatured = featuredMatches(track: track, candidate: a)
+                    let bFeatured = featuredMatches(track: track, candidate: b)
+                    if aFeatured != bFeatured { return aFeatured }
                     let aTitle = titleMatches(track: track, candidate: a)
                     let bTitle = titleMatches(track: track, candidate: b)
                     if aTitle != bTitle { return aTitle }

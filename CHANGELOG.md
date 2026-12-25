@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.8
+
+- ブルーアンビエンスでパート分けが出なくなっていたのを直した（ユーザーの指摘。2026-12-25に「パート分けなくなった？」「ブルーアンビエンス」）。パート情報の候補はアーティストと曲長（約3秒以内）で絞っていたが、再生中の曲がMV版だと長さがアルバム版と大きく違い（ブルーアンビエンスはPVが4分49秒、アルバム版が4分11秒）、正しい曲が長さで落ちて、同じくらいの長さの別の曲で照合の試行を使い切っていた。日本語タイトルだけではlrc.redのカタログ（ローマ字表記「Blue Ambience」）で見つからないことも確認した。今は曲名の「feat.」の相手（asmi）を先にアーティスト名と合わせて検索し、候補の曲名やアーティストにその名前があれば曲長が違っても候補に入れる。最終的には今までどおり歌詞の開始時刻と本文で照合できた場合だけ付けるので、別の曲のパートが付くことはない。歌詞の本文・タイミングの取得順、浮き、スクロール、改行、翻訳、間奏ドットは変えていない。
+- The part split is back for ブルーアンビエンス (the user's report, 2026-12-25: has the part split gone? ブルーアンビエンス). Part-data candidates were gated on artist and duration within about three seconds, but a playing music video runs far longer than the album version -- ブルーアンビエンス's PV is 4:49 against the album's 4:11 -- so the right song was rejected on length while same-length songs by the same artist used up the TTML attempts. The Japanese title alone also finds nothing in the lrc.red catalogue, where it is romanised as Blue Ambience. The featured singer named in the title (asmi) is now searched together with the artist first, and a candidate carrying that name in its title or artist passes the gate whatever the durations say. Attachment still requires the lyric start times and text to match as before, so a wrong song's parts never land. The lyric text and timing provider order, the float, scroll, wrapping, translation and interlude dots are unchanged.
+
 ## v17.14.7
 
 - アルバムページをApple Music本家に合わせた（ユーザーの指摘。2026-12-25に「なんか違うんだよなぁ」、ニュー・マイ・ノーマルのシングルでLyricFlowと本家の並べ比べ画像付き）。照合できたApple Musicのアルバムページから実データを出す。タイトルは「ニュー・マイ・ノーマル - Single」のように末尾まで付く。サブ情報は「2022・1曲」ではなく「ロック・2022年・Dolby Atmos・ハイレゾロスレス」の形で、ジャンルと音質バッジはそのアルバムに付いているものだけ出す。説明文は本家の編集文（「新たなスタイルで、次なる旅へ。…」）を出し、短いときは「さらに表示」を付けない。下部には付いているアルバムだけ「Apple Digital Master」が出る。再生中の曲の行は番号の場所に波形が出て曲名が太くなる。タイトル・アーティスト名・再生ボタンまわりも本家の大きさに寄せた。右のボタンは、ライブラリに入っていなければ＋、入っていればチェックのまま（本家も同じ状態表示）。照合できないアルバムでは今までの表示のままで、推測では出さない。背景は変えていない。
