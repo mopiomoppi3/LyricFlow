@@ -2832,6 +2832,13 @@ private struct ActiveSweepLine: View {
     /// highlight has already passed should be raised).
     @State private var liftedThrough: Double = 0
     @State private var mountedLine: Int = -1
+    /// Free-running sweep clock anchor: the playback
+    /// position and the wall time it was read at.
+    /// Between anchors the sweep's time is the anchor
+    /// position plus elapsed wall time, so it advances
+    /// evenly at display rate (see displayAdjusted).
+    @State private var anchorPlayback: Double? = nil
+    @State private var anchorWall: Date? = nil
     @Environment(\.scenePhase) private var scenePhase
 
     private var uiFont: UIFont {
@@ -2894,22 +2901,54 @@ private struct ActiveSweepLine: View {
         // the report).
         return Group {
             if scenePhase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { _ in
-                    sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors)
+                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { context in
+                    sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors, wall: context.date)
                 }
             } else {
-                sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors)
+                sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors, wall: Date())
             }
         }
         .onAppear {
             mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = line.index
             liftedThrough = isCurrent ? passedSungCount() : 0
+            reanchorSweep()
         }
         .onChange(of: line.index) { _, newIndex in
             mountedAt = player.livePlaybackTime() + timingOffset
             mountedLine = newIndex
             liftedThrough = isCurrent ? passedSungCount() : 0
+            reanchorSweep()
+        }
+        .onChange(of: player.isPlaying) { _, _ in
+            reanchorSweep()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { reanchorSweep() }
+        }
+        // onReceive, not an observed clock: observing
+        // the clock would re-evaluate this body -- and
+        // with it the TextKit row layout settled in it
+        // -- on every one of its twenty ticks a second.
+        // The publisher subscription alone does not
+        // invalidate the view; it only runs the drift
+        // check.
+        .onReceive(player.clock.$currentTime) { _ in
+            // A seek (or a long stall) puts the
+            // free-running sweep time far from the real
+            // position: snap the anchor back. Small
+            // drift is left alone -- correcting it
+            // would reintroduce the steps.
+            guard let anchorPlayback, let anchorWall else {
+                reanchorSweep()
+                return
+            }
+            let predicted = player.isPlaying
+                ? anchorPlayback + Date().timeIntervalSince(anchorWall)
+                : anchorPlayback
+            if abs(predicted - (player.livePlaybackTime() + timingOffset)) > 0.3 {
+                reanchorSweep()
+            }
         }
         .onChange(of: isCurrent) { _, nowCurrent in
             // The line only became visible now, however
@@ -3116,14 +3155,53 @@ private struct ActiveSweepLine: View {
         return total
     }
 
+    private func reanchorSweep() {
+        anchorPlayback = player.livePlaybackTime() + timingOffset
+        anchorWall = Date()
+    }
+
+    /// The time the sweep is drawn at. The player's own
+    /// clock does not advance evenly: its delivered
+    /// values move in coarse steps (the interlude dots
+    /// established this -- their slow pulse juddered on
+    /// the raw clock and had to free-run from a wall
+    /// anchor). The highlight's feathered edge hides
+    /// those steps, but the glyphs' 2.3pt float shows
+    /// every one: sampled from the raw clock, the lift
+    /// sat still, then jumped to catch up (the user's
+    /// report, 2026-12-25, again after v17.11.4: the
+    /// floating movement is jerky -- interpolating each
+    /// glyph's offset over 1/30s in that version only
+    /// smoothed the landing of each step, it did not
+    /// remove the steps, and restarting dozens of
+    /// offset animations every frame added its own
+    /// unevenness). So the sweep time itself free-runs
+    /// from the anchor at wall speed while playing,
+    /// exactly like the dots' pulse time, and the lift
+    /// and the highlight read the same interpolated
+    /// time, so they still cannot drift apart. The
+    /// lead over the raw clock is capped, so a stall
+    /// (buffering with isPlaying still true) cannot
+    /// run the front far ahead of the singing before
+    /// the drift check re-anchors; a seek snaps through
+    /// that same check. Paused, the raw clock is used
+    /// exactly as before.
+    private func displayAdjusted(live: Double, wall: Date) -> Double {
+        guard player.isPlaying,
+              let anchorPlayback, let anchorWall else { return live }
+        let predicted = anchorPlayback + wall.timeIntervalSince(anchorWall)
+        if abs(predicted - live) > 0.3 { return live }
+        return min(predicted, live + 0.15)
+    }
+
     /// The sweep's progress right now, computed in a plain
     /// function: assignment statements are not allowed inside
     /// a @ViewBuilder body (that was the v0.75 build error).
     /// Reads the player's clock directly at display rate —
     /// the published currentTime arrives in bunches under
     /// load, which froze the sweep and then made it leap.
-    private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (sung: Double, fraction: Double) {
-        let adjusted = player.livePlaybackTime() + timingOffset
+    private func sweepProgress(anchors: (anchors: [(time: Double, sung: Double)], total: Double), wall: Date) -> (sung: Double, fraction: Double) {
+        let adjusted = displayAdjusted(live: player.livePlaybackTime() + timingOffset, wall: wall)
         // The highlight must never be SEEN to start
         // mid-line. If
         // this view only mounted after the line had
@@ -3187,7 +3265,7 @@ private struct ActiveSweepLine: View {
         return (Double(sweepCharCount(line.text)), 1)
     }
 
-    private func sweepContent(rowLayouts: [RowLayout], placedRows: [[PlacedGlyph]], anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> some View {
+    private func sweepContent(rowLayouts: [RowLayout], placedRows: [[PlacedGlyph]], anchors: (anchors: [(time: Double, sung: Double)], total: Double), wall: Date) -> some View {
         // The v0.75 Canvas rewrite (per-glyph immediate-mode
         // drawing) is REVERTED: on device the highlight no
         // longer advanced across the line (the
@@ -3200,7 +3278,7 @@ private struct ActiveSweepLine: View {
         // Each wrapped row is a dim Text with a
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
-        let progress = sweepProgress(anchors: anchors)
+        let progress = sweepProgress(anchors: anchors, wall: wall)
         return VStack(alignment: alignment, spacing: 0) {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
                 sweepRow(rowLayouts[rowIndex],
@@ -3391,20 +3469,21 @@ private struct ActiveSweepLine: View {
                 // The glyph Text itself never changes, so
                 // it is equatable and SwiftUI skips
                 // re-laying it out frame after frame; only
-                // the offset moves. The offset change is
-                // interpolated over a thirtieth of a
-                // second instead of landing in one frame:
-                // the sampled lift values arrive at
-                // display rate, but a dropped frame used
-                // to show as the float jumping to catch
-                // up (the user's report, 2026-12-25: the
-                // floating movement is jerky). With the
-                // interpolation the presentation glides
-                // between samples and across a dropped
-                // frame, lagging the sampled slope by a
-                // fraction of a point at most, so the
-                // float still reads as tied to the
-                // highlight and never ahead of it.
+                // the offset moves, and it moves directly
+                // with the interpolated sweep time (see
+                // displayAdjusted) -- no per-glyph
+                // animation. v17.11.4 interpolated each
+                // offset over 1/30s instead, but the lift
+                // values feeding it still arrived in the
+                // raw clock's coarse steps, so the float
+                // still landed in steps, and restarting
+                // dozens of offset animations on every
+                // frame made the landings uneven (the
+                // user's report, 2026-12-25, again: the
+                // floating movement is jerky). Smoothing
+                // the clock the values come from, not the
+                // offsets they land on, is what removes
+                // the steps.
                 SweepGlyphText(char: item.glyph.char,
                                fontSize: fontSize,
                                fontWeightName: fontWeightName,
@@ -3413,7 +3492,6 @@ private struct ActiveSweepLine: View {
                                topPadding: item.topPadding)
                     .equatable()
                     .offset(x: item.glyph.x, y: lift)
-                    .animation(.linear(duration: 1.0 / 30.0), value: lift)
             }
         }
         .frame(width: max(row.width, 1), height: rowHeight,
