@@ -379,12 +379,13 @@ final class PlayerController: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var usedDownloadFallback = false
     private var streamRetryCount = 0
-    /// Set once the substituted album-audio id has
-    /// failed and the track's own video is being
-    /// tried instead; the substitution is not
-    /// re-resolved for this track after that.
+    /// Set once a substituted album-audio id has
+    /// failed; the substitution is then re-resolved
+    /// excluding that id instead of falling back to
+    /// the track's own video, which is the MV edit
+    /// the substitution exists to avoid.
     private var substitutionFallbackTried = false
-    private var forceOriginalVideoId = false
+    private var excludedSubstitutionId: String?
     private var pendingRemoteURL: URL?
     /// Length of the stream actually playing, from
     /// the player response (see ResolvedStream).
@@ -1055,7 +1056,7 @@ final class PlayerController: ObservableObject {
         if currentTrack?.videoId != track.videoId {
             streamRetryCount = 0
             substitutionFallbackTried = false
-            forceOriginalVideoId = false
+            excludedSubstitutionId = nil
         }
         currentTrack = track
         errorMessage = nil
@@ -1087,6 +1088,20 @@ final class PlayerController: ObservableObject {
                 // downloading the same file twice.
                 await prefetchTask.value
             }
+            // A prefetch that resolved while the
+            // album-audio substitution missed holds
+            // the MV edit itself; using it would skip
+            // the substitution entirely at switch
+            // time. Drop that record and resolve
+            // afresh below.
+            if let prefetched = prefetchedTracks[track.videoId],
+               prefetched.playId == track.videoId,
+               let ownType = await InnertubeClient.shared
+                   .musicVideoType(videoId: track.videoId),
+               ownType != "MUSIC_VIDEO_TYPE_ATV" {
+                prefetchedTracks[track.videoId] = nil
+                AppLog.log("先読みがMV音源のため破棄して差し替えを再解決")
+            }
             if currentTrack?.videoId == track.videoId,
                let prefetched = prefetchedTracks[track.videoId],
                FileManager.default.fileExists(atPath: prefetched.localURL.path) {
@@ -1108,25 +1123,26 @@ final class PlayerController: ObservableObject {
             // An MV-sourced track plays its album audio
             // version instead when one exists, so the
             // synced lyrics line up (see InnertubeClient).
-            var playId = forceOriginalVideoId
-                ? track.videoId
-                : await InnertubeClient.shared.playbackVideoId(for: track)
+            var playId = await InnertubeClient.shared.playbackVideoId(
+                for: track, excluding: excludedSubstitutionId)
             var resolved: ResolvedStream
             do {
                 resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
             } catch {
                 // A substituted album-audio id that
                 // cannot resolve must not strand the
-                // track: drop the cached substitution
-                // and try the track's own video once
-                // (the report: playback failed outright
-                // instead of falling back).
+                // track, and must not fall back to the
+                // track's own video either: that is the
+                // MV edit. Drop the cached substitution
+                // and resolve another album-audio id,
+                // excluding the one that just failed.
                 if playId != track.videoId, !substitutionFallbackTried {
                     substitutionFallbackTried = true
-                    forceOriginalVideoId = true
+                    excludedSubstitutionId = playId
                     InnertubeClient.shared.forgetSubstitution(for: track)
-                    AppLog.log("差し替え音源で失敗したため元の音源で再試行: \(playId) -> \(track.videoId)")
-                    playId = track.videoId
+                    playId = await InnertubeClient.shared.playbackVideoId(
+                        for: track, excluding: excludedSubstitutionId)
+                    AppLog.log("差し替え音源で失敗したため別のアルバム音源で再試行: \(excludedSubstitutionId ?? "-") -> \(playId)")
                     resolved = try await InnertubeClient.shared.streamURL(videoId: playId, avoidHLS: streamRetryCount >= 1)
                 } else {
                     // A Premium-only track that was not
@@ -1975,13 +1991,14 @@ final class PlayerController: ObservableObject {
                         // the player cannot play it, and
                         // the stream retries kept handing
                         // back the same cached substitution.
-                        // Drop it and play the track's own
-                        // video instead.
+                        // Drop it and re-resolve excluding
+                        // it, rather than playing the
+                        // track's own MV edit.
                         self.substitutionFallbackTried = true
-                        self.forceOriginalVideoId = true
+                        self.excludedSubstitutionId = videoId
                         self.streamRetryCount = 0
                         InnertubeClient.shared.forgetSubstitution(for: track)
-                        AppLog.log("差し替え音源が再生できないため元の音源で再試行: \(videoId) -> \(track.videoId)")
+                        AppLog.log("差し替え音源が再生できないため別のアルバム音源で再試行: \(videoId)")
                         self.player.replaceCurrentItem(with: nil)
                         try? await Task.sleep(nanoseconds: 500_000_000)
                         await self.start(track: track)

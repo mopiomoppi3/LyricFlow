@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.7
+
+- MVの音源が取得されてしまう経路を塞いだ。差し替え先の候補は、タイプが確認できないとジャケット画像があるというだけで採用され、そのままキャッシュされていたため、MV自体の行を掴んだ曲はその後もずっとMV音源で再生されていた。アルバムページの曲行もタイプを確認せずに採用していたため、MVしか収録されていないリリースではMVが差し替え先としてキャッシュされていた。今は差し替え先はアルバム音源と確認できたものだけを採用し、キャッシュされた差し替え先もタイプを確認して、MV音源なら破棄して解決し直す。古いキャッシュはキーごと捨てた。候補の探索も広げ、リリース名での検索、副題の有無で曲名が少し違う候補、タイプ確認の予算を増やし、候補は自分のアルバムとジャケット画像を優先して確認する。タイプ判定が失敗したときは別のクライアントでもう一度聞く。差し替え先の再生に失敗したときも、元のMV音源に戻らず、失敗した候補を除いて別のアルバム音源を解決し直す。先読みがMV音源を掴んでいた場合も破棄して差し替えを解決し直す。再生できない曲の代替音源も、動画検索の先頭ではなくアルバム音源と確認できたものを優先する。おすすめ、キュー、検索、歌詞、背景は変えていない。
+- The paths that let the MV audio through are closed. A substitution candidate whose type could not be confirmed used to be taken on album art alone and then cached, so a track that grabbed the MV's own row kept playing the MV edit for good; an album page row was likewise taken unchecked, so a release whose only catalog entry is the MV cached the MV as its own substitute. A substitute is now only taken once confirmed as album audio, a cached substitute is type-checked and dropped and re-resolved when it turns out to be a video, and the old caches are discarded by key. The candidate search is wider too: release-name queries, titles differing by a short subtitle, a larger type-check budget, and candidates checked own-album and album-art first. A failed type lookup is retried under another client. When a substituted id fails to play, another album-audio id is resolved excluding the failed one instead of falling back to the track's own MV edit, and a prefetch holding the MV edit is dropped and re-resolved at switch time. The stand-in for an unplayable track also prefers confirmed album audio over the first video-search hit. Recommendations, the queue, search, lyrics and backgrounds are unchanged.
+
 ## v17.16.6
 
 - アルバムページの曲行で、再生中の曲の番号の場所に出していた波形を消した。再生中の曲も他の行と同じく番号のままで、曲名が太字になる表示は今までどおり。曲リストの他の表示、星、三点リーダー、ヘッダーは変えていない。
