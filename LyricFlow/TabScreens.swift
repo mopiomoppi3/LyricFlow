@@ -3852,14 +3852,25 @@ struct ArtistPageView: View {
             // page tint at 95%, both masked by a radial
             // ellipse centred above the photo, so the
             // lower part dissolves in an arc.
+            // The tint gradient used to start at 0.70
+            // and, at 95% opacity, covered the blurred
+            // copies almost as soon as they appeared,
+            // so the blur at the photo's foot could
+            // not be seen (the report: the blur at
+            // the artist photo's bottom edge loses to
+            // the gradient and is invisible). The
+            // blurred copies now start higher and the
+            // tint only closes over the last stretch,
+            // so the photo is seen to blur out before
+            // the page tint takes it.
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 12)
-                .mask(maskStops(from: 0.45))
+                .mask(maskStops(from: 0.40))
             heroImage(width: width, height: photoHeight)
                 .blur(radius: 30)
-                .mask(maskStops(from: 0.60))
+                .mask(maskStops(from: 0.52))
             tintColor.opacity(0.95)
-                .mask(maskStops(from: 0.70))
+                .mask(maskStops(from: 0.86))
         }
         .frame(width: width, height: photoHeight)
     }
