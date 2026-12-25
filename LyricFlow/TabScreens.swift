@@ -3652,7 +3652,7 @@ struct ArtistPageView: View {
                                 }
                             }
                             if !page.songs.isEmpty {
-                                topSongsSection(page.songs, artist: page.name, releases: page.albums + page.singles)
+                                topSongsSection(page.songs, artist: page.name)
                             }
                             if !page.albums.isEmpty {
                                 releaseCarousel(title: "アルバム", items: page.albums)
@@ -4205,7 +4205,7 @@ struct ArtistPageView: View {
         .buttonStyle(.plain)
     }
 
-    private func topSongsSection(_ songs: [Track], artist: String, releases: [ReleaseItem]) -> some View {
+    private func topSongsSection(_ songs: [Track], artist: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The heading opens the full top-songs
             // list page (the request, 2026-12-25:
@@ -4214,7 +4214,7 @@ struct ArtistPageView: View {
             // page). The rows below stay as they
             // are.
             NavigationLink {
-                TopSongsListView(songs: songs, artist: artist, releases: releases)
+                TopSongsListView(songs: songs, artist: artist)
             } label: {
                 HStack(spacing: 4) {
                     Text("トップソング")
@@ -4369,24 +4369,17 @@ struct ArtistPageView: View {
     }
 }
 
-/// The artist's top songs as a full list page --
-/// the reference's shape (the request,
-/// 2026-12-25: let the top songs come out as a
-/// list like this): a light page titled
-/// トップソング, each row carrying the small
-/// favourite star in the left margin, the
-/// artwork, the title with the album name and
-/// year underneath, an ellipsis menu at the
-/// right edge, and a divider between rows. The
-/// album name comes from the track itself; the
-/// kind (- Single / - EP) and the year come
-/// from the artist page's own releases matched
-/// by album name, and are left off rather than
-/// guessed when no release matches.
+/// The artist's top songs as a full list page:
+/// the same rows as the top-songs section on
+/// the artist page -- the small favourite star
+/// in the left margin, 44pt artwork, the title
+/// at 14pt with the artist name at 12pt
+/// underneath, and an ellipsis menu at the
+/// right edge -- on a light page titled
+/// トップソング.
 struct TopSongsListView: View {
     var songs: [Track]
     var artist: String
-    var releases: [ReleaseItem]
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     /// The shelf's five lead; the catalog's
@@ -4404,12 +4397,8 @@ struct TopSongsListView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(Array(displayed.enumerated()), id: \.element.id) { index, track in
+                ForEach(displayed) { track in
                     row(track)
-                    if index < displayed.count - 1 {
-                        Divider()
-                            .padding(.leading, 80)
-                    }
                 }
                 if loadingMore {
                     ProgressView()
@@ -4438,32 +4427,15 @@ struct TopSongsListView: View {
     }
 
     private func row(_ track: Track) -> some View {
-        HStack(spacing: 4) {
-            // The same small 8pt star in the left
-            // margin as the other screens, in the
-            // reference's red on this light page;
-            // the slot is always there so the
-            // artwork lines up whether the track
-            // is favourited or not.
-            Group {
-                if library.isFavorite(track) {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.red)
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(width: 16, height: 48)
+        HStack(spacing: 12) {
             artwork(track.thumbnailURL)
-                .padding(.trailing, 8)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
-                    .font(.system(size: 17))
+                    .font(.system(size: 14))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(subtitle(for: track))
-                    .font(.system(size: 15))
+                Text(track.displayArtist)
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -4491,12 +4463,27 @@ struct TopSongsListView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 48)
+                    .frame(width: 30, height: 44)
                     .contentShape(Rectangle())
             }
         }
-        .padding(.trailing, 16)
-        .padding(.vertical, 7)
+        // The same geometry as the artist
+        // page's top-song rows: artwork at
+        // 16pt, the 8pt favourite star spanning
+        // about 4...12pt in the left margin
+        // (red on this light page), and the
+        // ellipsis at the 20pt right inset.
+        .padding(.leading, 16)
+        .padding(.trailing, 20)
+        .padding(.vertical, 6)
+        .overlay(alignment: .leading) {
+            if library.isFavorite(track) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.red)
+                    .offset(x: -12)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { player.select(track, library: library, queue: displayed) }
     }
@@ -4511,52 +4498,8 @@ struct TopSongsListView: View {
                 Color(.secondarySystemBackground)
             }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: 44, height: 44)
         .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    /// "アルバム名 - Single・2024年" and the
-    /// like: the album the track carries, with
-    /// the kind and year read from the matching
-    /// release on the artist page. Nothing is
-    /// invented -- an unmatched album shows on
-    /// its own, and a track with no album falls
-    /// back to the artist name.
-    private func subtitle(for track: Track) -> String {
-        let album = track.displayAlbum
-        let release = releases.first { Self.normalized($0.title) == Self.normalized(album) }
-            ?? (album.isEmpty || Self.normalized(album) == Self.normalized(track.title)
-                ? releases.first { Self.normalized($0.title) == Self.normalized(track.title) }
-                : nil)
-        var name = album
-        if name.isEmpty, let release {
-            name = release.title
-        }
-        if name.isEmpty {
-            return track.displayArtist
-        }
-        if let release {
-            let kind = release.subtitle
-            if (kind.contains("シングル") || kind.contains("Single")),
-               !name.hasSuffix("- Single") {
-                name += " - Single"
-            } else if kind.contains("EP"), !name.hasSuffix("- EP") {
-                name += " - EP"
-            }
-            if let year = kind.range(of: #"\d{4}"#, options: .regularExpression) {
-                return name + "・" + String(kind[year]) + "年"
-            }
-        }
-        return name
-    }
-
-    private static func normalized(_ text: String) -> String {
-        var result = text.trimmingCharacters(in: .whitespaces).lowercased()
-        for suffix in [" - single", " - ep", " – single", " – ep"] where result.hasSuffix(suffix) {
-            result = String(result.dropLast(suffix.count))
-                .trimmingCharacters(in: .whitespaces)
-        }
-        return result
     }
 }
 

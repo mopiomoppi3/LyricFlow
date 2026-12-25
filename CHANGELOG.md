@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.1
+
+- トップソング一覧の見た目を、一覧を出す前のアーティストページのトップソングと同じ形にした。ジャケット画像は48ptから44pt、曲名は17ptから14pt、その下はアルバム名と年（15pt）ではなくアーティスト名12ptになり、行の間隔・星の位置・三点リーダーの大きさもアーティストページ側に合わせ、行間の区切り線はなくなった。曲数、行タップ、星、三点リーダーの動作は変えていない。
+- The top-songs list now looks like the top songs on the artist page before the list opens. The artwork goes from 48pt to 44pt and the title from 17pt to 14pt, the line underneath is the artist name at 12pt instead of the album name and year at 15pt, the row spacing, star position and ellipsis size match the artist page, and the divider between rows is gone. The number of songs, row taps, the star and the ellipsis menu behave as before.
+
 ## v17.17.0
 
 - トップソング一覧を増やした。アーティストページの棚は5曲しか返らないため、一覧ページではその5曲を先頭に、カタログの人気順の曲を最大25曲追加で取得し、曲名とアーティスト名の完全一致で再生できる曲に解決して並べる。棚にある曲は重複させない。取得できるまでは棚の5曲だけが出て、取得できなかった場合はそのままになる。アーティストページ側の表示は変えていない。
