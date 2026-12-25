@@ -425,7 +425,11 @@ final class InnertubeClient {
     /// is not, so a song whose audio version appears
     /// later still gets picked up.
     func playbackVideoId(for track: Track) async -> String {
-        let key = "atvVersion:" + track.videoId
+        // v2: substitutions cached by the old matching
+        // could be a different recording with the same
+        // title (the report), and a cached wrong id was
+        // never rechecked. The new key drops them all.
+        let key = "atvVersion2:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             return saved
         }
@@ -468,7 +472,7 @@ final class InnertubeClient {
     /// resolves afresh instead of retrying the same
     /// dead id from the cache.
     func forgetSubstitution(for track: Track) {
-        UserDefaults.standard.removeObject(forKey: "atvVersion:" + track.videoId)
+        UserDefaults.standard.removeObject(forKey: "atvVersion2:" + track.videoId)
     }
 
     /// Greyed-out (Premium-only) tracks cannot play
@@ -483,6 +487,51 @@ final class InnertubeClient {
             return substitute
         }
         return track.videoId
+    }
+
+    /// Whether two artist names are the same artist:
+    /// an exact match after normalising, or one name
+    /// riding inside the other (a featuring credit,
+    /// a byline fragment). The containment side must
+    /// be at least three characters -- the old checks
+    /// accepted any substring, and an empty candidate
+    /// artist passed every containment test, so a
+    /// same-titled song by somebody else could be
+    /// taken for the wanted one (the report).
+    private static func artistAgrees(_ a: String, _ b: String) -> Bool {
+        let x = LyricsClient.normalizedForMatch(a)
+        let y = LyricsClient.normalizedForMatch(b)
+        guard !x.isEmpty, !y.isEmpty else { return false }
+        if x == y { return true }
+        guard min(x.count, y.count) >= 3 else { return false }
+        return x.contains(y) || y.contains(x)
+    }
+
+    /// Words that announce a different recording of
+    /// the same song -- a live take, a remix, an
+    /// acoustic or karaoke version -- in a title or
+    /// an album name.
+    private static let variantWords = [
+        "live", "ライブ盤", "ライブアルバム", "ライブ音源",
+        "ライブバージョン", "remix", "リミックス",
+        "acoustic", "アコースティック",
+        "instrumental", "インストゥルメンタル", "インスト",
+        "karaoke", "カラオケ", "cover", "カバー",
+        "歌ってみた", "弾き語り", "オルゴール",
+        "spedup", "nightcore"
+    ]
+
+    /// Whether `text` announces a variant recording
+    /// that `original` does not: a live album's plain
+    /// track title is still a live take, so the album
+    /// name is checked alongside the title.
+    private static func carriesVariant(_ text: String,
+                                       original: String) -> Bool {
+        let candidate = LyricsClient.normalizedForMatch(text)
+        let wanted = LyricsClient.normalizedForMatch(original)
+        return variantWords.contains {
+            candidate.contains($0) && !wanted.contains($0)
+        }
     }
 
     /// The album-audio (ATV) version of the same
@@ -514,17 +563,25 @@ final class InnertubeClient {
             Self.releaseBaseTitle(track.displayAlbum))
         guard title.count >= 2 else { return nil }
         func artistMatches(_ candidate: String) -> Bool {
-            let candidateNorm = LyricsClient.normalizedForMatch(candidate)
-            guard candidateNorm.count >= 2 else { return artists.isEmpty }
-            return artists.contains {
-                candidateNorm.contains($0) || $0.contains(candidateNorm)
+            if artists.isEmpty {
+                return LyricsClient.normalizedForMatch(candidate).count >= 2
             }
+            return artists.contains { Self.artistAgrees(candidate, $0) }
         }
         var queries = ["\(cleanTitle) \(artistName)"]
         if artists.isEmpty { queries = [cleanTitle] }
         else { queries.append(cleanTitle) }
         var seen = Set<String>()
         var albumArtFallback: String?
+        // Confirmed album-audio candidates, ranked
+        // after the search instead of taking the
+        // first: the same title by the same artist
+        // can sit on several releases -- the single,
+        // the album, a live album, a re-recording --
+        // and search order alone picked a different
+        // recording (the report).
+        var confirmed: [(candidate: Track, order: Int)] = []
+        var order = 0
         var checked = 0
         for query in queries {
             guard let candidates = try? await searchSongs(query: query) else { continue }
@@ -559,17 +616,55 @@ final class InnertubeClient {
                 guard artistMatches(candidateName)
                     || (!album.isEmpty && candidateAlbum == album)
                 else { continue }
-                if albumArtFallback == nil,
-                   !candidate.thumbnailURLString.contains("ytimg.com") {
-                    albumArtFallback = candidate.videoId
-                }
+                // A live / remix / acoustic take of the
+                // same title is a different recording,
+                // even with a plain track title on a
+                // live album.
+                guard !Self.carriesVariant(
+                    candidate.title + " " + candidate.displayAlbum,
+                    original: track.title + " " + track.displayAlbum)
+                else { continue }
                 checked += 1
                 if checked > 20 { break }
-                if await musicVideoType(videoId: candidate.videoId) == "MUSIC_VIDEO_TYPE_ATV" {
-                    return candidate.videoId
+                order += 1
+                let type = await musicVideoType(videoId: candidate.videoId)
+                if type == "MUSIC_VIDEO_TYPE_ATV" {
+                    confirmed.append((candidate, order))
+                } else if type == nil, albumArtFallback == nil,
+                          !candidate.thumbnailURLString.contains("ytimg.com") {
+                    // Only an unconfirmed type may fall
+                    // back on album art; a candidate
+                    // confirmed to be another MV is not
+                    // the album audio, however it is
+                    // dressed.
+                    albumArtFallback = candidate.videoId
                 }
             }
             if checked > 20 { break }
+        }
+        // Rank the confirmed candidates: the track's
+        // own album first, then a title that matches
+        // whole (not only after stripping a featuring
+        // tail), then the length closest to the
+        // track's, then search order.
+        func rank(_ entry: (candidate: Track, order: Int))
+            -> (Int, Int, Int, Int) {
+            let candidate = entry.candidate
+            let candidateAlbum = LyricsClient.normalizedForMatch(
+                Self.releaseBaseTitle(candidate.displayAlbum))
+            let albumRank = !album.isEmpty && candidateAlbum == album ? 0 : 1
+            let titleRank = LyricsClient.normalizedForMatch(
+                Self.titleWithoutVideoSuffix(candidate.title))
+                == LyricsClient.normalizedForMatch(cleanTitle) ? 0 : 1
+            let lengthRank = track.durationSeconds > 0
+                && candidate.durationSeconds > 0
+                ? abs(candidate.durationSeconds - track.durationSeconds)
+                : Int.max
+            return (albumRank, titleRank, lengthRank, entry.order)
+        }
+        let bestConfirmed = confirmed.min { rank($0) < rank($1) }
+        if let bestConfirmed, rank(bestConfirmed).0 == 0 || album.isEmpty {
+            return bestConfirmed.candidate.videoId
         }
         // The song search does not index every album
         // track as a song, so a counterpart can exist
@@ -583,6 +678,12 @@ final class InnertubeClient {
             of: track, cleanTitle: cleanTitle, title: title,
             artistName: artistName, artistMatches: artistMatches) {
             return pageVersion
+        }
+        // A confirmed album version on another
+        // release still beats the MV when the track's
+        // own album page gave nothing.
+        if let bestConfirmed {
+            return bestConfirmed.candidate.videoId
         }
         // No confirmed ATV, but an exact title/artist
         // match carrying album art is the album
@@ -611,7 +712,6 @@ final class InnertubeClient {
         let storedAlbum = Self.releaseBaseTitle(track.displayAlbum)
         if !storedAlbum.isEmpty { names.append(storedAlbum) }
         if !names.contains(cleanTitle) { names.append(cleanTitle) }
-        let originalNorm = LyricsClient.normalizedForMatch(track.title)
         var seenPages = Set<String>()
         for name in names {
             let query = artistName.isEmpty ? name : "\(name) \(artistName)"
@@ -637,16 +737,13 @@ final class InnertubeClient {
                             artistName: row.displayArtist) == title
                     else { return false }
                     // A same-titled instrumental, karaoke
-                    // or live take on the same page is a
+                    // or live take -- or a plain title
+                    // sitting on a live album -- is a
                     // different recording; skip it unless
                     // the track itself is that version.
-                    let rowNorm = LyricsClient.normalizedForMatch(row.title)
-                    for word in ["instrumental", "karaoke", "live"] {
-                        if rowNorm.contains(word), !originalNorm.contains(word) {
-                            return false
-                        }
-                    }
-                    return true
+                    return !Self.carriesVariant(
+                        row.title + " " + candidate.title,
+                        original: track.title + " " + track.displayAlbum)
                 }
                 // Prefer a playable row, then the length
                 // closest to the track's own.
@@ -757,7 +854,10 @@ final class InnertubeClient {
     /// duration wins; the official channel beats
     /// everything. Cached; a miss is not.
     func premiumSubstitute(for track: Track) async -> String? {
-        let key = "altVersion:" + track.videoId
+        // v2 for the same reason as atvVersion2: a
+        // cached stand-in could be a different
+        // recording with the same title.
+        let key = "altVersion2:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             return saved
         }
@@ -788,16 +888,30 @@ final class InnertubeClient {
             let byline = columnText(1)
             let lowered = videoTitle.lowercased()
             if coverWords.contains(where: { lowered.contains($0) }) { continue }
+            // A live / remix / acoustic upload of the
+            // same title is a different recording.
+            if Self.carriesVariant(videoTitle, original: track.title) {
+                continue
+            }
             let videoTitleNorm = LyricsClient.normalizedForMatch(videoTitle)
             guard videoTitleNorm.contains(titleNorm) else { continue }
             let channel = byline.components(separatedBy: " \u{2022} ").first ?? ""
-            let channelNorm = LyricsClient.normalizedForMatch(channel)
-            let artistInTitle = videoTitleNorm.contains(artistNorm)
-            let officialChannel = channelNorm == artistNorm
+            let artistInTitle = artistNorm.count >= 3
+                && videoTitleNorm.contains(artistNorm)
+            let officialChannel = Self.artistAgrees(channel, artistName)
             guard artistInTitle || officialChannel else { continue }
             let durationText = byline.components(separatedBy: " \u{2022} ").last ?? ""
             let duration = Track.parseDuration(durationText)
             var score = officialChannel ? 1000 : 0
+            // A title that is the song itself (plus an
+            // MV suffix) beats one that merely contains
+            // the song's name.
+            if Self.baseTitleForMatch(
+                Self.titleWithoutVideoSuffix(videoTitle),
+                artistName: artistName)
+                == Self.baseTitleForMatch(track.title, artistName: artistName) {
+                score += 200
+            }
             if track.durationSeconds > 0 {
                 guard duration > 0, abs(duration - track.durationSeconds) <= 15 else { continue }
                 score += 100 - abs(duration - track.durationSeconds)
@@ -1663,8 +1777,7 @@ final class InnertubeClient {
                   let credit = credits.first,
                   let artist = credit["artist"] as? [String: Any] else { continue }
             let creditName = credit["name"] as? String ?? artist["name"] as? String ?? ""
-            guard LyricsClient.normalizedForMatch(creditName) == wantedArtist
-                    || creditName.contains(seed.artist) else { continue }
+            guard Self.artistAgrees(creditName, seed.artist) else { continue }
             recordingMBID = recording["id"] as? String
             artistMBID = artist["id"] as? String
             break
@@ -1875,9 +1988,15 @@ final class InnertubeClient {
               let searchJSON = try? JSONSerialization.jsonObject(with: searchData) as? [String: Any],
               let artists = searchJSON["results"] as? [[String: Any]] else { return [] }
         let wanted = LyricsClient.normalizedForMatch(artist)
+        // No exact artist, no songs: falling back to
+        // the first search hit took a same-named or
+        // similar artist's catalogue for the wanted
+        // one.
         let match = artists.first {
             LyricsClient.normalizedForMatch($0["artistName"] as? String ?? "") == wanted
-        } ?? artists.first
+        } ?? artists.first {
+            Self.artistAgrees($0["artistName"] as? String ?? "", artist)
+        }
         guard let artistId = match?["artistId"] as? Int else { return [] }
         var lookup = URLComponents(string: "https://itunes.apple.com/lookup")
         lookup?.queryItems = [
@@ -1899,8 +2018,7 @@ final class InnertubeClient {
             guard !title.isEmpty else { continue }
             // Only the artist's own songs, not features
             // credited to someone else.
-            guard LyricsClient.normalizedForMatch(name) == wanted
-                    || name.contains(artist) else { continue }
+            guard Self.artistAgrees(name, artist) else { continue }
             let key = LyricsClient.normalizedForMatch(title)
             guard seen.insert(key).inserted else { continue }
             var artwork = result["artworkUrl100"] as? String ?? ""
@@ -1917,30 +2035,107 @@ final class InnertubeClient {
         return songs
     }
 
+    /// Fills a chosen song's missing album / length
+    /// from the iTunes catalog (ListenBrainz and
+    /// Last.fm songs arrive without a length, and
+    /// Last.fm without an album), so the resolution
+    /// below can tell recordings apart. Only an
+    /// exact title by the same artist is taken.
+    private func enrichCatalogSong(_ song: CatalogSong) async -> CatalogSong {
+        var song = song
+        var search = URLComponents(string: "https://itunes.apple.com/search")
+        search?.queryItems = [
+            URLQueryItem(name: "term", value: "\(song.title) \(song.artist)"),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "10"),
+            URLQueryItem(name: "country", value: "JP")
+        ]
+        guard let url = search?.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]] else { return song }
+        let wantedTitle = LyricsClient.normalizedForMatch(song.title)
+        let wantedAlbum = LyricsClient.normalizedForMatch(
+            Self.releaseBaseTitle(song.album))
+        let matches = results.filter { result in
+            (result["wrapperType"] as? String) == "track"
+                && LyricsClient.normalizedForMatch(
+                    result["trackName"] as? String ?? "") == wantedTitle
+                && Self.artistAgrees(
+                    result["artistName"] as? String ?? "", song.artist)
+                && !Self.carriesVariant(
+                    (result["trackName"] as? String ?? "") + " "
+                        + (result["collectionName"] as? String ?? ""),
+                    original: song.title + " " + song.album)
+        }
+        let best = matches.first {
+            !wantedAlbum.isEmpty
+                && LyricsClient.normalizedForMatch(Self.releaseBaseTitle(
+                    $0["collectionName"] as? String ?? "")) == wantedAlbum
+        } ?? matches.first
+        guard let best else { return song }
+        if song.durationSeconds <= 0 {
+            song.durationSeconds = (best["trackTimeMillis"] as? Int ?? 0) / 1000
+        }
+        if song.album.isEmpty {
+            song.album = best["collectionName"] as? String ?? ""
+        }
+        return song
+    }
+
     /// Resolves one catalog song to a playable track:
     /// a song search for title and artist, accepting
-    /// only a title match by the same artist (duration
-    /// breaks ties), so a recommendation never plays
-    /// a cover or a different song with the same name.
-    private func resolveCatalogSong(_ song: CatalogSong) async -> Track? {
+    /// only a title match by the same artist, ranked
+    /// by the song's own album, a whole-title match,
+    /// album art over a video still, and the length
+    /// closest to the catalog's. The old check took
+    /// the first title match whose artist string
+    /// contained -- or was contained in -- the wanted
+    /// artist (an empty artist passed outright), and
+    /// ignored the album, so a same-titled different
+    /// recording played (the report).
+    private func resolveCatalogSong(_ chosen: CatalogSong) async -> Track? {
+        let song = chosen.durationSeconds > 0 && !chosen.album.isEmpty
+            ? chosen : await enrichCatalogSong(chosen)
         guard let candidates = try? await searchSongs(query: "\(song.title) \(song.artist)")
         else { return nil }
         let wantedTitle = LyricsClient.normalizedForMatch(song.title)
-        let wantedArtist = LyricsClient.normalizedForMatch(song.artist)
-        let matches = candidates.filter { candidate in
-            LyricsClient.normalizedForMatch(candidate.title) == wantedTitle
-                && (LyricsClient.normalizedForMatch(candidate.artist) == wantedArtist
-                    || candidate.artist.contains(song.artist)
-                    || song.artist.contains(candidate.artist))
+        let wantedBase = Self.baseTitleForMatch(song.title, artistName: song.artist)
+        let wantedAlbum = LyricsClient.normalizedForMatch(
+            Self.releaseBaseTitle(song.album))
+        var matches: [(candidate: Track, order: Int)] = []
+        for (index, candidate) in candidates.enumerated() {
+            let candidateName = candidate.displayArtist.isEmpty
+                ? candidate.artist : candidate.displayArtist
+            guard Self.artistAgrees(candidateName, song.artist),
+                  Self.baseTitleForMatch(
+                    Self.titleWithoutVideoSuffix(candidate.title),
+                    artistName: candidateName) == wantedBase,
+                  !Self.carriesVariant(
+                    candidate.title + " " + candidate.displayAlbum,
+                    original: song.title + " " + song.album)
+            else { continue }
+            matches.append((candidate, index))
         }
-        guard !matches.isEmpty else { return nil }
-        if song.durationSeconds > 0 {
-            return matches.min {
-                abs($0.durationSeconds - song.durationSeconds)
-                    < abs($1.durationSeconds - song.durationSeconds)
-            }
+        func rank(_ entry: (candidate: Track, order: Int))
+            -> (Int, Int, Int, Int, Int) {
+            let candidate = entry.candidate
+            let candidateAlbum = LyricsClient.normalizedForMatch(
+                Self.releaseBaseTitle(candidate.displayAlbum))
+            let albumRank = !wantedAlbum.isEmpty
+                && candidateAlbum == wantedAlbum ? 0 : 1
+            let titleRank = LyricsClient.normalizedForMatch(
+                Self.titleWithoutVideoSuffix(candidate.title))
+                == wantedTitle ? 0 : 1
+            let artRank = candidate.thumbnailURLString
+                .contains("ytimg.com") ? 1 : 0
+            let lengthRank = song.durationSeconds > 0
+                && candidate.durationSeconds > 0
+                ? abs(candidate.durationSeconds - song.durationSeconds)
+                : Int.max
+            return (albumRank, titleRank, artRank, lengthRank, entry.order)
         }
-        return matches.first
+        return matches.min { rank($0) < rank($1) }?.candidate
     }
 
     /// Playlists for a raw search query, for the search
@@ -2459,8 +2654,7 @@ final class InnertubeClient {
             // Already in the song results: nothing to dig.
             let alreadyThere = existing.contains { track in
                 LyricsClient.normalizedForMatch(track.title) == titleNorm
-                    && (LyricsClient.normalizedForMatch(track.displayArtist).contains(artistNorm)
-                        || artistNorm.contains(LyricsClient.normalizedForMatch(track.displayArtist)))
+                    && Self.artistAgrees(track.displayArtist, artist)
             }
             if alreadyThere { continue }
             guard seenKeys.insert(titleNorm + "|" + artistNorm).inserted else { continue }
@@ -2480,16 +2674,27 @@ final class InnertubeClient {
                         query: "\(candidate.album) \(candidate.artist)"),
                           !albums.isEmpty
                     else { return nil }
-                    let albumNorm = LyricsClient.normalizedForMatch(candidate.album)
-                    let item = albums.first {
-                        LyricsClient.normalizedForMatch($0.title) == albumNorm
-                    } ?? albums.first
-                    guard let item,
-                          let page = try? await self.fetchAlbumPage(item)
+                    // Only the named album itself: the
+                    // old fallback took the first album
+                    // result whatever it was, then its
+                    // same-titled track, so search could
+                    // surface a different recording
+                    // under the wanted title.
+                    let albumNorm = LyricsClient.normalizedForMatch(
+                        Self.releaseBaseTitle(candidate.album))
+                    guard let item = albums.first(where: {
+                        LyricsClient.normalizedForMatch(
+                            Self.releaseBaseTitle($0.title)) == albumNorm
+                    }), let page = try? await self.fetchAlbumPage(item),
+                          page.artist.isEmpty
+                            || Self.artistAgrees(page.artist, candidate.artist)
                     else { return nil }
                     let titleNorm = LyricsClient.normalizedForMatch(candidate.title)
                     guard let track = page.tracks.first(where: {
                         LyricsClient.normalizedForMatch($0.title) == titleNorm
+                            && !Self.carriesVariant(
+                                $0.title + " " + item.title,
+                                original: candidate.title + " " + candidate.album)
                     }), !existingIds.contains(track.videoId)
                     else { return nil }
                     return (index, track)
@@ -2561,13 +2766,8 @@ final class InnertubeClient {
         let artistNorm = LyricsClient.normalizedForMatch(artist)
 
         func artistMatches(_ candidate: String) -> Bool {
-            let candidateNorm = LyricsClient.normalizedForMatch(candidate)
-            guard !artistNorm.isEmpty, !candidateNorm.isEmpty else {
-                return artistNorm.isEmpty
-            }
-            return candidateNorm == artistNorm
-                || candidateNorm.contains(artistNorm)
-                || artistNorm.contains(candidateNorm)
+            if artistNorm.isEmpty { return true }
+            return Self.artistAgrees(candidate, artist)
         }
         // A page only counts as this track's album
         // when it actually holds this track: the

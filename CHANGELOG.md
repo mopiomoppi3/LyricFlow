@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.7
+
+- 同じ曲名の違う音源が再生されることがあったのを直した（ユーザーの指摘。2026-12-25に「同じ曲名の違う音源が再生される」）。原因は曲の解決まわりに複数あった。おすすめの曲は、曲名が一致してアーティスト名が部分一致すれば最初の候補を取っていて（アーティスト名が空の候補は無条件に通っていた）、アルバムも見ていなかった。MVからアルバム音源への差し替えも、最初に見つかったアルバム音源を取っていたため、シングル・アルバム・ライブ盤・再録など同じ曲名の別録音が検索順で選ばれることがあった。間違った差し替え先はキャッシュされて二度と見直されなかった。今はアーティスト名の照合を厳しくし（空や短い部分一致は通らない）、候補はその曲のアルバム一致、曲名の完全一致、長さの近さで順位付けし、ライブ／リミックス／アコースティック／カラオケ等の別バージョンは候補から外す。ListenBrainzやLast.fmの曲は長さとアルバムをカタログで補ってから解決する。検索の掘り出しも、名前の違うアルバムの同名曲を拾わないようにした。古い差し替えキャッシュは捨てる。おすすめのエンジン自体、キュー、検索の絞り込み、歌詞、背景は変えていない。
+- A different recording with the same title could play; that is fixed (the user's report, 2026-12-25: a different recording with the same song name plays). The causes were several, all in how songs resolve. A recommendation took the first title match whose artist string merely contained -- or was contained in -- the wanted artist (an empty candidate artist passed outright), and never looked at the album. The MV-to-album-audio substitution likewise took the first album version found, so among the single, the album, a live album and a re-recording, search order chose the recording. A wrong substitution was then cached and never rechecked. Artist agreement is strict now (empty and short substring matches fail), candidates rank by the song's own album, a whole-title match and the closest length, and live / remix / acoustic / karaoke variants are excluded. ListenBrainz and Last.fm songs get their length and album filled from the catalog before resolving. Search digging no longer surfaces a same-titled track from a differently named album. The old substitution caches are dropped. The recommendation engine itself, the queue, the search filters, lyrics and the background are unchanged.
+
 ## v17.15.6
 
 - 背景の鼓動の動きをさらに小さくした（ユーザーの指摘。2026-12-25に「鼓動があまりにも動きが多すぎる」「大きい」）。v17.15.2で深さを0.16から0.08に半分にしていたが、それでも広がりが大きいとのことで、さらに半分の0.04にした。最大の広がりは約1.08倍から約1.04倍になる。背景の色、模様、モード、歌詞は変えていない。
