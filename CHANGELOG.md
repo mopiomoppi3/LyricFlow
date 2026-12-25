@@ -1,5 +1,21 @@
 # Changelog
 
+## v17.13.7
+
+- The Sing button now rises out of the playback controls when switching to lyrics mode instead of appearing all at once (the user's request, 2026-12-25: when switching to lyrics mode, rather than the Sing button suddenly appearing, it should come out of where the playback controls and seek bar hide it). It used to be inserted and removed with the mode, so it popped in above the seek bar. It now sits in a clipped window whose bottom edge is the controls' top edge, where the seek bar is: hidden, it rests 54pt below its place, wholly below that edge and clipped away behind the controls, and switching to lyrics mode slides it up into its usual place on the same spring as the artwork and title morph. It sinks back behind the seek bar the same way when the controls auto-hide or lyrics mode ends, and rises again when the controls wake. Its place, size, capsule expansion and behaviour are unchanged, as are the translation button and every other control.
+- 歌詞モードに切り替えるとき、Singボタンがいきなり現れるのではなく、再生コントロールの中からせり上がってくるようになった（ユーザーの指定。2026-12-25に「歌詞モードにしたときいきなりSingボタンが出るんじゃなくて再生コントロールとかシークバーで隠れてるとこから出てくるように」）。今まではモードと一緒に挿入・削除されていたため、シークバーの上にぱっと現れていた。今は、下端が操作部の上端（シークバーのある位置）にそろう、切り取られた窓の中に座っている。隠れているときは本来の位置より54pt下にいて、その端より完全に下で、操作部の後ろに切り取られて見えない。歌詞モードに切り替えると、ジャケ写や曲名のモーフと同じスプリングで、いつもの位置まで滑り上がる。操作部が自動で隠れるときや歌詞モードを終えるときは、同じようにシークバーの後ろへ沈み、操作部が起きると再びせり上がる。位置、大きさ、カプセルの伸び方、動作は変えていない。翻訳ボタンと他の操作部も変えていない。
+
+## v17.13.6
+
+- The favourite star and ellipsis now shrink and travel into the lyrics header with the artwork and title when switching to lyrics mode (the user's request, 2026-12-25: when switching to lyrics mode, the favourite button and such should also shrink and go to the lyrics mode position, like the artwork). They used to be two separate in-flow copies -- one in the big title block, one in the header -- so they popped between modes while everything around them morphed. They are a single overlay view now, the same trick as the artwork and title: its top and trailing offsets animate on the same spring between the title block's right end and the header's right end, and the cluster itself narrows as it travels, its internal spacing tightening in the header. The glyphs keep the sizes both modes share, the menu items are unchanged, and the history header takes the same travelling cluster.
+
+- 歌詞モードへ切り替えるとき、お気に入りの星と三点リーダーも、ジャケ写や曲名と一緒に縮んで歌詞ヘッダーへ移動するようになった（ユーザーの指定。2026-12-25に「歌詞モードにする時ジャケ写と同じように歌詞郡のお気に入りボタンとかあるところも縮小してその歌詞モードの位置に行くようにして」）。今までは大きな曲名の塊の中とヘッダーの中にある別々の2つだったため、周りが形を変えながら移動する中で、そこだけ切り替わって現れていた。今はジャケ写や曲名と同じやり方で1つの重ね表示になり、上と右の位置が同じスプリングで、曲名の塊の右端からヘッダーの右端へ移動する。塊自体も移動しながら狭くなり、内側の間隔がヘッダーでは詰まる。字形は両モードで共通の大きさのままで、メニューの項目は変わらず、履歴ヘッダーも同じ移動する塊を受け取る。
+
+## v17.13.5
+
+- The player's ellipsis is no longer the one oversized glyph beside the star (the user's report, 2026-12-25: is only the player's ellipsis big?). The star and the ellipsis were both nominally 21pt, but the ellipsis symbol is wider than the star at the same point size, so it read larger. The ellipsis now renders at 18pt in both the ordinary player and the lyrics header, bringing its width in line with the 21pt star beside it; the star itself, the 30x40pt hit area, the spacing and the menu items are unchanged.
+- プレイヤーの三点リーダーが、星の隣でひとつだけ大きい字形ではなくなった（ユーザーの指摘。2026-12-25に「プレイヤーの三点リーダーだけデカくない？」）。星も三点リーダーも名目上は21ptだったが、三点リーダーのシンボルは同じポイントサイズでも星より横に広いため、大きく見えていた。今は三点リーダーが通常のプレイヤーでも歌詞ヘッダーでも18ptで描かれ、横幅が隣の21ptの星とそろう。星自体、30x40ptの当たり判定、間隔、メニューの項目は変えていない。
+
 ## v17.13.4
 
 - Switching into lyrics mode is quicker again (the user's report, 2026-12-25, after v17.12.3: the movement when switching to lyrics mode is still slow). The artwork and title morph spring's response goes from 0.32 to 0.26, keeping the same critically damped shape with no overshoot; the lyrics region, artwork, title and both toggle entry points all use the same faster spring, and the history panel keeps its own. The player layout, artwork and title positions, and controls are unchanged.

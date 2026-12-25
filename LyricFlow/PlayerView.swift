@@ -173,6 +173,7 @@ struct PlayerView: View {
                             }
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo), headerInset: headerInset(geo: geo), topPad: artworkTopPad(geo: geo))
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
+                            morphMenuCluster(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, headerInset: headerInset(geo: geo))
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
                         .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
@@ -229,10 +230,37 @@ struct PlayerView: View {
                         .frame(height: (isShortScreen(geo: geo) ? 222 : 302) + (shownRouteName == nil ? 0 : (isShortScreen(geo: geo) ? 17 : 22)), alignment: .top)
                         .clipped()
                         .overlay(alignment: .topTrailing) {
-                            if showLyrics && !controlsHidden {
-                                singControl
-                                    .offset(x: -12, y: -174)
-                            }
+                            // The Sing button rises out of
+                            // the controls instead of
+                            // appearing all at once (the
+                            // user's request, 2026-12-25:
+                            // when switching to lyrics
+                            // mode it should come out of
+                            // where the playback controls
+                            // and seek bar hide it). The
+                            // clipped 174pt window ends
+                            // exactly at the controls'
+                            // top edge, where the seek bar
+                            // sits; hidden, the button is
+                            // offset 54pt below its place,
+                            // wholly
+                            // below that edge and clipped
+                            // away, and switching to
+                            // lyrics mode slides it up
+                            // into place on the same
+                            // spring as the artwork morph.
+                            // It sinks back the same way
+                            // when the controls auto-hide
+                            // or lyrics mode ends.
+                            singControl
+                                .offset(x: -12, y: showLyrics && !controlsHidden ? -6 : 48)
+                                .frame(height: 174, alignment: .bottomTrailing)
+                                .clipped()
+                                .offset(y: -174)
+                                .allowsHitTesting(showLyrics && !controlsHidden)
+                                .accessibilityHidden(!(showLyrics && !controlsHidden))
+                                .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
+                                .animation(.easeInOut(duration: 0.35), value: controlsHidden)
                         }
                         .overlay(alignment: .topLeading) {
                             if showLyrics && isForeignLyrics && !controlsHidden {
@@ -881,8 +909,9 @@ struct PlayerView: View {
     /// block under the artwork and the slot beside the
     /// small artwork in the lyrics/history header, so
     /// the text travels instead of popping. The star
-    /// and the menu stay in their in-flow spots in both
-    /// modes (only the words move).
+    /// and the menu travel the same way in their own
+    /// overlay (morphMenuCluster), so the whole title
+    /// block shrinks into the header together.
     private func morphTitle(track: Track, bigTop: CGFloat, inset: CGFloat, regionWidth: CGFloat) -> some View {
         let small = showLyrics || showHistory
         // The exact width the title/artist may occupy,
@@ -978,6 +1007,31 @@ struct PlayerView: View {
         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
     }
 
+    /// The star + ellipsis as a single overlay view,
+    /// the same trick as the artwork and the title
+    /// (the user's request, 2026-12-25: when switching
+    /// to lyrics mode, the favourite button and such
+    /// should also shrink and travel to the lyrics
+    /// mode position, like the artwork). One view
+    /// whose top and trailing offsets animate on the
+    /// artwork morph's spring between the big title
+    /// block's right end and the lyrics/history
+    /// header's right end, instead of the two in-flow
+    /// copies popping between modes. The cluster
+    /// itself also narrows as it travels (its internal
+    /// spacing tightens in the header), while the
+    /// glyphs keep the sizes both modes share.
+    private func morphMenuCluster(track: Track, bigTop: CGFloat, headerInset: CGFloat) -> some View {
+        let small = showLyrics || showHistory
+        return menuCluster(track: track, inHeader: small)
+            .frame(height: small ? 86 : 49)
+            .padding(.trailing, small ? headerInset : 12)
+            .padding(.top, small ? 0 : bigTop)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
+            .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
+    }
+
     private var artworkPlaceholder: some View {
         ZStack {
             Color.white.opacity(0.12)
@@ -989,15 +1043,13 @@ struct PlayerView: View {
 
     private func titleBlock(track: Track) -> some View {
         HStack(alignment: .center, spacing: 14) {
-            // The title / artist words themselves are
-            // the region's morphTitle overlay now (they
-            // travel to the lyrics header); this row
-            // keeps the block's height and carries only
-            // the star and the menu.
+            // The title / artist words and the star /
+            // menu are the region's morph overlays now
+            // (they travel to the lyrics header); this
+            // row only keeps the block's height.
             Color.clear
                 .frame(height: 49)
             Spacer()
-            menuCluster(track: track, inHeader: false)
         }
         .padding(.horizontal, 12)
     }
@@ -1132,12 +1184,11 @@ struct PlayerView: View {
             // pinned to the big artwork's corner.
             Color.clear
                 .frame(width: 70, height: 70)
-            // The title / artist are the region's
-            // morphTitle overlay (they travel here from
-            // the big title block); the header keeps the
-            // star and the menu.
+            // The title / artist and the star / menu
+            // are the region's morph overlays (they
+            // travel here from the big title block);
+            // the header only keeps their space.
             Spacer()
-            menuCluster(track: track, inHeader: true)
         }
         .padding(.vertical, 8)
     }
@@ -2776,11 +2827,11 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
         // context chose a larger symbol scale, so the
         // lyrics header's ellipsis came up bigger than
         // the ordinary player's SwiftUI one at the same
-        // 21pt (the user's report, 2026-12-25). Medium
+        // point size (the user's report, 2026-12-25). Medium
         // scale at regular weight is what the SwiftUI
         // glyph renders as.
         let symbolConfiguration = UIImage.SymbolConfiguration(
-            pointSize: 21, weight: .regular, scale: .medium)
+            pointSize: 18, weight: .regular, scale: .medium)
         config.image = UIImage(
             systemName: "ellipsis",
             withConfiguration: symbolConfiguration)
@@ -2976,7 +3027,10 @@ private struct PlayerMenuCluster: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        // The cluster narrows in the header, so it
+        // shrinks as it travels there with the title
+        // block; the glyphs themselves keep their size.
+        HStack(spacing: inHeader ? 8 : 14) {
             Button(action: onFavorite) {
                 // Same size in the lyrics header as in
                 // ordinary mode (the user's report:
@@ -3059,7 +3113,7 @@ private struct PlayerMenuCluster: View, Equatable {
                 // 2026-12-09). Same size and hit area
                 // in the lyrics header.
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 21))
+                    .font(.system(size: 18))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 40)
                     .contentShape(Rectangle())
