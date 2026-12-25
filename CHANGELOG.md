@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.12.0
+
+- The favourite star in the artist page's top songs sits back in the left margin where it belongs (the user's report, 2026-12-25, with a screenshot: the top songs star's position has changed -- it was touching the artwork's left edge). The row content shifts 4pt left from the page's 20pt inset so the artwork sits at 16pt, but the overlay aligns to the padded row frame at the inset, not to the shifted artwork, so the star's -12 offset put it at about 8...16pt against the artwork instead of the intended about 4...12pt. The offset is -16 now, restoring the same spacing as the search and album pages: 4pt from the screen edge to the 8pt star and about 4pt from the star to the artwork. The title and artist sizes from v17.11.7, the artwork, the row spacing and the ellipsis menu are unchanged.
+- アーティストページのトップソングのお気に入りの星が、左の余白の本来の位置に戻った（ユーザーの指摘。2026-12-25にスクリーンショット付きで「トップソングの星の位置変わってる」。星がジャケ写の左端に触れていた）。行の中身はページの20ptの余白から4pt左へずれて、ジャケ写は16ptの位置に座るが、重ね表示は、ずれたジャケ写ではなく、余白の位置にある行の枠にそろう。そのため星の-12のずらしでは、本来の約4...12ptではなく約8...16ptの位置に来て、ジャケ写に触れていた。ずらしは-16になり、検索やアルバムページと同じ間隔に戻った。画面端から8ptの星まで4pt、星からジャケ写まで約4ptである。v17.11.7の曲名とアーティスト名の大きさ、ジャケ写、行の間隔、三点リーダーのメニューは変えていない。
+
 ## v17.11.9
 
 - The artist page hero photo's foot blur is weaker now (the user's report, 2026-12-25: the blur is too strong, after the staged blur arrived in v17.11.8). The two staged copies halve, from blur 4 and 14 to blur 2 and 7; where they start (68% and 74.5% of the 400pt header), the page tint closing over the last stretch, and the background colour taken from Apple Music's own bgColor are unchanged.

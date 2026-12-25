@@ -4077,17 +4077,24 @@ struct ArtistPageView: View {
         // star button keeps its size). This
         // page is inset 20pt, so the row
         // content shifts 4pt left (artwork at
-        // 16pt, the 8pt star spanning about
-        // 4...12pt) instead of an offset alone,
+        // 16pt) instead of an offset alone,
         // which would push the ellipsis off
-        // the edge.
+        // the edge. The overlay still aligns
+        // to the padded row frame at the 20pt
+        // inset, not to the shifted artwork,
+        // so the star needs a -16 offset to
+        // span about 4...12pt; -12 left it at
+        // about 8...16pt, touching the
+        // artwork (the user's report,
+        // 2026-12-25: the top songs star's
+        // position has changed).
         .padding(.leading, -4)
         .overlay(alignment: .leading) {
             if library.isFavorite(track) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 8))
                     .foregroundStyle(.white)
-                    .offset(x: -12)
+                    .offset(x: -16)
             }
         }
         .contentShape(Rectangle())
