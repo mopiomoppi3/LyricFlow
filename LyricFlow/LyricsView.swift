@@ -431,8 +431,7 @@ private func mixedLyricAttributed(_ text: String, fontSize: Double, baseWeightNa
 /// A Text with per-run weights (Latin runs one step
 /// up, the rest at base), for the rendered layers.
 private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: String,
-                               backgroundRanges: [Range<Int>] = [],
-                               liftForOffset: ((Int) -> CGFloat)? = nil) -> Text {
+                               backgroundRanges: [Range<Int>] = []) -> Text {
     let base = AppSettings.fontWeight(for: baseWeightName)
     let latin = AppSettings.fontWeight(for: oneStepUpWeight(baseWeightName))
     // Background-vocal spans (x-bg) ride smaller
@@ -449,46 +448,19 @@ private func weightedLyricText(_ text: String, size: CGFloat, baseWeightName: St
     for seg in latinSegments(of: text) {
         var run = ""
         var runBackground: Bool? = nil
-        var runStart = 0
         func flush() {
             guard !run.isEmpty, let bg = runBackground else { return }
-            // The rising-glyph lift rides baselineOffset
-            // inside this one concatenated Text. Positive
-            // baselineOffset raises a glyph (Apple's
-            // documentation: a negative offset lowers the
-            // text and the bounds grow downward, a positive
-            // one grows the bounds upward to contain the
-            // raised text) -- and that bounds growth is the
-            // trap the first three attempts fell into: the
-            // row is top-aligned, so the grown bounds were
-            // pinned to the row top and the whole bright
-            // line sat maxLift lower, its peak glyph merely
-            // back at the normal baseline and every other
-            // glyph sunk, bobbing as the peak changed. The
-            // caller (sweepRow) compensates the growth
-            // exactly; see there. It is deliberately
-            // NOT one Text view per character (that churn
-            // dropped frames and the 2pt travel stuttered)
-            // and NOT a Canvas redraw of the line (that
-            // stopped the highlight advancing); both were
-            // tried and reverted, see ActiveSweepLine.
             result = result + Text(run).font(.system(
                 size: bg ? size * 0.78 : size,
                 weight: bg ? .regular : (seg.isLatin ? latin : base)))
-                .baselineOffset(liftForOffset?(runStart) ?? 0)
             run = ""
         }
         for ch in seg.text {
             let bg = isBackground(offset)
             if runBackground != nil, runBackground != bg { flush() }
-            if run.isEmpty { runStart = offset }
             runBackground = bg
             run.append(ch)
             offset += 1
-            // With a lift the run is one character, so each
-            // glyph carries its own baseline; without one
-            // the runs merge exactly as before.
-            if liftForOffset != nil { flush() }
         }
         flush()
     }
@@ -2857,20 +2829,21 @@ private struct ActiveSweepLine: View {
         // That per-frame view churn dropped frames
         // irregularly, and the rising glyphs, whose whole
         // travel is only 2pt, showed every dropped frame as a
-        // visible stutter. The lift is back (v17.90) but
-        // only as baselineOffset runs inside the bright
-        // layer's single concatenated Text, under the same
-        // row mask -- no per-character views, no Canvas.
+        // visible stutter. The lift is back (v17.90); since
+        // v17.97 it is an animated offset on glyphs at fixed
+        // measured positions under the same row mask -- no
+        // Canvas, and no per-frame Text re-layout (see
+        // sweepRow).
         let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
         let anchors = sweepAnchors()
-        // The 60fps timeline only runs while the scene
+        // The display-rate timeline only runs while the scene
         // is active: backgrounded or inactive, the
         // sweep freezes on a single static frame
         // instead of churning (background optimisation,
         // the report).
         return Group {
             if scenePhase == .active {
-                TimelineView(.animation) { _ in
+                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { _ in
                     sweepContent(rowLayouts: rowLayouts, anchors: anchors)
                 }
             } else {
@@ -3147,9 +3120,9 @@ private struct ActiveSweepLine: View {
         // report), while this row-mask sweep is the renderer
         // that advanced correctly for the ~30 versions before
         // it. The rising glyphs ride this same renderer now
-        // (v17.90): baselineOffset inside the row's own
-        // concatenated Texts, so the mask and the front are the
-        // exact machinery that already advanced correctly.
+        // (v17.90): glyphs at fixed measured positions under
+        // the same row mask, so the mask and the front are
+        // the exact machinery that already advanced correctly.
         // Each wrapped row is a dim Text with a
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
@@ -3193,73 +3166,48 @@ private struct ActiveSweepLine: View {
         return Double(min(max(x / row.width, 0), 1))
     }
 
-    /// How far one glyph rises, in points, when the sweep
-    /// front is `sung` countable characters into the line
-    /// and this glyph is countable character `index`. The
-    /// wave is wide and shallow on purpose: seven
-    /// characters across and 2.6pt tall. The v17.90-v17.94
-    /// wave was three characters across and 3.5pt tall, so
-    /// neighbouring glyphs differed by up to ~3.7pt of
-    /// baseline -- on device the line read as a staircase
-    /// of doubled, jagged characters (the v17.94 screen
-    /// recording). At seven across the largest neighbour
-    /// step is ~1.2pt, so the line bends smoothly instead
-    /// of stepping. A glyph starts rising half a character
-    /// before the front reaches it, reaches 2.6pt up three
-    /// characters behind the front, and STAYS there for
-    /// the rest of the line -- it does not settle back
-    /// (the user's instruction, 2026-12-25: the characters
-    /// rise and then return to where they were -- don't
-    /// let them return). That is the Apple Music shape:
-    /// only the rising half of the old sin^2 wave is kept,
-    /// and past its peak the lift is the full amplitude,
-    /// so the sung part of the line sits raised as one
-    /// level stretch and only the few glyphs around the
-    /// front are still climbing. sin^2 enters with zero
-    /// slope and meets the plateau with zero slope too,
-    /// so there is no pop at either join. When the line
-    /// ends, the raised sweep layer crossfades to the
-    /// plain rows as it always has (see lineView), so the
-    /// glyphs settle with the highlight's fade instead of
-    /// dropping in one frame. The value is NOT quantised:
-    /// rounding to 0.05pt steps made slow passages move
-    /// in visible ticks -- at a character a second the
-    /// lift only changed every other frame or so, which
-    /// read as jerky motion (the user's report the same
-    /// day). `index` is a Double so sweepRow can ask
-    /// for the wave's continuous peak, not just the peak
-    /// over whole glyphs.
-    private func glyphLift(sung: Double, index: Double) -> CGFloat {
-        let u = (sung - index + 0.5) / 7.0
-        guard u > 0 else { return 0 }
-        // Positive is the rising side (Apple's
-        // baselineOffset documentation: negative lowers
-        // the text, positive raises it). Positive also
-        // grows the Text bounds upward by the largest
-        // offset in the row, and sweepRow has to cancel
-        // that growth or the top-aligned row sinks by it.
-        if u >= 0.5 { return 2.6 }
-        let s = sin(Double.pi * u)
-        return CGFloat(2.6 * s * s)
-    }
-
-    /// One wrapped row of the active line: dim base text
-    /// with the bright sung text revealed by a moving
-    /// gradient mask (feather ~9pt, constant), its glyphs
-    /// rising 2.6pt around the front and staying raised.
+    /// One wrapped row of the active line: dim base glyphs
+    /// with the bright sung glyphs revealed by a moving
+    /// gradient mask (feather ~6.5pt, constant), each glyph
+    /// rising 2.6pt as the front reaches it and staying
+    /// raised for the rest of the line (the user's
+    /// instruction, 2026-12-25: don't let them return).
+    ///
+    /// The rise is an offset transform on glyphs placed at
+    /// their measured x positions, animated by SwiftUI
+    /// when a glyph's lifted state flips -- NOT a
+    /// baselineOffset recomputed from the clock every
+    /// frame. That was the v17.90-v17.96 shape, and it
+    /// stayed jerky (the user's report on v17.96: the
+    /// floating movement is still jerky) even after the
+    /// 0.05pt quantisation came out: a changing
+    /// baselineOffset invalidates the whole concatenated
+    /// Text's layout on every TimelineView frame, in both
+    /// layers, so dropped frames showed directly in the
+    /// 2.6pt travel, and the lift's speed also followed
+    /// the sweep anchors' segment speeds, changing
+    /// abruptly at every phrase boundary. Here the glyph
+    /// Texts never change -- same characters, same fonts,
+    /// same fixed positions -- so nothing re-lays-out per
+    /// frame; the only per-frame change is the mask, and
+    /// the rise itself is interpolated by the animation
+    /// system at display rate once the front reaches a
+    /// glyph, ease-out and hold, the way Apple Music's
+    /// rising glyphs behave. This is not the old failed
+    /// per-character shape either: those glyphs sat in a
+    /// flow layout that re-laid-out around their changing
+    /// baselines every frame. These sit at fixed measured
+    /// positions with stable identities, and only their
+    /// transform moves.
     private func sweepRow(_ row: RowLayout, localFraction: Double,
                           sung: Double = 0,
                           backgroundRanges: [Range<Int>] = []) -> some View {
-        // The feather is a constant ~9pt wide wherever
+        // The feather is a constant ~6.5pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
         // usually a slow passage) got a physically narrower
-        // blur than a full row and its edge read harder —
-        // the report that the blur differs between
-        // slow few-character stretches and normal ones. The
-        // soft mid stop stays.
-        // 6.5pt since v2.62: the 9pt feather read
-        // too soft.
+        // blur than a full row and its edge read harder.
+        // The soft mid stop stays.
         let feather = row.width > 1 ? min(6.5 / Double(row.width), 0.5) : 0.033
         let sweepMask = LinearGradient(
             stops: [
@@ -3270,91 +3218,76 @@ private struct ActiveSweepLine: View {
             startPoint: .leading,
             endPoint: .trailing
         )
-        // Character offset in this row -> its index
-        // among the line's countable characters, the
-        // unit `sung` counts in. Whitespace glyphs
-        // have no index and never rise.
-        let countableByOffset: [Int?] = row.glyphs.flatMap {
-            Array(repeating: $0.countableIndex, count: max($0.char.count, 1))
-        }
-        let liftForOffset: (Int) -> CGFloat = { offset in
-            guard offset < countableByOffset.count,
-                  let index = countableByOffset[offset] else { return 0 }
-            return glyphLift(sung: sung, index: Double(index))
-        }
-        // The largest lift in this row right now. A
-        // positive baselineOffset grows the Text bounds
-        // upward by exactly this much (Apple's
-        // documentation), and this row is top-aligned,
-        // so without compensation the grown top is
-        // pinned to the row top and the whole line sits
-        // maxLift lower: the peak glyph only climbs back
-        // to the normal baseline, every other glyph
-        // sinks, and the line bobs as the peak changes --
-        // the sinking, odd behaviour reported through
-        // v17.90-v17.93, whichever sign was shipped
-        // (negative simply lowers the glyphs outright).
-        // Offsetting both layers up by maxLift cancels
-        // the growth, so the baseline stays where the
-        // plain rows have it and the peak glyph really
-        // is 2.6pt above it. The fixed row height keeps
-        // the grown bounds from pushing the rows below
-        // around in the stack.
-        // The compensation must be the wave's CONTINUOUS
-        // peak, not the largest lift among whole glyphs:
-        // that discrete maximum dips between characters
-        // (down to ~3/4 of the amplitude), so offsetting
-        // by it made the whole row bob up and down once
-        // per character -- part of the jagged look in the
-        // v17.94 recording. The lift reaches its full
-        // amplitude three characters behind the front and
-        // stays there; clamped into this row's countable
-        // range, that point's lift is exactly the bounds
-        // growth, and it is constant at the full amplitude
-        // once the front is three characters into the row,
-        // for the rest of the row.
-        let countableIndices = row.glyphs.compactMap(\.countableIndex)
-        let maxLift: CGFloat = {
-            guard let first = countableIndices.first,
-                  let last = countableIndices.last else { return 0 }
-            let peak = min(max(sung - 3.0, Double(first)), Double(last))
-            return glyphLift(sung: sung, index: peak)
-        }()
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
-        return ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
-            // The dim base carries the same lift as the
-            // bright layer: lifting only the bright layer
-            // left the dim glyph sitting at the normal
-            // baseline under the raised bright one, a
-            // ghost half a step below that read as the
-            // character sinking. Both layers move
-            // together, so the glyph itself rises.
-            weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
-                              backgroundRanges: backgroundRanges,
-                              liftForOffset: liftForOffset)
+        return ZStack(alignment: .topLeading) {
+            glyphLayer(row, sung: sung, backgroundRanges: backgroundRanges,
+                       rowHeight: rowHeight)
                 .foregroundStyle(Color.white.opacity(0.45))
-                .lineLimit(1)
-                .minimumScaleFactor(0.9)
-                // Ideal height, so the fixed row frame
-                // below cannot shrink the grown bounds
-                // (minimumScaleFactor would scale the
-                // whole line down as the lift grows).
-                .fixedSize(horizontal: false, vertical: true)
-                .offset(y: -maxLift)
             if localFraction > 0.001 {
-                weightedLyricText(row.text, size: CGFloat(fontSize), baseWeightName: fontWeightName,
-                                  backgroundRanges: backgroundRanges,
-                                  liftForOffset: liftForOffset)
+                glyphLayer(row, sung: sung, backgroundRanges: backgroundRanges,
+                           rowHeight: rowHeight)
                     .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
-                    .fixedSize(horizontal: false, vertical: true)
                     .mask(sweepMask)
-                    .offset(y: -maxLift)
             }
         }
-        .frame(height: rowHeight,
-               alignment: Alignment(horizontal: alignment, vertical: .top))
+        .frame(width: max(row.width, 1), height: rowHeight,
+               alignment: .topLeading)
+    }
+
+    /// The row's glyphs at their measured positions, dim
+    /// or bright depending on the caller's foreground.
+    /// Both layers carry the same lift, so no dim ghost
+    /// sits under a raised bright glyph. A glyph lifts
+    /// when the front is half a character from it and
+    /// stays lifted; whitespace never lifts. Lines
+    /// without syllable timing pass sung = -10, so
+    /// nothing lifts, exactly as before.
+    private func glyphLayer(_ row: RowLayout, sung: Double,
+                            backgroundRanges: [Range<Int>],
+                            rowHeight: CGFloat) -> some View {
+        let base = AppSettings.fontWeight(for: fontWeightName)
+        let latin = AppSettings.fontWeight(for: oneStepUpWeight(fontWeightName))
+        // Character offset -> Latin-run membership, the
+        // same weighting weightedLyricText applies, so a
+        // glyph here matches the plain rows exactly.
+        var latinByOffset: [Bool] = []
+        for seg in latinSegments(of: row.text) {
+            latinByOffset += Array(repeating: seg.isLatin, count: seg.text.count)
+        }
+        let mainAscender = UIFont.systemFont(ofSize: CGFloat(fontSize)).ascender
+        let bgAscender = UIFont.systemFont(ofSize: CGFloat(fontSize) * 0.78).ascender
+        var charOffset = 0
+        let placed: [(glyph: RowGlyph, isLatin: Bool, isBackground: Bool)] =
+            row.glyphs.map { glyph in
+                defer { charOffset += max(glyph.char.count, 1) }
+                return (glyph,
+                        charOffset < latinByOffset.count ? latinByOffset[charOffset] : false,
+                        backgroundRanges.contains { $0.contains(charOffset) })
+            }
+        return ZStack(alignment: .topLeading) {
+            ForEach(placed.indices, id: \.self) { i in
+                let item = placed[i]
+                let lifted = item.glyph.countableIndex.map {
+                    sung >= Double($0) - 0.5
+                } ?? false
+                Text(item.glyph.char)
+                    .font(.system(
+                        size: item.isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize),
+                        weight: item.isBackground ? .regular
+                            : (item.isLatin ? latin : base)))
+                    .lineLimit(1)
+                    .fixedSize()
+                    // Background-vocal glyphs are smaller;
+                    // pad their top by the ascender
+                    // difference so their baseline sits on
+                    // the row's baseline, as it did inline.
+                    .padding(.top, item.isBackground ? mainAscender - bgAscender : 0)
+                    .offset(x: item.glyph.x, y: lifted ? -2.6 : 0)
+                    .animation(.easeOut(duration: 0.45), value: lifted)
+            }
+        }
+        .frame(width: max(row.width, 1), height: rowHeight,
+               alignment: .topLeading)
     }
 }
 
