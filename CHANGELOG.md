@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.1
+
+- 歌詞モードのときに再生コントロールが消えなかったのを直した。歌詞モードはプレイヤーを閉じても残るため、歌詞モードのまま開き直すと、自動で消えるまでのカウントダウンが一度も始まらず、操作部が出たままになっていた。今はプレイヤーを開いたときにもカウントダウンを始める。歌詞の文字をタップして飛ばすときに一瞬出ないこと、余白をタップすると操作部が出ることは今までどおり。歌詞の浮き、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+- The playback controls auto-hide again in lyrics mode. Lyrics mode persists across player opens, so opening the player straight back into it never started the auto-hide countdown and the controls simply stayed. The countdown now also starts when the player appears. A tap on lyric text still seeks without the controls flashing, and a tap in the empty space still brings them out. The lyric float, scroll, wrapping, left/right part sides, translation and interlude dots are unchanged.
+
 ## v17.16.0
 
 - Singボタンの裏に見えていた謎の黒い四角を消した。iOS 26のガラスは矩形のレイヤーに描かれるため、カプセル形で切り取らないと、その矩形の背景と影が丸いボタンの裏に暗い四角として見えていた。ガラスを描いているカプセル形で切り取る形にした。Singボタンの位置、大きさ、せり上がり、展開、動作は変えていない。

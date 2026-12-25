@@ -361,7 +361,17 @@ struct PlayerView: View {
                                  provider: currentLyricsProviderLabel)
             }
         }
-        .onAppear { refreshOutputName() }
+        .onAppear {
+            refreshOutputName()
+            // Lyrics mode persists across player opens
+            // (AppStorage), so opening straight into it
+            // never fires the showLyrics change below
+            // and the auto-hide countdown never started:
+            // the controls simply stayed. Start it here
+            // too; scheduleControlsHide itself checks
+            // that lyrics mode is actually on.
+            scheduleControlsHide()
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             refreshOutputName()
         }
