@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.11.8
+
+- The artist page background now takes Apple Music's own background colour for the artist when the artist page data carries one (the user's patch, sent 2026-12-25), read from the header artwork's bgColor in the page's embedded data and darkened only as far as the white labels need; artists without one keep the tint read from the hero photo's average as before. The hero photo's foot also blends in stages now: a lightly blurred copy from 68% of the 400pt header, a softer one from 74.5%, and the page tint closing over the last stretch from 86% to 98%, leaving a band of fully blurred photo visible above where the tint takes over. The pull-down stretch, the scroll pinning and fade, the name and play block, and the top songs are unchanged.
+- アーティストページの背景が、アーティストページデータに色がある場合はApple Music自身の背景色を使うようになった（ユーザーが2026-12-25に送ったパッチ）。ページの埋め込みデータにあるヘッダーアートワークのbgColorから読み、白い文字が読める範囲までだけ暗くする。色がないアーティストは、今までどおりヒーロー写真の平均色から読んだ色味のままである。ヒーロー写真の下端の溶け方も段階的になった。400ptのヘッダーの68%から軽くぼけたコピー、74.5%からさらに柔らかいコピーが重なり、ページの色味は86%から98%の最後の部分で閉じるため、色味が引き継ぐ手前に、しっかりぼけた写真の帯が見える。下へ引っ張ったときの伸び、スクロール時の固定とフェード、名前と再生の塊、トップソングは変えていない。
+
 ## v17.11.7
 
 - The title and artist name in the artist page's top songs are a little smaller and sit closer together, the same way as the mini player (the user's request, 2026-12-25: the artist page's top songs the same way too, after asking for the mini player's title and artist name a little smaller with a narrower gap). The title goes from 15pt to 14pt and the artist from 13pt to 12pt, and the 2pt spacing between the two lines is gone. The artwork, the row spacing, the favourite star and the ellipsis menu are unchanged.

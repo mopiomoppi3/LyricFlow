@@ -3154,6 +3154,7 @@ enum AppleMusicArtistInfo {
         var logoURLString: String = ""
         var bio: String = ""
         var genre: String = ""
+        var backgroundHex: String?
         var imageURLString: String = ""
         var motionURLString: String = ""
 
@@ -3182,7 +3183,7 @@ enum AppleMusicArtistInfo {
         // broken (see bioText), so every v4 entry has
         // an empty biography; bump to force a refetch
         // with the fixed extractor.
-        "amArtistInfo6:" + name.lowercased()
+        "amArtistInfo7:" + name.lowercased()
     }
 
     /// Artists whose cached entry has an empty
@@ -3228,6 +3229,28 @@ enum AppleMusicArtistInfo {
         return info
     }
 
+    private static func artistBackground(in html: String) -> String? {
+        typealias Object = [String: Any]
+        guard let marker = html.range(of: #"id="serialized-server-data""#),
+              let start = html[marker.upperBound...].firstIndex(of: ">"),
+              let end = html[start...].range(of: "</script>") else { return nil }
+        let data = Data(html[html.index(after: start)..<end.lowerBound].utf8)
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? Object,
+              let pages = root["data"] as? [Object],
+              let page = pages.first?["data"] as? Object,
+              let sections = page["sections"] as? [Object],
+              let header = sections.first(where: { $0["itemKind"] as? String == "artistDetailHeader" }),
+              let items = header["items"] as? [Object],
+              let artist = items.first else { return nil }
+        for key in ["colorBackdropArtwork", "artwork", "circleArtwork"] {
+            if let asset = artist[key] as? Object,
+               let fields = asset["dictionary"] as? Object,
+               let hex = fields["bgColor"] as? String, hex.count == 6,
+               UInt32(hex, radix: 16) != nil { return hex }
+        }
+        return nil
+    }
+
     private static func fetchUncached(artistName: String) async -> Info? {
         // 1. Name -> Apple Music artist id + genre, via
         // the keyless iTunes Search API.
@@ -3257,6 +3280,7 @@ enum AppleMusicArtistInfo {
               let html = String(data: pageData, encoding: .utf8) else {
             return info.genre.isEmpty ? nil : info
         }
+        info.backgroundHex = artistBackground(in: html)
         if let logo = logoURLString(in: html) { info.logoURLString = logo }
         if let bio = bioText(in: html) { info.bio = bio }
         if let image = artistImageURLString(in: html) { info.imageURLString = image }

@@ -3563,6 +3563,15 @@ struct ArtistPageView: View {
         }
         .task {
             amInfo = await AppleMusicArtistInfo.fetch(artistName: ref.name)
+            if let hex = amInfo?.backgroundHex, let rgb = UInt32(hex, radix: 16) {
+                let red = CGFloat((rgb >> 16) & 255) / 255
+                let green = CGFloat((rgb >> 8) & 255) / 255
+                let blue = CGFloat(rgb & 255) / 255
+                // Keep the page's white labels readable on bright photos.
+                let luminance = 0.299 * red + 0.587 * green + 0.114 * blue
+                let scale = min(1, 0.40 / max(luminance, 0.01))
+                tint = UIColor(red: red * scale, green: green * scale, blue: blue * scale, alpha: 1)
+            }
             amInfoResolved = true
             if let logoURL = amInfo?.logoURL {
                 logoImage = await Self.loadTrimmedLogo(logoURL)
@@ -3577,12 +3586,8 @@ struct ArtistPageView: View {
                 if let latest = data.latestRelease {
                     latestTrackCount = (try? await InnertubeClient.shared.fetchAlbumPage(latest))?.tracks.count
                 }
-                // The tint comes from the hero photo
-                // itself, read from a small variant: the
-                // search thumbnail's average came out
-                // grey and muddy next to the reference,
-                // whose background matches the photo
-                if let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
+                if amInfo?.backgroundHex == nil,
+                   let url = amInfo?.imageURL ?? data.bannerURL ?? ref.thumbnailURL {
                     await loadTint(from: Self.smallVariant(of: url))
                 }
             } catch {
@@ -3834,22 +3839,9 @@ struct ArtistPageView: View {
             .allowsHitTesting(false)
     }
 
-    private func maskStops(from start: Double) -> some View {
-        LinearGradient(
-            stops: [
-                .init(color: .clear, location: start),
-                .init(color: .black.opacity(0.25), location: start + (1 - start) * 0.35),
-                .init(color: .black.opacity(0.6), location: start + (1 - start) * 0.65),
-                .init(color: .black, location: 1.0)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
     private func heroPhoto(width: CGFloat) -> some View {
         let photoHeight = heroPhotoHeight(width: width)
-        return ZStack(alignment: .bottom) {
+        return ZStack {
             if motionMode != "off", let motionURL = amInfo?.motionURL {
                 MotionVideoView(url: motionURL)
                     .frame(width: width, height: photoHeight)
@@ -3857,39 +3849,34 @@ struct ArtistPageView: View {
             } else {
                 heroImage(width: width, height: photoHeight)
             }
-            // The photo's own lower part blurs out
-            // into the page: a second copy of the same
-            // photo, blurred and masked to the lower
-            // stretch, over the sharp one and under the
-            // tint gradient — the reference's treatment
-            // (the request: ぼかし＋
-            // グラデーション).
-            // Apple Music web's own treatment (read from
-            // its CSS): a backdrop blur of 30px and the
-            // page tint at 95%, both masked by a radial
-            // ellipse centred above the photo, so the
-            // lower part dissolves in an arc.
-            // The tint gradient used to start at 0.70
-            // and, at 95% opacity, covered the blurred
-            // copies almost as soon as they appeared,
-            // so the blur at the photo's foot could
-            // not be seen (the report: the blur at
-            // the artist photo's bottom edge loses to
-            // the gradient and is invisible). The
-            // blurred copies now start higher and the
-            // tint only closes over the last stretch,
-            // so the photo is seen to blur out before
-            // the page tint takes it.
+
+            // Blend the portrait into progressively softer copies before adding tint.
             heroImage(width: width, height: photoHeight)
-                .blur(radius: 12)
-                .mask(maskStops(from: 0.40))
+                .blur(radius: 4)
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.68),
+                        .init(color: .black, location: 0.755)
+                    ], startPoint: .top, endPoint: .bottom)
+                )
             heroImage(width: width, height: photoHeight)
-                .blur(radius: 30)
-                .mask(maskStops(from: 0.52))
-            tintColor.opacity(0.95)
-                .mask(maskStops(from: 0.86))
+                .blur(radius: 14)
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.745),
+                        .init(color: .black, location: 0.80)
+                    ], startPoint: .top, endPoint: .bottom)
+                )
+
+            // Leave 24 points of fully blurred photo visible in the 400-point header.
+            LinearGradient(stops: [
+                .init(color: tintColor.opacity(0), location: 0.86),
+                .init(color: tintColor.opacity(0.74), location: 0.92),
+                .init(color: tintColor, location: 0.98)
+            ], startPoint: .top, endPoint: .bottom)
         }
         .frame(width: width, height: photoHeight)
+        .clipped()
     }
 
     /// The artist's name and the big play button, both
