@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.12.5
+
+- The artist page's top songs now open as a full list page, in the reference's shape (the user's request, 2026-12-25, with a screenshot: let the top songs come out as a list like this). Tapping the トップソング heading on the artist page pushes a light page titled トップソング: each row carries the small favourite star in the left margin, the artwork, the title with the album name and year underneath (ライラック - Single・2024年 and the like), an ellipsis menu at the right edge with the same items as the artist page's rows, and a divider between rows. The album name comes from the track itself; the kind (- Single / - EP) and the year are read from the artist page's own releases matched by album name, and are left off rather than guessed when no release matches. Tapping a row plays it with the top songs as the queue. The artist page's own top-songs rows are unchanged.
+- アーティストページのトップソングが、本家の形の一覧ページで開くようになった（ユーザーの指定。2026-12-25にスクリーンショット付きで「トップソングはこんな感じで一覧出せるように」）。アーティストページの「トップソング」の見出しを押すと、「トップソング」という題名の明るいページに移る。各行には左端の小さいお気に入りの星、ジャケ写、曲名とその下のアルバム名・年（「ライラック - Single・2024年」のような形）、右端の三点リーダー（項目はアーティストページの行と同じ）、行と行の間の区切り線が入る。アルバム名は曲自身が持つもので、種類（- Single／- EP）と年はアーティストページ自身のリリースからアルバム名で照合して読む。合うリリースがなければ、推測せずに付けない。行を押すとトップソングをキューにして再生する。アーティストページ自身のトップソングの行は変えていない。
+
 ## v17.12.4
 
 - The mini player's title and artist name sit closer together now (the user's request, 2026-12-25: narrow the gap between the mini player's title and artist name). The type sizes stay as they are (title 12.5pt, artist 10pt) and the spacing between the lines was already zero, so their line boxes tighten instead, from 17pt and 14pt to 15pt and 12pt, bringing the two lines' centres 2pt closer. The marquee scrolling for long titles and artist names, the artwork, the transport buttons and the mini player's height are unchanged.
