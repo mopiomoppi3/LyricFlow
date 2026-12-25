@@ -3346,7 +3346,22 @@ private struct ActiveSweepLine: View {
             }
         }
         if anchors.total > 0 {
-            let sung = sungCount(at: warped, anchors: anchors.anchors, total: anchors.total) * factor
+            var sung = sungCount(at: warped, anchors: anchors.anchors, total: anchors.total) * factor
+            // After the front completes the line, the
+            // lift keeps climbing at the line's own
+            // singing speed for up to 1.25 characters'
+            // worth of time, so the final glyphs --
+            // whose slope no longer compresses below
+            // two characters of travel (see drawGlyphs)
+            // -- finish rising during the gap before
+            // the next line instead of snapping up
+            // inside the line's last character (the
+            // user's report, 2026-12-25: only the last
+            // glyph floats up fast). The highlight
+            // fraction stays capped at the line's end.
+            if adjusted > spanEnd {
+                sung += min((adjusted - spanEnd) * anchors.total / span, 1.25)
+            }
             return (sung, min(max(sung / anchors.total, 0), 1))
         }
         return (Double(sweepCharCount(line.text)), 1)
@@ -3551,13 +3566,24 @@ private struct ActiveSweepLine: View {
                 // left the final glyphs only partway up
                 // when the line scrolled away (the user's
                 // report, 2026-12-25). The slope therefore
-                // compresses over the last few glyphs to
-                // exactly the travel remaining, so every
-                // glyph reaches the full 2.0pt as the
-                // front completes the line, while the
-                // start of each climb still waits for the
-                // front to enter the glyph.
-                let travel = min(4.0, max(total - Double(index) - 0.25, 0.25))
+                // compresses over the last few glyphs --
+                // but no further than two characters of
+                // travel. Compressing to exactly the
+                // travel remaining left the last glyph
+                // climbing inside 0.75 characters, over
+                // five times the others' speed (the
+                // user's report, 2026-12-25: only the
+                // last glyph floats up fast). At the
+                // two-character floor the last two glyphs
+                // climb at the same speed as each other,
+                // and the sung count keeps advancing
+                // past the line's end at singing speed
+                // (see sweepProgress) so they still reach
+                // the full 2.0pt before the line scrolls
+                // away, while the start of each climb
+                // still waits for the front to enter the
+                // glyph.
+                let travel = min(4.0, max(total - Double(index) - 0.25, 2.0))
                 let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
                 return CGFloat(-2.0 * u * u * (3 - 2 * u))
             } ?? 0

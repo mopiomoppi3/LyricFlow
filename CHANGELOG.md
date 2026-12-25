@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.3
+
+- 歌詞の最後の文字だけ浮くのが早かったのを直した（ユーザーの指摘。2026-12-25に「さいごの文字だけ浮くの早い」）。行末では浮きの傾斜を残りの文字数に合わせて圧縮していたため、最後の文字は0.75文字分の間に上がりきり、他より5倍以上速かった。今は圧縮の下限を2文字分にして、最後の2文字が同じ速さで上がる。行が終わった後も、歌う速さで1.25文字分だけ浮きが進むので、次の行にスクロールする前に上がりきる。浮きの大きさ2.0pt、英語の単語単位、日本語の文字単位、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+- The last lyric glyph no longer floats up faster than the rest (the user's report, 2026-12-25: only the last glyph floats up fast). At the line's end the lift slope compressed to exactly the travel remaining, so the final glyph climbed inside 0.75 characters, over five times the others' speed. The compression now floors at two characters of travel, so the last two glyphs climb at the same speed as each other, and after the front completes the line the lift keeps advancing at singing speed for up to 1.25 characters' worth of time, so they still finish rising before the line scrolls away. The 2.0pt amount, the English word-by-word rise, the Japanese letter-by-letter rise, highlight, scroll, wrapping, left/right part sides, translation and the interlude dots are unchanged.
+
 ## v17.15.2
 
 - 背景の鼓動をさらに弱くした（ユーザーの指摘。2026-12-25に「鼓動が強い」）。v17.13.2で深さを0.33から0.16に半分にしていたが、それでも強いとのことで、さらに半分の0.08にした。最大の広がりは約1.16倍から約1.08倍になる。背景の色、模様、モード、歌詞は変えていない。
