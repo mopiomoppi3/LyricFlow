@@ -386,12 +386,29 @@ struct PlayerView: View {
         let layout = artworkLayout(geo: geo)
         let height = windowInsets.top + 29 + artworkTopPad(geo: geo)
             + layout.size + layout.gapTop + 49 + layout.gapBottom + 24
+        // The artwork's dissolve (its blur into the
+        // background) starts a little above the title,
+        // the way Apple Music's does (the user's
+        // instruction, 2026-12-25, with a Brand New
+        // player screenshot: the blur starts around
+        // the same place as the gradient, so for
+        // motion and extended artwork start the blur
+        // a little above the title in this image).
+        // The motion video used to dissolve from 78%
+        // of the frame and the tall still only from
+        // 94% -- one well above the title, the other
+        // below it -- so both now take the title's
+        // own place in the frame, 18pt above its top.
+        let titleTop = height - 24 - 49 - layout.gapBottom
+        let fadeStart = min(max((titleTop - 18) / max(height, 1), 0), 1)
         return ZStack {
             MotionArtworkView(
                 title: track.title,
                 artist: track.displayArtist,
                 album: track.album,
-                allowsTallStill: true
+                allowsTallStill: true,
+                motionFadeStart: fadeStart,
+                tallFadeStart: fadeStart
             ) { active in
                 motionActive = active
             }
@@ -406,17 +423,17 @@ struct PlayerView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                // The scrim dissolves on the old
-                // schedule; the artwork's own fade
-                // lives in MotionArtworkView now,
-                // because a tall still must stay
-                // visible to its bottom edge while
-                // the motion video dissolves earlier.
+                // The scrim dissolves on the same
+                // schedule as the artwork's own fade
+                // in MotionArtworkView, a little
+                // above the title, so the gradient
+                // and the blur do not start in two
+                // different places.
                 .mask(
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.78),
+                            .init(color: .black, location: fadeStart),
                             .init(color: .clear, location: 1)
                         ],
                         startPoint: .top,
@@ -4653,9 +4670,16 @@ struct MotionArtworkView: View {
     var allowsTallStill = false
     /// Where the motion video starts dissolving
     /// into the background, as a fraction of the
-    /// frame height. The tall still ignores this
-    /// and stays visible to its own bottom edge.
+    /// frame height.
     var motionFadeStart: CGFloat = 0.78
+    /// Where the tall still starts dissolving, as
+    /// a fraction of the frame height. On the
+    /// album page it stays visible to just above
+    /// its own bottom edge; the player passes the
+    /// place a little above its title instead, so
+    /// motion and extended artwork blur out from
+    /// the same place there.
+    var tallFadeStart: CGFloat = 0.94
     /// Reports whether artwork is actually on screen,
     /// so the player can fade the square card out (and
     /// back in when there is none).
@@ -4740,21 +4764,23 @@ struct MotionArtworkView: View {
                 Color.clear
             }
         }
-        // The motion video dissolves into the
-        // generated background over the last stretch
-        // of the frame. The tall still does not: it
-        // stays fully visible until just above its
-        // bottom edge and only then dissolves, so
-        // the whole extended jacket is shown to its
-        // bottom edge instead of fading out a third
-        // of the way up (the same report). Below
-        // the frame nothing of the jacket remains
-        // either way.
+        // The artwork dissolves into the generated
+        // background over the last stretch of the
+        // frame, from wherever the caller put the
+        // start: the album page keeps the tall
+        // still fully visible until just above its
+        // bottom edge, so the whole extended jacket
+        // is shown to its bottom instead of fading
+        // out a third of the way up (the report,
+        // 2026-12-24), while the player starts both
+        // the motion video and the tall still a
+        // little above its title. Below the frame
+        // nothing of the jacket remains either way.
         .mask(
             LinearGradient(
                 stops: [
                     .init(color: .black, location: 0),
-                    .init(color: .black, location: showingTallStill ? 0.94 : motionFadeStart),
+                    .init(color: .black, location: showingTallStill ? tallFadeStart : motionFadeStart),
                     .init(color: .clear, location: 1)
                 ],
                 startPoint: .top,
