@@ -4687,6 +4687,16 @@ struct AlbumPageView: View {
     /// top like the reference app (the
     /// request).
     @State private var actionRowTop: CGFloat = .greatestFiniteMagnitude
+    /// The shelves under the footer, like the
+    /// reference album page (the request,
+    /// 2026-12-25): the artist's other works,
+    /// recommended content and other
+    /// recommendations. Each is real fetched
+    /// data and a shelf that comes back empty
+    /// is not shown at all.
+    @State private var otherWorks: [ReleaseItem] = []
+    @State private var recommendedContent: [ReleaseItem] = []
+    @State private var otherRecommendations: [ReleaseItem] = []
 
     private var tintColor: Color { Color(tint) }
 
@@ -4729,6 +4739,7 @@ struct AlbumPageView: View {
                     }
                     trackList(page)
                     footer(page)
+                    bottomShelves(page)
                 } else if failed {
                     Text("読み込めませんでした")
                         .foregroundStyle(secondaryText)
@@ -4933,6 +4944,7 @@ struct AlbumPageView: View {
                 let data = try await InnertubeClient.shared.fetchAlbumPage(item)
                 page = data
                 Task { await loadReleaseInfo(data) }
+                Task { await loadBottomShelves(data) }
                 if !data.tracks.contains(where: { library.isFavorite($0) }) {
                     popularTrackId = await InnertubeClient.shared.popularTrackId(
                         among: data.tracks, albumTitle: data.title, artist: data.artist)
@@ -5369,6 +5381,219 @@ struct AlbumPageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The shelves under the footer. Other works
+    /// are this artist's own albums and singles
+    /// from their artist page (the current album
+    /// left out); recommended content is the
+    /// official playlists a featured-playlist
+    /// search for the artist returns (the
+    /// Essentials / chart kind the reference
+    /// shows); other recommendations are the
+    /// current new releases. Anything that fails
+    /// or comes back empty simply does not
+    /// render -- no substitute rows.
+    @ViewBuilder
+    private func bottomShelves(_ page: AlbumPageData) -> some View {
+        if !otherWorks.isEmpty || !recommendedContent.isEmpty || !otherRecommendations.isEmpty {
+            VStack(alignment: .leading, spacing: 30) {
+                if !otherWorks.isEmpty {
+                    shelf(title: "\(page.artist)のその他の作品",
+                          items: otherWorks, kind: .album, artistName: page.artist)
+                }
+                if !recommendedContent.isEmpty {
+                    shelf(title: "おすすめコンテンツ",
+                          items: recommendedContent, kind: .playlist, artistName: nil)
+                }
+                if !otherRecommendations.isEmpty {
+                    shelf(title: "他のおすすめ",
+                          items: otherRecommendations, kind: .album, artistName: nil)
+                }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+    }
+
+    private enum ShelfKind { case album, playlist }
+
+    private func shelf(title: String, items: [ReleaseItem],
+                       kind: ShelfKind, artistName: String?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let artistName {
+                NavigationLink {
+                    ArtistNamePageView(name: artistName)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(title)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(primaryText)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(secondaryText)
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(title)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(items) { entry in
+                        NavigationLink {
+                            if kind == .album {
+                                AlbumPageView(item: entry, showsDoneButton: false)
+                            } else {
+                                PlaylistPageView(item: entry)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Group {
+                                    if let url = entry.thumbnailURL {
+                                        ArtworkImage(url: url) {
+                                            Color.secondary.opacity(0.15)
+                                        }
+                                    } else {
+                                        Color.secondary.opacity(0.15)
+                                    }
+                                }
+                                .frame(width: 146, height: 146)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .padding(.bottom, 5)
+                                Text(shelfTitle(entry))
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(primaryText)
+                                    .lineLimit(1)
+                                    .multilineTextAlignment(.leading)
+                                Text(shelfSubtitle(entry, kind: kind))
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(secondaryText)
+                                    .lineLimit(1)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(width: 146, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.horizontal, -16)
+            .scrollClipDisabled()
+        }
+    }
+
+    /// "ライラック - Single" the reference's way:
+    /// the kind from the byline rides on the
+    /// title when it is a single or EP and the
+    /// title does not already carry it.
+    private func shelfTitle(_ entry: ReleaseItem) -> String {
+        let byline = entry.subtitle
+        if (byline.contains("シングル") || byline.contains("Single")),
+           !entry.title.contains("Single") {
+            return "\(entry.title) - Single"
+        }
+        if byline.contains("EP"), !entry.title.contains("EP") {
+            return "\(entry.title) - EP"
+        }
+        return entry.title
+    }
+
+    /// The year alone under a release ("2024年"),
+    /// the byline under a playlist with the
+    /// service name kept as fetched.
+    private func shelfSubtitle(_ entry: ReleaseItem, kind: ShelfKind) -> String {
+        if kind == .playlist { return entry.subtitle }
+        var current = ""
+        for character in entry.subtitle {
+            if character.isNumber {
+                current.append(character)
+                if current.count == 4 { return "\(current)年" }
+            } else {
+                current = ""
+            }
+        }
+        // No year in the byline: the artist part
+        // of it, with the kind words removed.
+        let cleaned = entry.subtitle
+            .replacingOccurrences(of: "アルバム", with: "")
+            .replacingOccurrences(of: "シングル", with: "")
+            .replacingOccurrences(of: "EP", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " \u{2022}·-"))
+        return cleaned
+    }
+
+    private func loadBottomShelves(_ page: AlbumPageData) async {
+        // The three fetches are independent; a
+        // failure in one leaves the others.
+        async let worksFetch: [ReleaseItem] = {
+            guard !page.artist.isEmpty,
+                  let ref = try? await InnertubeClient.shared.searchArtist(query: page.artist),
+                  let artistPage = try? await InnertubeClient.shared.fetchArtistPage(ref)
+            else { return [] }
+            let currentTitle = LyricsClient.normalizedForMatch(page.title)
+            var seen = Set<String>()
+            var merged: [ReleaseItem] = []
+            for entry in artistPage.singles + artistPage.albums {
+                guard !entry.browseId.isEmpty,
+                      entry.browseId != item.browseId,
+                      LyricsClient.normalizedForMatch(entry.title) != currentTitle,
+                      seen.insert(entry.browseId).inserted
+                else { continue }
+                merged.append(entry)
+            }
+            func year(_ entry: ReleaseItem) -> Int {
+                var current = ""
+                for character in entry.subtitle {
+                    if character.isNumber {
+                        current.append(character)
+                        if current.count == 4 { return Int(current) ?? 0 }
+                    } else {
+                        current = ""
+                    }
+                }
+                return 0
+            }
+            // Newest first, server order kept
+            // inside one year.
+            return Array(merged.enumerated()
+                .sorted { a, b in
+                    year(a.element) != year(b.element)
+                        ? year(a.element) > year(b.element)
+                        : a.offset < b.offset
+                }
+                .map(\.element)
+                .prefix(20))
+        }()
+        async let recommendedFetch: [ReleaseItem] = {
+            guard !page.artist.isEmpty else { return [] }
+            let playlists = (try? await InnertubeClient.shared.genrePlaylists(
+                query: page.artist, tokens: [])) ?? []
+            return Array(playlists.prefix(12))
+        }()
+        async let otherFetch: [ReleaseItem] = {
+            let releases = (try? await InnertubeClient.shared.newReleases()) ?? []
+            let currentTitle = LyricsClient.normalizedForMatch(page.title)
+            var seen = Set<String>()
+            return Array(releases.filter { entry in
+                !entry.browseId.isEmpty
+                    && entry.browseId != item.browseId
+                    && LyricsClient.normalizedForMatch(entry.title) != currentTitle
+                    && seen.insert(entry.browseId).inserted
+            }.prefix(12))
+        }()
+        let (works, recommended, other) = await (worksFetch, recommendedFetch, otherFetch)
+        withAnimation(.easeInOut(duration: 0.3)) {
+            otherWorks = works
+            recommendedContent = recommended
+            otherRecommendations = other
+        }
     }
 
     /// Finds this album in the iTunes Search API --
