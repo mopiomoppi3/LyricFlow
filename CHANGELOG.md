@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.6
+
+- 拡張アートワークの上端が、Apple Musicみたいに鏡面で続く形になった（ユーザーの指示。2026-12-25に「上端は少し見づらいけどこんな感じで鏡面処理して」、Apple Musicの上端の画像付き）。今までは画像の上の余りだけを上下反転して埋めていたが、アルバムページではその余りが数ptしかなく、境目が画面の上端に来て模様がそこで切れて始まっていた。今は境目が上端から30pt下に来て、その上が画像の上端の帯を上下反転した鏡面になる。ぼかしの開始位置、下端、モーションアートワーク、生成背景は変えていない。
+- The extended artwork's top edge now continues as a mirror image, the way Apple Music's does (the user's instruction, 2026-12-25, with a crop of Apple Music's top edge: the top edge is a little hard to see, but mirror it like this). The leftover height above the fitted image was already filled with its own top strip flipped vertically, but on the album page that leftover was only a few points, so the seam sat on the screen's top edge and the pattern simply started cut off there. The seam now sits 30pt below the top, with the flipped strip visible above it as the mirror band. The blur's starting place, the bottom edge, motion artwork and the generated background are unchanged.
+
 ## v17.14.5
 
 - 英語の歌詞では、文字の浮きが1単語ずつ上がる形になった（ユーザーの指示。2026-12-25に「英語では1単語づつ上がるように」）。今まではラテン文字も1文字ずつ傾斜に沿って上がっていたため、単語の中で文字ごとに高さがずれていた。今は単語の全文字（単語の中のアポストロフィやハイフン、単語の終わりに付いた句読点を含む）が単語の先頭に合わせて同じ量だけ上がり、単語がまとまって浮く。浮きの大きさ2.3pt、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。日本語などラテン文字以外は今までどおり1文字ずつ上がる。

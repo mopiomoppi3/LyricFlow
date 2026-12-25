@@ -5090,8 +5090,8 @@ struct MotionArtworkView: View {
                 // Mrs. GREEN APPLE screenshot: it is
                 // not shown to its bottom edge, and
                 // is the top not cut a little?).
-                // Exact fitting means neither edge
-                // is cropped. The fitted image is
+                // Exact fitting means the width is
+                // never cropped. The fitted image is
                 // shorter than the frame (it is
                 // width-bound), so the leftover
                 // height goes above it as a mirrored
@@ -5106,15 +5106,30 @@ struct MotionArtworkView: View {
                 // the original's doing). The seam is
                 // the image's top edge against its
                 // own reflection, so the pattern
-                // continues without a step, and the
-                // bottom edge still lands exactly on
-                // the frame's bottom.
+                // continues without a step. On the
+                // album page the leftover was only a
+                // few points, so the seam sat on the
+                // screen's top edge and the pattern
+                // simply started cut off there,
+                // while Apple Music's seam sits a
+                // little below the top with the
+                // mirrored strip visible above it
+                // (the user's crop, 2026-12-25: the
+                // top edge is a little hard to see,
+                // but mirror it like this). The band
+                // is therefore at least 30pt -- the
+                // seam's place in that crop -- and
+                // the image sits that far down; the
+                // frame's bottom edge and the fade
+                // into the background are unchanged,
+                // the image's own bottom simply
+                // runs under the fade.
                 GeometryReader { geo in
                     let scale = min(geo.size.width / max(tallStill.size.width, 1),
                                     geo.size.height / max(tallStill.size.height, 1))
                     let fittedWidth = tallStill.size.width * scale
                     let fittedHeight = tallStill.size.height * scale
-                    let bandHeight = max(0, geo.size.height - fittedHeight)
+                    let bandHeight = max(30, geo.size.height - fittedHeight)
                     ZStack {
                         if bandHeight > 0 {
                             Image(uiImage: tallStill)
