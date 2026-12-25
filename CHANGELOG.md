@@ -1,5 +1,15 @@
 # Changelog
 
+## v17.12.4
+
+- The mini player's title and artist name sit closer together now (the user's request, 2026-12-25: narrow the gap between the mini player's title and artist name). The type sizes stay as they are (title 12.5pt, artist 10pt) and the spacing between the lines was already zero, so their line boxes tighten instead, from 17pt and 14pt to 15pt and 12pt, bringing the two lines' centres 2pt closer. The marquee scrolling for long titles and artist names, the artwork, the transport buttons and the mini player's height are unchanged.
+- ミニプレイヤーの曲名とアーティスト名の間隔が狭くなった（ユーザーの指定。2026-12-25に「ミニプレイヤーの曲名とアーティスト名の間隔狭めて」）。文字の大きさは今までどおり（曲名12.5pt、アーティスト名10pt）で、行の間の間隔も既になかったため、代わりに行の箱を詰めた。17ptと14ptから15ptと12ptになり、2行の中心同士が2pt近くなった。長い曲名とアーティスト名のマーキー、ジャケ写、再生ボタン、ミニプレイヤーの高さは変えていない。
+
+## v17.12.3
+
+- Switching into lyrics mode is a little quicker now (the user's request, 2026-12-25: make the animation for switching to lyrics mode a little faster). The artwork and title morph spring's response goes from 0.38 to 0.32, keeping the same critically damped shape with no overshoot; the lyrics region, artwork and title all use the same faster spring, and the history panel keeps its own. The player layout, artwork and title positions, and controls are unchanged.
+- 歌詞モードへの切り替えが少し早くなった（ユーザーの指定。2026-12-25に「かしもーどにするときの歌詞モードにする時のアニメーションもう少し早く」）。ジャケ写と曲名のモーフのスプリングのresponseが0.38から0.32になり、行き過ぎのない同じ形のまま速くなった。歌詞の領域、ジャケ写、曲名はすべて同じ速いスプリングを使い、履歴パネルは今までのスプリングのままである。プレイヤーの配置、ジャケ写と曲名の位置、操作部は変えていない。
+
 ## v17.12.2
 
 - The favourite and share buttons are back at the top of the lyrics-mode ellipsis menu (the user's report, 2026-12-25, with a screenshot: the favourite and such buttons above the ellipsis menu are gone -- the top of the menu was blank with only a chevron at the right edge). The palette menu carried only the displayAsPalette option; a palette shows in place only when it is also inline, so without displayInline it became an untitled submenu row and the two buttons hid behind it. The palette now carries both options, the way Apple Music's top row sits. Every other menu item -- pin, playlist, station, album and artist, credits, share lyrics, lyrics settings, report, and remove from library -- is unchanged.
