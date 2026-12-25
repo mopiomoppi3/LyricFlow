@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.12.2
+
+- The favourite and share buttons are back at the top of the lyrics-mode ellipsis menu (the user's report, 2026-12-25, with a screenshot: the favourite and such buttons above the ellipsis menu are gone -- the top of the menu was blank with only a chevron at the right edge). The palette menu carried only the displayAsPalette option; a palette shows in place only when it is also inline, so without displayInline it became an untitled submenu row and the two buttons hid behind it. The palette now carries both options, the way Apple Music's top row sits. Every other menu item -- pin, playlist, station, album and artist, credits, share lyrics, lyrics settings, report, and remove from library -- is unchanged.
+- 歌詞モードの三点リーダーメニューの上部に、お気に入りと共有のボタンが戻った（ユーザーの指摘。2026-12-25にスクリーンショット付きで「三点リーダーの上のお気に入りとかのボタンが消えてる」。メニューの一番上が空で、右端に「>」だけ見えていた）。パレットのメニューにはdisplayAsPaletteの指定しかなかった。パレットはインライン指定もあって初めてその場に表示されるため、displayInlineがないと題名のないサブメニューの行になり、2つのボタンはその後ろに隠れていた。パレットは今、両方の指定を持ち、Apple Musicの上部の行と同じ座り方をする。他の項目（ピン留め、プレイリスト、ステーション、アルバムとアーティスト、クレジット、歌詞を共有、歌詞設定、問題を報告、ライブラリから削除）は変えていない。
+
 ## v17.12.1
 
 - Everything below the artist logo on the artist page sits 4pt lower now (the user's request, 2026-12-25: lower the block below the artist logo by 4pt). The logo itself does not move: the logo-to-play gap grows from 12pt to 16pt and the block's hang below the hero grows by the same 4pt, so the two cancel for the logo while the play row lands 4pt lower, and the content below (latest release card, top songs and the carousels) carries the same extra 4pt in its top padding so it moves down together with the play row and the gap between button and card stays as it was. The hero photo, its blur and tint, the logo's size, and the top songs' rows are unchanged.

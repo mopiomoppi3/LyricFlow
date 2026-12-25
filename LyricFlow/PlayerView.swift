@@ -2730,7 +2730,13 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
             title: "共有",
             image: UIImage(systemName: "square.and.arrow.up")
         ) { _ in onShare() }
-        let palette = UIMenu(title: "", options: .displayAsPalette,
+        // A palette only shows in place when it is
+        // also inline; with displayAsPalette alone
+        // it became an untitled submenu row -- the
+        // blank row with just a chevron at the top
+        // of the menu (the user's report).
+        let palette = UIMenu(title: "",
+                             options: [.displayInline, .displayAsPalette],
                              children: [favorite, share])
 
         let pin = UIAction(
