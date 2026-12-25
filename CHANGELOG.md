@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.16.2
+
+- コーラスなどで歌詞が左右に分かれる行は、1行最大9文字で折り返す形にした。左右に分かれない通常の行は今までどおり画面幅で折り返す。パート分けの行でも、フレーズ・助詞・孤立行の既存の改行ルールを先に効かせ、9文字を超える行だけを単語の切れ目を優先して均等に分ける。表示、ハイライト、スクロール量、タップ判定は同じ折り返しを使う。浮き、ハイライトの境界、スクロール、翻訳、間奏ドットは変えていない。
+- Lines split left and right between singers or chorus parts now fold at nine characters a row at most. Ordinary lines that do not split keep wrapping at the full width exactly as before. On a part-split line the existing phrase, particle and orphan wrapping rules still choose the breaks first, and only a row longer than nine characters is rebalanced further, preferring word boundaries. The display, highlight, scroll advances and tap detection all use the same folding. The float, the highlight boundary, scroll, translation and the interlude dots are unchanged.
+
 ## v17.16.1
 
 - 歌詞モードのときに再生コントロールが消えなかったのを直した。歌詞モードはプレイヤーを閉じても残るため、歌詞モードのまま開き直すと、自動で消えるまでのカウントダウンが一度も始まらず、操作部が出たままになっていた。今はプレイヤーを開いたときにもカウントダウンを始める。歌詞の文字をタップして飛ばすときに一瞬出ないこと、余白をタップすると操作部が出ることは今までどおり。歌詞の浮き、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。

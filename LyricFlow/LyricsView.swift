@@ -947,11 +947,136 @@ private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range:
     return result.isEmpty ? nil : result
 }
 
+/// Further folds rows to a hard character cap, used
+/// for part-split lines: a row that already fits the
+/// cap is kept exactly as the ordinary wrapping chose
+/// it, and a longer row is rebalanced into the fewest
+/// rows the cap allows. Breaks prefer word boundaries
+/// and spaces, and avoid stranding a particle or a
+/// closing punctuation mark at a row start; a single
+/// word longer than the cap still folds inside it,
+/// since the cap itself is the requirement.
+private func characterCappedRows(_ rows: [String],
+                                 maxCharacters: Int) -> [String] {
+    guard maxCharacters > 0 else { return rows }
+    var result: [String] = []
+    for row in rows {
+        let trimmedRow = row.trimmingCharacters(in: .whitespaces)
+        guard trimmedRow.count > maxCharacters else {
+            result.append(row)
+            continue
+        }
+        let chars = Array(row)
+        let count = chars.count
+        var wordBoundaries = Set<Int>()
+        var boundary = 0
+        for token in wordTokens(row) {
+            wordBoundaries.insert(boundary)
+            boundary += token.count
+            wordBoundaries.insert(boundary)
+        }
+        let chunkCount = Int(ceil(Double(trimmedRow.count)
+                                  / Double(maxCharacters)))
+        let target = Double(trimmedRow.count) / Double(chunkCount)
+        // Dynamic programming over character offsets:
+        // the cheapest way to reach each offset, with
+        // the previous break remembered for rebuilding.
+        var bestCost = [Double](repeating: .infinity, count: count + 1)
+        var bestChunks = [Int](repeating: Int.max, count: count + 1)
+        var previous = [Int](repeating: -1, count: count + 1)
+        bestCost[0] = 0
+        bestChunks[0] = 0
+        for start in 0..<count where bestCost[start].isFinite {
+            var end = start + 1
+            while end <= count {
+                let chunk = String(chars[start..<end])
+                    .trimmingCharacters(in: .whitespaces)
+                if chunk.count > maxCharacters { break }
+                defer { end += 1 }
+                guard !chunk.isEmpty else { continue }
+                var cost = bestCost[start]
+                    + pow(Double(chunk.count) - target, 2)
+                if end < count {
+                    let rest = String(chars[end..<count])
+                        .trimmingCharacters(in: .whitespaces)
+                    if !rest.isEmpty {
+                        if !wordBoundaries.contains(end),
+                           chars[end - 1] != " ",
+                           chars[end] != " " {
+                            cost += 25
+                        }
+                        if startsWithParticle(rest) { cost += 40 }
+                        if let first = rest.first,
+                           "、。！？!?）」』".contains(first) {
+                            cost += 40
+                        }
+                        if let last = chunk.last,
+                           "（「『".contains(last) {
+                            cost += 40
+                        }
+                        if chars[end - 1] == " " { cost -= 5 }
+                    }
+                }
+                if chunk.count <= 2 { cost += 60 }
+                let chunks = bestChunks[start] + 1
+                if cost < bestCost[end]
+                    || (cost == bestCost[end]
+                        && chunks < bestChunks[end]) {
+                    bestCost[end] = cost
+                    bestChunks[end] = chunks
+                    previous[end] = start
+                }
+            }
+        }
+        guard previous[count] >= 0 else {
+            // Unreachable in practice (single characters
+            // always fit a positive cap); keep the row
+            // rather than dropping any of it.
+            result.append(row)
+            continue
+        }
+        var pieces: [String] = []
+        var end = count
+        while end > 0 {
+            let start = previous[end]
+            let piece = String(chars[start..<end])
+                .trimmingCharacters(in: .whitespaces)
+            if !piece.isEmpty { pieces.append(piece) }
+            end = start
+        }
+        result.append(contentsOf: pieces.reversed())
+    }
+    return result.isEmpty ? rows : result
+}
+
 /// A lyric line's wrapped rows. With syllable data the
 /// rows break at phrase boundaries (see phraseSegments);
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
-private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [String] {
+private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = [], maxCharacters: Int? = nil) -> [String] {
+    // A character cap (part-split lines: nine) first
+    // narrows the width the ordinary wrapping sees --
+    // nine full-width glyphs at the line's font size --
+    // so its phrase, orphan and particle rules choose
+    // the breaks, then the cap is enforced exactly on
+    // whatever rows come back, for narrower Latin text
+    // the width alone would let run longer.
+    if let maxCharacters, maxCharacters > 0 {
+        let cappedWidth = min(maxWidth,
+                              CGFloat(maxCharacters) * CGFloat(fontSize) + 6)
+        let rows = wrappedRowsUncapped(
+            text: text, syllables: syllables,
+            maxWidth: cappedWidth, fontSize: fontSize,
+            weightName: weightName, aiBreaks: aiBreaks)
+        return characterCappedRows(rows, maxCharacters: maxCharacters)
+    }
+    return wrappedRowsUncapped(
+        text: text, syllables: syllables, maxWidth: maxWidth,
+        fontSize: fontSize, weightName: weightName,
+        aiBreaks: aiBreaks)
+}
+
+private func wrappedRowsUncapped(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [String] {
     guard maxWidth > 0, !text.isEmpty else { return [text] }
     // AI break positions (Gemini, when configured):
     // the AI rows are FINAL — they are never fed back
@@ -1030,11 +1155,11 @@ private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CG
     // side that is still too wide folds as usual and a
     // further qualifying space in it breaks again.
     if let split = japaneseSpaceBreak(text: text) {
-        let beforeRows = wrappedRows(
+        let beforeRows = wrappedRowsUncapped(
             text: split.before,
             syllables: slicedSyllables(syllables, text: text, range: 0..<split.beforeCount),
             maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
-        let afterRows = wrappedRows(
+        let afterRows = wrappedRowsUncapped(
             text: split.after,
             syllables: slicedSyllables(syllables, text: text, range: split.afterStart..<text.count),
             maxWidth: maxWidth, fontSize: fontSize, weightName: weightName)
@@ -1113,9 +1238,9 @@ private struct RowLayout {
 /// renders — for the active line AND for inactive lines,
 /// which render the same rows (see lineView), so a line's
 /// folding can no longer change when it becomes active.
-private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = []) -> [RowLayout] {
+private func wrappedRowGlyphs(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = [], maxCharacters: Int? = nil) -> [RowLayout] {
     guard maxWidth > 0, !text.isEmpty else { return [RowLayout(text: text, width: 0, glyphs: [])] }
-    let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName, aiBreaks: aiBreaks)
+    let rows = wrappedRows(text: text, syllables: syllables, maxWidth: maxWidth, fontSize: fontSize, weightName: weightName, aiBreaks: aiBreaks, maxCharacters: maxCharacters)
     var result: [RowLayout] = []
     var countable = 0
     for rowText in rows {
@@ -1721,7 +1846,7 @@ struct SyncedLyricsScroller: View, Equatable {
     private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
         if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
             let line = lines[lineIndex]
-            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks).count
+            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks, maxCharacters: partRowCharacterCap(for: line)).count
             let reserved = translationRowHeight(for: line, contentWidth: contentWidth)
             // The drawn row is exactly: the wrapped
             // lyric rows, the 2pt VStack gap, the
@@ -1786,7 +1911,8 @@ struct SyncedLyricsScroller: View, Equatable {
                                 contentWidth: CGFloat) -> Bool {
         let rows = wrappedRows(text: line.text, syllables: line.syllables,
                                maxWidth: contentWidth, fontSize: fontSize,
-                               weightName: fontWeightName, aiBreaks: line.aiBreaks)
+                               weightName: fontWeightName, aiBreaks: line.aiBreaks,
+                               maxCharacters: partRowCharacterCap(for: line))
         let rowHeight = focusSlotHeight - spacing
         guard rowHeight > 0, location.y >= -6,
               location.y < CGFloat(rows.count) * rowHeight + 6 else { return false }
@@ -2591,6 +2717,21 @@ struct SyncedLyricsScroller: View, Equatable {
         return sides[line.index] == .trailing ? .trailing : .leading
     }
 
+    /// Part-split lines fold at nine characters a row:
+    /// with singers on both sides a long row runs the
+    /// full width and the left/right reading is lost.
+    /// A line only counts as part-split when the song
+    /// actually has more than one part and this line
+    /// belongs to one; ordinary lines keep the full
+    /// width exactly as before.
+    private func partRowCharacterCap(for line: LyricLine) -> Int? {
+        guard line.agentId != nil,
+              Set(lines.compactMap(\.agentId)).count > 1 else {
+            return nil
+        }
+        return 9
+    }
+
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
         // The BASE weight goes down from here; Latin
         // runs are bumped per-run inside the renderers
@@ -2692,7 +2833,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // highlight start during the scroll than late
         let preMount = adjustedNow >= line.time - 0.5 && adjustedNow < lineEnd(at: line.index) + 1.0
         let showSweep = isCurrent || line.index == previousIndex || preMount
-        let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks)
+        let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks, maxCharacters: partRowCharacterCap(for: line))
         let rowBgRanges = rowBackgroundRanges(line: line, rows: rows)
         let base = ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
             // Inactive lines render through the SAME
@@ -2720,7 +2861,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             .opacity(isCurrent ? 0 : 1)
             if showSweep {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment, isCurrent: isCurrent)
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment, isCurrent: isCurrent, maxCharacters: partRowCharacterCap(for: line))
                     .opacity(isCurrent ? 1 : 0)
                     // The crossfade animation applies to
                     // the SWEEP layer only. It used to
@@ -2896,6 +3037,9 @@ private struct ActiveSweepLine: View {
     /// pre-mounts before the line starts, so mounting
     /// alone does not say when the line became visible.
     var isCurrent: Bool = false
+    /// The part-split row cap (nine characters), so
+    /// the sweep folds exactly where the plain rows do.
+    var maxCharacters: Int? = nil
 
     @State private var mountedAt: Double = 0
     /// Sung count the highlight had already passed when
@@ -2956,7 +3100,7 @@ private struct ActiveSweepLine: View {
         // fixed measured positions under the same row mask
         // -- no Canvas, and no per-frame Text re-layout
         // (see sweepRow).
-        let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks)
+        let rowLayouts = wrappedRowGlyphs(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks, maxCharacters: maxCharacters)
         let anchors = sweepAnchors()
         // Placed glyphs (Latin/background membership, top
         // padding) are also settled once here. They used
