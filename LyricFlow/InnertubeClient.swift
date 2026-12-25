@@ -1481,7 +1481,7 @@ final class InnertubeClient {
         return tracks
     }
 
-    // MARK: - Recommendations (Last.fm engine)
+    // MARK: - Recommendations (ListenBrainz engine)
 
     /// One Apple Music catalog song from the iTunes
     /// Search API, before it is resolved to a playable
@@ -1498,24 +1498,26 @@ final class InnertubeClient {
 
     /// The recommendation engine (the user's request,
     /// 2026-12-25: おすすめは違うエンジン使った方が
-    /// 良さそう, then the decision: Last.fmで). With a
-    /// Last.fm API key in Settings it asks Last.fm:
-    /// track.getSimilar for the seed song, topped up
-    /// with the top tracks of artist.getSimilar's
-    /// artists when the similar list runs short, scored
-    /// by Last.fm's match values. Without a key (or
-    /// when Last.fm answers nothing usable) it falls
-    /// back to the Apple Music catalog through the
-    /// keyless iTunes Search API -- the seed artist's
-    /// most popular songs plus those of the artists
-    /// the listener actually plays (`tasteArtists`,
-    /// most-played first), scored here with a
-    /// per-artist cap. Either way each chosen song is
-    /// resolved to a playable track by an exact
-    /// title-and-artist song search, and YouTube
-    /// Music's automix (`relatedTracks`) survives only
-    /// as the emergency fallback so autoplay never
-    /// dies.
+    /// 良さそう; then Last.fmで; then デフォは
+    /// ListenBrainzで元から埋め込められてるように).
+    /// The default engine is ListenBrainz, embedded
+    /// with no key: the seed is matched in MusicBrainz,
+    /// ListenBrainz's similar recordings lead, and the
+    /// top songs of its similar artists fill the list.
+    /// A Last.fm API key in Settings switches the
+    /// first engine to Last.fm (track.getSimilar,
+    /// topped up by artist.getSimilar's artists' top
+    /// tracks); only key holders use it. When neither
+    /// answers enough, the Apple Music catalog through
+    /// the keyless iTunes Search API fills in -- the
+    /// seed artist's most popular songs plus those of
+    /// the artists the listener actually plays
+    /// (`tasteArtists`, most-played first), scored
+    /// here with a per-artist cap. Every chosen song
+    /// resolves to a playable track by exact
+    /// title-and-artist match, and YouTube Music's
+    /// automix (`relatedTracks`) survives only as the
+    /// emergency fallback so autoplay never dies.
     func recommendedTracks(seed: Track, tasteArtists: [String],
                            excludingIds: Set<String>, limit: Int = 15) async -> [Track] {
         let lastfmKey = (UserDefaults.standard.string(forKey: AppSettings.lastfmApiKeyKey) ?? "")
@@ -1525,6 +1527,9 @@ final class InnertubeClient {
             let tracks = await resolveChosen(similar, excludingIds: excludingIds, limit: limit)
             if tracks.count >= 5 { return tracks }
         }
+        let listenBrainz = await listenBrainzSimilarSongs(seed: seed, limit: limit + 10)
+        let lbTracks = await resolveChosen(listenBrainz, excludingIds: excludingIds, limit: limit)
+        if lbTracks.count >= 5 { return lbTracks }
         var artistNames: [String] = []
         var seenArtists = Set<String>()
         for name in [seed.artist] + tasteArtists {
@@ -1612,6 +1617,130 @@ final class InnertubeClient {
             if tracks.count >= limit { break }
         }
         return tracks
+    }
+
+    /// ListenBrainz's similar songs for the seed, the
+    /// default engine: no key, embedded. The seed is
+    /// matched in MusicBrainz (one recording search
+    /// gives both the recording and artist MBIDs),
+    /// then ListenBrainz's similar recordings lead by
+    /// score, and the similar artists' most popular
+    /// catalog songs fill the list -- similar
+    /// recordings alone are sparse for Japanese
+    /// tracks (measured 2026-12-25: ライラック returns
+    /// two), while similar artists are rich (Aimer,
+    /// LiSA, YOASOBI... for Mrs. GREEN APPLE). Empty
+    /// on any failure so the caller falls back.
+    private func listenBrainzSimilarSongs(seed: Track, limit: Int) async -> [CatalogSong] {
+        func getJSON(_ url: URL) async -> Any? {
+            var request = URLRequest(url: url)
+            // MusicBrainz requires a descriptive
+            // User-Agent; ListenBrainz accepts it too.
+            request.setValue("LyricFlow (https://github.com/nununununununununununununu/LyricFlow)",
+                             forHTTPHeaderField: "User-Agent")
+            guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
+            return try? JSONSerialization.jsonObject(with: data)
+        }
+        let cleanTitle = seed.title.replacingOccurrences(of: "\"", with: "")
+        let cleanArtist = seed.artist.replacingOccurrences(of: "\"", with: "")
+        var search = URLComponents(string: "https://musicbrainz.org/ws/2/recording/")
+        search?.queryItems = [
+            URLQueryItem(name: "query",
+                         value: "recording:\"\(cleanTitle)\" AND artist:\"\(cleanArtist)\""),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "5")
+        ]
+        guard let searchURL = search?.url,
+              let searchJSON = await getJSON(searchURL) as? [String: Any],
+              let recordings = searchJSON["recordings"] as? [[String: Any]] else { return [] }
+        let wantedTitle = LyricsClient.normalizedForMatch(seed.title)
+        let wantedArtist = LyricsClient.normalizedForMatch(seed.artist)
+        var recordingMBID: String?
+        var artistMBID: String?
+        for recording in recordings {
+            guard LyricsClient.normalizedForMatch(recording["title"] as? String ?? "") == wantedTitle,
+                  let credits = recording["artist-credit"] as? [[String: Any]],
+                  let credit = credits.first,
+                  let artist = credit["artist"] as? [String: Any] else { continue }
+            let creditName = credit["name"] as? String ?? artist["name"] as? String ?? ""
+            guard LyricsClient.normalizedForMatch(creditName) == wantedArtist
+                    || creditName.contains(seed.artist) else { continue }
+            recordingMBID = recording["id"] as? String
+            artistMBID = artist["id"] as? String
+            break
+        }
+        guard recordingMBID != nil || artistMBID != nil else { return [] }
+        var scored: [(CatalogSong, Double)] = []
+        if let recordingMBID {
+            var components = URLComponents(string: "https://labs.api.listenbrainz.org/similar-recordings/json")
+            components?.queryItems = [
+                URLQueryItem(name: "recording_mbids", value: recordingMBID),
+                URLQueryItem(name: "algorithm",
+                             value: "session_based_days_7500_session_300_contribution_5_threshold_15_limit_50_skip_30")
+            ]
+            if let url = components?.url,
+               let list = await getJSON(url) as? [[String: Any]] {
+                for entry in list {
+                    let title = (entry["recording_name"] as? String ?? "")
+                        .trimmingCharacters(in: .whitespaces)
+                    let artist = (entry["artist_credit_name"] as? String ?? "")
+                        .trimmingCharacters(in: .whitespaces)
+                    guard !title.isEmpty, !artist.isEmpty else { continue }
+                    let score = (entry["score"] as? NSNumber)?.doubleValue ?? 0
+                    scored.append((CatalogSong(
+                        title: title, artist: artist,
+                        album: entry["release_name"] as? String ?? "",
+                        durationSeconds: 0, artworkURLString: "", rank: 0
+                    ), 100 + score))
+                }
+            }
+        }
+        if let artistMBID {
+            var components = URLComponents(string: "https://labs.api.listenbrainz.org/similar-artists/json")
+            components?.queryItems = [
+                URLQueryItem(name: "artist_mbids", value: artistMBID),
+                URLQueryItem(name: "algorithm",
+                             value: "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30")
+            ]
+            if let url = components?.url,
+               let list = await getJSON(url) as? [[String: Any]] {
+                let artists: [(String, Double)] = list.prefix(5).compactMap { entry in
+                    guard let name = entry["name"] as? String, !name.isEmpty else { return nil }
+                    return (name, (entry["score"] as? NSNumber)?.doubleValue ?? 0)
+                }
+                let maxScore = max(artists.map { $0.1 }.max() ?? 1, 1)
+                var topByArtist: [String: [CatalogSong]] = [:]
+                await withTaskGroup(of: (String, [CatalogSong]).self) { group in
+                    for (name, _) in artists {
+                        group.addTask { (name, await self.catalogTopSongs(artist: name)) }
+                    }
+                    for await (name, songs) in group {
+                        topByArtist[name] = songs
+                    }
+                }
+                for (name, score) in artists {
+                    for song in (topByArtist[name] ?? []).prefix(3) {
+                        scored.append((song, 50 + (score / maxScore) * 40 - Double(song.rank)))
+                    }
+                }
+            }
+        }
+        scored.sort { $0.1 > $1.1 }
+        var chosen: [CatalogSong] = []
+        var seen = Set<String>()
+        var perArtist: [String: Int] = [:]
+        for (item, _) in scored {
+            let key = LyricsClient.normalizedForMatch(item.title)
+                + "|" + LyricsClient.normalizedForMatch(item.artist)
+            guard seen.insert(key).inserted else { continue }
+            if key == wantedTitle + "|" + wantedArtist { continue }
+            let artistKey = LyricsClient.normalizedForMatch(item.artist)
+            guard (perArtist[artistKey] ?? 0) < 4 else { continue }
+            perArtist[artistKey, default: 0] += 1
+            chosen.append(item)
+            if chosen.count >= limit { break }
+        }
+        return chosen
     }
 
     /// One Last.fm API call as JSON, nil on any

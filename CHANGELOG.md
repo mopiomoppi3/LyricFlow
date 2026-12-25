@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.14.3
+
+- おすすめのデフォルトエンジンをListenBrainzにした（ユーザーの指示。2026-12-25に「デフォはListenBrainzで元から埋め込められてるように」）。キー不要で最初から入っている。再生中の曲をMusicBrainzで照合し、ListenBrainzの類似曲（similar-recordings）を一致度順に使い、類似アーティスト（similar-artists）の人気曲で補う。類似曲だけだと日本の曲では数が少ないためである。Last.fmは、設定でAPIキーを入れた人だけが使える形のまま（キーがあればLast.fmが優先される）。どちらも返さないときはApple Musicカタログ方式、それも駄目なときだけYouTube Musicのautomixが緊急用に残る。
+- The default recommendation engine is now ListenBrainz, embedded with no key (the user's instruction, 2026-12-25: the default should be ListenBrainz, built in from the start). The playing song is matched in MusicBrainz, ListenBrainz's similar recordings lead by score, and the most popular songs of its similar artists fill the list, because similar recordings alone are sparse for Japanese tracks. Last.fm remains for people who enter an API key in Settings, and takes priority when a key is present. When neither answers enough, the Apple Music catalog engine fills in, and only then YouTube Music's automix as the emergency fallback.
+
 ## v17.14.2
 
 - おすすめのエンジンをLast.fmにした（ユーザーの決定。2026-12-25に「Last.fmで」）。設定→再生に「Last.fm APIキー（おすすめの曲）」の欄が付き、キーを入れるとおすすめの曲・自動再生・ステーション作成がLast.fmの類似曲で選ばれる。再生中の曲のtrack.getSimilarを一致度順に使い、足りないときはartist.getSimilarのアーティストの人気曲（artist.getTopTracks）で補う。選んだ曲は曲名とアーティスト名の完全一致で再生可能な曲に解決する。キーが無い場合と、Last.fmが何も返さない場合は、v17.14.1のApple Musicカタログ方式に落ち、それも駄目なときだけYouTube Musicのautomixが緊急用に残る。APIキーはLast.fmのサイトで無料で取得できる。
