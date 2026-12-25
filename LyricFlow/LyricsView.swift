@@ -501,16 +501,19 @@ private func rowBackgroundRanges(line: LyricLine, rows: [String]) -> [[Range<Int
     return result
 }
 
-private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
-    let weight: UIFont.Weight
+private func lyricUIFontWeight(weightName: String) -> UIFont.Weight {
     switch weightName {
-    case "semibold": weight = .semibold
-    case "regular": weight = .semibold // legacy tag: standard == semibold
-    case "bold": weight = .bold
-    case "heavy": weight = .heavy
-    default: weight = .medium
+    case "semibold": return .semibold
+    case "regular": return .semibold // legacy tag: standard == semibold
+    case "bold": return .bold
+    case "heavy": return .heavy
+    default: return .medium
     }
-    return UIFont.systemFont(ofSize: CGFloat(fontSize), weight: weight)
+}
+
+private func lyricUIFont(fontSize: Double, weightName: String) -> UIFont {
+    UIFont.systemFont(ofSize: CGFloat(fontSize),
+                      weight: lyricUIFontWeight(weightName: weightName))
 }
 
 /// Plain TextKit wrapping of a string at a fixed width —
@@ -3483,7 +3486,8 @@ private struct ActiveSweepLine: View {
                 context.opacity = 1
                 context.drawLayer { layer in
                     drawGlyphs(&layer, placed: placed, sung: sung, total: total,
-                               liftedThrough: lifted, yOffset: headroom)
+                               liftedThrough: lifted, yOffset: headroom,
+                               sungLayer: true)
                     // The same feathered front the mask
                     // gradient drew before, applied as a
                     // destination-in alpha ramp.
@@ -3510,13 +3514,20 @@ private struct ActiveSweepLine: View {
     /// images at their measured x positions and their
     /// lift for this frame. Both layers carry the
     /// same lift, so no dim ghost sits under a raised
-    /// bright glyph.
+    /// bright glyph. The bright (sung) layer blits
+    /// the very slightly heavier rendering of each
+    /// glyph, so only the stretch the highlight has
+    /// passed reads a touch bolder (the user's
+    /// request, 2026-12-25); the feathered mask that
+    /// reveals it is unchanged, so the highlight's
+    /// boundary does not move.
     private func drawGlyphs(_ context: inout GraphicsContext,
                             placed: [PlacedGlyph], sung: Double,
                             total: Double, liftedThrough: Double,
-                            yOffset: CGFloat) {
+                            yOffset: CGFloat, sungLayer: Bool = false) {
         for item in placed {
-            guard let image = item.image else { continue }
+            guard let image = sungLayer ? (item.sungImage ?? item.image)
+                                        : item.image else { continue }
             // Continuous lift slope (see sweepRow):
             // u runs 0 -> 1 as the front travels from
             // a quarter character into this glyph to
@@ -3594,6 +3605,12 @@ private struct ActiveSweepLine: View {
         /// this image at the glyph's x and lift;
         /// it never lays out or rasterises text.
         var image: CGImage? = nil
+        /// The same glyph rendered a hair heavier
+        /// (weight +0.04, well under half a weight
+        /// step), for the bright layer the highlight
+        /// reveals. Same origin and image size, so
+        /// nothing shifts when the front passes.
+        var sungImage: CGImage? = nil
         var imageSize: CGSize = .zero
     }
 
@@ -3681,22 +3698,36 @@ private struct ActiveSweepLine: View {
             // whole per-frame work now.
             if !glyph.char.trimmingCharacters(in: .whitespaces).isEmpty {
                 let size = isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize)
-                let font = isBackground
-                    ? UIFont.systemFont(ofSize: size, weight: .regular)
-                    : lyricUIFont(fontSize: Double(size),
-                                  weightName: isLatin ? oneStepUpWeight(fontWeightName) : fontWeightName)
+                let weight: UIFont.Weight = isBackground
+                    ? .regular
+                    : lyricUIFontWeight(weightName: isLatin ? oneStepUpWeight(fontWeightName) : fontWeightName)
+                let font = UIFont.systemFont(ofSize: size, weight: weight)
+                // The sung rendering: the same glyph at
+                // a weight a hair above its own (+0.04;
+                // semibold to bold is +0.10), so the
+                // stretch the highlight has passed is
+                // just barely bolder and the rest is
+                // untouched.
+                let sungFont = UIFont.systemFont(
+                    ofSize: size,
+                    weight: UIFont.Weight(rawValue: weight.rawValue + 0.04))
                 let pad: CGFloat = 3
                 let textSize = (glyph.char as NSString).size(withAttributes: [.font: font])
-                let imageSize = CGSize(width: ceil(textSize.width) + pad * 2,
+                let sungTextSize = (glyph.char as NSString).size(withAttributes: [.font: sungFont])
+                let imageSize = CGSize(width: ceil(max(textSize.width, sungTextSize.width)) + pad * 2,
                                        height: ceil(font.lineHeight) + pad * 2)
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = UIScreen.main.scale
                 format.opaque = false
-                placed.image = UIGraphicsImageRenderer(size: imageSize, format: format).image { _ in
-                    (glyph.char as NSString).draw(
-                        at: CGPoint(x: pad, y: pad),
-                        withAttributes: [.font: font, .foregroundColor: UIColor.white])
-                }.cgImage
+                func render(_ renderFont: UIFont) -> CGImage? {
+                    UIGraphicsImageRenderer(size: imageSize, format: format).image { _ in
+                        (glyph.char as NSString).draw(
+                            at: CGPoint(x: pad, y: pad),
+                            withAttributes: [.font: renderFont, .foregroundColor: UIColor.white])
+                    }.cgImage
+                }
+                placed.image = render(font)
+                placed.sungImage = render(sungFont)
                 placed.imageSize = imageSize
             }
             return placed

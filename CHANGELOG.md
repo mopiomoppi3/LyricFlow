@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.0
+
+- ハイライトが通った歌詞の文字だけ、ほんの少し太くなった（ユーザーの指示。2026-12-25に「ハイライト通った文字だけすこーーーしだけ太くできる？」）。明るい層の文字を、元のウェイトよりごくわずか（+0.04。セミボールドからボールドへの一段は+0.10）重いウェイトで描いた画像に替えた。通っていない文字は今のまま。浮き、ハイライトの境界、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
+- Only the lyric glyphs the highlight has passed are now a touch bolder (the user's request, 2026-12-25: can just the glyphs the highlight has passed be a tiny bit bolder?). The bright layer blits each glyph rendered at a weight a hair above its own (+0.04, where the semibold-to-bold step is +0.10); glyphs the front has not reached are unchanged. The float, the highlight boundary, scroll, wrapping, left/right part sides, translation and interlude dots are unchanged.
+
 ## v17.14.9
 
 - 歌詞の文字の浮きを少し小さくした（ユーザーの指示。2026-12-25に「浮きをもう少し小さく」）。2.3ptから2.0ptにした。傾斜の形、英語の単語単位、日本語の文字単位、ハイライト、スクロール、改行、左右の振り分け、翻訳、間奏ドットは変えていない。
