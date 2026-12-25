@@ -1216,6 +1216,15 @@ struct SyncedLyricsScroller: View, Equatable {
     @ObservedObject private var manualTranslations = ManualTranslationStore.shared
 
     @State private var followPos: Int = 0
+    /// The first follow position after the scroller
+    /// appears is where the song already is, not a
+    /// line change: landing there must not run the
+    /// cascade, or entering lyrics mode shows the
+    /// lines arriving one after another from below
+    /// (the user's report, 2026-12-25). The flag is
+    /// consumed by that first change; ordinary line
+    /// changes afterwards cascade as before.
+    @State private var initialFollowPending = true
     /// Every line taking part in an overlap right
     /// now (the user's requests 2026-12-21): the
     /// earlier line still singing past a later
@@ -1941,15 +1950,49 @@ struct SyncedLyricsScroller: View, Equatable {
                         at: player.currentTime + timingOffset)
                     let ordinaryPos = focusPos(
                         for: player.currentTime + timingOffset, in: flow)
-                    followPos = overlapHeldPos(ordinaryPos, in: flow) ?? ordinaryPos
-                    introLift = followPos == 0 ? introLiftAmount : 0
-                    // Empty flow (synced lines stripped to
-                    // nothing) crashed here on open.
-                    if flow.indices.contains(followPos) {
-                        proxy.scrollTo(flow[followPos].id, anchor: .top)
+                    let initialPos = overlapHeldPos(ordinaryPos, in: flow) ?? ordinaryPos
+                    // Starting at the very first item:
+                    // no change is coming, so do not
+                    // leave the flag to swallow the
+                    // first real line change's cascade.
+                    // (Any other initial position either
+                    // changes followPos here or already
+                    // did on an early clock tick, and
+                    // that change consumes the flag.)
+                    if initialPos == 0 {
+                        initialFollowPending = false
+                    }
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        followPos = initialPos
+                        introLift = followPos == 0 ? introLiftAmount : 0
+                        // Empty flow (synced lines stripped to
+                        // nothing) crashed here on open.
+                        if flow.indices.contains(followPos) {
+                            proxy.scrollTo(flow[followPos].id, anchor: .top)
+                        }
                     }
                 }
                 .onChange(of: followPos) { oldValue, newValue in
+                    if initialFollowPending {
+                        // Landing on the line the song is
+                        // already on when lyrics mode
+                        // opens: the lyrics are simply
+                        // there, in place, with no cascade
+                        // of lines arriving from below.
+                        initialFollowPending = false
+                        finishCascade(proxy: proxy, flow: flow)
+                        if flow.indices.contains(newValue),
+                           !flow[newValue].isCredits {
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                proxy.scrollTo(flow[newValue].id, anchor: .top)
+                            }
+                        }
+                        return
+                    }
                     guard !interacting, flow.indices.contains(newValue) else { return }
                     if animationsPaused {
                         // Dragging the player closed: land on

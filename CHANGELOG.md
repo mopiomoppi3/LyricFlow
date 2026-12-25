@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.13.8
+
+- Entering lyrics mode no longer shows the lyric lines arriving one after another from below (the user's report, 2026-12-25, with a video: stop the lines coming out in sequence from below when switching to lyrics mode). The scroller starts at the first item and then lands on the line the song is already on, and that landing ran the ordinary scroll cascade, whose per-line delay made the lines below the focus travel in sequence. The first landing after the scroller appears is now instant and unanimated, so the lyrics are simply there in place when the mode opens; ordinary line changes afterwards keep the cascade exactly as before, as do the float, wrapping, left/right part sides, translation and the interlude dots.
+- 歌詞モードに入ったとき、歌詞の行が下から順に現れてくることがなくなった（ユーザーの指摘。2026-12-25に動画付きで「歌詞モードにした時のこの下から順に文字が出てくるの？やめて」）。スクローラーは最初の項目から始まって、曲が既にいる行へ着地するが、その着地で通常のスクロールカスケードが走り、行ごとの遅れによって焦点より下の行が順に移動してきていた。今はスクローラーが現れたあとの最初の着地が即時でアニメーションなしになり、モードを開いた時点で歌詞はその場に普通にある。その後の通常の行の切り替わりではカスケードは今までどおりで、浮き、改行、左右の振り分け、翻訳、間奏ドットも変えていない。
+
 ## v17.13.7
 
 - The Sing button now rises out of the playback controls when switching to lyrics mode instead of appearing all at once (the user's request, 2026-12-25: when switching to lyrics mode, rather than the Sing button suddenly appearing, it should come out of where the playback controls and seek bar hide it). It used to be inserted and removed with the mode, so it popped in above the seek bar. It now sits in a clipped window whose bottom edge is the controls' top edge, where the seek bar is: hidden, it rests 54pt below its place, wholly below that edge and clipped away behind the controls, and switching to lyrics mode slides it up into its usual place on the same spring as the artwork and title morph. It sinks back behind the seek bar the same way when the controls auto-hide or lyrics mode ends, and rises again when the controls wake. Its place, size, capsule expansion and behaviour are unchanged, as are the translation button and every other control.
