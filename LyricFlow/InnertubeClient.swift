@@ -2738,9 +2738,12 @@ final class InnertubeClient {
     /// a pre-release single pinned over its album)
     /// sent every single-named track to the earliest
     /// multi-track collection, which is exactly
-    /// that jump. Only a track with no stored album
-    /// name at all still gets the containing-album
-    /// lookup -- the iTunes catalogue names the
+    /// that jump. A same-named release holding this
+    /// very video is the track's own release even
+    /// without a stored album name. Only a track
+    /// whose own release did not verify that way
+    /// still gets the containing-album lookup --
+    /// the iTunes catalogue names the
     /// collection for the exact song and artist --
     /// and only adopted after its YouTube Music
     /// page is fetched and shown to actually
@@ -2790,7 +2793,7 @@ final class InnertubeClient {
                 return true
             }
         }
-        func verifiedCandidate(named name: String, requireMultiTrack: Bool = false) async -> ReleaseItem? {
+        func verifiedCandidate(named name: String, requireMultiTrack: Bool = false) async -> (item: ReleaseItem, holdsVideo: Bool)? {
             let nameNorm = LyricsClient.normalizedForMatch(Self.releaseBaseTitle(name))
             guard let candidates = try? await searchAlbums(
                 query: "\(name) \(artist)") else { return nil }
@@ -2826,22 +2829,29 @@ final class InnertubeClient {
                 // (the album version of a single's song)
                 // is kept only if no own release shows.
                 if page.tracks.contains(where: { $0.videoId == track.videoId }) {
-                    return candidate
+                    return (candidate, true)
                 }
                 if firstVerified == nil { firstVerified = candidate }
             }
-            return firstVerified
+            return firstVerified.map { ($0, false) }
         }
 
         // The track's own release first, verified on
         // its page. A stored album name names the
         // release this track came from, single or
         // album alike, so a verified match opens
-        // as-is; the containing-album lookup below
-        // is only for tracks carrying no album name.
+        // as-is. Without a stored album name, a
+        // same-named release whose page holds this
+        // very video is likewise the track's own
+        // release and opens as-is; sending it on to
+        // the containing-album lookup below landed
+        // on a different album that merely contains
+        // the same recording. The lookup remains
+        // only for tracks whose own release did not
+        // verify that way.
         let direct = await verifiedCandidate(named: albumName)
-        if let direct, !storedAlbum.isEmpty {
-            return direct
+        if let direct, !storedAlbum.isEmpty || direct.holdsVideo {
+            return direct.item
         }
         containingAlbumCacheLock.lock()
         let cached = containingAlbumCache[track.videoId]
@@ -2914,12 +2924,12 @@ final class InnertubeClient {
             if !tied,
                let candidate = await verifiedCandidate(named: earliest.name, requireMultiTrack: true) {
                 containingAlbumCacheLock.lock()
-                containingAlbumCache[track.videoId] = candidate
+                containingAlbumCache[track.videoId] = candidate.item
                 containingAlbumCacheLock.unlock()
-                return candidate
+                return candidate.item
             }
         }
-        return direct
+        return direct?.item
     }
 
     /// A release title without its edition tail

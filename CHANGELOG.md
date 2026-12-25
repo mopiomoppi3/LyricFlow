@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.15.9
+
+- アルバムへ移動で、同じ音源が入っている別のアルバムページに飛ばされることがあったのを直した（2026-12-25の指摘）。アルバム名を持っていない曲は、曲名と同じ名前のリリース（シングル等）のページにその曲自体が入っていても、収録アルバムの検索に進んでしまい、同じ音源を含む別のアルバムが開いていた。今は、その曲自体が入っている同名リリースは曲の属するリリースとしてそのまま開く。収録アルバムの検索は、自分のリリースがそうやって確認できなかった曲だけに残る。アルバムページの表示、曲リスト、歌詞、背景は変えていない。
+- Go-to-album no longer lands on a different album that merely contains the same recording. A track carrying no album name went on to the containing-album lookup even when a same-named release (its single, say) held that very track on its page, so another album containing the recording opened instead. A same-named release holding the track itself now opens as the track's own release; the containing-album lookup remains only for tracks whose own release did not verify that way. The album page's display, track list, lyrics and background are unchanged.
+
 ## v17.15.8
 
 - コード内のコメントから、指摘・依頼への言及を全部消した（165箇所）。技術的な内容は残し、言及の部分だけを外すか、言及しない形に書き換えた。コードの動作は変えていない。
