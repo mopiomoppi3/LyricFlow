@@ -2944,7 +2944,7 @@ private struct ActiveSweepLine: View {
         // the report).
         return Group {
             if scenePhase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
                     sweepContent(rowLayouts: rowLayouts, placedRows: placedRows, anchors: anchors, wall: context.date)
                 }
             } else {
@@ -3416,29 +3416,102 @@ private struct ActiveSweepLine: View {
         // blur than a full row and its edge read harder.
         // The soft mid stop stays.
         let feather = row.width > 1 ? min(6.5 / Double(row.width), 0.5) : 0.033
-        let sweepMask = LinearGradient(
-            stops: [
-                .init(color: .white, location: max(localFraction - feather, 0)),
-                .init(color: .white.opacity(0.55), location: min(max(localFraction, 0), 1)),
-                .init(color: .clear, location: min(localFraction + feather, 1))
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
         let rowHeight = UIFont.systemFont(ofSize: CGFloat(fontSize)).lineHeight
-        return ZStack(alignment: .topLeading) {
-            glyphLayer(row, placed: placed, sung: sung, total: total,
-                       liftedThrough: liftedThrough, rowHeight: rowHeight)
-                .foregroundStyle(Color.white.opacity(0.45))
+        // One Canvas for the whole row, dim layer and
+        // bright masked layer alike, blitting the
+        // glyphs pre-rendered in placedGlyphs. This
+        // replaces two ZStacks of dozens of
+        // one-character Text views rebuilt and diffed
+        // on every TimelineView frame -- the cost that
+        // kept dropping frames and jerking the float
+        // through the v17.11.4 and v17.12.8 fixes,
+        // which smoothed the values but not the work
+        // of drawing them (the user's report,
+        // 2026-12-25, again: the float is still
+        // jerky). The canvas is taller than the row
+        // by the headroom on both sides so a raised
+        // glyph is never clipped; the outer frame
+        // keeps the row's layout height exactly.
+        let headroom: CGFloat = 6
+        let lifted = liftedThrough
+        return Canvas { context, size in
+            context.opacity = 0.45
+            drawGlyphs(&context, placed: placed, sung: sung, total: total,
+                       liftedThrough: lifted, yOffset: headroom)
             if localFraction > 0.001 {
-                glyphLayer(row, placed: placed, sung: sung, total: total,
-                           liftedThrough: liftedThrough, rowHeight: rowHeight)
-                    .foregroundStyle(Color.white)
-                    .mask(sweepMask)
+                context.opacity = 1
+                context.drawLayer { layer in
+                    drawGlyphs(&layer, placed: placed, sung: sung, total: total,
+                               liftedThrough: lifted, yOffset: headroom)
+                    // The same feathered front the mask
+                    // gradient drew before, applied as a
+                    // destination-in alpha ramp.
+                    layer.blendMode = .destinationIn
+                    let gradient = Gradient(stops: [
+                        .init(color: .white, location: max(localFraction - feather, 0)),
+                        .init(color: .white.opacity(0.55), location: min(max(localFraction, 0), 1)),
+                        .init(color: .clear, location: min(localFraction + feather, 1))
+                    ])
+                    layer.fill(Path(CGRect(origin: .zero, size: size)),
+                               with: .linearGradient(gradient,
+                                                     startPoint: CGPoint(x: 0, y: 0),
+                                                     endPoint: CGPoint(x: size.width, y: 0)))
+                }
             }
         }
+        .frame(width: max(row.width, 1), height: rowHeight + headroom * 2)
+        .offset(y: -headroom)
         .frame(width: max(row.width, 1), height: rowHeight,
                alignment: .topLeading)
+    }
+
+    /// Blit one layer of the row's pre-rendered glyph
+    /// images at their measured x positions and their
+    /// lift for this frame. Both layers carry the
+    /// same lift, so no dim ghost sits under a raised
+    /// bright glyph.
+    private func drawGlyphs(_ context: inout GraphicsContext,
+                            placed: [PlacedGlyph], sung: Double,
+                            total: Double, liftedThrough: Double,
+                            yOffset: CGFloat) {
+        for item in placed {
+            guard let image = item.image else { continue }
+            // Continuous lift slope (see sweepRow):
+            // u runs 0 -> 1 as the front travels from
+            // a quarter character into this glyph to
+            // four characters past that, smoothstepped
+            // so the climb enters and leaves with zero
+            // slope and neighbours never step apart.
+            let lift: CGFloat = item.glyph.countableIndex.map { index in
+                // Already behind the front when the
+                // line became visible: fully raised,
+                // not partway up the slope.
+                if Double(index) < liftedThrough {
+                    return CGFloat(-2.3)
+                }
+                // Near the line's end the four-character
+                // runway no longer exists: the front stops
+                // at the last character, so a fixed four
+                // left the final glyphs only partway up
+                // when the line scrolled away (the user's
+                // report, 2026-12-25). The slope therefore
+                // compresses over the last few glyphs to
+                // exactly the travel remaining, so every
+                // glyph reaches the full 2.3pt as the
+                // front completes the line, while the
+                // start of each climb still waits for the
+                // front to enter the glyph.
+                let travel = min(4.0, max(total - Double(index) - 0.25, 0.25))
+                let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
+                return CGFloat(-2.3 * u * u * (3 - 2 * u))
+            } ?? 0
+            context.draw(
+                Image(decorative: image, scale: UIScreen.main.scale),
+                in: CGRect(x: item.glyph.x - 3,
+                           y: yOffset + item.topPadding + lift - 3,
+                           width: item.imageSize.width,
+                           height: item.imageSize.height))
+        }
     }
 
     /// The row's glyphs at their measured positions, dim
@@ -3462,6 +3535,13 @@ private struct ActiveSweepLine: View {
         var isLatin: Bool
         var isBackground: Bool
         var topPadding: CGFloat
+        /// The glyph pre-rendered once, white on
+        /// transparent, with 3pt of padding around
+        /// the line box. The frame loop only blits
+        /// this image at the glyph's x and lift;
+        /// it never lays out or rasterises text.
+        var image: CGImage? = nil
+        var imageSize: CGSize = .zero
     }
 
     /// Settle a row's glyphs once per line (called from
@@ -3481,107 +3561,50 @@ private struct ActiveSweepLine: View {
         return row.glyphs.map { glyph in
             defer { charOffset += max(glyph.char.count, 1) }
             let isBackground = backgroundRanges.contains { $0.contains(charOffset) }
-            return PlacedGlyph(
+            let isLatin = charOffset < latinByOffset.count ? latinByOffset[charOffset] : false
+            var placed = PlacedGlyph(
                 glyph: glyph,
-                isLatin: charOffset < latinByOffset.count ? latinByOffset[charOffset] : false,
+                isLatin: isLatin,
                 isBackground: isBackground,
                 topPadding: isBackground ? mainAscender - bgAscender : 0)
-        }
-    }
-
-    private func glyphLayer(_ row: RowLayout, placed: [PlacedGlyph], sung: Double,
-                            total: Double,
-                            liftedThrough: Double,
-                            rowHeight: CGFloat) -> some View {
-        return ZStack(alignment: .topLeading) {
-            ForEach(placed.indices, id: \.self) { i in
-                let item = placed[i]
-                // Continuous lift slope (see sweepRow):
-                // u runs 0 -> 1 as the front travels from
-                // a quarter character into this glyph to
-                // four characters past that, smoothstepped
-                // so the climb enters and leaves with zero
-                // slope and neighbours never step apart.
-                let lift: CGFloat = item.glyph.countableIndex.map { index in
-                    // Already behind the front when the
-                    // line became visible: fully raised,
-                    // not partway up the slope.
-                    if Double(index) < liftedThrough {
-                        return CGFloat(-2.3)
-                    }
-                    // Near the line's end the four-character
-                    // runway no longer exists: the front stops
-                    // at the last character, so a fixed four
-                    // left the final glyphs only partway up
-                    // when the line scrolled away (the user's
-                    // report, 2026-12-25). The slope therefore
-                    // compresses over the last few glyphs to
-                    // exactly the travel remaining, so every
-                    // glyph reaches the full 2.3pt as the
-                    // front completes the line, while the
-                    // start of each climb still waits for the
-                    // front to enter the glyph.
-                    let travel = min(4.0, max(total - Double(index) - 0.25, 0.25))
-                    let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
-                    return CGFloat(-2.3 * u * u * (3 - 2 * u))
-                } ?? 0
-                // The glyph Text itself never changes, so
-                // it is equatable and SwiftUI skips
-                // re-laying it out frame after frame; only
-                // the offset moves, and it moves directly
-                // with the interpolated sweep time (see
-                // displayAdjusted) -- no per-glyph
-                // animation. v17.11.4 interpolated each
-                // offset over 1/30s instead, but the lift
-                // values feeding it still arrived in the
-                // raw clock's coarse steps, so the float
-                // still landed in steps, and restarting
-                // dozens of offset animations on every
-                // frame made the landings uneven (the
-                // user's report, 2026-12-25, again: the
-                // floating movement is jerky). Smoothing
-                // the clock the values come from, not the
-                // offsets they land on, is what removes
-                // the steps.
-                SweepGlyphText(char: item.glyph.char,
-                               fontSize: fontSize,
-                               fontWeightName: fontWeightName,
-                               isLatin: item.isLatin,
-                               isBackground: item.isBackground,
-                               topPadding: item.topPadding)
-                    .equatable()
-                    .offset(x: item.glyph.x, y: lift)
+            // Pre-render the glyph once, here outside
+            // the frame loop. The float stayed jerky
+            // through v17.11.4 (per-glyph offset
+            // interpolation) and v17.12.8 (free-running
+            // sweep clock) because neither touched the
+            // real cost: every TimelineView frame
+            // rebuilt and diffed dozens of one-character
+            // Text views in two layers, at up to 120Hz,
+            // on top of the animated background and the
+            // blurred neighbouring lines, so frames
+            // dropped irregularly and the 2.3pt travel
+            // showed every drop. One Canvas per row
+            // blitting these settled images is the
+            // whole per-frame work now.
+            if !glyph.char.trimmingCharacters(in: .whitespaces).isEmpty {
+                let size = isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize)
+                let font = isBackground
+                    ? UIFont.systemFont(ofSize: size, weight: .regular)
+                    : lyricUIFont(fontSize: Double(size),
+                                  weightName: isLatin ? oneStepUpWeight(fontWeightName) : fontWeightName)
+                let pad: CGFloat = 3
+                let textSize = (glyph.char as NSString).size(withAttributes: [.font: font])
+                let imageSize = CGSize(width: ceil(textSize.width) + pad * 2,
+                                       height: ceil(font.lineHeight) + pad * 2)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = UIScreen.main.scale
+                format.opaque = false
+                placed.image = UIGraphicsImageRenderer(size: imageSize, format: format).image { _ in
+                    (glyph.char as NSString).draw(
+                        at: CGPoint(x: pad, y: pad),
+                        withAttributes: [.font: font, .foregroundColor: UIColor.white])
+                }.cgImage
+                placed.imageSize = imageSize
             }
+            return placed
         }
-        .frame(width: max(row.width, 1), height: rowHeight,
-               alignment: .topLeading)
     }
-}
 
-/// One lyric glyph as a Text that never changes while
-/// its line is active. Equatable, so the sweep's frame
-/// loop skips re-laying out every glyph on every frame;
-/// only the offset applied by the caller moves.
-private struct SweepGlyphText: View, Equatable {
-    var char: String
-    var fontSize: Double
-    var fontWeightName: String
-    var isLatin: Bool
-    var isBackground: Bool
-    var topPadding: CGFloat
-
-    var body: some View {
-        Text(char)
-            .font(.system(
-                size: isBackground ? CGFloat(fontSize) * 0.78 : CGFloat(fontSize),
-                weight: isBackground ? .regular
-                    : AppSettings.fontWeight(for: isLatin
-                        ? oneStepUpWeight(fontWeightName)
-                        : fontWeightName)))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.top, topPadding)
-    }
 }
 
 // MARK: - Interlude dots
