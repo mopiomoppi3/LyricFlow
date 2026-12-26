@@ -3203,7 +3203,7 @@ private struct PlayerMenuCluster: View, Equatable {
                 // ordinary mode (they shrank in lyrics mode), and no
                 // disc behind either glyph.
                 Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.system(size: 21))
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.white)
                     // Apple Music's star glows very slightly;
                     // a soft white shadow reproduces that

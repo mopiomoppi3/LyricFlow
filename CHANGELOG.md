@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.8
+
+- プレイヤーのお気に入りボタン（星）をもう一段階太くした。太さはregularからmediumになり、大きさ21pt、三点リーダー18pt、配置、歌詞モードへのモーフは今までどおり。左余白の小さい星や他の画面の星は変えていない。
+- The player's favourite star is one weight heavier, medium instead of regular. Its 21pt size, the 18pt ellipsis, the layout and the morph into lyrics mode are as before, and the small left-margin stars and stars on other screens are unchanged.
+
 ## v17.17.7
 
 - 歌詞カスケードの遅れ方を、反比例みたいな曲線にした。1行あたり一律に遅れる形ではなく、フォーカスに近い行ははっきり遅れ（1行下で約0.09秒、2行下で0.15秒）、下に行くほど遅れの増え方が小さくなって、10行下では約0.38秒で頭打ちに近づく。全体の時間は一番遅く動き終わる行に合わせてあるので、途中で切れる行はない。歌詞モードに入った最初の着地でカスケードしない形、浮き、ハイライト、スクロール量、改行、左右振り分け、翻訳、間奏ドットは変えていない。
