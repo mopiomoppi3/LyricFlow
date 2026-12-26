@@ -2984,6 +2984,140 @@ struct LocalTracksView: View {
     }
 }
 
+/// Adding local tracks to one existing album:
+/// import audio files straight onto the album,
+/// or attach tracks that are already in the
+/// local list. Attached tracks show on the
+/// album page after its own tracks and play as
+/// part of the album.
+struct AlbumLocalTrackPickerView: View {
+    var item: ReleaseItem
+    var albumTitle: String
+    var albumArtist: String
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var showImporter = false
+    @State private var isImporting = false
+    @State private var importMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        showImporter = true
+                    } label: {
+                        HStack {
+                            Label("ファイルから追加",
+                                  systemImage: "arrow.up.document")
+                            Spacer()
+                            if isImporting {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isImporting)
+                } footer: {
+                    Text("選んだ音声ファイルを取り込み、このアルバムの曲として追加します。")
+                }
+                Section("ローカルの曲") {
+                    if library.localTracks.isEmpty {
+                        Text("ローカルの曲はまだありません。上のボタンから、端末内の音声ファイルを取り込めます。")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(library.localTracks) { track in
+                        let attached = library.isLocalTrackAttached(
+                            track, albumId: item.id,
+                            albumTitle: albumTitle,
+                            albumArtist: albumArtist)
+                        Button {
+                            if attached {
+                                library.detachLocalTrack(
+                                    track, albumId: item.id,
+                                    albumTitle: albumTitle,
+                                    albumArtist: albumArtist)
+                            } else {
+                                library.attachLocalTracks(
+                                    [track], albumId: item.id,
+                                    albumTitle: albumTitle,
+                                    albumArtist: albumArtist)
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                ArtworkImage(url: track.thumbnailURL) {
+                                    Color.secondary.opacity(0.15)
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.title)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    if !track.shownArtist.isEmpty {
+                                        Text(track.shownArtist)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                                if attached {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .navigationTitle("ローカルの曲を追加")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff],
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    guard !urls.isEmpty else { return }
+                    isImporting = true
+                    Task { @MainActor in
+                        let outcome = await LocalTrackStore.importFiles(urls)
+                        library.addLocalTracksToAlbum(
+                            outcome.added, albumId: item.id,
+                            albumTitle: albumTitle,
+                            albumArtist: albumArtist,
+                            albumThumbnailURLString: item.thumbnailURLString)
+                        isImporting = false
+                        if outcome.failed > 0 {
+                            importMessage = outcome.added.isEmpty
+                                ? "取り込めませんでした。再生できる音声ファイルを選んでください。"
+                                : "\(outcome.added.count)曲を追加しました。\(outcome.failed)曲は再生できない形式のため取り込めませんでした。"
+                        }
+                    }
+                case .failure:
+                    importMessage = "ファイルを開けませんでした。もう一度お試しください。"
+                }
+            }
+            .alert("ローカルの曲", isPresented: Binding(
+                get: { importMessage != nil },
+                set: { if !$0 { importMessage = nil } })) {
+                Button("OK", role: .cancel) { importMessage = nil }
+            } message: {
+                Text(importMessage ?? "")
+            }
+        }
+    }
+}
+
 // MARK: - Search tab
 
 private struct SearchCategory: Identifiable {
@@ -5391,6 +5525,7 @@ struct AlbumPageView: View {
     @State private var otherWorksAll: [ReleaseItem] = []
     @State private var recommendedContent: [ReleaseItem] = []
     @State private var otherRecommendations: [ReleaseItem] = []
+    @State private var showAlbumLocalTrackPicker = false
 
     private var tintColor: Color { Color(tint) }
 
@@ -5672,6 +5807,12 @@ struct AlbumPageView: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(isPresented: $showAlbumLocalTrackPicker) {
+            AlbumLocalTrackPickerView(
+                item: item,
+                albumTitle: page?.title ?? item.title,
+                albumArtist: page?.artist ?? "")
+        }
         .preferredColorScheme(isLight ? .light : .dark)
         .tint(topChromeColor)
         .navigationBarTitleDisplayMode(.inline)
@@ -5709,6 +5850,12 @@ struct AlbumPageView: View {
                         }
                     }
                     Button {
+                        showAlbumLocalTrackPicker = true
+                    } label: {
+                        Label("ローカルの曲を追加",
+                              systemImage: "arrow.up.document")
+                    }
+                    Button {
                         favoriteTock()
                         library.toggleFavoriteAlbum(item)
                     } label: {
@@ -5740,16 +5887,45 @@ struct AlbumPageView: View {
         }
     }
 
+    /// Local tracks attached to this album, shown
+    /// after the album's own tracks. A track with
+    /// no artist or jacket of its own takes the
+    /// album's for display and playback; the
+    /// stored local track is left as it is.
+    private func attachedLocalTracks(_ page: AlbumPageData) -> [Track] {
+        library.localTracksForAlbum(
+            albumId: item.id, albumTitle: page.title,
+            albumArtist: page.artist
+        ).map { track in
+            var copy = track
+            copy.album = page.title
+            if copy.artist.trimmingCharacters(in: .whitespaces).isEmpty {
+                copy.artist = page.artist
+            }
+            if copy.thumbnailURLString.isEmpty {
+                copy.thumbnailURLString = page.thumbnailURLString.isEmpty
+                    ? item.thumbnailURLString
+                    : page.thumbnailURLString
+            }
+            return copy
+        }
+    }
+
     /// The tracks play/shuffle should queue: greyed
     /// (Premium-only) tracks are skipped while signed
     /// out so playback does not die on the first one;
     /// signed in they stay, since a Premium account
     /// can play them. Tapping a greyed row still
     /// tries, and the player explains the failure.
+    /// Attached local tracks always play, after the
+    /// album's own tracks.
     private func playableTracks(_ page: AlbumPageData) -> [Track] {
-        if YouTubeAuth.shared.isLoggedIn { return page.tracks }
+        let attached = attachedLocalTracks(page)
+        if YouTubeAuth.shared.isLoggedIn {
+            return page.tracks + attached
+        }
         let playable = page.tracks.filter { !$0.unavailable }
-        return playable.isEmpty ? page.tracks : playable
+        return (playable.isEmpty ? page.tracks : playable) + attached
     }
 
     private var shareText: String {
@@ -5871,7 +6047,7 @@ struct AlbumPageView: View {
                 }()
                 let meta = (!genreText.isEmpty || dolbyAtmos || hiResLossless || lossless)
                     ? badgeParts.joined(separator: "・")
-                    : [page.year, page.tracks.isEmpty ? "" : "\(page.tracks.count)曲"]
+                    : [page.year, page.tracks.isEmpty && attachedLocalTracks(page).isEmpty ? "" : "\(page.tracks.count + attachedLocalTracks(page).count)曲"]
                         .filter { !$0.isEmpty }
                         .joined(separator: " ・ ")
                 if !meta.isEmpty {
@@ -6067,7 +6243,9 @@ struct AlbumPageView: View {
     }
 
     private func trackList(_ page: AlbumPageData) -> some View {
+        let attached = attachedLocalTracks(page)
         let anyFavorite = page.tracks.contains { library.isFavorite($0) }
+            || attached.contains { library.isFavorite($0) }
         return VStack(spacing: 0) {
             if !page.tracks.isEmpty {
                 Rectangle()
@@ -6195,6 +6373,90 @@ struct AlbumPageView: View {
                     .fill(separatorColor)
                     .frame(height: 0.5)
             }
+            if !attached.isEmpty {
+                Text("ディスク2")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .padding(.top, 22)
+                    .padding(.bottom, 6)
+                Rectangle()
+                    .fill(separatorColor)
+                    .frame(height: 0.5)
+                ForEach(Array(attached.enumerated()), id: \.element.id) { index, track in
+                    HStack(spacing: 0) {
+                        Button {
+                            player.select(track, library: library,
+                                          queue: playableTracks(page))
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(track.title)
+                                    .font(.system(size: 16,
+                                                  weight: player.currentTrack?.videoId == track.videoId
+                                                      ? .semibold : .regular))
+                                    .foregroundStyle(primaryText)
+                                    .lineLimit(1)
+                                Spacer()
+                                if !track.durationText.isEmpty {
+                                    Text(track.durationText)
+                                        .font(.caption)
+                                        .foregroundStyle(faintText)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button {
+                                player.playNextAfterCurrent(track, library: library)
+                            } label: {
+                                Label("次に再生", systemImage: "text.line.first.and.arrowtriangle.forward")
+                            }
+                            Button {
+                                player.addToQueue(track, library: library)
+                            } label: {
+                                Label("キューに追加", systemImage: "text.line.last.and.arrowtriangle.forward")
+                            }
+                            Button {
+                                library.toggleFavorite(track)
+                            } label: {
+                                Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
+                                      systemImage: library.isFavorite(track) ? "star.slash" : "star")
+                            }
+                            Button(role: .destructive) {
+                                library.detachLocalTrack(
+                                    track, albumId: item.id,
+                                    albumTitle: page.title,
+                                    albumArtist: page.artist)
+                            } label: {
+                                Label("このアルバムから外す", systemImage: "minus.circle")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(faintText)
+                                .frame(width: 30, height: 30)
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        if library.isFavorite(track) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                                .frame(width: 10)
+                                .offset(x: -13)
+                        }
+                    }
+                    .padding(.vertical, 9)
+                    if index < attached.count - 1 {
+                        Rectangle()
+                            .fill(separatorColor)
+                            .frame(height: 0.5)
+                    }
+                }
+                Rectangle()
+                    .fill(separatorColor)
+                    .frame(height: 0.5)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -6213,15 +6475,19 @@ struct AlbumPageView: View {
     /// either (a bare "0分" looked broken). The
     /// header's own year-and-count line is untouched.
     private func footer(_ page: AlbumPageData) -> some View {
+        let attached = attachedLocalTracks(page)
         let ownSeconds = page.tracks.reduce(0) { $0 + $1.durationSeconds }
-        let totalSeconds = ownSeconds > 0 ? ownSeconds : fallbackTotalSeconds
+        let attachedSeconds = attached.reduce(0) { $0 + $1.durationSeconds }
+        let totalSeconds = (ownSeconds > 0 ? ownSeconds : fallbackTotalSeconds)
+            + attachedSeconds
         let durationText: String = {
             if totalSeconds >= 3600 {
                 return "\(totalSeconds / 3600)時間\((totalSeconds % 3600) / 60)分"
             }
             return "\(totalSeconds / 60)分"
         }()
-        let countText = totalSeconds > 0 ? "\(page.tracks.count)曲、\(durationText)" : "\(page.tracks.count)曲"
+        let trackCount = page.tracks.count + attached.count
+        let countText = totalSeconds > 0 ? "\(trackCount)曲、\(durationText)" : "\(trackCount)曲"
         let dateText = releaseDateText.isEmpty ? page.year : releaseDateText
         let lines = [dateText, countText, labelText].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {

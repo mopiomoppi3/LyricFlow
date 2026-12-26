@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.1
+
+- 既存のアルバムにもローカルの曲を追加できるようにした。アルバムページ右上のメニューの「ローカルの曲を追加」から、端末内の音声ファイルを取り込んでそのアルバムの曲として追加したり、すでに取り込んであるローカルの曲を選んで付けたりできる。追加した曲はアルバムの曲リストの末尾に「ディスク2」として並び、アルバムの再生・シャッフルにも含まれ、その曲をタップするとアルバム全体をキューにして再生する。曲数と合計時間にも含まれる。アーティスト名やジャケ写がない曲はアルバムのものを使う。行のメニューや追加画面でこのアルバムから外すこともできる。アルバムページの棚・フッター・再生ボタン、ローカルの曲一覧、再生、キューは変えていない。
+- Local tracks can be added to an existing album now. From the album page's top-right menu, Add Local Tracks imports audio files straight onto that album, or attaches tracks already in the local list. Added tracks sit at the end of the album's track list under Disc 2, are included in the album's play and shuffle and in its track count and total length, and tapping one plays the whole album as its queue. A track with no artist or jacket of its own takes the album's. A track can be taken off the album again from its row menu or the add screen. The album page's shelves, footer and play button, the local tracks list, playback and the queue are unchanged.
+
 ## v17.20.0
 
 - 検索画面の右上のアカウントアイコンの下に、Liquid Glassの円を追加した。円はアカウントアイコンと同じ36ptで、中のバーと再生のアイコンだけ20ptと2pt大きくした。検索欄、ジャンル、タブバー、ミニプレイヤーは変えていない。

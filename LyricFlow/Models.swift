@@ -549,6 +549,19 @@ enum LocalTrackStore {
     }
 }
 
+/// Local tracks attached to an existing album
+/// page. The album is matched by its browse id
+/// when it has one, and otherwise by title and
+/// artist, so the same album opened from search,
+/// the library or an artist page keeps its
+/// attached tracks.
+struct AlbumLocalTrackLink: Codable, Equatable {
+    var albumId: String
+    var albumTitle: String
+    var albumArtist: String
+    var trackIds: [String]
+}
+
 final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
@@ -561,6 +574,10 @@ final class LibraryStore: ObservableObject {
     /// Tracks added from audio files on the
     /// device, newest first.
     @Published var localTracks: [Track] = []
+    /// Which local tracks belong to which
+    /// existing album page, in the order they
+    /// were added to that album.
+    @Published var albumLocalTrackLinks: [AlbumLocalTrackLink] = []
     /// The listening log for Replay. Not @Published:
     /// it grows while music plays and no view needs
     /// to tick along with it.
@@ -589,6 +606,9 @@ final class LibraryStore: ObservableObject {
         // Optional so library files written before
         // local tracks existed decode.
         var localTracks: [Track]?
+        // Optional so library files written before
+        // local tracks could join an album decode.
+        var albumLocalTrackLinks: [AlbumLocalTrackLink]?
     }
 
     init() {
@@ -612,10 +632,12 @@ final class LibraryStore: ObservableObject {
         playLog = decoded.playLog ?? []
         pinnedTracks = decoded.pinnedTracks ?? []
         localTracks = decoded.localTracks ?? []
+        albumLocalTrackLinks = decoded.albumLocalTrackLinks ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists, playLog: playLog, pinnedTracks: pinnedTracks, localTracks: localTracks)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists, playLog: playLog, pinnedTracks: pinnedTracks, localTracks: localTracks,
+                              albumLocalTrackLinks: albumLocalTrackLinks)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -827,6 +849,145 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    private static func normalizedAlbumKey(_ text: String) -> String {
+        var value = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        for suffix in [" - single", " - ep", " (single)", " (ep)"] {
+            if value.hasSuffix(suffix) {
+                value = String(value.dropLast(suffix.count))
+            }
+        }
+        return value
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+
+    private func albumLinkIndex(albumId: String,
+                                albumTitle: String,
+                                albumArtist: String) -> Int? {
+        let titleKey = Self.normalizedAlbumKey(albumTitle)
+        let artistKey = Self.normalizedAlbumKey(albumArtist)
+        return albumLocalTrackLinks.firstIndex { link in
+            if !albumId.isEmpty, link.albumId == albumId {
+                return true
+            }
+            guard !titleKey.isEmpty,
+                  Self.normalizedAlbumKey(link.albumTitle) == titleKey else {
+                return false
+            }
+            let linkArtistKey = Self.normalizedAlbumKey(link.albumArtist)
+            return artistKey.isEmpty || linkArtistKey.isEmpty
+                || artistKey == linkArtistKey
+        }
+    }
+
+    /// The local tracks attached to one album, in
+    /// the order they were added to it. Tracks
+    /// whose imported file has been removed are
+    /// skipped.
+    func localTracksForAlbum(albumId: String,
+                             albumTitle: String,
+                             albumArtist: String) -> [Track] {
+        guard let index = albumLinkIndex(
+            albumId: albumId, albumTitle: albumTitle,
+            albumArtist: albumArtist) else { return [] }
+        let byId = Dictionary(
+            uniqueKeysWithValues: localTracks.map { ($0.videoId, $0) })
+        return albumLocalTrackLinks[index].trackIds.compactMap { byId[$0] }
+    }
+
+    func isLocalTrackAttached(_ track: Track,
+                              albumId: String,
+                              albumTitle: String,
+                              albumArtist: String) -> Bool {
+        guard let index = albumLinkIndex(
+            albumId: albumId, albumTitle: albumTitle,
+            albumArtist: albumArtist) else { return false }
+        return albumLocalTrackLinks[index].trackIds.contains(track.videoId)
+    }
+
+    /// Attaches already-imported local tracks to
+    /// an album, keeping the order given and
+    /// never listing the same track twice.
+    func attachLocalTracks(_ tracks: [Track],
+                           albumId: String,
+                           albumTitle: String,
+                           albumArtist: String) {
+        let ids = tracks.map(\.videoId).filter { id in
+            localTracks.contains { $0.videoId == id }
+        }
+        guard !ids.isEmpty else { return }
+        if let index = albumLinkIndex(
+            albumId: albumId, albumTitle: albumTitle,
+            albumArtist: albumArtist) {
+            if !albumId.isEmpty {
+                albumLocalTrackLinks[index].albumId = albumId
+            }
+            if !albumTitle.isEmpty {
+                albumLocalTrackLinks[index].albumTitle = albumTitle
+            }
+            if !albumArtist.isEmpty {
+                albumLocalTrackLinks[index].albumArtist = albumArtist
+            }
+            for id in ids
+            where !albumLocalTrackLinks[index].trackIds.contains(id) {
+                albumLocalTrackLinks[index].trackIds.append(id)
+            }
+        } else {
+            albumLocalTrackLinks.append(AlbumLocalTrackLink(
+                albumId: albumId, albumTitle: albumTitle,
+                albumArtist: albumArtist, trackIds: ids))
+        }
+        save()
+    }
+
+    func detachLocalTrack(_ track: Track,
+                          albumId: String,
+                          albumTitle: String,
+                          albumArtist: String) {
+        guard let index = albumLinkIndex(
+            albumId: albumId, albumTitle: albumTitle,
+            albumArtist: albumArtist) else { return }
+        albumLocalTrackLinks[index].trackIds.removeAll {
+            $0 == track.videoId
+        }
+        if albumLocalTrackLinks[index].trackIds.isEmpty {
+            albumLocalTrackLinks.remove(at: index)
+        }
+        save()
+    }
+
+    /// Imports picked files straight onto an
+    /// album: the tracks join the local list as
+    /// usual and are attached to the album in
+    /// the order they were picked. A track with
+    /// no artist or jacket of its own takes the
+    /// album's, so it sits on the page as one of
+    /// the album's tracks.
+    func addLocalTracksToAlbum(_ tracks: [Track],
+                               albumId: String,
+                               albumTitle: String,
+                               albumArtist: String,
+                               albumThumbnailURLString: String) {
+        guard !tracks.isEmpty else { return }
+        let prepared = tracks.map { track -> Track in
+            var copy = track
+            copy.album = albumTitle
+            if copy.artist.trimmingCharacters(in: .whitespaces).isEmpty {
+                copy.artist = albumArtist
+            }
+            if copy.thumbnailURLString.isEmpty {
+                copy.thumbnailURLString = albumThumbnailURLString
+            }
+            return copy
+        }
+        localTracks.insert(contentsOf: prepared, at: 0)
+        attachLocalTracks(prepared, albumId: albumId,
+                          albumTitle: albumTitle,
+                          albumArtist: albumArtist)
+    }
+
     /// Removes imported tracks together with
     /// their files, and drops every other
     /// reference to them so no list keeps a
@@ -838,6 +999,12 @@ final class LibraryStore: ObservableObject {
             LocalTrackStore.removeFiles(for: track)
         }
         localTracks.remove(atOffsets: offsets)
+        for index in albumLocalTrackLinks.indices {
+            albumLocalTrackLinks[index].trackIds.removeAll {
+                removedIds.contains($0)
+            }
+        }
+        albumLocalTrackLinks.removeAll { $0.trackIds.isEmpty }
         favorites.removeAll { removedIds.contains($0.videoId) }
         history.removeAll { removedIds.contains($0.videoId) }
         pinnedTracks.removeAll { removedIds.contains($0.videoId) }
