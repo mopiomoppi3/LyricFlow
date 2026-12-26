@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.5
+
+- 開いているタブのピル（選択中のタブの背景）をアクセントカラーにした。iOS 26の標準タブバーでは選択インジケーターにアクセントカラーを付け、それより前の浮遊タブバーでは選択中のピルの塗りをアクセントカラーの薄い色にした。選択中のアイコンと文字の色、タブバーの形、未選択タブの色は変えていない。
+- The open tab's pill, the background behind the selected tab, now takes the accent colour. On the iOS 26 system tab bar the selection indicator is tinted with the accent colour, and on the earlier floating tab bar the selected pill's fill is a pale wash of it. The selected icon and label colours, the tab bar's shape and the unselected tabs' colours are unchanged.
+
 ## v17.20.4
 
 - アルバムページの両脇のボタン（シャッフルと追加／チェック）の色を変えた。今までは真ん中の再生ボタンと同じ白い円でアイコンが中抜きだったのを、ページの色が透けて見える半透明の薄い円に白いアイコンにした。スクロールで上部に張り付く縮小行の両脇も同じ色。大きさ48pt（縮小行は44pt）と位置、真ん中の再生ボタン（白で中抜き）、タイトル、アーティスト名、説明文は変えていない。

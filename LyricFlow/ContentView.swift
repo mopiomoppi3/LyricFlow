@@ -413,6 +413,7 @@ struct ContentView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .background { TabBarSelectionPillTint(accent: accent) }
         .tabViewBottomAccessory {
             MiniPlayerAccessory { inline in
                 if accessoryInline != inline {
@@ -833,6 +834,78 @@ struct MiniPlayerAccessory: View {
     }
 }
 
+// MARK: - Selected tab pill tint
+
+/// Colours the native tab bar's selection pill
+/// with the accent colour. Only the indicator
+/// behind the selected tab is tinted: the
+/// selected glyph and label keep the colour the
+/// system gives them, and the unselected tabs
+/// are untouched. The appearance is copied from
+/// the bar itself so its glass background and
+/// item colours stay exactly as they were.
+private struct TabBarSelectionPillTint: UIViewRepresentable {
+    var accent: Color
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let color = UIColor(accent)
+        let coordinator = context.coordinator
+        DispatchQueue.main.async { [weak uiView] in
+            guard let uiView, let window = uiView.window,
+                  let tabBar = Self.tabBar(in: window) else { return }
+            coordinator.apply(color, to: tabBar)
+        }
+    }
+
+    private static func tabBar(in view: UIView) -> UITabBar? {
+        if let tabBar = view as? UITabBar { return tabBar }
+        for subview in view.subviews {
+            if let found = tabBar(in: subview) { return found }
+        }
+        return nil
+    }
+
+    final class Coordinator {
+        func apply(_ color: UIColor, to tabBar: UITabBar) {
+            guard tabBar.standardAppearance.selectionIndicatorTintColor != color else { return }
+            let image = Self.capsuleImage()
+            let standard = (tabBar.standardAppearance.copy() as? UITabBarAppearance)
+                ?? UITabBarAppearance()
+            standard.selectionIndicatorTintColor = color
+            standard.selectionIndicatorImage = image
+            tabBar.standardAppearance = standard
+            if let scrollEdge = tabBar.scrollEdgeAppearance?.copy() as? UITabBarAppearance {
+                scrollEdge.selectionIndicatorTintColor = color
+                scrollEdge.selectionIndicatorImage = image
+                tabBar.scrollEdgeAppearance = scrollEdge
+            }
+        }
+
+        private static func capsuleImage() -> UIImage {
+            let size = CGSize(width: 56, height: 36)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            let image = renderer.image { _ in
+                UIColor.black.setFill()
+                UIBezierPath(roundedRect: CGRect(origin: .zero, size: size),
+                             cornerRadius: size.height / 2).fill()
+            }
+            return image.resizableImage(
+                withCapInsets: UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18),
+                resizingMode: .stretch
+            ).withRenderingMode(.alwaysTemplate)
+        }
+    }
+}
+
 // MARK: - Floating glass tab bar
 
 struct FloatingTabBar: View {
@@ -841,7 +914,7 @@ struct FloatingTabBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var selectedFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.07)
+        accent.opacity(colorScheme == .dark ? 0.30 : 0.18)
     }
 
     var body: some View {
