@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.9
+
+- コンパクト化した直後に右端の検索丸ボタンが一瞬大きく膨らむ形をなくした。検索タブの役割をスクロール状態で切り替える形をやめ、最初から常に検索の役割で固定し、アイコンも標準のsystemImageのままにした。タブ構造が再構築されないので、通常時はバーに一体化し、コンパクト化した時だけ丸ボタンに分かれる動きはシステムが行う。他のタブ、ミニプレイヤー、コンパクト化は変えていない。
+- The round search button no longer swells for a moment right after the bar minimizes. The search tab's role is no longer switched with the scroll state: it is fixed as the search role from the start, with the stock system image as its icon. The tab structure never rebuilds, so the system itself runs the motion of the button sitting inside the bar at rest and separating out only while minimized. The other tabs, the mini player and the minimizing behaviour are unchanged.
+
 ## v17.23.8
 
 - 進みがゆっくりな歌詞では、文字の浮きを大きくし、ハイライトの先端が発光する形にした。歌う速さ（1文字あたりの秒数）からゆっくりさを判定し、通常の速さでは今まで通り浮き1.3ptで発光なし、ゆっくりなほど浮きが最大3.5ptまで大きくなり、先端の文字が一番強く光って数文字後ろで消える。浮いた文字はそのまま上がったまま。通常の行、カスケード、改行、太さは変えていない。
