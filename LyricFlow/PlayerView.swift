@@ -13,6 +13,13 @@ extension PlayerView {
 }
 
 struct PlayerView: View {
+    /// One spring for the title-block morph: the title /
+    /// artist and the star + ellipsis cluster travel on
+    /// exactly this, so neither can drift to a different
+    /// speed from the other.
+    static let lyricsMorphSpring = Animation.spring(response: 0.26, dampingFraction: 1.0)
+    static let historyMorphSpring = Animation.spring(response: 0.48, dampingFraction: 0.86)
+
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var router: AppRouter
@@ -1046,8 +1053,8 @@ struct PlayerView: View {
         // while it shrinks to the header square in about
         // 0.26s with no overshoot, the title travelling with
         // it. History keeps its own spring.
-        .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
-        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
+        .animation(Self.lyricsMorphSpring, value: showLyrics)
+        .animation(Self.historyMorphSpring, value: showHistory)
     }
 
     /// The star + ellipsis as a single overlay view,
@@ -1071,8 +1078,8 @@ struct PlayerView: View {
             .padding(.trailing, small ? headerInset : 12)
             .padding(.top, small ? 0 : bigTop)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
-            .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
+            .animation(Self.lyricsMorphSpring, value: showLyrics)
+            .animation(Self.historyMorphSpring, value: showHistory)
     }
 
     private var artworkPlaceholder: some View {
@@ -2964,6 +2971,7 @@ private struct ArtistNameMenuButton: UIViewRepresentable {
 /// out: there is no offline library to download
 /// into (playback files are only a temp cache).
 private struct DarkPlayerMenuButton: UIViewRepresentable {
+    var showsGlyph: Bool = true
     var track: Track
     var isFavorite: Bool
     var isPinned: Bool
@@ -2999,11 +3007,13 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
         // glyph renders as.
         let symbolConfiguration = UIImage.SymbolConfiguration(
             pointSize: 18, weight: .regular, scale: .medium)
-        config.image = UIImage(
-            systemName: "ellipsis",
-            withConfiguration: symbolConfiguration)
-        config.preferredSymbolConfigurationForImage = symbolConfiguration
-        config.baseForegroundColor = .white
+        if showsGlyph {
+            config.image = UIImage(
+                systemName: "ellipsis",
+                withConfiguration: symbolConfiguration)
+            config.preferredSymbolConfigurationForImage = symbolConfiguration
+        }
+        config.baseForegroundColor = showsGlyph ? .white : .clear
         config.contentInsets = .zero
         button.configuration = config
         return button
@@ -3211,79 +3221,89 @@ private struct PlayerMenuCluster: View, Equatable {
                     .shadow(color: .white.opacity(0.22), radius: 3)
                     .shadow(color: .white.opacity(0.12), radius: 6)
             }
-            if inHeader {
-                DarkPlayerMenuButton(
-                    track: track,
-                    isFavorite: isFavorite,
-                    isPinned: isPinned,
-                    canShareLyrics: canShareLyrics,
-                    playlists: playlists,
-                    onFavorite: onFavorite,
-                    onShare: onShare,
-                    onPin: onPin,
-                    onCreatePlaylist: onCreatePlaylist,
-                    onAddToPlaylist: onAddToPlaylist,
-                    onStation: onStation,
-                    onAlbum: onAlbum,
-                    onArtist: onArtist,
-                    onCredits: onCredits,
-                    onShareLyrics: onShareLyrics,
-                    onLyricsSettings: onLyricsSettings,
-                    onReport: onReport,
-                    onRemoveFromLibrary: onRemoveFromLibrary
-                )
-                .frame(width: 30, height: 40)
-            } else {
-            Menu {
-                ControlGroup {
-                    Button(action: onFavorite) {
-                        Label(isFavorite ? "お気に入りから削除" : "お気に入りに追加",
-                              systemImage: isFavorite ? "star.fill" : "star")
-                    }
-                    Button(action: onShare) {
-                        Label("曲を共有", systemImage: "square.and.arrow.up")
-                    }
-                }
-                Button(action: onArtist) {
-                    Label("アーティストを表示", systemImage: "music.mic")
-                }
-                Button(action: onAlbum) {
-                    Label("アルバムを表示", systemImage: "rectangle.stack")
-                }
-                Menu {
-                    Button(action: onCreatePlaylist) {
-                        Label("新規プレイリストを作成", systemImage: "plus")
-                    }
-                    if !playlists.isEmpty {
-                        Divider()
-                    }
-                    ForEach(playlists) { playlist in
-                        Button(playlist.name) { onAddToPlaylist(playlist) }
-                    }
-                } label: {
-                    Label("プレイリストに追加", systemImage: "text.badge.plus")
-                }
-                Divider()
-                Button(action: onLyrics) {
-                    Label("歌詞を表示", systemImage: "quote.bubble")
-                }
-                Button(action: onLyricsSettings) {
-                    Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
-                }
-            } label: {
-                // A real hit area: the bare glyph
-                // is only a few points tall, so taps
-                // beside the dots missed and the
-                // button read as dead outside lyrics
-                // mode. Same size and hit area
-                // in the lyrics header.
+            // The ellipsis glyph itself is one permanent
+            // SwiftUI image, so it travels with the star
+            // and the title on the morph spring. Swapping
+            // the glyph's view between modes (a SwiftUI
+            // Menu label one way, a UIKit button the
+            // other) left it out of that animation: the
+            // UIKit button landed at its header place at
+            // once while everything else glided. The menu
+            // carriers below are invisible and only take
+            // the tap, in the same 30x40 hit area.
+            ZStack {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 40)
-                    .contentShape(Rectangle())
+                if inHeader {
+                    DarkPlayerMenuButton(
+                        showsGlyph: false,
+                        track: track,
+                        isFavorite: isFavorite,
+                        isPinned: isPinned,
+                        canShareLyrics: canShareLyrics,
+                        playlists: playlists,
+                        onFavorite: onFavorite,
+                        onShare: onShare,
+                        onPin: onPin,
+                        onCreatePlaylist: onCreatePlaylist,
+                        onAddToPlaylist: onAddToPlaylist,
+                        onStation: onStation,
+                        onAlbum: onAlbum,
+                        onArtist: onArtist,
+                        onCredits: onCredits,
+                        onShareLyrics: onShareLyrics,
+                        onLyricsSettings: onLyricsSettings,
+                        onReport: onReport,
+                        onRemoveFromLibrary: onRemoveFromLibrary
+                    )
+                    .frame(width: 30, height: 40)
+                } else {
+                    Menu {
+                        ControlGroup {
+                            Button(action: onFavorite) {
+                                Label(isFavorite ? "お気に入りから削除" : "お気に入りに追加",
+                                      systemImage: isFavorite ? "star.fill" : "star")
+                            }
+                            Button(action: onShare) {
+                                Label("曲を共有", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        Button(action: onArtist) {
+                            Label("アーティストを表示", systemImage: "music.mic")
+                        }
+                        Button(action: onAlbum) {
+                            Label("アルバムを表示", systemImage: "rectangle.stack")
+                        }
+                        Menu {
+                            Button(action: onCreatePlaylist) {
+                                Label("新規プレイリストを作成", systemImage: "plus")
+                            }
+                            if !playlists.isEmpty {
+                                Divider()
+                            }
+                            ForEach(playlists) { playlist in
+                                Button(playlist.name) { onAddToPlaylist(playlist) }
+                            }
+                        } label: {
+                            Label("プレイリストに追加", systemImage: "text.badge.plus")
+                        }
+                        Divider()
+                        Button(action: onLyrics) {
+                            Label("歌詞を表示", systemImage: "quote.bubble")
+                        }
+                        Button(action: onLyricsSettings) {
+                            Label("この曲の歌詞設定", systemImage: "slider.horizontal.3")
+                        }
+                    } label: {
+                        Color.clear
+                            .frame(width: 30, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                }
             }
-            }
+            .frame(width: 30, height: 40)
         }
     }
 }

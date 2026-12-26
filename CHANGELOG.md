@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.0
+
+- 歌詞モードにした時のお気に入りボタン（星）と三点リーダーの移動する速さを、曲名・アーティスト名と同じにした。名目上はどちらも同じ0.26秒のバネだったが、三点リーダーの字形は通常モードのSwiftUIメニューと歌詞モードのUIKitボタンで差し替わっていて、その差し替えで移動アニメーションに乗らず先に着いてしまっていた。今は字形自体は常駐するSwiftUIの画像で、メニューは透明な受け側がタップだけを受け、曲名・アーティスト名と星・三点リーダーは同じ1つのバネ定数で移動する。星の大きさ21pt・太さmedium、三点リーダー18pt、配置、間隔の締まり方、ジャケ写のモーフ、Singのせり上がり、メニューの中身は変えていない。
+- The favourite star and the ellipsis now travel into lyrics mode at the same speed as the title and artist name. Both nominally used the same 0.26s spring, but the ellipsis glyph swapped views between modes -- a SwiftUI menu label in the ordinary player and a UIKit button in the lyrics header -- and that swap left it out of the travel animation, so it landed ahead of everything else. The glyph is now one permanent SwiftUI image, invisible carriers take the tap and present the same menus, and the title/artist and the star/ellipsis cluster share a single spring constant. The star's 21pt size and medium weight, the 18pt ellipsis, the layout, the spacing tightening, the artwork morph, the Sing rise and the menu contents are unchanged.
+
 ## v17.17.9
 
 - Singをオンにしてもボーカルが残って聞こえる問題を直した。AI分離の引き算は、校正した1チャンク分のゲインを曲全体に固定で使っていたため、ステムが校正時より静かに出る部分では引き不足になっていた。今は再生側でその場の音に合わせて引き算のゲインを調整する。引き算の後に残る成分を下げる処理も強くし、歌っている間は真ん中の帯域を2%、左右の帯域を8%まで下げ（今までは5%と20%で、ステレオのリバーブやハモリがはっきり残っていた）、フレーズの間も15%と30%まで下げる。歌っているかどうかの判定も敏感にして長く保持するので、静かな部分や音節の切れ目で残りが戻ってこない。簡易モードも左右の帯域を25%ではなく10%まで下げる。Singボタンの位置・形・せり上がり、翻訳ボタン、再生コントロール、歌詞、モデル選択・削除、AIと簡易の別、beta表示は変えていない。
