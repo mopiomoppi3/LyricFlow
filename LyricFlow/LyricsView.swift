@@ -3,6 +3,7 @@ import UIKit
 import Combine
 import NaturalLanguage
 import Translation
+import LinkPresentation
 
 enum LyricsLoadState {
     case loading
@@ -1713,7 +1714,10 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var selectionAnchor: Int? = nil
     @State private var selectionEnd: Int? = nil
     @State private var selectionPopupPresented: Bool = false
-    @State private var cardSheetPresented: Bool = false
+    @State private var cardSharePresented: Bool = false
+    @State private var cardShareItem: LyricCardShareItem? = nil
+    @State private var cardArtwork: UIImage? = nil
+    @State private var cardArtworkLoadedURL: URL? = nil
     @State private var trackSharePresented: Bool = false
     @Environment(\.openURL) private var openURL
 
@@ -1763,9 +1767,9 @@ struct SyncedLyricsScroller: View, Equatable {
     /// the jacket and the selection count at the
     /// top, every line as a rounded card with the
     /// chosen range filled, and the share
-    /// destinations along the bottom. Choosing a
-    /// destination hands the chosen lines to the
-    /// card sheet.
+    /// actions along the bottom. Sharing hands
+    /// the chosen lines to the system share
+    /// sheet as the rendered card image.
     @ViewBuilder
     private var selectionPopup: some View {
         ZStack(alignment: .bottom) {
@@ -1847,21 +1851,22 @@ struct SyncedLyricsScroller: View, Equatable {
                     }
                 }
                 VStack(spacing: 0) {
-                    HStack(alignment: .top, spacing: 34) {
-                        shareDestination(label: "AirDrop",
-                                         symbol: "dot.radiowaves.up.forward",
-                                         tile: Color(red: 0.05, green: 0.45, blue: 1.0),
-                                         glyph: .white)
-                        shareDestination(label: "メッセージ",
-                                         symbol: "message.fill",
-                                         tile: Color(red: 0.15, green: 0.85, blue: 0.30),
-                                         glyph: .white)
-                        shareDestination(label: "その他",
-                                         symbol: "ellipsis",
-                                         tile: Color.white,
-                                         glyph: Color.black.opacity(0.65))
-                        Spacer(minLength: 0)
+                    Button {
+                        shareLyricCard()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 19, weight: .semibold))
+                            Text("歌詞カードを共有")
+                                .font(.system(size: 19, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(Color(red: 0.05, green: 0.45, blue: 1.0),
+                                    in: RoundedRectangle(cornerRadius: 16))
                     }
+                    .disabled(selectedTexts.isEmpty)
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
                     Divider()
@@ -1893,6 +1898,14 @@ struct SyncedLyricsScroller: View, Equatable {
             .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
         }
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .task(id: cardArtworkURL) {
+            guard let cardArtworkURL,
+                  cardArtworkLoadedURL != cardArtworkURL,
+                  let (data, _) = try? await URLSession.shared.data(from: cardArtworkURL),
+                  let image = UIImage(data: data) else { return }
+            cardArtwork = image
+            cardArtworkLoadedURL = cardArtworkURL
+        }
         .sheet(isPresented: $trackSharePresented) {
             if let track = player.currentTrack {
                 if let fileURL = track.localFileURL {
@@ -1904,35 +1917,30 @@ struct SyncedLyricsScroller: View, Equatable {
         }
     }
 
-    /// One share destination along the bottom of
-    /// the selection screen: a rounded tile with
-    /// its name under it. Every destination leads
-    /// to the card, whose own share sheet carries
-    /// the actual sending.
-    @ViewBuilder
-    private func shareDestination(label: String, symbol: String,
-                                  tile: Color, glyph: Color) -> some View {
-        Button {
-            selectionPopupPresented = false
-            cardSheetPresented = true
-        } label: {
-            VStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(glyph)
-                    .frame(width: 76, height: 76)
-                    .background(tile, in: RoundedRectangle(cornerRadius: 20))
-                    .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
-                Text(label)
-                    .font(.system(size: 15))
-                    .foregroundStyle(.black)
-            }
-        }
-        .disabled(selectedTexts.isEmpty)
+    /// Renders the chosen lines as the lyric
+    /// card image and opens the system share
+    /// sheet with it, so the destinations,
+    /// preview header and actions are the
+    /// stock ones.
+    @MainActor
+    private func shareLyricCard() {
+        guard !selectedTexts.isEmpty else { return }
+        let renderer = ImageRenderer(content:
+            LyricCardExportView(texts: selectedTexts, title: cardTitle,
+                                artist: cardArtist, artwork: cardArtwork,
+                                player: player)
+                .frame(width: 540, height: 675))
+        renderer.scale = 2
+        guard let image = renderer.uiImage else { return }
+        cardShareItem = LyricCardShareItem(image: image,
+                                           title: cardTitle,
+                                           artist: cardArtist,
+                                           artwork: cardArtwork)
+        cardSharePresented = true
     }
 
     /// One round action under the share
-    /// destinations, with its name under it.
+    /// button, with its name under it.
     @ViewBuilder
     private func circleAction(label: String, symbol: String,
                               action: @escaping () -> Void) -> some View {
@@ -2830,13 +2838,10 @@ struct SyncedLyricsScroller: View, Equatable {
                 beginSelection(at: index)
             }
         }
-        .sheet(isPresented: $cardSheetPresented,
-               onDismiss: { cancelSelection() }) {
-            LyricCardSheet(texts: selectedTexts,
-                           title: cardTitle,
-                           artist: cardArtist,
-                           artworkURL: cardArtworkURL,
-                           player: player)
+        .sheet(isPresented: $cardSharePresented) {
+            if let cardShareItem {
+                LyricCardActivityView(items: [cardShareItem])
+            }
         }
     }
 
@@ -5697,93 +5702,10 @@ final class CustomLyricsStore: ObservableObject {
 }
 
 
-/// The lyric card preview: the chosen lines on a
-/// translucent rounded card over the same
-/// background lyrics mode shows (the card background
-/// is the lyrics-mode background, and the card
-/// itself is translucent), with the jacket,
-/// title, artist and LyricFlow under a divider
-/// -- the shape of Apple Music's lyric card,
-/// with this app's name where the service name
-/// sits.
-private struct LyricCardSheet: View {
-    var texts: [String]
-    var title: String
-    var artist: String
-    var artworkURL: URL?
-    var player: PlayerController
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var artwork: UIImage? = nil
-    @State private var shareImage: UIImage? = nil
-    @State private var sharePresented: Bool = false
-
-    var body: some View {
-        ZStack {
-            // Lyrics mode's own background, style and
-            // brightness settings included
-            // (softened: false is the lyrics-mode
-            // side), instead of the jacket blown up
-            // and blurred.
-            PlayerBackgroundView(
-                clock: player.clock,
-                palette: player.backgroundPalette,
-                dominantColor: player.dominantColor,
-                fallbackImage: player.backgroundImage,
-                trackId: player.currentTrack?.videoId ?? "",
-                softened: false
-            )
-            .ignoresSafeArea()
-            VStack(spacing: 20) {
-                Spacer()
-                LyricCardView(texts: texts, title: title,
-                              artist: artist, artwork: artwork)
-                    .frame(maxWidth: 340)
-                    .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
-                Spacer()
-                HStack(spacing: 14) {
-                    Button("閉じる") { dismiss() }
-                        .buttonStyle(.bordered)
-                        .tint(.white)
-                    Button("画像を共有") { share() }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(.bottom, 18)
-            }
-            .padding(.horizontal, 24)
-        }
-        .task {
-            guard artwork == nil, let artworkURL,
-                  let (data, _) = try? await URLSession.shared.data(from: artworkURL)
-            else { return }
-            artwork = UIImage(data: data)
-        }
-        .sheet(isPresented: $sharePresented) {
-            if let shareImage {
-                LyricCardActivityView(items: [shareImage])
-            }
-        }
-    }
-
-    @MainActor
-    private func share() {
-        let renderer = ImageRenderer(content:
-            LyricCardExportView(texts: texts, title: title,
-                                artist: artist, artwork: artwork,
-                                player: player)
-                .frame(width: 540, height: 675))
-        renderer.scale = 2
-        guard let image = renderer.uiImage else { return }
-        shareImage = image
-        sharePresented = true
-    }
-}
-
 /// The shareable picture itself: the lyrics-mode
 /// background filling the frame (frozen, so the
 /// render is one still frame of it) and the
-/// translucent card centred on it, as in the
-/// preview.
+/// translucent card centred on it.
 private struct LyricCardExportView: View {
     var texts: [String]
     var title: String
@@ -5888,4 +5810,49 @@ private struct LyricCardActivityView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController,
                                 context: Context) {}
+}
+
+/// The lyric card image as a share item with
+/// link metadata, so the system share sheet
+/// shows its stock preview header (jacket and
+/// title) above the destinations.
+private final class LyricCardShareItem: NSObject, UIActivityItemSource {
+    private let image: UIImage
+    private let title: String
+    private let artist: String
+    private let artwork: UIImage?
+
+    init(image: UIImage, title: String, artist: String,
+         artwork: UIImage?) {
+        self.image = image
+        self.title = title
+        self.artist = artist
+        self.artwork = artwork
+        super.init()
+    }
+
+    func activityViewControllerPlaceholderItem(
+        _ activityViewController: UIActivityViewController) -> Any {
+        image
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
+        image
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
+        title
+    }
+
+    func activityViewControllerLinkMetadata(
+        _ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = artist.isEmpty ? title : "\(title) - \(artist)"
+        metadata.iconProvider = NSItemProvider(object: artwork ?? image)
+        return metadata
+    }
 }

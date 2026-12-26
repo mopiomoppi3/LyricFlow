@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.7
+
+- 歌詞長押しの選択画面から、歌詞カードを純正の共有シートで共有する形にした。今まではAirDrop・メッセージ・その他のタイルを押すとカードのプレビュー画面が開き、そこからもう一度共有シートを開いていた。今は「歌詞カードを共有」を押すと、選んだ行（最大12行）を今まで通りの背景とカードで画像にして、ジャケ写と曲名のプレビュー付きでシステムの共有シートが直接開く。曲を共有、問題を報告、行の選択は変えていない。
+- Sharing the lyric card from the long-press selection screen now uses the stock share sheet. The AirDrop, Messages and Other tiles used to open a card preview screen, from which the share sheet opened in a second step. Tapping 歌詞カードを共有 now renders the chosen lines (up to twelve) over the same background and card as before and opens the system share sheet directly, with the jacket and title in its preview header. Sharing the song, reporting a problem and line selection are unchanged.
+
 ## v17.24.6
 
 - 作成者名が出る曲を増やした。Apple Musicは日本とアメリカのカタログで複数の候補盤を調べ、作曲者・ソングライターに加えて作詞者だけのクレジットも拾う形にした。J-LyricとMusicBrainzは曲名とアーティスト名の表記ゆれ（feat.の位置、シングルやライブなどの尾、表示名と保存名の違い）でも探し、MusicBrainzは作曲に加えてwriter・作詞の関係も拾う。取得先に歌詞サイトUta-NetとGeniusを足し、歌詞プロバイダ側のクレジットも作詞・作曲の組み合わせや作詞だけの形まで読む。前に「クレジットなし」と覚えた曲も新しい経路で探し直す。表示位置とレイアウトは変えていない。どの取得先にもクレジットデータがない曲は、推測では出さない。
