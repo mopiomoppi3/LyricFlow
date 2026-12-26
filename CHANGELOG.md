@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.8
+
+- 歌詞を長押しした時の画面を、ジャケ写と「○行選択済み」「○ / 149 文字」が上に並び、右上に閉じるボタン、歌詞行が丸いカードで並んで選択した行だけ色が付く形にした。下にはAirDrop、メッセージ、その他の共有先と、「曲を共有」「問題を報告」の丸いボタンが並ぶ。共有先を選ぶと今まで通り歌詞カードの画面に進み、最大12行の選択とカードの背景は変えていない。
+- Long-pressing a lyric line now opens a selection screen with the jacket, the selected line count and the character count out of 149 at the top, a close button at the top right, and every line as a rounded card with the chosen range filled in colour. AirDrop, Messages and Other sit along the bottom with round Share Song and Report a Problem actions under them. Choosing a destination still leads to the lyric card, and the twelve-line selection limit and the card background are unchanged.
+
 ## v17.22.7
 
 - 歌詞ハイライトで歌った文字が太くなる量を、英語はさらに下げ、日本語などはさらに上げた。英語は+0.05から+0.02に、日本語などは+0.15から+0.30にした（太さの上限はblackまで）。英語はもともと一段太い太さで出ていて、太さの軸もなめらかに変わるので小さい増分で足りるが、日本語などの字形は太さが段階的にしか変わらないため、小さい増分ではほとんど同じ太さに見えていた。標準の太さからはheavyからblackの範囲まで届く増分にした。浮き1.3pt、カスケード、改行は変えていない。

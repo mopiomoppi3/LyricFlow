@@ -1703,6 +1703,8 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var selectionEnd: Int? = nil
     @State private var selectionPopupPresented: Bool = false
     @State private var cardSheetPresented: Bool = false
+    @State private var trackSharePresented: Bool = false
+    @Environment(\.openURL) private var openURL
 
     private var selectedRange: ClosedRange<Int>? {
         guard let selectionAnchor, let selectionEnd,
@@ -1746,59 +1748,86 @@ struct SyncedLyricsScroller: View, Equatable {
         endInteractionNow()
     }
 
-    /// The selection popup a long press opens:
-    /// every line in a scrollable list, the
-    /// chosen range highlighted, taps moving
-    /// the far end of the range. Confirming
-    /// hands the chosen lines to the card sheet.
+    /// The selection screen a long press opens:
+    /// the jacket and the selection count at the
+    /// top, every line as a rounded card with the
+    /// chosen range filled, and the share
+    /// destinations along the bottom. Choosing a
+    /// destination hands the chosen lines to the
+    /// card sheet.
     @ViewBuilder
     private var selectionPopup: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             Color.black.opacity(0.38)
                 .ignoresSafeArea()
                 .onTapGesture { cancelSelection() }
             VStack(spacing: 0) {
-                HStack {
-                    Text("歌詞を選択してください")
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                HStack(spacing: 16) {
+                    AsyncImage(url: cardArtworkURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.gray.opacity(0.25)
+                    }
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(selectedTexts.count)行選択済み")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.black)
+                        Text("\(selectedTexts.joined().count) / 149 文字")
+                            .font(.system(size: 17))
+                            .foregroundStyle(.gray)
+                    }
                     Spacer()
-                    Text("\(selectedTexts.count)行を選択中です")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
+                    Button { cancelSelection() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .frame(width: 52, height: 52)
+                            .background(Color.gray.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel("閉じる")
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 24)
+                .padding(.top, 24)
+                .padding(.bottom, 14)
                 ScrollViewReader { popupProxy in
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 10) {
                             ForEach(lines.indices, id: \.self) { index in
                                 let text = lines[index].text
                                     .trimmingCharacters(in: .whitespacesAndNewlines)
                                 if !text.isEmpty {
                                     let chosen = selectedRange?.contains(index) ?? false
                                     Text(text)
-                                        .font(.system(size: 19,
-                                                      weight: chosen ? .bold : .medium))
-                                        .foregroundStyle(chosen ? .white : .white.opacity(0.72))
+                                        .font(.system(size: 25, weight: .semibold))
+                                        .foregroundStyle(chosen ? .white : Color.black.opacity(0.78))
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
+                                        .padding(.horizontal, 22)
+                                        .padding(.vertical, 18)
                                         .background {
                                             if chosen {
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(Color.white.opacity(0.22))
+                                                RoundedRectangle(cornerRadius: 20)
+                                                    .fill(LinearGradient(
+                                                        colors: [Color(uiColor: player.dominantColor),
+                                                                 Color.gray.opacity(0.75)],
+                                                        startPoint: .leading,
+                                                        endPoint: .trailing))
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 20)
+                                                    .fill(Color.white)
+                                                    .shadow(color: .black.opacity(0.08),
+                                                            radius: 10, y: 3)
                                             }
                                         }
-                                        .contentShape(Rectangle())
+                                        .contentShape(RoundedRectangle(cornerRadius: 20))
                                         .onTapGesture { extendSelection(to: index) }
                                         .id(index)
                                 }
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 6)
                     }
                     .onAppear {
                         if let selectionAnchor {
@@ -1806,29 +1835,135 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                     }
                 }
-                HStack(spacing: 12) {
-                    Button("キャンセル") { cancelSelection() }
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Button("カードを作成") {
-                        selectionPopupPresented = false
-                        cardSheetPresented = true
+                VStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 34) {
+                        shareDestination(label: "AirDrop",
+                                         symbol: "dot.radiowaves.up.forward",
+                                         tile: Color(red: 0.05, green: 0.45, blue: 1.0),
+                                         glyph: .white)
+                        shareDestination(label: "メッセージ",
+                                         symbol: "message.fill",
+                                         tile: Color(red: 0.15, green: 0.85, blue: 0.30),
+                                         glyph: .white)
+                        shareDestination(label: "その他",
+                                         symbol: "ellipsis",
+                                         tile: Color.white,
+                                         glyph: Color.black.opacity(0.65))
+                        Spacer(minLength: 0)
                     }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .disabled(selectedTexts.isEmpty)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
+                    Divider()
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 16)
+                    HStack(alignment: .top, spacing: 34) {
+                        circleAction(label: "曲を共有",
+                                     symbol: "square.and.arrow.up") {
+                            trackSharePresented = true
+                        }
+                        circleAction(label: "問題を報告",
+                                     symbol: "exclamationmark.bubble") {
+                            reportProblem()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 30)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
+                .background(Color.white)
             }
-            .frame(maxWidth: 520, maxHeight: 560)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24)
-                .stroke(Color.white.opacity(0.18)))
-            .padding(.horizontal, 18)
+            .frame(maxWidth: 560, maxHeight: .infinity)
+            .background(Color(red: 0.97, green: 0.97, blue: 0.97),
+                        in: RoundedRectangle(cornerRadius: 36))
+            .clipShape(RoundedRectangle(cornerRadius: 36))
+            .padding(.horizontal, 6)
+            .padding(.top, 64)
+            .padding(.bottom, 6)
             .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .sheet(isPresented: $trackSharePresented) {
+            if let track = player.currentTrack {
+                if let fileURL = track.localFileURL {
+                    LyricCardActivityView(items: [fileURL])
+                } else if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                    LyricCardActivityView(items: [url])
+                }
+            }
+        }
+    }
+
+    /// One share destination along the bottom of
+    /// the selection screen: a rounded tile with
+    /// its name under it. Every destination leads
+    /// to the card, whose own share sheet carries
+    /// the actual sending.
+    @ViewBuilder
+    private func shareDestination(label: String, symbol: String,
+                                  tile: Color, glyph: Color) -> some View {
+        Button {
+            selectionPopupPresented = false
+            cardSheetPresented = true
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(glyph)
+                    .frame(width: 76, height: 76)
+                    .background(tile, in: RoundedRectangle(cornerRadius: 20))
+                    .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+                Text(label)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.black)
+            }
+        }
+        .disabled(selectedTexts.isEmpty)
+    }
+
+    /// One round action under the share
+    /// destinations, with its name under it.
+    @ViewBuilder
+    private func circleAction(label: String, symbol: String,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(.black)
+                    .frame(width: 76, height: 76)
+                    .background(Color.gray.opacity(0.14), in: Circle())
+                Text(label)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.black)
+            }
+        }
+    }
+
+    /// Opens a prefilled issue for this song;
+    /// nothing is sent until it is submitted there.
+    private func reportProblem() {
+        guard let track = player.currentTrack else { return }
+        let version = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "github.com"
+        components.path = "/nununununununununununununu/LyricFlow/issues/new"
+        components.queryItems = [
+            URLQueryItem(name: "title", value: "問題の報告: \(track.title)"),
+            URLQueryItem(name: "body", value: """
+            曲名: \(track.title)
+            アーティスト: \(track.displayArtist)
+            アルバム: \(track.displayAlbum)
+            videoId: \(track.videoId)
+            LyricFlow: v\(version)
+
+            問題の内容:
+            """)
+        ]
+        if let url = components.url {
+            openURL(url)
+        }
     }
 
     private var spacing: CGFloat { CGFloat(fontSize) * 0.65 }
