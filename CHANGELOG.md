@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.4
+
+- 10文字以内の歌詞は、1行に収まる場合は折り返さず1行で出す形にした。10文字を超える歌詞は今までどおり1行最大9文字で、単語や活用の途中で切れない改行位置を選ぶ。浮き1.3pt、通った文字の太さ、カスケード、ハイライト、左右振り分け、翻訳は変えていない。
+- A lyric line of ten characters or fewer now stays on one row when it fits the width, instead of folding at the nine-character cap. Longer lines still fold at nine characters a row, at breaks that keep words and inflections whole. The 1.3pt glyph lift, sung-glyph weight, cascade, highlight, left/right part split and translation are unchanged.
+
 ## v17.19.3
 
 - 歌詞の改行が単語や活用の途中で切れる問題を直した。1行最大9文字はそのままに、行全体で改行位置を評価する形に変え、単語・フレーズ・助詞の切れ目を優先し、「難しい」を「難し／い」、「笑い合えれば」を「笑い合えれ／ば」、「わからない」を「わ／からない」のように切る改行は、行のバランスより強く避ける。助詞と同じ仮名で始まる言葉（「わからない」「なんだかんだ」等）は助詞が次の行に残ったものとして扱わない。浮き1.3pt、通った文字の太さ、カスケード、ハイライト、左右振り分け、翻訳は変えていない。

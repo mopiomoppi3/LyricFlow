@@ -981,7 +981,11 @@ private func characterCappedLineRows(text: String,
                              baseWeightName: weightName).size().width
     }
     let whole = trimmed(text)
-    if whole.count <= maxCharacters, width(of: whole) <= effectiveWidth {
+    // A line of ten characters or fewer stays on one
+    // row when it fits the width, even though folded
+    // rows are capped at nine.
+    if whole.count <= max(maxCharacters, 10),
+       width(of: whole) <= effectiveWidth {
         return [text]
     }
 
