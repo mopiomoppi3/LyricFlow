@@ -488,25 +488,29 @@ struct PlayerView: View {
         let height = windowInsets.top + 29 + artworkTopPad(geo: geo)
             + layout.size + layout.gapTop + 49 + layout.gapBottom + 24
         // The artwork's dissolve (its blur into the
-        // background) starts a little above the title,
-        // the way Apple Music's does (the blur starts around
-        // the same place as the gradient, so for
-        // motion and extended artwork start the blur
-        // a little above the title in this image).
-        // The motion video used to dissolve from 78%
-        // of the frame and the tall still only from
-        // 94% -- one well above the title, the other
-        // below it -- so both now take the title's
-        // own place in the frame, 18pt above its top.
+        // background) starts a little above the title.
+        // Both the motion video and the tall still take
+        // the title's own place in the frame as their
+        // anchor. The dissolve is a long linear ramp
+        // down to the frame's bottom edge, so its first
+        // stretch is barely visible: starting the ramp
+        // only 18pt above the title reads on screen as
+        // the artwork staying sharp past the title and
+        // dissolving below it. The motion video
+        // therefore starts its ramp 40pt above the
+        // title's top, which puts the visible start of
+        // the blur a little above the title; the tall
+        // still keeps the 18pt start.
         let titleTop = height - 24 - 49 - layout.gapBottom
         let fadeStart = min(max((titleTop - 18) / max(height, 1), 0), 1)
+        let motionFadeStart = min(max((titleTop - 40) / max(height, 1), 0), 1)
         return ZStack {
             MotionArtworkView(
                 title: track.title,
                 artist: track.displayArtist,
                 album: track.album,
                 allowsTallStill: true,
-                motionFadeStart: fadeStart,
+                motionFadeStart: motionFadeStart,
                 tallFadeStart: fadeStart
             ) { active in
                 motionActive = active

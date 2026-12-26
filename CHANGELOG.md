@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.5
+
+- プレイヤーのモーションアートワークが、曲名より少し上からぼけ始める形にした。今までは曲名の18pt上から溶け始めていたが、溶け方は枠の下端までの長い直線の変化なので、最初の方はほとんど見えず、画面では曲名を過ぎてから溶けているように見えていた。モーション映像の溶け始めを曲名の40pt上に上げたので、ぼけ始めが曲名の少し上に見える。拡張ジャケ写の溶け始め（曲名の18pt上）、アルバムページのぼかし、表示位置、画質は変えていない。
+- Motion artwork in the player now starts blurring out a little above the title. Its dissolve used to start 18pt above the title, but the dissolve is a long linear ramp to the frame's bottom edge whose first stretch is barely visible, so on screen the video stayed sharp past the title and dissolved below it. The motion video's ramp now starts 40pt above the title, putting the visible start of the blur a little above it. The tall still's 18pt start, the album page's blur, the artwork's position and its quality are unchanged.
+
 ## v17.22.4
 
 - モーションアートワークの画質を上げた。今までは複数画質のプレイリストをそのまま再生していたので、小さい画質から始まって短いループの間に大きい画質へ上がり切らず、画面いっぱいの表示がぼやけていた。プレイリストの中から一番大きい画質を選んで再生する形にした（平均12Mbps以下の候補がある時はその中で一番大きいもの）。取得に失敗した時は今まで通り元のプレイリストで再生する。表示位置、ぼかし、繰り返しは変えていない。
