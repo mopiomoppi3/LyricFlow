@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.0
+
+- 同じ曲名の違う曲が再生される形を直した。アルバム音源への差し替え候補は、アーティストが保存されていない曲では曲名だけで通っていたのを、アーティストの一致が取れない候補は採用しない形にした。アルバム名が同じことでの救済と、曲名の一部が一致する候補は、曲名が完全一致し長さも合う時だけにした。アルバムページから拾う候補も、アーティストの一致がどこにもない時は自分のアルバム名と長さの一致を必須にした。Premium限定曲の代わり音源は、曲名を含むだけの動画ではなく、曲名が完全一致するかアーティスト本人のチャンネルのものだけにした。カタログ曲の解決でも長さが大きく違う候補は外す。あわせて、以前の緩い判定で保存された差し替え先キャッシュを破棄する形にした。MV差し替えで確認済みアルバム音源だけを採用する形と、再生失敗からの回復は変えていない。
+- A same-titled different song no longer plays in place of the wanted one. Album-audio substitution candidates used to pass on title alone when no artist was stored; a candidate whose artist cannot be agreed is no longer taken. The same-album-name rescue and partial-title candidates now also need the exact title and a matching length, and a track pulled from an album page with no artist agreement anywhere needs the track's own album name plus a matching length. A stand-in for a Premium-only track must now carry the exact title or come from the artist's own channel, not merely contain the song name, and catalog resolution drops candidates whose length is far off. Cached substitutions saved under the looser matching are discarded. Confirmed-album-audio-only MV substitution and playback-failure recovery are unchanged.
+
 ## v17.21.9
 
 - プレイヤーの曲名スクロールが途中で引っかかる形を直した。今まではスクロールの途中で左端のぼかしを切り替えるために起きて状態を変えていて、表示幅が変わるたびにスクロールを最初からやり直していた。ぼかしの出入りもスクロール開始時にまとめて予約する形にし、幅が変わっても収まる／はみ出すの境目を越えた時だけ開始・停止する形にした。同じ行のまま親画面が再描画されても、流れているスクロールには触らない。曲名・アーティスト名の大きさ、プレイヤーの配置、ミニプレイヤーの同時開始と収まる行が止まる形は変えていない。

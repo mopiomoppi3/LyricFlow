@@ -451,7 +451,7 @@ final class InnertubeClient {
         // a cached id is only trusted once its type
         // is confirmed album audio (or still unknown,
         // for a page row accepted without an answer).
-        let key = "atvVersion3:" + track.videoId
+        let key = "atvVersion4:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key),
            !saved.isEmpty, saved != excludedId {
             let savedType = await musicVideoType(videoId: saved)
@@ -510,7 +510,7 @@ final class InnertubeClient {
     /// resolves afresh instead of retrying the same
     /// dead id from the cache.
     func forgetSubstitution(for track: Track) {
-        UserDefaults.standard.removeObject(forKey: "atvVersion3:" + track.videoId)
+        UserDefaults.standard.removeObject(forKey: "atvVersion4:" + track.videoId)
     }
 
     /// Greyed-out (Premium-only) tracks cannot play
@@ -541,7 +541,7 @@ final class InnertubeClient {
         let y = LyricsClient.normalizedForMatch(b)
         guard !x.isEmpty, !y.isEmpty else { return false }
         if x == y { return true }
-        guard min(x.count, y.count) >= 3 else { return false }
+        guard min(x.count, y.count) >= 4 else { return false }
         return x.contains(y) || y.contains(x)
     }
 
@@ -603,7 +603,11 @@ final class InnertubeClient {
         guard title.count >= 2 else { return nil }
         func artistMatches(_ candidate: String) -> Bool {
             if artists.isEmpty {
-                return LyricsClient.normalizedForMatch(candidate).count >= 2
+                // With no stored artist there is
+                // nothing to agree with, and a
+                // same-titled song by somebody else
+                // must not pass on title alone.
+                return false
             }
             return artists.contains { Self.artistAgrees(candidate, $0) }
         }
@@ -681,8 +685,14 @@ final class InnertubeClient {
                 // drops, or the reverse). The candidate
                 // still has to confirm as album audio
                 // below, so this cannot admit an MV.
-                let titleAgrees = candidateTitle == title
-                    || (min(candidateTitle.count, title.count) >= 4
+                let exactTitle = candidateTitle == title
+                let lengthsAgree = track.durationSeconds > 0
+                    && candidate.durationSeconds > 0
+                    && abs(candidate.durationSeconds
+                           - track.durationSeconds) <= 12
+                let titleAgrees = exactTitle
+                    || (lengthsAgree
+                        && min(candidateTitle.count, title.count) >= 4
                         && abs(candidateTitle.count - title.count) <= 8
                         && (candidateTitle.contains(title)
                             || title.contains(candidateTitle)))
@@ -696,8 +706,14 @@ final class InnertubeClient {
                 // nothing.
                 let candidateAlbum = LyricsClient.normalizedForMatch(
                     Self.releaseBaseTitle(candidate.displayAlbum))
+                // The album-name rescue also needs
+                // the exact title and a matching
+                // length: a same-titled song on a
+                // same-named album by another artist
+                // is a different song.
                 guard artistMatches(candidateName)
-                    || (!album.isEmpty && candidateAlbum == album)
+                    || (!album.isEmpty && candidateAlbum == album
+                        && exactTitle && lengthsAgree)
                 else { continue }
                 // A live / remix / acoustic take of the
                 // same title is a different recording,
@@ -810,6 +826,18 @@ final class InnertubeClient {
                 guard let page = try? await fetchAlbumPage(candidate),
                       page.artist.isEmpty || artistMatches(page.artist)
                 else { continue }
+                // With no artist agreement anywhere
+                // on the page, only the track's own
+                // stored album name may vouch for it,
+                // and the row length must match below:
+                // a same-named release by another
+                // artist carries a different song.
+                let artistConfirmed =
+                    (!bylineArtist.isEmpty && artistMatches(bylineArtist))
+                    || (!page.artist.isEmpty && artistMatches(page.artist))
+                let ownAlbumName = !storedAlbum.isEmpty
+                    && name == storedAlbum
+                guard artistConfirmed || ownAlbumName else { continue }
                 let matches = page.tracks.filter { row in
                     guard row.videoId != track.videoId,
                           row.videoId != excludedId,
@@ -822,6 +850,13 @@ final class InnertubeClient {
                     // sitting on a live album -- is a
                     // different recording; skip it unless
                     // the track itself is that version.
+                    if !artistConfirmed {
+                        guard track.durationSeconds > 0,
+                              row.durationSeconds > 0,
+                              abs(row.durationSeconds
+                                  - track.durationSeconds) <= 12
+                        else { return false }
+                    }
                     return !Self.carriesVariant(
                         row.title + " " + candidate.title,
                         original: track.title + " " + track.displayAlbum)
@@ -953,7 +988,7 @@ final class InnertubeClient {
     func premiumSubstitute(for track: Track) async -> String? {
         // v3 for the same reason as atvVersion3: a
         // cached stand-in could be the MV itself.
-        let key = "altVersion3:" + track.videoId
+        let key = "altVersion4:" + track.videoId
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             let savedType = await musicVideoType(videoId: saved)
             if savedType == nil
@@ -1000,17 +1035,24 @@ final class InnertubeClient {
             let artistInTitle = artistNorm.count >= 3
                 && videoTitleNorm.contains(artistNorm)
             let officialChannel = Self.artistAgrees(channel, artistName)
-            guard artistInTitle || officialChannel else { continue }
+            let exactBaseTitle = Self.baseTitleForMatch(
+                Self.titleWithoutVideoSuffix(videoTitle),
+                artistName: artistName)
+                == Self.baseTitleForMatch(track.title, artistName: artistName)
+            // A title merely containing the song
+            // name plus the artist name can be a
+            // medley or another song; only the
+            // exact title, or the artist's own
+            // channel, vouches for the upload.
+            guard exactBaseTitle || officialChannel else { continue }
+            _ = artistInTitle
             let durationText = byline.components(separatedBy: " \u{2022} ").last ?? ""
             let duration = Track.parseDuration(durationText)
             var score = officialChannel ? 1000 : 0
             // A title that is the song itself (plus an
             // MV suffix) beats one that merely contains
             // the song's name.
-            if Self.baseTitleForMatch(
-                Self.titleWithoutVideoSuffix(videoTitle),
-                artistName: artistName)
-                == Self.baseTitleForMatch(track.title, artistName: artistName) {
+            if exactBaseTitle {
                 score += 200
             }
             if track.durationSeconds > 0 {
@@ -2310,7 +2352,11 @@ final class InnertubeClient {
                     artistName: candidateName) == wantedBase,
                   !Self.carriesVariant(
                     candidate.title + " " + candidate.displayAlbum,
-                    original: song.title + " " + song.album)
+                    original: song.title + " " + song.album),
+                  song.durationSeconds <= 0
+                    || candidate.durationSeconds <= 0
+                    || abs(candidate.durationSeconds
+                           - song.durationSeconds) <= 45
             else { continue }
             matches.append((candidate, index))
         }
