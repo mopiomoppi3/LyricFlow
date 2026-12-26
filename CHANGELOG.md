@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.4
+
+- 複数アーティストの表示を「ILLIT、HANA」のような「、」区切りから「ILLIT & HANA」のような「 & 」区切りにした。表示だけの変更で、保存されているアーティスト名、検索、マッチングは変えていない。feat.の名前をアーティスト名に出さない形もそのまま。
+- Several artists now show joined with " & " ("ILLIT & HANA") instead of 、. Display only: the stored artist name, searching and matching are unchanged, and a featuring credit still stays out of the shown name.
+
 ## v17.21.3
 
 - キュー画面で、履歴が上のジャケ写よりも上に隠れる形にした。パネル全体が1つのスクロールになり、開いた直後は再生中の曲のヘッダーから見えて、下に引くと「履歴」と過去の曲がジャケ写の上から出てくる。ジャケ写・曲名・星と三点リーダーはスクロールに付いて動く。キューの曲、ピル、「再生を続ける」、おすすめ、再生コントロールは変えていない。

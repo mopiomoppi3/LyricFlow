@@ -87,25 +87,33 @@ struct Track: Identifiable, Codable, Hashable {
 
     /// The artist name as shown in artist slots: a
     /// featuring credit ("A feat. B", "A (featuring
-    /// B)") is cut, so only the main artist shows.
+    /// B)") is cut, so only the main artist shows,
+    /// and several artists joined with 、 in the
+    /// stored name show joined with " & " instead.
     /// The stored name and `displayArtist` keep the
-    /// credit for searching and matching.
+    /// credit and the original joining for searching
+    /// and matching.
     var shownArtist: String {
         Track.artistNameShown(displayArtist)
     }
 
     static func artistNameShown(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        var name = trimmed
         let pattern = #"(?i)[\s\(\[\-–—,&・]*\b(?:featuring|feat\.?|ft\.)(?=$|[\s\(\[\)\]]).*$"#
-        guard let range = trimmed.range(of: pattern, options: .regularExpression) else {
-            return trimmed
+        if let range = trimmed.range(of: pattern, options: .regularExpression) {
+            var cut = String(trimmed[..<range.lowerBound])
+            while let last = cut.last,
+                  " \t,\u{26}\u{3001}\u{30fb}-\u{2013}\u{2014}([\u{00b7}".contains(last) {
+                cut.removeLast()
+            }
+            if !cut.isEmpty { name = cut }
         }
-        var name = String(trimmed[..<range.lowerBound])
-        while let last = name.last,
-              " \t,\u{26}\u{30fb}-\u{2013}\u{2014}([\u{00b7}".contains(last) {
-            name.removeLast()
-        }
-        return name.isEmpty ? trimmed : name
+        return name
+            .components(separatedBy: "、")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " & ")
     }
 
     /// The album name for display and album search:
