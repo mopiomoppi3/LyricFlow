@@ -6075,26 +6075,26 @@ struct AlbumPageView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// A white shape with its glyph knocked out of
-    /// it: the play pill is white, and its icon and
-    /// text are cut out of the white so the page
-    /// behind shows through the glyphs themselves.
-    /// On a light page, a faint edge keeps the
-    /// white shape visible over pale artwork.
+    /// A shape with its glyph knocked out of it:
+    /// the play pill is white on a dark page and
+    /// black on a light, white-leaning page, and
+    /// its icon and text are cut out of the fill
+    /// so the page behind shows through the
+    /// glyphs themselves.
     private func whiteKnockout<ShapeType: Shape, Content: View>(
         shape: ShapeType,
         @ViewBuilder content: () -> Content
     ) -> some View {
         ZStack {
             shape
-                .fill(Color.white)
+                .fill(isLight ? Color.black : Color.white)
             content()
                 .foregroundStyle(Color.black)
                 .blendMode(.destinationOut)
         }
         .compositingGroup()
         .overlay {
-            shape.stroke(Color.black.opacity(isLight ? 0.10 : 0),
+            shape.stroke(Color.black.opacity(0),
                          lineWidth: 1)
         }
         .contentShape(shape)
