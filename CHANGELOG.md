@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.7
+
+- 拡張アートワーク／モーションアートワークのアルバムページのスクロール時の挙動を、アーティストページのヒーロー写真と同じにした。最初の72ptはページと一緒に上がり、そこで引っかかって止まり、その後260ptでぼかしが半径24まで強くなって消えていく。アルバムページだけぼかしが90pt遅れて始まり半径10までしか効かなかった形をやめ、ぼかしもフェードもアーティストページと同じ進行にした。引っ張った時の伸ばし、鏡面の帯、下端の位置、タイトル周りのぼかし、曲リスト、棚、フッターは変えていない。
+- The extended and motion artwork on the album page now behaves on scroll exactly like the artist page's hero photo. It rises with the page for the first 72pt, catches and stays there, then over the next 260pt blurs to a radius of 24 and fades away. The album page's later, weaker blur -- starting 90pt after the catch and reaching only radius 10 -- is gone; blur and fade now run on the same progress as the hero. The pull-down stretch, the mirrored top strip, the artwork's bottom edge, the title-area dissolve, the track list, the shelves and the footer are unchanged.
+
 ## v17.18.6
 
 - アーティストページのヒーロー写真下部のぼかしを弱くした。段階ぼかしの半径は2ptと7ptから1ptと3.5ptになり、下端へ向けて写真の輪郭が今までより残る。ぼかしの始まる位置、背景色、グラデーション、ロゴまわり、スクロール時の引っかかりとフェード、引っ張った時の伸ばしは変えていない。
