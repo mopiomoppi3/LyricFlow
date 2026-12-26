@@ -5678,8 +5678,7 @@ struct AlbumPageView: View {
                 // the album's real title and artist.
                 // Albums without motion but with tall
                 // still artwork show that extended
-                // jacket here instead, visible to its
-                // bottom edge at the frame's bottom;
+                // jacket here instead;
                 // albums with neither keep the
                 // generated background alone. The
                 // square jacket, title and buttons
@@ -5719,7 +5718,13 @@ struct AlbumPageView: View {
                             artist: page.artist,
                             album: page.title,
                             allowsTallStill: true,
-                            motionFadeStart: 0.68
+                            // Both the motion video and
+                            // the extended still start
+                            // their gradient dissolve
+                            // below the album title, at
+                            // the same place in the frame.
+                            motionFadeStart: 0.75,
+                            tallFadeStart: 0.75
                         ) { active in
                             motionActive = active
                         }

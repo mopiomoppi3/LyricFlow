@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.5
+
+- アルバムページの拡張アートワークとモーションアートワークは、どちらも曲名の下あたりからグラデーションでぼかして溶ける形にした。今まではモーションが曲名のあたり、拡張アートワークがもっと下から溶け始めていた。表示位置と画質は変えていない。
+- On the album page, both the extended artwork and the motion artwork now start their gradient dissolve below the album title, at the same place. The motion video used to start dissolving around the title and the extended still much lower. Artwork placement and quality are unchanged.
+
 ## v17.24.4
 
 - 歌詞ハイライトが途中から始まる形を直した。今までは次の行へのスクロールが、行が始まる0.15秒前にフォーカスが移る時から始まっていたので、行が定位置に着く頃にはハイライトがすでに途中まで進んでいた。今は通常の行から次の通常の行へ移る時、スクロールの移動だけを歌い始めの0.5秒前から始め、行が定位置に着いてからハイライトが最初の文字から進む。フォーカスが移る時刻、見た目の切り替え、ハイライトの時刻、浮き、カスケードの形、改行、太さ、ドットは変えていない。間奏ドット、クレジット、重なっている行では今まで通りの動きになる。
