@@ -6071,13 +6071,12 @@ struct AlbumPageView: View {
     }
 
     /// A white shape with its glyph knocked out of
-    /// it: the play pill, the shuffle circle and the
-    /// add-to-library circle are all white, and the
-    /// icon (and the play pill's text) is cut out of
-    /// the white so the page behind shows through
-    /// the glyph itself. A shadow and, on a light
-    /// page, a faint edge keep the white shape
-    /// visible over pale artwork.
+    /// it: the play pill is white, and its icon and
+    /// text are cut out of the white so the page
+    /// behind shows through the glyphs themselves.
+    /// A shadow and, on a light page, a faint edge
+    /// keep the white shape visible over pale
+    /// artwork.
     private func whiteKnockout<ShapeType: Shape, Content: View>(
         shape: ShapeType,
         shadowRadius: CGFloat,
@@ -7003,6 +7002,7 @@ struct RadioView: View {
     @State private var loadAttempt = 0
     @State private var showLoginPrompt = false
     @State private var showYouTubeLogin = false
+    @State private var showSettings = false
     // Once per launch, not on every visit to the tab:
     // the personal mixes need the signed-in account,
     // but the fallback mixes still work signed out,
@@ -7030,7 +7030,18 @@ struct RadioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Text("ラジオ").font(.largeTitle.weight(.bold)).foregroundStyle(.primary)
+                HStack(alignment: .center) {
+                    Text("ラジオ")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Button {
+                        showSettings = true
+                    } label: {
+                        AccountIconView()
+                    }
+                    .buttonStyle(.plain)
+                }
                 if isLoading && sections.isEmpty {
                     HStack(spacing: 12) {
                         ProgressView()
@@ -7092,6 +7103,9 @@ struct RadioView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showSettings) {
+            SettingsView()
+        }
         .refreshable {
             loadAttempt += 1
         }

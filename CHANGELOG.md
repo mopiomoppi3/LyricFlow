@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.3
+
+- ラジオタブでも右上にアカウントアイコンが出る形にした。今まではホーム、新着、ライブラリ、検索にはタイトルと同じ行にアイコンがあったのに、ラジオだけタイトルだけだった。アイコンを押すと他のタブと同じく設定が開く。ラジオの中身、Your Mixes、カテゴリ、タブバー、ミニプレイヤーは変えていない。
+- The radio tab now shows the account icon at the top right like every other tab. Home, New, Library and Search already had it on the title row; radio had the title alone. Tapping it opens Settings, same as the other tabs. The radio content, Your Mixes, the categories, the tab bar and the mini player are unchanged.
+
 ## v17.20.2
 
 - アルバムページの説明文の文字を16ptから14ptに小さくした。「さらに表示」で開く形、タイトル、アーティスト名、サブ情報、再生ボタン、棚、フッターは変えていない。
