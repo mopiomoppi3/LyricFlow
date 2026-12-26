@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.8
+
+- 年間リプレイは年末（12月）に今のカード形式で出し、それ以外の時期は月間リプレイをプレイリストにした。12月はホームのカードが「Replay'26」で、タップすると全画面の年間リプレイが開く。1月から11月はカードが「○月のリプレイ」になり、タップするとその月のトップソングのプレイリストが開く。プレイリストの一覧にも同じ月間リプレイが並ぶ。月間プレイリストは再生・シャッフルでき、曲はスワイプで消せない。リプレイ以外の画面、再生、キュー、おすすめ、検索は変えていない。
+- The yearly Replay now appears in its card form at year end, and in every other month the monthly Replay is a playlist. In December the home card reads "Replay'26" and opens the full-screen yearly Replay; from January to November the card reads as that month's Replay and opens a playlist of the month's top songs, which also sits in the playlist list. The monthly playlist plays and shuffles like any other, and its tracks cannot be swiped away. Every other screen, playback, the queue, recommendations and search are unchanged.
+
 ## v17.18.7
 
 - 拡張アートワーク／モーションアートワークのアルバムページのスクロール時の挙動を、アーティストページのヒーロー写真と同じにした。最初の72ptはページと一緒に上がり、そこで引っかかって止まり、その後260ptでぼかしが半径24まで強くなって消えていく。アルバムページだけぼかしが90pt遅れて始まり半径10までしか効かなかった形をやめ、ぼかしもフェードもアーティストページと同じ進行にした。引っ張った時の伸ばし、鏡面の帯、下端の位置、タイトル周りのぼかし、曲リスト、棚、フッターは変えていない。

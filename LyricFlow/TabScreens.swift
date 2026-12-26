@@ -317,6 +317,7 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showSettings: Bool = false
     @State private var showReplayStory: Bool = false
+    @State private var showMonthlyReplay: Bool = false
     @State private var resolvedArtwork: [String: String] = [:]
     @State private var seasonalPlaylists: [ReleaseItem] = []
 
@@ -393,6 +394,9 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $showReplayStory) {
             ReplayStoryView()
         }
+        .navigationDestination(isPresented: $showMonthlyReplay) {
+            LocalPlaylistPageView(source: .monthlyReplay)
+        }
         .floatingChromeInset(player: player)
         .task { load() }
         .task { seasonalPlaylists = await SeasonalPlaylists.fetch() }
@@ -435,19 +439,33 @@ struct HomeView: View {
         }
     }
 
-    /// The yearly Replay entry: a large card at the
-    /// top of the pickup section opening the
-    /// full-screen story. LyricFlow's own look —
-    /// deep indigo to teal with lyric-line bars —
-    /// not another app's red pill.
+    /// The Replay entry: a large card at the top of
+    /// the pickup section. In December it is the
+    /// yearly Replay opening the full-screen story;
+    /// in every other month it is that month's
+    /// Replay as a playlist of its top songs.
+    /// LyricFlow's own look — deep indigo to teal
+    /// with lyric-line bars — not another app's
+    /// red pill.
     private var replayCard: some View {
-        let year = Calendar.current.component(.year, from: Date())
+        let calendar = Calendar.current
+        let now = Date()
+        let year = calendar.component(.year, from: now)
+        let month = calendar.component(.month, from: now)
+        let isYearEnd = month == 12
+        let periodStart = isYearEnd
+            ? calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? now
+            : calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let stats = library.replayStats(
-            from: Calendar.current.date(from: DateComponents(year: year, month: 1, day: 1)) ?? Date(),
-            to: Date().addingTimeInterval(1))
+            from: periodStart,
+            to: now.addingTimeInterval(1))
         return Button {
             ReplayHaptics.impact(.medium, intensity: 0.9)
-            showReplayStory = true
+            if isYearEnd {
+                showReplayStory = true
+            } else {
+                showMonthlyReplay = true
+            }
         } label: {
             ZStack(alignment: .leading) {
                 LinearGradient(
@@ -469,14 +487,16 @@ struct HomeView: View {
                         Text("LyricFlow Replay")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(Color.white.opacity(0.75))
-                        Text("Replay'\(String(format: "%02d", year % 100))")
+                        Text(isYearEnd
+                             ? "Replay'\(String(format: "%02d", year % 100))"
+                             : "\(month)月のリプレイ")
                             .font(.system(size: 33, weight: .heavy, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                             .foregroundStyle(.white)
                         Text(stats.totalPlays > 0
-                             ? "今年は\(ReplayView.formatDuration(stats.totalSeconds))聴きました"
-                             : "今年のあなたの音楽を振り返ります")
+                             ? "\(isYearEnd ? "今年" : "今月")は\(ReplayView.formatDuration(stats.totalSeconds))聴きました"
+                             : "\(isYearEnd ? "今年" : "今月")のあなたの音楽を振り返ります")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.85))
                             .lineLimit(1)
@@ -2450,6 +2470,9 @@ struct LocalPlaylistPageView: View {
     enum Source: Hashable {
         case favorites
         case user(String)
+        /// This month's Replay, as a playlist of the
+        /// month's top songs.
+        case monthlyReplay
     }
 
     var source: Source
@@ -2468,6 +2491,12 @@ struct LocalPlaylistPageView: View {
         switch source {
         case .favorites: return library.favorites
         case .user: return userPlaylist?.tracks ?? []
+        case .monthlyReplay:
+            let calendar = Calendar.current
+            let now = Date()
+            let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+            return library.replayStats(from: start, to: now.addingTimeInterval(1))
+                .topSongs.map { $0.track }
         }
     }
 
@@ -2475,6 +2504,8 @@ struct LocalPlaylistPageView: View {
         switch source {
         case .favorites: return "お気に入り"
         case .user: return userPlaylist?.name ?? "プレイリスト"
+        case .monthlyReplay:
+            return "\(Calendar.current.component(.month, from: Date()))月のリプレイ"
         }
     }
 
@@ -2506,20 +2537,24 @@ struct LocalPlaylistPageView: View {
             }
             Section {
                 if tracks.isEmpty {
-                    Text(source == .favorites ? "お気に入りの曲はまだありません" : "曲はまだありません。プレイヤーのメニューから追加できます")
+                    Text(source == .favorites ? "お気に入りの曲はまだありません"
+                         : source == .monthlyReplay ? "今月の記録はまだありません。曲を30秒以上聴くと記録されます"
+                         : "曲はまだありません。プレイヤーのメニューから追加できます")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(tracks) { track in
                     SongRow(track: track, queue: tracks)
                 }
-                .onDelete { offsets in
+                .onDelete(perform: source == .monthlyReplay ? nil : { offsets in
                     switch source {
                     case .favorites:
                         library.removeFavorites(at: offsets)
                     case .user(let id):
                         library.removeFromPlaylist(at: offsets, playlistId: id)
+                    case .monthlyReplay:
+                        break
                     }
-                }
+                })
             }
         }
         .listStyle(.plain)
@@ -2548,7 +2583,7 @@ struct LocalPlaylistPageView: View {
         switch source {
         case .favorites:
             FavouritesArtworkView()
-        case .user:
+        case .user, .monthlyReplay:
             UserPlaylistArtworkView(track: tracks.first)
         }
     }
@@ -2579,6 +2614,14 @@ struct LibraryPlaylistListView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
 
+    private var monthlyReplayTracks: [Track] {
+        let calendar = Calendar.current
+        let now = Date()
+        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        return library.replayStats(from: start, to: now.addingTimeInterval(1))
+            .topSongs.map { $0.track }
+    }
+
     var body: some View {
         List {
             NavigationLink {
@@ -2596,6 +2639,25 @@ struct LibraryPlaylistListView: View {
                     }
                 }
                 .padding(.vertical, 2)
+            }
+            if Calendar.current.component(.month, from: Date()) != 12 {
+                NavigationLink {
+                    LocalPlaylistPageView(source: .monthlyReplay)
+                } label: {
+                    HStack(spacing: 12) {
+                        UserPlaylistArtworkView(track: monthlyReplayTracks.first)
+                            .frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(Calendar.current.component(.month, from: Date()))月のリプレイ")
+                                .lineLimit(1)
+                            Text("\(monthlyReplayTracks.count)曲")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
             ForEach(library.userPlaylists) { playlist in
                 NavigationLink {
@@ -5387,23 +5449,15 @@ struct AlbumPageView: View {
                     GeometryReader { geo in
                         // The artwork catches and pins
                         // the way the artist page's
-                        // hero photo does (the
-                        // request, 2026-12-25): for
-                        // the first 72 pt of scrolling
-                        // it moves up with the page,
-                        // past that it stays where it
-                        // caught while the content
-                        // scrolls over it, fading away
-                        // over the next 260 pt. The
-                        // blur itself starts later and
-                        // stays weaker than the artist
-                        // hero's (the report,
-                        // 2026-12-25: the blur is too
-                        // strong and starts too
-                        // early): nothing blurs for the
-                        // first 90 pt past the catch,
-                        // then it rises to a radius of
-                        // 10 over the next 260 pt.
+                        // hero photo does: for the
+                        // first 72 pt of scrolling it
+                        // moves up with the page, past
+                        // that it stays where it caught
+                        // while the content scrolls
+                        // over it, and over the next
+                        // 260 pt it blurs to a radius
+                        // of 24 and fades away, on the
+                        // same progress as the hero.
                         // Pulling down
                         // past the top stretches it
                         // from its top edge, its foot
@@ -5420,7 +5474,6 @@ struct AlbumPageView: View {
                         let scrolled = max(0, -albumScrollTop)
                         let pinned = max(0, scrolled - 72)
                         let progress = min(1, pinned / 260)
-                        let blurProgress = min(1, max(0, pinned - 90) / 260)
                         let fade = max(0, (progress - 0.35) / 0.65)
                         MotionArtworkView(
                             title: page.tracks.first?.title ?? page.title,
@@ -5439,7 +5492,7 @@ struct AlbumPageView: View {
                                 : 1 + progress * 0.08,
                             anchor: pull > 0 ? .top : .center
                         )
-                        .blur(radius: blurProgress * 10)
+                        .blur(radius: progress * 24)
                         .opacity(motionActive ? Double(1 - fade) : 0)
                         .animation(.easeInOut(duration: 0.45), value: motionActive)
                         .offset(y: pull > 0 ? 0 : -min(scrolled, 72))
