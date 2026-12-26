@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import CoreImage
 import AVFoundation
+import UniformTypeIdentifiers
 
 // MARK: - Home tab
 
@@ -844,6 +845,10 @@ struct LibraryView: View {
     // by one.
     @State private var openPlaylistSource: LocalPlaylistPageView.Source?
     @State private var openAlbumItem: ReleaseItem?
+    @State private var showLocalImporter = false
+    @State private var isImportingLocal = false
+    @State private var localImportMessage: String?
+    @State private var showLocalTracks = false
 
     private var accent: Color { AppSettings.accentColor(for: accentName) }
 
@@ -877,6 +882,21 @@ struct LibraryView: View {
                             .frame(width: 42, height: 40)
                     }
                     .buttonStyle(.plain)
+                    Button {
+                        showLocalImporter = true
+                    } label: {
+                        if isImportingLocal {
+                            ProgressView()
+                                .frame(width: 42, height: 40)
+                        } else {
+                            Image(systemName: "arrow.up.document")
+                                .font(.system(size: 17))
+                                .frame(width: 42, height: 40)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isImportingLocal)
+                    .accessibilityLabel("ローカルの曲を追加")
                     Menu {
                         Button {
                             playlistSort = 0
@@ -962,6 +982,11 @@ struct LibraryView: View {
                     }
                     Divider()
                         .padding(.leading, 56)
+                    libraryMenuRow(icon: "folder", title: "ローカルの曲") {
+                        LocalTracksView()
+                    }
+                    Divider()
+                        .padding(.leading, 56)
 
                     // One grid for everything kept in
                     // the library: the favourites
@@ -1014,6 +1039,41 @@ struct LibraryView: View {
             }
             .navigationDestination(item: $openAlbumItem) { item in
                 AlbumPageView(item: item, showsDoneButton: false)
+            }
+            .navigationDestination(isPresented: $showLocalTracks) {
+                LocalTracksView()
+            }
+            .fileImporter(
+                isPresented: $showLocalImporter,
+                allowedContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff],
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    guard !urls.isEmpty else { return }
+                    isImportingLocal = true
+                    Task { @MainActor in
+                        let outcome = await LocalTrackStore.importFiles(urls)
+                        library.addLocalTracks(outcome.added)
+                        isImportingLocal = false
+                        if outcome.failed > 0 {
+                            localImportMessage = outcome.added.isEmpty
+                                ? "取り込めませんでした。再生できる音声ファイルを選んでください。"
+                                : "\(outcome.added.count)曲を取り込みました。\(outcome.failed)曲は再生できない形式のため取り込めませんでした。"
+                        } else if !outcome.added.isEmpty {
+                            showLocalTracks = true
+                        }
+                    }
+                case .failure:
+                    localImportMessage = "ファイルを開けませんでした。もう一度お試しください。"
+                }
+            }
+            .alert("ローカルの曲", isPresented: Binding(
+                get: { localImportMessage != nil },
+                set: { if !$0 { localImportMessage = nil } })) {
+                Button("OK", role: .cancel) { localImportMessage = nil }
+            } message: {
+                Text(localImportMessage ?? "")
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -2848,6 +2908,82 @@ struct LibrarySongListView: View {
     }
 }
 
+
+/// Tracks added from audio files on the device.
+/// The add button opens the file picker; picked
+/// files are copied into the app with their tags
+/// and jacket, and play from the library like
+/// any other track. Swiping a row away deletes
+/// the imported copy.
+struct LocalTracksView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @State private var showImporter = false
+    @State private var isImporting = false
+    @State private var importMessage: String?
+
+    var body: some View {
+        List {
+            if library.localTracks.isEmpty {
+                Text("ローカルの曲はまだありません。右上の追加ボタンから、端末内の音声ファイルを取り込めます。")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(library.localTracks) { track in
+                SongRow(track: track, queue: library.localTracks)
+            }
+            .onDelete { offsets in
+                library.removeLocalTracks(at: offsets)
+            }
+        }
+        .navigationTitle("ローカルの曲")
+        .floatingChromeInset(player: player)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showImporter = true
+                } label: {
+                    if isImporting {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.up.document")
+                    }
+                }
+                .disabled(isImporting)
+            }
+        }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                isImporting = true
+                Task { @MainActor in
+                    let outcome = await LocalTrackStore.importFiles(urls)
+                    library.addLocalTracks(outcome.added)
+                    isImporting = false
+                    if outcome.failed > 0 {
+                        importMessage = outcome.added.isEmpty
+                            ? "取り込めませんでした。再生できる音声ファイルを選んでください。"
+                            : "\(outcome.added.count)曲を取り込みました。\(outcome.failed)曲は再生できない形式のため取り込めませんでした。"
+                    }
+                }
+            case .failure:
+                importMessage = "ファイルを開けませんでした。もう一度お試しください。"
+            }
+        }
+        .alert("ローカルの曲", isPresented: Binding(
+            get: { importMessage != nil },
+            set: { if !$0 { importMessage = nil } })) {
+            Button("OK", role: .cancel) { importMessage = nil }
+        } message: {
+            Text(importMessage ?? "")
+        }
+    }
+}
+
 // MARK: - Search tab
 
 private struct SearchCategory: Identifiable {
@@ -4335,7 +4471,7 @@ struct ArtistPageView: View {
                 Button { library.toggleFavorite(track) } label: {
                     Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
                 }
-                if let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                if !track.isLocal, let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
                     ShareLink(item: channelURL) {
                         Label("曲を共有", systemImage: "square.and.arrow.up")
                     }
@@ -4522,7 +4658,7 @@ struct TopSongsListView: View {
                 Button { library.toggleFavorite(track) } label: {
                     Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
                 }
-                if let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                if !track.isLocal, let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
                     ShareLink(item: channelURL) {
                         Label("曲を共有", systemImage: "square.and.arrow.up")
                     }

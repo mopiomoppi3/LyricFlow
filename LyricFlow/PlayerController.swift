@@ -1087,6 +1087,25 @@ final class PlayerController: ObservableObject {
         // independently of the stream, so the player never sits on black
         // just because playback failed.
         Task { await loadArtwork(for: track) }
+        // A track added from a file on the device
+        // plays straight from its imported copy:
+        // no stream resolution, no substitution,
+        // no download. The same install path as a
+        // downloaded stream, so the queue, Sing,
+        // EQ and the background pulse all behave
+        // as usual.
+        if track.isLocal {
+            guard let fileURL = track.localFileURL,
+                  FileManager.default.fileExists(atPath: fileURL.path) else {
+                isLoading = false
+                isPlaying = false
+                errorMessage = "この曲のファイルが見つかりませんでした。ライブラリから削除して、もう一度追加してください。"
+                return
+            }
+            usedDownloadFallback = true
+            install(AVPlayerItem(url: fileURL), localURL: fileURL, videoId: track.videoId)
+            return
+        }
         // Prefetched while the previous track played:
         // the file is already on disk with its length
         // and loudness, so install it directly instead
@@ -2161,7 +2180,9 @@ final class PlayerController: ObservableObject {
     /// resolves and downloads as before.
     private func schedulePrefetch() {
         guard currentTrack != nil, !isLoading, player.currentItem != nil else { return }
-        guard let next = nextTrackForPrefetch else {
+        // A local file needs no prefetch; start()
+        // installs it directly at switch time.
+        guard let next = nextTrackForPrefetch, !next.isLocal else {
             prefetchTask?.cancel()
             prefetchTask = nil
             prefetchingVideoId = nil
@@ -2339,6 +2360,25 @@ final class PlayerController: ObservableObject {
     }
 
     private func loadArtwork(for track: Track) async {
+        // An imported track's jacket is the file
+        // beside its audio; there is no remote
+        // cover to resolve or upgrade.
+        if track.isLocal {
+            displayArtworkURL = track.thumbnailURL
+            if let url = track.thumbnailURL,
+               let data = try? Data(contentsOf: url),
+               let image = UIImage(data: data),
+               currentTrack?.videoId == track.videoId {
+                artworkImage = image
+                backgroundImage = Self.downscaled(image, to: 160)
+                backgroundPalette = Self.palette(of: image)
+                if let average = Self.averageColor(of: image) {
+                    dominantColor = average
+                }
+                updateNowPlayingInfo()
+            }
+            return
+        }
         // The player's artwork is shown at up to ~330pt
         // wide (nearly 1000 device pixels), so the shared
         // 540px thumbnail renders soft (ジャケ写の画質が悪い). The display copy

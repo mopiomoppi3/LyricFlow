@@ -34,6 +34,18 @@
                 <string>public.json</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+            </array>
+        </dict>
     </array>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Replayの共有カードを写真に保存するために使います。</string>

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.9
+
+- ローカルの曲を追加できるようにした。ライブラリ上部の新規プレイリストのピルにある追加ボタン（arrow.up.document）から端末内の音声ファイルを選ぶと、アプリ内にコピーして取り込み、ファイルのタグから曲名・アーティスト・アルバム・長さ・ジャケ写を読み取る。取り込んだ曲はライブラリの「ローカルの曲」に並び、タップでそのまま再生でき、キュー・お気に入り・ピン留め・プレイリスト・Sing・歌詞も通常の曲と同じように使える。ファイルアプリから音声ファイルをLyricFlowで開いても追加できる。再生できない形式のファイルは取り込まず、その旨を表示する。一覧でスワイプして消すと取り込んだファイルも一緒に消える。既存の再生、キュー、おすすめ、検索、歌詞は変えていない。
+- Local tracks can be added now. The add button (arrow.up.document) in the new-playlist pill at the top of the library opens the file picker; picked audio files are copied into the app, with title, artist, album, length and jacket read from the file's own tags. Imported tracks sit under Local Tracks in the library and play like any other track, queue, favourites, pins, playlists, Sing and lyrics included. Opening an audio file with LyricFlow from the Files app adds it too. A file in a format that cannot play is not imported, and the app says so. Swiping a row away deletes the imported copy with it. Existing playback, the queue, recommendations, search and lyrics are unchanged.
+
 ## v17.19.8
 
 - ピン留めした曲がライブラリページの最上部に、ジャケ写と曲名の3列グリッドで並ぶ形にした。最大9個までで、10個目をピン留めすると一番古いものが外れる。タップするとピン留めした曲の並びをキューにして再生し、長押しでピン留めを解除できる。今までは下の2列グリッドにお気に入りやプレイリストと混ざって、個数の上限もなかった。ライブラリの他の項目（プレイリスト、アーティスト、アルバム、曲等）とピン留めの保存形式は変えていない。

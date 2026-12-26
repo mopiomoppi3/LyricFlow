@@ -351,9 +351,14 @@ struct PlayerView: View {
             Button("キャンセル", role: .cancel) { newPlaylistName = "" }
         }
         .sheet(isPresented: $showShareSheet) {
-            if let track = player.currentTrack,
-               let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
-                ShareSheet(items: [url])
+            if let track = player.currentTrack {
+                // An imported track shares its file;
+                // a streamed track shares its page.
+                if let fileURL = track.localFileURL {
+                    ShareSheet(items: [fileURL])
+                } else if let url = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                    ShareSheet(items: [url])
+                }
             }
         }
         .sheet(isPresented: $showLyricsSettings) {

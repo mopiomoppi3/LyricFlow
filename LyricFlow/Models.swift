@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 
 struct Track: Identifiable, Codable, Hashable {
     var videoId: String
@@ -13,13 +14,35 @@ struct Track: Identifiable, Codable, Hashable {
     /// the right account). Optional so libraries saved
     /// by older versions still decode.
     var isUnavailable: Bool? = nil
+    /// The imported audio file's name inside
+    /// Documents/LocalTracks, for a track added
+    /// from a file on the device. Nil for a
+    /// streamed track. Optional so libraries
+    /// saved by older versions still decode.
+    var localFileName: String? = nil
 
     var id: String { videoId }
+
+    var isLocal: Bool { localFileName != nil }
+
+    var localFileURL: URL? {
+        guard let localFileName else { return nil }
+        return LocalTrackStore.directory
+            .appendingPathComponent(localFileName)
+    }
 
     var unavailable: Bool { isUnavailable ?? false }
 
     var thumbnailURL: URL? {
         if thumbnailURLString.isEmpty { return nil }
+        // An imported track's jacket lives beside
+        // its audio file; the stored string is
+        // the artwork file's name, not a URL.
+        if thumbnailURLString.hasPrefix("localfile:") {
+            return LocalTrackStore.directory
+                .appendingPathComponent(
+                    String(thumbnailURLString.dropFirst("localfile:".count)))
+        }
         return URL(string: thumbnailURLString)
     }
 
@@ -418,6 +441,114 @@ struct ReplayStats {
     var peakHour: Int = 0
 }
 
+
+/// Audio files added from the device: copied into
+/// Documents/LocalTracks so playback does not
+/// depend on the original file staying where it
+/// was, with the title, artist, album, length
+/// and jacket read from the file's own tags.
+enum LocalTrackStore {
+    static var directory: URL {
+        let docs = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return docs.appendingPathComponent("LocalTracks", isDirectory: true)
+    }
+
+    /// Imports picked files, newest first in the
+    /// returned array. A file AVFoundation cannot
+    /// play is left out and counted as failed, so
+    /// an unplayable format never lands in the
+    /// library as a track that only errors.
+    static func importFiles(_ urls: [URL]) async -> (added: [Track], failed: Int) {
+        var added: [Track] = []
+        var failed = 0
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        for url in urls {
+            if let track = await importFile(url) {
+                added.append(track)
+            } else {
+                failed += 1
+            }
+        }
+        return (added, failed)
+    }
+
+    private static func importFile(_ url: URL) async -> Track? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let asset = AVURLAsset(url: url)
+        guard (try? await asset.load(.isPlayable)) == true else { return nil }
+        let id = UUID().uuidString
+        let ext = url.pathExtension.isEmpty ? "m4a" : url.pathExtension
+        let fileName = "\(id).\(ext)"
+        let destination = directory.appendingPathComponent(fileName)
+        do {
+            try FileManager.default.copyItem(at: url, to: destination)
+        } catch {
+            return nil
+        }
+        var title = url.deletingPathExtension().lastPathComponent
+        var artist = ""
+        var album = ""
+        var artworkName = ""
+        if let metadata = try? await asset.load(.commonMetadata) {
+            for item in metadata {
+                switch item.commonKey {
+                case .commonKeyTitle:
+                    if let value = try? await item.load(.stringValue),
+                       !value.trimmingCharacters(in: .whitespaces).isEmpty {
+                        title = value
+                    }
+                case .commonKeyArtist:
+                    artist = (try? await item.load(.stringValue)) ?? ""
+                case .commonKeyAlbumName:
+                    album = (try? await item.load(.stringValue)) ?? ""
+                case .commonKeyArtwork:
+                    if let data = try? await item.load(.dataValue),
+                       !data.isEmpty {
+                        let name = "\(id)-artwork.jpg"
+                        if (try? data.write(
+                            to: directory.appendingPathComponent(name),
+                            options: [.atomic])) != nil {
+                            artworkName = "localfile:" + name
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+        }
+        var seconds = 0
+        if let duration = try? await asset.load(.duration),
+           duration.seconds.isFinite, duration.seconds > 0 {
+            seconds = Int(duration.seconds.rounded())
+        }
+        return Track(
+            videoId: "local:" + id,
+            title: title,
+            artist: artist,
+            album: album,
+            durationText: seconds > 0 ? Track.formatTime(Double(seconds)) : "",
+            durationSeconds: seconds,
+            thumbnailURLString: artworkName,
+            localFileName: fileName)
+    }
+
+    /// Deletes an imported track's audio and
+    /// jacket files.
+    static func removeFiles(for track: Track) {
+        if let fileURL = track.localFileURL {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        if track.thumbnailURLString.hasPrefix("localfile:"),
+           let artworkURL = track.thumbnailURL {
+            try? FileManager.default.removeItem(at: artworkURL)
+        }
+    }
+}
+
 final class LibraryStore: ObservableObject {
     @Published var history: [Track] = []
     @Published var favorites: [Track] = []
@@ -427,6 +558,9 @@ final class LibraryStore: ObservableObject {
     @Published var favoriteArtists: [FavoriteArtist] = []
     @Published var favoriteAlbums: [ReleaseItem] = []
     @Published var userPlaylists: [UserPlaylist] = []
+    /// Tracks added from audio files on the
+    /// device, newest first.
+    @Published var localTracks: [Track] = []
     /// The listening log for Replay. Not @Published:
     /// it grows while music plays and no view needs
     /// to tick along with it.
@@ -452,6 +586,9 @@ final class LibraryStore: ObservableObject {
         // Optional so library files written before
         // pinned songs existed decode.
         var pinnedTracks: [Track]?
+        // Optional so library files written before
+        // local tracks existed decode.
+        var localTracks: [Track]?
     }
 
     init() {
@@ -474,10 +611,11 @@ final class LibraryStore: ObservableObject {
         userPlaylists = decoded.userPlaylists ?? []
         playLog = decoded.playLog ?? []
         pinnedTracks = decoded.pinnedTracks ?? []
+        localTracks = decoded.localTracks ?? []
     }
 
     func save() {
-        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists, playLog: playLog, pinnedTracks: pinnedTracks)
+        let file = LibraryFile(history: history, favorites: favorites, favoriteArtists: favoriteArtists, favoriteAlbums: favoriteAlbums, userPlaylists: userPlaylists, playLog: playLog, pinnedTracks: pinnedTracks, localTracks: localTracks)
         if let data = try? JSONEncoder().encode(file) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -680,6 +818,34 @@ final class LibraryStore: ObservableObject {
     func removeFromPlaylist(at offsets: IndexSet, playlistId: String) {
         guard let index = userPlaylists.firstIndex(where: { $0.id == playlistId }) else { return }
         userPlaylists[index].tracks.remove(atOffsets: offsets)
+        save()
+    }
+
+    func addLocalTracks(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        localTracks.insert(contentsOf: tracks, at: 0)
+        save()
+    }
+
+    /// Removes imported tracks together with
+    /// their files, and drops every other
+    /// reference to them so no list keeps a
+    /// track whose file is gone.
+    func removeLocalTracks(at offsets: IndexSet) {
+        let removed = offsets.map { localTracks[$0] }
+        let removedIds = Set(removed.map(\.videoId))
+        for track in removed {
+            LocalTrackStore.removeFiles(for: track)
+        }
+        localTracks.remove(atOffsets: offsets)
+        favorites.removeAll { removedIds.contains($0.videoId) }
+        history.removeAll { removedIds.contains($0.videoId) }
+        pinnedTracks.removeAll { removedIds.contains($0.videoId) }
+        for index in userPlaylists.indices {
+            userPlaylists[index].tracks.removeAll {
+                removedIds.contains($0.videoId)
+            }
+        }
         save()
     }
 

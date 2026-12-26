@@ -2,6 +2,7 @@ import SwiftUI
 import UserNotifications
 #if os(iOS) && !targetEnvironment(macCatalyst)
 import BackgroundTasks
+import UniformTypeIdentifiers
 #endif
 
 @main
@@ -44,6 +45,26 @@ struct LyricFlowApp: App {
                     // Open from SideStore show the
                     // "couldn't read this file" alert.
                     guard url.isFileURL else { return }
+                    // An audio file shared to the app
+                    // is added to the local tracks;
+                    // anything else is a backup import.
+                    if let type = UTType(filenameExtension: url.pathExtension),
+                       type.conforms(to: .audio) {
+                        Task { @MainActor in
+                            let outcome = await LocalTrackStore.importFiles([url])
+                            // The copy iOS put in the
+                            // app's Inbox has been
+                            // copied into the library.
+                            try? FileManager.default.removeItem(at: url)
+                            if outcome.added.isEmpty {
+                                importMessage = "取り込めませんでした。再生できる音声ファイルを選んでください。"
+                            } else {
+                                library.addLocalTracks(outcome.added)
+                                importMessage = "ローカルの曲に追加しました。ライブラリの「ローカルの曲」から再生できます。"
+                            }
+                        }
+                        return
+                    }
                     // A backup file shared to the app:
                     // decode it and ask before replacing
                     // the current data, same as the

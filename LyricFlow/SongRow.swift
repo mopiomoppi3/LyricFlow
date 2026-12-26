@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Artwork with retry. Plain AsyncImage shows its
 /// failure placeholder forever after one transient
@@ -25,6 +26,18 @@ struct ArtworkImage<Placeholder: View>: View {
     }
 
     var body: some View {
+        // A jacket stored on the device (an
+        // imported track's) is read straight from
+        // its file; AsyncImage is for remote URLs.
+        if let effectiveURL, effectiveURL.isFileURL,
+           let image = UIImage(contentsOfFile: effectiveURL.path) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else {
+            remoteBody
+        }
+    }
+
+    private var remoteBody: some View {
         AsyncImage(url: effectiveURL) { phase in
             switch phase {
             case .success(let image):
@@ -117,7 +130,8 @@ struct SongRow: View {
                     } label: {
                         Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加", systemImage: "star")
                     }
-                    if let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
+                    if !track.isLocal,
+                       let channelURL = URL(string: "https://music.youtube.com/watch?v=\(track.videoId)") {
                         ShareLink(item: channelURL) {
                             Label("曲を共有", systemImage: "square.and.arrow.up")
                         }
