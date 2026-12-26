@@ -68,24 +68,241 @@ private func isCreditLine(_ trimmed: String) -> Bool {
     creditPrefixes.contains { creditName(in: trimmed, prefix: $0) != nil }
 }
 
-private func composerName(in trimmed: String) -> String? {
-    // The composer label may sit inside a combined credit
-    // line ("作詞：X　作曲：Y", "作詞・作曲：X"), not only at
-    // its start.
+private func creditNameValue(in trimmed: String, labels: [String]) -> String? {
+    // A credit label may sit inside a combined credit
+    // line ("作詞：X　作曲：Y", "作詞・作曲：X"), not only
+    // at its start.
     let text = creditLineText(trimmed)
-    for label in ["作曲", "작곡", "Composed by", "Music by"] {
-        guard let range = text.range(of: label, options: .caseInsensitive),
-              let name = creditName(in: String(text[range.lowerBound...]), prefix: label)
-        else { continue }
-        // Cut a following credit segment ("Y　編曲：Z") off
-        // the name; the sanitiser would reject the colon.
-        let segments = name.components(separatedBy: "　")
-        if segments.count > 1, segments.dropFirst().contains(where: { $0.contains("：") || $0.contains(":") }) {
-            return segments[0].trimmingCharacters(in: .whitespaces)
+    for label in labels {
+        var searchStart = text.startIndex
+        while searchStart < text.endIndex,
+              let range = text.range(of: label, options: .caseInsensitive,
+                                     range: searchStart..<text.endIndex) {
+            // Single-character labels (曲 / 詞) only count
+            // at a segment boundary, so a word that merely
+            // contains the character is never a credit.
+            if label.count == 1, range.lowerBound != text.startIndex {
+                let before = text[text.index(before: range.lowerBound)]
+                if !" 　\t【[（(/／・".contains(before) {
+                    searchStart = range.upperBound
+                    continue
+                }
+            }
+            guard let rawName = creditName(in: String(text[range.lowerBound...]), prefix: label)
+            else {
+                searchStart = range.upperBound
+                continue
+            }
+            // Cut a following credit segment ("Y　編曲：Z",
+            // "Y Arranged by Z") off the name; the
+            // sanitiser would reject the colon.
+            var name = rawName
+            for nextLabel in ["作詞", "作曲", "編曲", "작사", "작곡", "편곡",
+                              "Lyrics by", "Composed by", "Arranged by",
+                              "Written by", "Produced by"] {
+                if let next = name.range(of: nextLabel, options: .caseInsensitive),
+                   next.lowerBound != name.startIndex {
+                    let before = name[name.index(before: next.lowerBound)]
+                    if " 　\t/／".contains(before) {
+                        name = String(name[..<next.lowerBound])
+                    }
+                }
+            }
+            name = name.trimmingCharacters(in: CharacterSet(charactersIn: " 　\t/／・-–—"))
+            if !name.isEmpty { return name }
+            searchStart = range.upperBound
         }
-        return name
     }
     return nil
+}
+
+/// The composer / songwriter credit in a credit line.
+private func composerName(in trimmed: String) -> String? {
+    creditNameValue(in: trimmed, labels: [
+        "作詞・作曲", "作詞／作曲", "作詞/作曲", "作詞&作曲", "作詞＆作曲",
+        "作詞作曲", "Words and Music by", "Music and Lyrics by",
+        "Lyrics and Music by", "Lyrics & Music by", "Music & Lyrics by",
+        "作曲者", "作曲", "작곡", "Composed by", "Music by",
+        "Songwriters", "Songwriter", "Composers", "Composer", "曲"
+    ])
+}
+
+/// The lyricist / writer credit, used only when no
+/// composer or songwriter credit exists anywhere: the
+/// credits line names a creator either way, and a
+/// lyricist-only credit is still that name.
+private func creatorFallbackName(in trimmed: String) -> String? {
+    creditNameValue(in: trimmed, labels: [
+        "作詞者", "作詞", "作词", "작사", "Lyrics by", "Words by",
+        "Written by", "Lyricists", "Lyricist", "詞", "词"
+    ])
+}
+
+/// Title and artist spellings differ between the
+/// stored track and each credit source: a featuring
+/// credit moves between title and artist, version
+/// tails ("(Live)", "- Single", "【MV】") ride on one
+/// side only, and the stored artist can be a byline
+/// fragment. The helpers below give every credit
+/// lookup the same variant sets and the same
+/// acceptance test, so a source is never missed (or
+/// a same-title song by someone else adopted) over
+/// spelling alone.
+private func creatorUnique(_ values: [String]) -> [String] {
+    var seen: Set<String> = []
+    var out: [String] = []
+    for value in values {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = LyricsClient.normalizedForMatch(trimmed)
+        guard !trimmed.isEmpty, !key.isEmpty, !seen.contains(key) else { continue }
+        seen.insert(key)
+        out.append(trimmed)
+    }
+    return out
+}
+
+private func creatorCoreTitle(_ raw: String) -> String {
+    var title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let decorationWords = ["mv", "official", "music video", "lyric video",
+                           "audio", "video", "映像", "動画", "歌詞", "字幕",
+                           "高音質", "フル"]
+    let versionWords = ["feat", "featuring", "ft.", "remaster", "live",
+                        "acoustic", "instrumental", "tv size", "short",
+                        "version", "ver.", "edit", "single", "ep",
+                        "カラオケ", "オフボーカル", "インスト", "ライブ",
+                        "アコースティック", "リマスター"]
+    // ASCII words match as whole tokens only, so
+    // "(Alive)" is not a live tail and "(Keep)" is
+    // not an EP tail.
+    func matchesWords(_ segment: String, _ words: [String]) -> Bool {
+        for word in words {
+            if word.allSatisfy({ $0.isASCII }) {
+                let pattern = "(?<![a-z0-9])"
+                    + NSRegularExpression.escapedPattern(for: word)
+                    + "(?![a-z0-9])"
+                if segment.range(of: pattern, options: .regularExpression) != nil {
+                    return true
+                }
+            } else if segment.contains(word) {
+                return true
+            }
+        }
+        return false
+    }
+    // Leading decoration ("【MV】Title").
+    while let range = title.range(
+        of: #"^[\[【（(][^\]】）)]{1,40}[\]】）)]\s*[-–—:：]?\s*"#,
+        options: .regularExpression) {
+        let segment = String(title[range]).lowercased()
+        guard matchesWords(segment, decorationWords) else { break }
+        title = String(title[range.upperBound...])
+    }
+    // Trailing version / featuring bracket
+    // ("Title (feat. B)", "Title [Live]").
+    while let range = title.range(
+        of: #"\s*[\[【（(][^\]】）)]{1,80}[\]】）)]\s*$"#,
+        options: .regularExpression) {
+        let segment = String(title[range]).lowercased()
+        guard matchesWords(segment, versionWords) else { break }
+        title = String(title[..<range.lowerBound])
+    }
+    // Trailing dash tail ("Title - Single",
+    // "Title - feat. B").
+    if let range = title.range(of: #"\s+[-–—]\s+([^-–—]+)$"#,
+                               options: .regularExpression) {
+        let tail = String(title[range]).lowercased()
+        if matchesWords(tail, versionWords) {
+            title = String(title[..<range.lowerBound])
+        }
+    }
+    // Bare featuring tail ("Title feat. B").
+    if let range = title.range(
+        of: #"\s+(?:feat\.?|featuring|ft\.)\s+.*$"#,
+        options: [.regularExpression, .caseInsensitive]) {
+        title = String(title[..<range.lowerBound])
+    }
+    title = title.trimmingCharacters(in: CharacterSet(charactersIn: " 　\t-–—:："))
+    return title.isEmpty ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : title
+}
+
+private func creatorTitleVariants(_ track: Track) -> [String] {
+    creatorUnique([track.title, creatorCoreTitle(track.title)])
+}
+
+private func creatorArtistNameVariants(_ raw: String) -> [String] {
+    var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    for suffix in [" - Topic", "VEVO", " Vevo"] where name.hasSuffix(suffix) {
+        name = String(name.dropLast(suffix.count))
+            .trimmingCharacters(in: .whitespaces)
+    }
+    var values = [name]
+    // The primary artist before a featuring tail.
+    if let range = name.range(
+        of: #"\s*[\(\[]?\s*(?:feat\.?|featuring|ft\.)\s+.*$"#,
+        options: [.regularExpression, .caseInsensitive]) {
+        values.append(String(name[..<range.lowerBound]))
+    }
+    // Each side of a collaboration credit, so a
+    // source listing only one side still matches.
+    for part in name.components(separatedBy: CharacterSet(charactersIn: "、&×,/")) {
+        values.append(part)
+    }
+    return creatorUnique(values)
+}
+
+private func creatorArtistVariants(_ track: Track) -> [String] {
+    creatorUnique(
+        creatorArtistNameVariants(track.displayArtist)
+        + creatorArtistNameVariants(track.shownArtist)
+        + creatorArtistNameVariants(track.artist))
+}
+
+private func creatorTitleMatches(_ candidate: String, track: Track) -> Bool {
+    let wanted = Set(creatorTitleVariants(track)
+        .map { LyricsClient.normalizedForMatch($0) })
+    let candidateKeys = [candidate, creatorCoreTitle(candidate)]
+        .map { LyricsClient.normalizedForMatch($0) }
+    return candidateKeys.contains { !$0.isEmpty && wanted.contains($0) }
+}
+
+private func creatorArtistMatches(_ candidate: String, track: Track) -> Bool {
+    let wanted = creatorArtistVariants(track)
+        .map { LyricsClient.normalizedForMatch($0) }
+        .filter { !$0.isEmpty }
+    guard !wanted.isEmpty else { return false }
+    for variant in creatorArtistNameVariants(candidate) {
+        let key = LyricsClient.normalizedForMatch(variant)
+        guard !key.isEmpty else { continue }
+        for target in wanted {
+            if key == target { return true }
+            // Containment only for names long enough
+            // that it cannot be a coincidence.
+            if min(key.count, target.count) >= 4,
+               key.contains(target) || target.contains(key) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/// HTML entities in scraped credit names, decoded
+/// back to the name itself.
+private func creatorDecodedHTMLText(_ raw: String) -> String {
+    var text = raw
+    for (entity, replacement) in [("&amp;", "&"), ("&quot;", "\""),
+                                  ("&#39;", "'"), ("&apos;", "'"),
+                                  ("&lt;", "<"), ("&gt;", ">"),
+                                  ("&nbsp;", " ")] {
+        text = text.replacingOccurrences(of: entity, with: replacement)
+    }
+    return text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+private func creatorStrippedHTMLText(_ raw: String) -> String {
+    creatorDecodedHTMLText(
+        raw.replacingOccurrences(of: "<[^>]+>", with: " ",
+                                 options: .regularExpression))
 }
 
 /// Lyrics from several providers, chosen by quality: a time-synced
@@ -288,9 +505,13 @@ final class LyricsClient {
         // that is nothing but credits is left alone rather
         // than emptied.
         var extractedComposer: String? = nil
+        var extractedCreatorFallback: String? = nil
         func noteComposer(_ text: String) {
             if extractedComposer == nil {
                 extractedComposer = composerName(in: text)
+            }
+            if extractedCreatorFallback == nil {
+                extractedCreatorFallback = creatorFallbackName(in: text)
             }
         }
         if var lines = result.syncedLines {
@@ -349,6 +570,7 @@ final class LyricsClient {
         }
         if result.composer == nil {
             result.composer = sanitizedComposerName(extractedComposer)
+                ?? sanitizedComposerName(extractedCreatorFallback)
         }
         return result
     }
@@ -421,11 +643,27 @@ final class LyricsClient {
             result.composer = composer
             return result
         }
-        if let composer = LyricsClient.sanitizedComposerName(await JLyricComposer.lookup(track: track)) {
+        // The remaining credit sources cover different
+        // catalogues, so ask them together and take the
+        // first answer in the established order instead
+        // of waiting on each in turn.
+        async let jLyric = JLyricComposer.lookup(track: track)
+        async let utaNet = UtaNetComposer.lookup(track: track)
+        async let genius = GeniusComposer.lookup(track: track)
+        async let musicBrainz = MusicBrainzComposer.lookup(track: track)
+        if let composer = LyricsClient.sanitizedComposerName(await jLyric) {
             result.composer = composer
             return result
         }
-        if let composer = LyricsClient.sanitizedComposerName(await MusicBrainzComposer.lookup(track: track)) {
+        if let composer = LyricsClient.sanitizedComposerName(await utaNet) {
+            result.composer = composer
+            return result
+        }
+        if let composer = LyricsClient.sanitizedComposerName(await genius) {
+            result.composer = composer
+            return result
+        }
+        if let composer = LyricsClient.sanitizedComposerName(await musicBrainz) {
             result.composer = composer
             return result
         }
@@ -494,7 +732,8 @@ final class LyricsClient {
         // Every attempt missed: run the YouTube Music lookup
         // once more and let its error reach the UI, exactly
         // as the old fixed chain did.
-        return try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
+        let last = try await InnertubeClient.shared.youTubeMusicLyrics(videoId: track.videoId)
+        return await fillComposer(last, track: track, tried: [])
     }
 
     /// LRCLIB's three lookups raced in parallel, best score
@@ -601,12 +840,15 @@ final class LyricsClient {
         // lyrics; lift the composer out for the credits line and
         // drop the rest of the block.
         var composer: String? = nil
+        var creatorFallback: String? = nil
         lines.removeAll { line in
             let trimmed = line.text.trimmingCharacters(in: .whitespaces)
             guard isCreditLine(trimmed) else { return false }
             if composer == nil { composer = composerName(in: trimmed) }
+            if creatorFallback == nil { creatorFallback = creatorFallbackName(in: trimmed) }
             return true
         }
+        if composer == nil { composer = creatorFallback }
         // No credit block in the lines: the response
         // metadata's writer list is the next best source
         // for the credits line.
@@ -1238,6 +1480,7 @@ enum QQMusic {
         else { return ([], nil) }
 
         var composer: String? = nil
+        var creatorFallback: String? = nil
         var lines: [LyricLine] = []
         for rawLine in content.components(separatedBy: "\n") {
             let lineRange = NSRange(rawLine.startIndex..., in: rawLine)
@@ -1268,6 +1511,7 @@ enum QQMusic {
             // keep the composer's name for the credits line.
             if isCreditLine(trimmed) {
                 if composer == nil { composer = composerName(in: trimmed) }
+                if creatorFallback == nil { creatorFallback = creatorFallbackName(in: trimmed) }
                 continue
             }
             if !track.title.isEmpty, !track.artist.isEmpty,
@@ -1279,7 +1523,7 @@ enum QQMusic {
         }
         lines.sort { $0.time < $1.time }
         for i in lines.indices { lines[i].index = i }
-        return (lines, composer)
+        return (lines, composer ?? creatorFallback)
     }
 }
 
@@ -1464,16 +1708,18 @@ private enum QrcDes {
 
 /// Composer lookup against J-Lyric (j-lyric.net), a
 /// plain-HTML lyrics site whose song pages carry a
-/// credit line (作詞：…　作曲：…) — credits are gathered from other sites too
-/// (2026-12-08). The search filters by title AND
-/// artist, and only an exact normalized title match
-/// is followed, so a same-title song by someone else
-/// is never credited by mistake. Answers (including
-/// "no credit") are cached per title + artist; a
-/// lookup that never completed is not cached.
+/// credit line (作詞：…　作曲：…). Several title and
+/// artist spellings are tried, and only a result
+/// whose title matches the track (core title
+/// included) is followed, so a same-title song by
+/// someone else is never credited by mistake. A
+/// lyricist-only credit is kept as the fallback.
+/// Answers (including "no credit") are cached per
+/// title + artist; a lookup that never completed is
+/// not cached.
 private enum JLyricComposer {
     static func lookup(track: Track) async -> String? {
-        let key = "jlComposer2:" + track.title + "|" + track.artist
+        let key = "jlComposer3:" + track.title + "|" + track.artist
         if let cached = UserDefaults.standard.string(forKey: key) {
             return cached.isEmpty ? nil : cached
         }
@@ -1482,82 +1728,111 @@ private enum JLyricComposer {
         return answer
     }
 
-    /// The composer's name, or nil when the song has
-    /// no page or no credit there. A nil OUTER optional
-    /// means the lookup did not complete.
+    /// The creator's name, or nil when no matching
+    /// song page carries a credit. A nil OUTER
+    /// optional means the lookup did not complete.
     private static func fetch(track: Track) async -> String?? {
-        var comps = URLComponents(string: "https://j-lyric.net/search.php")
-        comps?.queryItems = [
-            URLQueryItem(name: "kt", value: track.title),
-            URLQueryItem(name: "ka", value: track.artist),
-            URLQueryItem(name: "kl", value: ""),
-            URLQueryItem(name: "ex", value: "on"),
-            URLQueryItem(name: "ct", value: "2"),
-            URLQueryItem(name: "ca", value: "2"),
-            URLQueryItem(name: "cl", value: "2")
-        ]
-        guard let url = comps?.url, let html = await getString(url) else { return nil }
-        guard let path = resultPath(in: html, title: track.title),
-              let pageURL = URL(string: "https://j-lyric.net" + path),
-              let page = await getString(pageURL)
-        else { return .some(nil) }
-        return .some(composer(in: page))
+        var pairs: [(title: String, artist: String)] = []
+        for artist in creatorArtistVariants(track).prefix(3) {
+            for title in creatorTitleVariants(track) {
+                pairs.append((title, artist))
+            }
+        }
+        var completed = false
+        var sawPageFailure = false
+        var fallback: String? = nil
+        for pair in pairs.prefix(6) {
+            var comps = URLComponents(string: "https://j-lyric.net/search.php")
+            comps?.queryItems = [
+                URLQueryItem(name: "kt", value: pair.title),
+                URLQueryItem(name: "ka", value: pair.artist),
+                URLQueryItem(name: "kl", value: ""),
+                URLQueryItem(name: "ex", value: "on"),
+                URLQueryItem(name: "ct", value: "2"),
+                URLQueryItem(name: "ca", value: "2"),
+                URLQueryItem(name: "cl", value: "2")
+            ]
+            guard let url = comps?.url, let html = await getString(url) else { continue }
+            completed = true
+            for path in resultPaths(in: html, track: track).prefix(5) {
+                guard let pageURL = URL(string: "https://j-lyric.net" + path),
+                      let page = await getString(pageURL)
+                else { sawPageFailure = true; continue }
+                if let name = credit(in: page, labels: [
+                    "作詞・作曲", "作詞／作曲", "作詞/作曲", "作詞作曲",
+                    "作曲者", "作曲"
+                ]) {
+                    return .some(name)
+                }
+                if fallback == nil {
+                    fallback = credit(in: page, labels: ["作詞者", "作詞"])
+                }
+            }
+            if fallback != nil { break }
+        }
+        if fallback == nil, sawPageFailure { return nil }
+        return completed ? .some(fallback) : nil
     }
 
-    /// The song-page path of the result whose link
-    /// text is exactly the track title (normalized),
-    /// or nil when the results hold no such song.
-    private static func resultPath(in html: String, title: String) -> String? {
-        let target = LyricsClient.normalizedForMatch(title)
-        guard !target.isEmpty else { return nil }
-        let pattern = "<a href=\(quoted)(/artist/[a-z0-9]+/l[0-9]+\\.html)\(quoted)[^>]*>([^<]+)</a>"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(html.startIndex..., in: html)
-        for match in regex.matches(in: html, range: range) {
+    /// Song-page paths whose link text matches the
+    /// track title (core title included).
+    private static func resultPaths(in html: String, track: Track) -> [String] {
+        let pattern = "<a href=\"(/artist/[a-z0-9]+/l[0-9]+\\.html)\"[^>]*>([^<]+)</a>"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var paths: [String] = []
+        for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
             guard let pathRange = Range(match.range(at: 1), in: html),
-                  let textRange = Range(match.range(at: 2), in: html) else { continue }
-            if LyricsClient.normalizedForMatch(String(html[textRange])) == target {
-                return String(html[pathRange])
+                  let textRange = Range(match.range(at: 2), in: html)
+            else { continue }
+            let text = creatorDecodedHTMLText(String(html[textRange]))
+            if creatorTitleMatches(text, track: track) {
+                let path = String(html[pathRange])
+                if !paths.contains(path) { paths.append(path) }
+            }
+        }
+        return paths
+    }
+
+    /// A credit from a song page: the credit line
+    /// above the lyrics first, then the page
+    /// description's "…、作曲：…です" form.
+    private static func credit(in page: String, labels: [String]) -> String? {
+        if let sml = firstMatch(in: page, pattern: "<p class=\"sml\">(.*?)</p>") {
+            let text = creatorStrippedHTMLText(sml)
+            if let name = creditValue(in: text, labels: labels) { return name }
+        }
+        for label in labels {
+            if let name = firstMatch(in: page,
+                                     pattern: "\(label)\\s*[：:]([^<]{1,60}?)です") {
+                return cleaned(name)
             }
         }
         return nil
     }
 
-    /// The composer from a song page: the credit line
-    /// above the lyrics (作詞：…　作曲：…) first, then
-    /// the page description's "…、作曲：…です" form.
-    private static func composer(in page: String) -> String? {
-        if let sml = firstMatch(in: page, pattern: "<p class=\(quoted)sml\(quoted)>(.*?)</p>") {
-            let text = sml.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            if let name = creditValue(in: text) { return name }
-        }
-        if let name = firstMatch(in: page, pattern: "作曲：([^<]{1,60}?)です") {
-            return cleaned(name)
+    /// LABEL：NAME inside a credit line; NAME runs to
+    /// the next credit label or the line's end.
+    private static func creditValue(in text: String, labels: [String]) -> String? {
+        for label in labels {
+            guard let raw = firstMatch(in: text,
+                                       pattern: "\(label)\\s*[：:]\\s*([^　\\n]+)")
+            else { continue }
+            var value = raw
+            for next in ["作詞", "作曲", "編曲"] {
+                if let range = value.range(of: next), range.lowerBound != value.startIndex {
+                    value = String(value[..<range.lowerBound])
+                }
+            }
+            if let name = cleaned(value) { return name }
         }
         return nil
-    }
-
-    /// 作曲：NAME inside a credit line; NAME runs to
-    /// the next credit label or the line's end and may
-    /// itself join several names with 、 or ・.
-    private static func creditValue(in text: String) -> String? {
-        guard let name = firstMatch(in: text, pattern: "作曲：([^　]+)") else { return nil }
-        var value = name
-        for label in ["作詞", "編曲", "作曲"] {
-            if let range = value.range(of: label), range.lowerBound != value.startIndex {
-                value = String(value[..<range.lowerBound])
-            }
-        }
-        return cleaned(value)
     }
 
     private static func cleaned(_ s: String) -> String? {
-        let value = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = creatorDecodedHTMLText(s)
             .trimmingCharacters(in: CharacterSet(charactersIn: "　 "))
         return value.isEmpty ? nil : value
     }
-
-    private static let quoted = "\""
 
     private static func firstMatch(in text: String, pattern: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
@@ -1571,6 +1846,473 @@ private enum JLyricComposer {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        request.setValue("ja", forHTTPHeaderField: "Accept-Language")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+// MARK: - Composer lookup (Uta-Net)
+
+/// Composer lookup against Uta-Net (uta-net.com).
+/// Its title search result table carries the singer,
+/// lyricist, composer and arranger in separate
+/// columns, which covers Japanese releases the
+/// other sources miss. A row only counts when both
+/// its title and its singer match the track; when
+/// the table shape is not recognised, matching song
+/// pages are followed and their credit lines read
+/// instead. A region-block page counts as an
+/// incomplete lookup and is never cached.
+private enum UtaNetComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "utaNetComposer1:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    private static func fetch(track: Track) async -> String?? {
+        var completed = false
+        var sawPageFailure = false
+        var fallback: String? = nil
+        for title in creatorTitleVariants(track) {
+            var comps = URLComponents(string: "https://www.uta-net.com/search/")
+            comps?.queryItems = [
+                URLQueryItem(name: "Keyword", value: title),
+                URLQueryItem(name: "Aselect", value: "2"),
+                URLQueryItem(name: "Bselect", value: "3")
+            ]
+            guard let url = comps?.url, let html = await getString(url) else { continue }
+            if html.contains("GDPR") { return nil }
+            completed = true
+            // Result-table rows: title / singer /
+            // lyricist / composer / arranger / opening.
+            for cells in tableRows(in: html) where cells.count >= 4 {
+                guard creatorTitleMatches(cells[0], track: track),
+                      creatorArtistMatches(cells[1], track: track)
+                else { continue }
+                if let name = validName(cells[3]) { return .some(name) }
+                if fallback == nil { fallback = validName(cells[2]) }
+            }
+            // Song pages for matching titles, verified
+            // against the artist name on the page.
+            for path in songPaths(in: html, track: track).prefix(5) {
+                guard let pageURL = URL(string: "https://www.uta-net.com" + path),
+                      let page = await getString(pageURL)
+                else { sawPageFailure = true; continue }
+                let text = creatorStrippedHTMLText(page)
+                let pageKey = LyricsClient.normalizedForMatch(text)
+                let artistOnPage = creatorArtistVariants(track).contains {
+                    let key = LyricsClient.normalizedForMatch($0)
+                    return key.count >= 2 && pageKey.contains(key)
+                }
+                guard artistOnPage else { continue }
+                if let name = credit(in: text, labels: [
+                    "作詞・作曲", "作詞／作曲", "作詞/作曲", "作詞作曲",
+                    "作曲者", "作曲"
+                ]) {
+                    return .some(name)
+                }
+                if fallback == nil {
+                    fallback = credit(in: text, labels: ["作詞者", "作詞"])
+                }
+            }
+            if fallback != nil { break }
+        }
+        if fallback == nil, sawPageFailure { return nil }
+        return completed ? .some(fallback) : nil
+    }
+
+    private static func tableRows(in html: String) -> [[String]] {
+        guard let rowRegex = try? NSRegularExpression(
+                pattern: "<tr[^>]*>(.*?)</tr>",
+                options: [.dotMatchesLineSeparators, .caseInsensitive]),
+              let cellRegex = try? NSRegularExpression(
+                pattern: "<t[dh][^>]*>(.*?)</t[dh]>",
+                options: [.dotMatchesLineSeparators, .caseInsensitive])
+        else { return [] }
+        var rows: [[String]] = []
+        for row in rowRegex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let rowRange = Range(row.range(at: 1), in: html) else { continue }
+            let rowHTML = String(html[rowRange])
+            var cells: [String] = []
+            for cell in cellRegex.matches(in: rowHTML,
+                                          range: NSRange(rowHTML.startIndex..., in: rowHTML)) {
+                guard let cellRange = Range(cell.range(at: 1), in: rowHTML) else { continue }
+                cells.append(creatorStrippedHTMLText(String(rowHTML[cellRange])))
+            }
+            if !cells.isEmpty { rows.append(cells) }
+        }
+        return rows
+    }
+
+    private static func songPaths(in html: String, track: Track) -> [String] {
+        let pattern = "<a[^>]+href=\"(/song/[0-9]+/)\"[^>]*>([^<]+)</a>"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var paths: [String] = []
+        for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let pathRange = Range(match.range(at: 1), in: html),
+                  let textRange = Range(match.range(at: 2), in: html)
+            else { continue }
+            let text = creatorDecodedHTMLText(String(html[textRange]))
+            if creatorTitleMatches(text, track: track) {
+                let path = String(html[pathRange])
+                if !paths.contains(path) { paths.append(path) }
+            }
+        }
+        return paths
+    }
+
+    private static func credit(in text: String, labels: [String]) -> String? {
+        for label in labels {
+            guard let regex = try? NSRegularExpression(
+                    pattern: "\(label)\\s*[：:]\\s*([^　\\n]{1,60})"),
+                  let match = regex.firstMatch(
+                    in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text)
+            else { continue }
+            var value = String(text[range])
+            for next in ["作詞", "作曲", "編曲", "歌詞", "歌手",
+                         "アルバム", "発売", "収録"] {
+                if let nextRange = value.range(of: next),
+                   nextRange.lowerBound != value.startIndex {
+                    value = String(value[..<nextRange.lowerBound])
+                }
+            }
+            if let name = validName(value) { return name }
+        }
+        return nil
+    }
+
+    private static func validName(_ raw: String) -> String? {
+        let value = creatorDecodedHTMLText(raw)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "　 "))
+        guard !value.isEmpty, !["-", "－", "不明", "未定"].contains(value)
+        else { return nil }
+        return value
+    }
+
+    private static func getString(_ url: URL) async -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("ja", forHTTPHeaderField: "Accept-Language")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+// MARK: - Composer lookup (Genius)
+
+/// Composer lookup against Genius. The site search
+/// finds the song (title and artist both verified),
+/// and the song record's writer list names its
+/// creators. This covers Western and K-pop releases
+/// whose other credits are empty. A blocked or
+/// non-JSON answer counts as an incomplete lookup
+/// and is never cached.
+private enum GeniusComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "geniusComposer1:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    private static func fetch(track: Track) async -> String?? {
+        let artists = creatorArtistVariants(track)
+        guard let primaryArtist = artists.first else { return .some(nil) }
+        var queries = creatorTitleVariants(track).map { $0 + " " + primaryArtist }
+        if artists.count > 1 {
+            queries.append(creatorCoreTitle(track.title) + " " + artists[1])
+        }
+        var completed = false
+        var sawSongFailure = false
+        for query in creatorUnique(queries).prefix(2) {
+            var comps = URLComponents(string: "https://genius.com/api/search/multi")
+            comps?.queryItems = [
+                URLQueryItem(name: "per_page", value: "10"),
+                URLQueryItem(name: "q", value: query)
+            ]
+            guard let url = comps?.url, let json = await getJSON(url),
+                  let response = json["response"] as? [String: Any],
+                  let sections = response["sections"] as? [[String: Any]]
+            else { continue }
+            completed = true
+            var songIds: [Int] = []
+            for section in sections {
+                guard let hits = section["hits"] as? [[String: Any]] else { continue }
+                for hit in hits {
+                    guard let result = hit["result"] as? [String: Any],
+                          let id = (result["id"] as? NSNumber)?.intValue,
+                          let title = result["title"] as? String,
+                          creatorTitleMatches(title, track: track)
+                    else { continue }
+                    let primary = (result["primary_artist"] as? [String: Any])?["name"] as? String
+                    let names = result["artist_names"] as? String
+                    let artistOK = [primary, names].compactMap { $0 }
+                        .contains { creatorArtistMatches($0, track: track) }
+                    if artistOK, !songIds.contains(id) { songIds.append(id) }
+                }
+            }
+            for id in songIds.prefix(5) {
+                guard let songURL = URL(string: "https://genius.com/api/songs/\(id)?text_format=plain"),
+                      let songJSON = await getJSON(songURL),
+                      let songResponse = songJSON["response"] as? [String: Any],
+                      let song = songResponse["song"] as? [String: Any]
+                else { sawSongFailure = true; continue }
+                if let writers = song["writer_artists"] as? [[String: Any]] {
+                    let names = writers.compactMap { $0["name"] as? String }
+                        .filter { !$0.isEmpty }
+                    if !names.isEmpty {
+                        return .some(names.joined(separator: "、"))
+                    }
+                }
+                if let performances = song["custom_performances"] as? [[String: Any]] {
+                    for performance in performances {
+                        let label = (performance["label"] as? String ?? "").lowercased()
+                        guard ["composer", "songwriter", "writer", "lyricist"]
+                            .contains(where: { label.contains($0) }),
+                              let credited = performance["artists"] as? [[String: Any]]
+                        else { continue }
+                        let names = credited.compactMap { $0["name"] as? String }
+                            .filter { !$0.isEmpty }
+                        if !names.isEmpty {
+                            return .some(names.joined(separator: "、"))
+                        }
+                    }
+                }
+            }
+        }
+        if sawSongFailure { return nil }
+        return completed ? .some(nil) : nil
+    }
+
+    private static func getJSON(_ url: URL) async -> [String: Any]? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return json
+    }
+}
+
+// MARK: - Composer lookup (Apple Music)
+
+/// Composer credit from the song's Apple Music
+/// page. The song page embeds a
+/// "composer-and-lyrics" section whose items carry
+/// a name and roleNames; the person whose roles
+/// include the composer or songwriter role is the
+/// creator, with a lyricist-only credit kept as
+/// the fallback. Candidates come from iTunes
+/// Search in both the Japanese and US catalogues,
+/// verified by title and artist spellings, album
+/// and duration, and several candidates are tried
+/// because one release of a song can carry credits
+/// another lacks.
+private enum AppleMusicComposer {
+    static func lookup(track: Track) async -> String? {
+        let key = "amComposer2:" + track.title + "|" + track.artist
+        if let cached = UserDefaults.standard.string(forKey: key) {
+            return cached.isEmpty ? nil : cached
+        }
+        guard let answer = await fetch(track: track) else { return nil }
+        UserDefaults.standard.set(answer ?? "", forKey: key)
+        return answer
+    }
+
+    /// The creator's name, or nil when no candidate
+    /// page has a credit. A nil OUTER optional means
+    /// the lookup did not complete and must not be
+    /// cached.
+    private static func fetch(track: Track) async -> String?? {
+        let artists = creatorArtistVariants(track)
+        guard let primaryArtist = artists.first else { return .some(nil) }
+        var terms = creatorTitleVariants(track).map { $0 + " " + primaryArtist }
+        let album = track.displayAlbum
+        if !album.isEmpty,
+           !LyricsClient.normalizedForMatch(album)
+               .contains(LyricsClient.normalizedForMatch(track.title)) {
+            terms.insert(creatorCoreTitle(track.title) + " " + album, at: 1)
+        }
+        // 1. Candidate song ids via iTunes Search.
+        var candidateScores: [Int: Int] = [:]
+        var completedSearches = 0
+        for country in ["JP", "US"] {
+            for term in creatorUnique(terms).prefix(2) {
+                var components = URLComponents(string: "https://itunes.apple.com/search")
+                components?.queryItems = [
+                    URLQueryItem(name: "term", value: term),
+                    URLQueryItem(name: "entity", value: "song"),
+                    URLQueryItem(name: "country", value: country),
+                    URLQueryItem(name: "limit", value: "25"),
+                ]
+                guard let searchURL = components?.url,
+                      let searchJSON = await getJSON(searchURL),
+                      let results = searchJSON["results"] as? [[String: Any]]
+                else { continue }
+                completedSearches += 1
+                for result in results {
+                    guard let name = result["trackName"] as? String,
+                          let artist = result["artistName"] as? String,
+                          let id = (result["trackId"] as? NSNumber)?.intValue,
+                          creatorTitleMatches(name, track: track),
+                          creatorArtistMatches(artist, track: track)
+                    else { continue }
+                    var score = LyricsClient.normalizedForMatch(name)
+                        == LyricsClient.normalizedForMatch(track.title) ? 40 : 30
+                    if LyricsClient.normalizedForMatch(artist)
+                        == LyricsClient.normalizedForMatch(primaryArtist) {
+                        score += 10
+                    }
+                    var albumExact = false
+                    if let collection = result["collectionName"] as? String,
+                       !album.isEmpty {
+                        let collectionKey = LyricsClient.normalizedForMatch(collection)
+                        let albumKey = LyricsClient.normalizedForMatch(album)
+                        let collectionCore = LyricsClient.normalizedForMatch(
+                            creatorCoreTitle(collection))
+                        let albumCore = LyricsClient.normalizedForMatch(
+                            creatorCoreTitle(album))
+                        if collectionKey == albumKey || collectionCore == albumCore {
+                            score += 25
+                            albumExact = true
+                        } else if collectionKey.contains(albumKey)
+                                    || albumKey.contains(collectionKey) {
+                            score += 10
+                        }
+                    }
+                    if track.durationSeconds > 0,
+                       let millis = (result["trackTimeMillis"] as? NSNumber)?.doubleValue,
+                       millis > 0 {
+                        let delta = abs(millis / 1000 - Double(track.durationSeconds))
+                        if delta <= 3 { score += 25 }
+                        else if delta <= 8 { score += 15 }
+                        else if delta <= 15 { score += 5 }
+                        else if delta > 45, !albumExact { continue }
+                    }
+                    candidateScores[id] = max(candidateScores[id] ?? 0, score)
+                }
+            }
+        }
+        if candidateScores.isEmpty {
+            return completedSearches > 0 ? .some(nil) : nil
+        }
+        // 2. Each candidate page's credits section,
+        // Japanese storefront first, then US.
+        let candidateIds = candidateScores
+            .sorted { $0.value > $1.value }
+            .prefix(5)
+            .map { $0.key }
+        var sawPage = false
+        var fallback: String? = nil
+        for trackId in candidateIds {
+            for storefront in ["jp", "us"] {
+                guard let pageURL = URL(string: "https://music.apple.com/\(storefront)/song/\(trackId)"),
+                      let html = await getString(pageURL)
+                else { continue }
+                sawPage = true
+                let entries = creditEntries(in: html)
+                for entry in entries where isCreatorRole(entry.roles) {
+                    return .some(entry.name)
+                }
+                if fallback == nil {
+                    fallback = entries.first { isLyricistRole($0.roles) }?.name
+                }
+            }
+        }
+        return sawPage ? .some(fallback) : nil
+    }
+
+    private static func isCreatorRole(_ roles: String) -> Bool {
+        let lower = roles.lowercased()
+        return roles.contains("作曲者") || roles.contains("ソングライター")
+            || lower.contains("composer") || lower.contains("songwriter")
+    }
+
+    private static func isLyricistRole(_ roles: String) -> Bool {
+        let lower = roles.lowercased()
+        return roles.contains("作詞者") || lower.contains("lyrics")
+            || lower.contains("lyricist")
+    }
+
+    /// Name/role pairs from every
+    /// "composer-and-lyrics" section on the page.
+    /// The pair order inside an item varies, so both
+    /// orders are read.
+    private static func creditEntries(in html: String) -> [(name: String, roles: String)] {
+        var entries: [(name: String, roles: String)] = []
+        var searchStart = html.startIndex
+        while let marker = html.range(of: "\"id\":\"composer-and-lyrics\"",
+                                      range: searchStart..<html.endIndex) {
+            var windowEnd = html.index(marker.lowerBound,
+                                       offsetBy: 60000,
+                                       limitedBy: html.endIndex) ?? html.endIndex
+            if let next = html.range(of: "\"id\":\"",
+                                     range: marker.upperBound..<windowEnd) {
+                windowEnd = next.lowerBound
+            }
+            let window = String(html[marker.lowerBound..<windowEnd])
+            let patterns = [
+                #"\"name\":\"((?:[^\"\\]|\\.)*)\",\"roleNames\":\[([^\]]*)\]"#,
+                #"\"roleNames\":\[([^\]]*)\],\"name\":\"((?:[^\"\\]|\\.)*)\""#
+            ]
+            for (index, pattern) in patterns.enumerated() {
+                guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+                for match in regex.matches(in: window,
+                                           range: NSRange(window.startIndex..., in: window)) {
+                    let nameGroup = index == 0 ? 1 : 2
+                    let roleGroup = index == 0 ? 2 : 1
+                    guard let nameRange = Range(match.range(at: nameGroup), in: window),
+                          let roleRange = Range(match.range(at: roleGroup), in: window)
+                    else { continue }
+                    let rawName = String(window[nameRange])
+                    guard let data = ("\"" + rawName + "\"").data(using: .utf8),
+                          let decoded = try? JSONSerialization.jsonObject(
+                            with: data, options: [.allowFragments]) as? String,
+                          !decoded.isEmpty
+                    else { continue }
+                    let roles = String(window[roleRange])
+                    if !entries.contains(where: { $0.name == decoded && $0.roles == roles }) {
+                        entries.append((decoded, roles))
+                    }
+                }
+            }
+            searchStart = marker.upperBound
+        }
+        return entries
+    }
+
+    private static func getJSON(_ url: URL) async -> [String: Any]? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return json
+    }
+
+    private static func getString(_ url: URL) async -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200
         else { return nil }
@@ -1580,103 +2322,19 @@ private enum JLyricComposer {
 
 // MARK: - Composer lookup (MusicBrainz)
 
-/// Composer lookup against MusicBrainz, the open music
-/// database, for the end-of-lyrics credits line: the credit belongs on every
-/// song, and the lyric
-/// providers' own credit blocks are often empty for
-/// Japanese releases. A recording links to its work,
-/// and the work carries the composer relationships.
-/// The answer (including "no credit") is cached per
-/// title + artist, so each song is looked up once; a
-/// lookup that never completed (a network failure) is
-/// not cached and is retried next time.
-
-/// Composer credit from the song's Apple Music page
-///. The
-/// song page embeds a "composer-and-lyrics" section
-/// (作詞／作曲) whose items carry a name and roleNames;
-/// the person whose roles include 作曲者 is the
-/// composer. Verified against the real page
-/// (クスシキ -> 大森元貴, role 作曲者). Spotify's
-/// anonymous credits API answered 403 from here and
-/// YouTube Music's credits need a menu-token flow,
-/// so Apple Music is the implemented source; the
-/// older sources remain as fallbacks in fillComposer.
-private enum AppleMusicComposer {
-    static func lookup(track: Track) async -> String? {
-        let key = "amComposer1:" + track.title + "|" + track.artist
-        if let cached = UserDefaults.standard.string(forKey: key) {
-            return cached.isEmpty ? nil : cached
-        }
-        guard let answer = await fetch(track: track) else { return nil }
-        UserDefaults.standard.set(answer ?? "", forKey: key)
-        return answer
-    }
-
-    /// The composer's name, or nil when the page has
-    /// no composer credit. A nil OUTER optional means
-    /// the lookup did not complete and must not be
-    /// cached.
-    private static func fetch(track: Track) async -> String?? {
-        // 1. The song's Apple Music id via iTunes
-        // Search (exact title + artist match).
-        var components = URLComponents(string: "https://itunes.apple.com/search")
-        components?.queryItems = [
-            URLQueryItem(name: "term", value: track.title + " " + track.displayArtist),
-            URLQueryItem(name: "entity", value: "song"),
-            URLQueryItem(name: "country", value: "JP"),
-            URLQueryItem(name: "limit", value: "5"),
-        ]
-        guard let searchURL = components?.url,
-              let (searchData, _) = try? await URLSession.shared.data(from: searchURL),
-              let searchJSON = try? JSONSerialization.jsonObject(with: searchData) as? [String: Any],
-              let results = searchJSON["results"] as? [[String: Any]] else { return nil }
-        let wantedTitle = LyricsClient.normalizedForMatch(track.title)
-        let wantedArtist = LyricsClient.normalizedForMatch(track.displayArtist)
-        var trackId: Int?
-        for result in results {
-            guard let name = result["trackName"] as? String,
-                  let artist = result["artistName"] as? String,
-                  let id = result["trackId"] as? Int else { continue }
-            let titleOK = LyricsClient.normalizedForMatch(name) == wantedTitle
-            let artistNorm = LyricsClient.normalizedForMatch(artist)
-            let artistOK = wantedArtist.isEmpty || artistNorm == wantedArtist
-                || artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm)
-            if titleOK && artistOK { trackId = id; break }
-        }
-        guard let trackId else { return .some(nil) }
-
-        // 2. The song page's credits section.
-        guard let pageURL = URL(string: "https://music.apple.com/jp/song/\(trackId)") else { return nil }
-        var request = URLRequest(url: pageURL)
-        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        guard let (pageData, _) = try? await URLSession.shared.data(for: request),
-              let html = String(data: pageData, encoding: .utf8) else { return nil }
-        guard let marker = html.range(of: "\"id\":\"composer-and-lyrics\"") else { return .some(nil) }
-        let window = String(html[marker.lowerBound...].prefix(30000))
-        guard let regex = try? NSRegularExpression(pattern: #""name":"((?:[^"\\]|\\.)*)","roleNames":\[([^\]]*)\]"#) else { return .some(nil) }
-        let matches = regex.matches(in: window, range: NSRange(window.startIndex..., in: window))
-        for match in matches {
-            guard let nameRange = Range(match.range(at: 1), in: window),
-                  let roleRange = Range(match.range(at: 2), in: window) else { continue }
-            guard String(window[roleRange]).contains("作曲者") else { continue }
-            let rawName = String(window[nameRange])
-            if let data = ("\"" + rawName + "\"").data(using: .utf8),
-               let decoded = try? JSONSerialization.jsonObject(with: data, options: [.allowFragments]) as? String,
-               !decoded.isEmpty {
-                return .some(decoded)
-            }
-        }
-        return .some(nil)
-    }
-}
-
+/// Composer lookup against MusicBrainz, the open
+/// music database. A recording links to its work,
+/// and the work carries the creator relationships:
+/// composer first, then the generic writer, then
+/// lyricist. Title and artist spelling variants are
+/// tried, and a work only counts when one of its
+/// performed recordings is verified against the
+/// track. The answer (including "no credit") is
+/// cached per title + artist; a lookup that never
+/// completed is not cached.
 private enum MusicBrainzComposer {
     static func lookup(track: Track) async -> String? {
-        // The v2 key: the broader lookup below retries
-        // songs the recording-only version cached as
-        // "no credit".
-        let key = "mbComposer2:" + track.title + "|" + track.artist
+        let key = "mbComposer3:" + track.title + "|" + track.artist
         if let cached = UserDefaults.standard.string(forKey: key) {
             return cached.isEmpty ? nil : cached
         }
@@ -1685,137 +2343,179 @@ private enum MusicBrainzComposer {
         return answer
     }
 
-    /// The composer's name(s), or nil when no credit
+    /// The creator's name(s), or nil when no credit
     /// could be verified. A nil OUTER optional means
     /// the lookup did not complete and must not be
     /// cached.
     private static func fetch(track: Track) async -> String?? {
-        guard !track.artist.isEmpty else { return .some(nil) }
+        guard !creatorArtistVariants(track).isEmpty else { return .some(nil) }
         // Path 1: the recording's own linked work.
         let viaRecording = await composersViaRecording(track: track)
-        if viaRecording == nil { return nil }
-        if let names = viaRecording!, !names.isEmpty { return .some(names) }
-        // Path 2: works are not always linked from the
-        // recording (Mrs. GREEN APPLE's 夏の影 has a
-        // recording with NO work relation at all), so
-        // search the works by title and verify each
-        // candidate against the track's artist.
+        if let names = viaRecording ?? nil, !names.isEmpty {
+            return .some(names)
+        }
+        // Path 2: works are not always linked from
+        // the recording, so search the works by title
+        // and verify each candidate against the
+        // track's artist.
         let viaWork = await composersViaWorkSearch(track: track)
-        if viaWork == nil { return nil }
-        if let names = viaWork!, !names.isEmpty { return .some(names) }
+        if let names = viaWork ?? nil, !names.isEmpty {
+            return .some(names)
+        }
+        if viaRecording == nil || viaWork == nil { return nil }
         return .some(nil)
     }
 
-    /// All composer names credited on a work's
-    /// relations, deduped, in order.
+    /// Creator names credited on a work's relations,
+    /// composer tier first, then writer, then
+    /// lyricist; deduped, in order.
     private static func composerNames(in relations: [[String: Any]]) -> [String] {
-        var names: [String] = []
-        for relation in relations where (relation["type"] as? String) == "composer" {
-            if let artist = relation["artist"] as? [String: Any],
-               let name = artist["name"] as? String, !name.isEmpty, !names.contains(name) {
-                names.append(name)
+        for type in ["composer", "writer", "lyricist"] {
+            var names: [String] = []
+            for relation in relations where (relation["type"] as? String) == type {
+                if let artist = relation["artist"] as? [String: Any],
+                   let name = artist["name"] as? String, !name.isEmpty,
+                   !names.contains(name) {
+                    names.append(name)
+                }
             }
+            if !names.isEmpty { return names }
         }
-        return names
+        return []
     }
 
     private static func composersViaRecording(track: Track) async -> String?? {
-        var search = URLComponents(string: "https://musicbrainz.org/ws/2/recording/")
-        search?.queryItems = [
-            URLQueryItem(name: "query", value: "recording:\"\(luceneEscaped(track.title))\" AND artist:\"\(luceneEscaped(track.artist))\""),
-            URLQueryItem(name: "inc", value: "work-rels"),
-            URLQueryItem(name: "fmt", value: "json"),
-            URLQueryItem(name: "limit", value: "5")
-        ]
-        guard let searchURL = search?.url,
-              let data = await get(searchURL),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let recordings = json["recordings"] as? [[String: Any]]
-        else { return nil }
-        for recording in recordings {
-            guard let score = (recording["score"] as? NSNumber)?.intValue, score >= 80,
-                  let relations = recording["relations"] as? [[String: Any]]
-            else { continue }
-            for relation in relations where (relation["type"] as? String) == "performance" {
-                guard let work = relation["work"] as? [String: Any],
-                      let workId = work["id"] as? String,
-                      let workURL = URL(string: "https://musicbrainz.org/ws/2/work/\(workId)?inc=artist-rels&fmt=json"),
-                      let workData = await get(workURL),
-                      let workJson = try? JSONSerialization.jsonObject(with: workData) as? [String: Any],
-                      let workRelations = workJson["relations"] as? [[String: Any]]
-                else { continue }
-                let names = composerNames(in: workRelations)
-                if !names.isEmpty { return .some(names.joined(separator: "、")) }
+        var pairs: [(title: String, artist: String)] = []
+        for artist in creatorArtistVariants(track).prefix(3) {
+            for title in creatorTitleVariants(track) {
+                pairs.append((title, artist))
             }
         }
-        return .some(nil)
+        var completed = false
+        for pair in pairs.prefix(4) {
+            var search = URLComponents(string: "https://musicbrainz.org/ws/2/recording/")
+            search?.queryItems = [
+                URLQueryItem(name: "query",
+                             value: "recording:\"\(luceneEscaped(pair.title))\" AND artist:\"\(luceneEscaped(pair.artist))\""),
+                URLQueryItem(name: "inc", value: "work-rels+artist-credits"),
+                URLQueryItem(name: "fmt", value: "json"),
+                URLQueryItem(name: "limit", value: "10")
+            ]
+            guard let searchURL = search?.url,
+                  let data = await get(searchURL),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let recordings = json["recordings"] as? [[String: Any]]
+            else { continue }
+            completed = true
+            let ranked = recordings.sorted {
+                (($0["score"] as? NSNumber)?.intValue ?? 0)
+                    > (($1["score"] as? NSNumber)?.intValue ?? 0)
+            }
+            for recording in ranked {
+                guard let score = (recording["score"] as? NSNumber)?.intValue,
+                      score >= 70,
+                      let title = recording["title"] as? String,
+                      creatorTitleMatches(title, track: track),
+                      artistMatches(recording, track: track),
+                      let relations = recording["relations"] as? [[String: Any]]
+                else { continue }
+                if track.durationSeconds > 0,
+                   let length = (recording["length"] as? NSNumber)?.doubleValue,
+                   length > 0,
+                   abs(length / 1000 - Double(track.durationSeconds)) > 45,
+                   score < 95 {
+                    continue
+                }
+                for relation in relations where (relation["type"] as? String) == "performance" {
+                    guard let work = relation["work"] as? [String: Any],
+                          let workId = work["id"] as? String,
+                          let workURL = URL(string: "https://musicbrainz.org/ws/2/work/\(workId)?inc=artist-rels&fmt=json"),
+                          let workData = await get(workURL),
+                          let workJson = try? JSONSerialization.jsonObject(with: workData) as? [String: Any],
+                          let workRelations = workJson["relations"] as? [[String: Any]]
+                    else { continue }
+                    let names = composerNames(in: workRelations)
+                    if !names.isEmpty {
+                        return .some(names.joined(separator: "、"))
+                    }
+                }
+            }
+        }
+        return completed ? .some(nil) : nil
     }
 
     private static func composersViaWorkSearch(track: Track) async -> String?? {
-        var search = URLComponents(string: "https://musicbrainz.org/ws/2/work/")
-        search?.queryItems = [
-            URLQueryItem(name: "query", value: "work:\"\(luceneEscaped(track.title))\""),
-            URLQueryItem(name: "inc", value: "artist-rels+recording-rels"),
-            URLQueryItem(name: "fmt", value: "json"),
-            URLQueryItem(name: "limit", value: "10")
-        ]
-        guard let searchURL = search?.url,
-              let data = await get(searchURL),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let works = json["works"] as? [[String: Any]]
-        else { return nil }
-        var sawFailure = false
-        for work in works {
-            guard let score = (work["score"] as? NSNumber)?.intValue, score >= 60,
-                  let relations = work["relations"] as? [[String: Any]]
+        var completed = false
+        for title in creatorTitleVariants(track) {
+            var search = URLComponents(string: "https://musicbrainz.org/ws/2/work/")
+            search?.queryItems = [
+                URLQueryItem(name: "query",
+                             value: "work:\"\(luceneEscaped(title))\""),
+                URLQueryItem(name: "inc", value: "artist-rels+recording-rels"),
+                URLQueryItem(name: "fmt", value: "json"),
+                URLQueryItem(name: "limit", value: "25")
+            ]
+            guard let searchURL = search?.url,
+                  let data = await get(searchURL),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let works = json["works"] as? [[String: Any]]
             else { continue }
-            let names = composerNames(in: relations)
-            if names.isEmpty { continue }
-            // Same-title works by OTHER artists are
-            // common and can outscore the right one
-            // (夏の影: a different singer's work scores
-            // 100, Mrs. GREEN APPLE's 98), so a work
-            // only counts when one of its performed
-            // recordings is credited to this track's
-            // artist.
-            var recordingIds: [String] = []
-            for relation in relations where (relation["type"] as? String) == "performance" {
-                if let recording = relation["recording"] as? [String: Any],
-                   let rid = recording["id"] as? String {
-                    recordingIds.append(rid)
+            completed = true
+            for work in works {
+                guard let score = (work["score"] as? NSNumber)?.intValue,
+                      score >= 60,
+                      let workTitle = work["title"] as? String,
+                      creatorTitleMatches(workTitle, track: track),
+                      let relations = work["relations"] as? [[String: Any]]
+                else { continue }
+                let names = composerNames(in: relations)
+                if names.isEmpty { continue }
+                // Same-title works by other artists are
+                // common and can outscore the right
+                // one, so a work only counts when one
+                // of its performed recordings matches
+                // this track's title and artist.
+                var recordingIds: [String] = []
+                for relation in relations where (relation["type"] as? String) == "performance" {
+                    if let recording = relation["recording"] as? [String: Any],
+                       let rid = recording["id"] as? String {
+                        recordingIds.append(rid)
+                    }
+                }
+                if recordingIds.isEmpty { continue }
+                var verified = false
+                for rid in recordingIds.prefix(5) {
+                    guard let recURL = URL(string: "https://musicbrainz.org/ws/2/recording/\(rid)?inc=artist-credits&fmt=json"),
+                          let recData = await get(recURL),
+                          let recJson = try? JSONSerialization.jsonObject(with: recData) as? [String: Any]
+                    else { continue }
+                    let recTitle = recJson["title"] as? String ?? ""
+                    if creatorTitleMatches(recTitle, track: track),
+                       artistMatches(recJson, track: track) {
+                        verified = true
+                        break
+                    }
+                }
+                if verified {
+                    return .some(names.joined(separator: "、"))
                 }
             }
-            if recordingIds.isEmpty { continue }
-            var verified = false
-            for rid in recordingIds.prefix(2) {
-                guard let recURL = URL(string: "https://musicbrainz.org/ws/2/recording/\(rid)?fmt=json"),
-                      let recData = await get(recURL),
-                      let recJson = try? JSONSerialization.jsonObject(with: recData) as? [String: Any]
-                else { sawFailure = true; continue }
-                if artistMatches(recJson, trackArtist: track.artist) { verified = true; break }
-            }
-            if verified { return .some(names.joined(separator: "、")) }
         }
-        return sawFailure ? nil : .some(nil)
+        return completed ? .some(nil) : nil
     }
 
     /// Whether a recording's artist credit names the
-    /// track's artist (the full string or its primary
-    /// name before a featuring/duo separator).
-    private static func artistMatches(_ recording: [String: Any], trackArtist: String) -> Bool {
-        guard let credits = recording["artist-credit"] as? [[String: Any]] else { return false }
-        let creditText = credits.compactMap { $0["name"] as? String }.joined(separator: " ")
-        if creditText.isEmpty { return false }
-        let creditNorm = LyricsClient.normalizedForMatch(creditText)
-        if creditNorm.contains(LyricsClient.normalizedForMatch(trackArtist)) { return true }
-        var primary = trackArtist
-        for separator in [" feat. ", " feat ", " & ", "、", " × ", ", "] {
-            if let range = primary.range(of: separator) {
-                primary = String(primary[..<range.lowerBound])
-            }
+    /// track's artist under any spelling variant.
+    private static func artistMatches(_ recording: [String: Any], track: Track) -> Bool {
+        guard let credits = recording["artist-credit"] as? [[String: Any]] else {
+            return false
         }
-        let primaryNorm = LyricsClient.normalizedForMatch(primary)
-        return !primaryNorm.isEmpty && creditNorm.contains(primaryNorm)
+        let names = credits.compactMap { $0["name"] as? String }
+            .filter { !$0.isEmpty }
+        if names.contains(where: { creatorArtistMatches($0, track: track) }) {
+            return true
+        }
+        return creatorArtistMatches(names.joined(separator: " "), track: track)
     }
 
     private static func luceneEscaped(_ s: String) -> String {
@@ -1825,16 +2525,19 @@ private enum MusicBrainzComposer {
     }
 
     private static func get(_ url: URL) async -> Data? {
+        // MusicBrainz asks for at most one request
+        // per second from a client; a short pause
+        // keeps the variant searches inside that.
+        try? await Task.sleep(nanoseconds: 250_000_000)
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
-        request.setValue("LyricFlow/1.87 (iOS lyrics app; composer lookup)", forHTTPHeaderField: "User-Agent")
+        request.setValue("LyricFlow (iOS lyrics app; composer lookup)", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200
         else { return nil }
         return data
     }
 }
-
 
 extension LyricsClient {
     func musixmatch(track: Track) async -> LyricsResult? {
@@ -1857,7 +2560,38 @@ extension LyricsClient {
               let lyrics = body["lyrics"] as? [String: Any],
               let text = lyrics["lyrics_body"] as? String, !text.isEmpty else { return nil }
         let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }
-        return LyricsResult(provider: "Musixmatch", syncedLines: nil, plainLines: lines)
+        // Some responses carry the writer credit
+        // alongside the lyrics; read it when present
+        // instead of relying on the fallback sources.
+        func writerName(in dict: [String: Any]) -> String? {
+            for key in ["composer", "songwriter", "songwriters",
+                        "writer", "writers", "writer_list",
+                        "lyricist", "lyricists"] {
+                if let value = dict[key] as? String,
+                   !value.trimmingCharacters(in: .whitespaces).isEmpty {
+                    return value
+                }
+                if let values = dict[key] as? [String],
+                   let first = values.first(where: {
+                       !$0.trimmingCharacters(in: .whitespaces).isEmpty
+                   }) {
+                    return first
+                }
+                if let values = dict[key] as? [[String: Any]] {
+                    for entry in values {
+                        if let name = (entry["name"] as? String)
+                            ?? (entry["artist_name"] as? String),
+                           !name.isEmpty {
+                            return name
+                        }
+                    }
+                }
+            }
+            return nil
+        }
+        let composer = writerName(in: lyrics) ?? writerName(in: body)
+        return LyricsResult(provider: "Musixmatch", syncedLines: nil,
+                            plainLines: lines, composer: composer)
     }
 }
 
@@ -1879,7 +2613,8 @@ extension LyricsClient {
               let song = petitSelect(songs, track: track),
               let raw = Data(base64Encoded: song.lyricsData,
                              options: .ignoreUnknownCharacters) else { return nil }
-        let composer = song.composer.isEmpty ? nil : song.composer
+        let composer = !song.composer.isEmpty ? song.composer
+            : (song.writer.isEmpty ? nil : song.writer)
         if petitIsWordSync(raw) {
             guard let lines = petitParseWSY(raw), !lines.isEmpty else { return nil }
             AppLog.log("歌詞: プチリリ 文字同期 \(lines.count)行")
@@ -1952,6 +2687,7 @@ extension LyricsClient {
         var title = ""
         var artist = ""
         var composer = ""
+        var writer = ""
         var durationMS = 0
         var lyricsType = 0
         var lyricsData = ""
@@ -2111,6 +2847,8 @@ extension LyricsClient {
             case "title": song.title = value
             case "artist": song.artist = value
             case "composer": song.composer = value
+            case "writer", "lyricist", "songwriter", "songWriter":
+                song.writer = value
             case "duration": song.durationMS = Int(value) ?? 0
             case "lyricsType": song.lyricsType = Int(value) ?? 0
             case "lyricsData": song.lyricsData = value

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.6
+
+- 作成者名が出る曲を増やした。Apple Musicは日本とアメリカのカタログで複数の候補盤を調べ、作曲者・ソングライターに加えて作詞者だけのクレジットも拾う形にした。J-LyricとMusicBrainzは曲名とアーティスト名の表記ゆれ（feat.の位置、シングルやライブなどの尾、表示名と保存名の違い）でも探し、MusicBrainzは作曲に加えてwriter・作詞の関係も拾う。取得先に歌詞サイトUta-NetとGeniusを足し、歌詞プロバイダ側のクレジットも作詞・作曲の組み合わせや作詞だけの形まで読む。前に「クレジットなし」と覚えた曲も新しい経路で探し直す。表示位置とレイアウトは変えていない。どの取得先にもクレジットデータがない曲は、推測では出さない。
+- Creator names now show on more songs. Apple Music candidates come from both the Japanese and US catalogues, several releases of a song are tried, and a lyricist-only credit counts when there is no composer or songwriter credit. J-Lyric and MusicBrainz now search title and artist spelling variants -- a featuring credit moving between title and artist, single or live tails, display name versus stored name -- and MusicBrainz also reads writer and lyricist relationships. Uta-Net and Genius join the credit sources, provider credit blocks are read in their combined and lyricist-only forms too, and songs previously remembered as having no credit are looked up again through the wider routes. The display position and layout are unchanged, and a song with no credit data at any source still shows nothing rather than a guess.
+
 ## v17.24.5
 
 - アルバムページの拡張アートワークとモーションアートワークは、どちらも曲名の下あたりからグラデーションでぼかして溶ける形にした。今まではモーションが曲名のあたり、拡張アートワークがもっと下から溶け始めていた。表示位置と画質は変えていない。
