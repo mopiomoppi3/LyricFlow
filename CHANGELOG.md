@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.6
+
+- タブバーがコンパクト化する瞬間に検索タブが一瞬大きく膨らむ形を直した。今まではスクロールで最小化した状態に合わせて検索タブの役割を付け外ししていたので、そのたびにタブの構造が作り直されて出現アニメーションが走っていた。役割は設定だけで決めて最初から固定する形にしたので、通常時はタブバーに一体化して並び、最小化した時だけ右端の丸ボタンに分かれる動きはシステムが行う。検索アイコンも画像化したものから標準のsystemImageに変えた。「分けない」設定はそのまま残し、他のタブ、ミニプレイヤー、コンパクト化は変えていない。
+- The search tab no longer swells for a moment as the tab bar minimizes. Its search role used to be given and taken away with the minimized state, rebuilding the tab structure each time and replaying an appearance animation. The role is now fixed from the setting alone from the start, so the system itself keeps search inside the expanded bar and separates it into the round button only while minimized. The search icon is also the stock systemImage instead of a rendered image. The "never separate" setting remains, and the other tabs, the mini player and the minimize behavior are unchanged.
+
 ## v17.22.5
 
 - プレイヤーのモーションアートワークが、曲名より少し上からぼけ始める形にした。今までは曲名の18pt上から溶け始めていたが、溶け方は枠の下端までの長い直線の変化なので、最初の方はほとんど見えず、画面では曲名を過ぎてから溶けているように見えていた。モーション映像の溶け始めを曲名の40pt上に上げたので、ぼけ始めが曲名の少し上に見える。拡張ジャケ写の溶け始め（曲名の18pt上）、アルバムページのぼかし、表示位置、画質は変えていない。

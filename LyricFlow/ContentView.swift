@@ -244,23 +244,17 @@ struct ContentView: View {
     @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     /// How the search tab separates from the bar:
-    /// "compactOnly" (the default -- an ordinary tab
-    /// in the expanded bar, the separate round
-    /// button only in the minimized compact row),
-    /// "always", or "never". A fresh key, so the
-    /// old pair of toggles (separate on/off, unify
-    /// when expanded) no longer decides this: an
-    /// install where separating was switched off
-    /// migrates to the default compact-only shape
-    /// instead of staying unseparated in compact
-    /// mode too (the request: make not separated
-    /// normally, separated in compact mode, the
-    /// default).
+    /// "compactOnly" (the default), "always", or
+    /// "never". The role is decided from this
+    /// setting alone and never from the scroll
+    /// state: with the search role in place from
+    /// the start, the system keeps search inside
+    /// the expanded bar and separates it into the
+    /// round button only while the bar is
+    /// minimized. Changing the role as the bar
+    /// minimized rebuilt the tab structure and the
+    /// search tab swelled for a moment.
     @AppStorage("searchTabSeparation") private var searchTabSeparation = "compactOnly"
-    /// Whether the bottom accessory is merged into
-    /// the minimized tab bar row right now, as
-    /// reported by the accessory itself.
-    @State private var accessoryInline = false
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
@@ -378,75 +372,23 @@ struct ContentView: View {
                 Label { Text(AppTab.library.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.library.icon)) }
             }
 
-            // The search role: when the tab bar
-            // minimizes on scroll-down, this tab becomes
-            // the separate round search button. By
-            // default ("compactOnly") the role is only
-            // given while the accessory reports the
-            // minimized inline placement, so the
-            // expanded bar keeps search inside it as an
-            // ordinary tab and the compact row keeps
-            // the separate round button; "always" and
-            // "never" are the other two choices in
-            // Settings.
-            // One declaration whose role value
-            // changes, never two conditional tabs:
-            // swapping between a role tab and a
-            // plain tab as the bar minimized on
-            // scroll rebuilt the search tab's
-            // navigation stack, so scrolling an
-            // artist page opened from search popped
-            // straight back to the previous page
-            // (the report). With a single tab the
-            // role updates in place and the stack
-            // -- and the page on it -- survives
-            // the minimize / expand switch.
-            Tab(value: AppTab.search,
-                role: searchTabSeparation == "always"
-                    || (searchTabSeparation != "never" && accessoryInline)
-                    ? .search : nil) {
+            // The search role is fixed from the
+            // setting alone ("never" opts out), and
+            // the icon is the stock system image:
+            // a rendered image glyph jumped in size
+            // while the glass bar morphed.
+            Tab("検索", systemImage: "magnifyingglass",
+                value: AppTab.search,
+                role: searchTabSeparation == "never" ? nil : .search) {
                 NavigationStack {
                     SearchView().routedDestinations(tab: .search, router: router)
                 }
-            } label: {
-                Label { Text(AppTab.search.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.search.icon)) }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .background { TabBarSelectionPillTint(accent: accent) }
         .tabViewBottomAccessory {
-            MiniPlayerAccessory { inline in
-                if accessoryInline != inline {
-                    // No animation on the role switch:
-                    // giving or taking the search role
-                    // as the bar minimizes and expands
-                    // made the search tab swell larger
-                    // for a moment before settling into
-                    // the round button (or back into
-                    // the bar), so the state change
-                    // that swaps the role runs with
-                    // animations disabled and the tab
-                    // simply is its new shape.
-                    // Synchronous, never dispatched to
-                    // the next run loop: the async hop
-                    // let one frame render with the bar
-                    // already minimized but the search
-                    // role not yet given, so the search
-                    // tab showed as a big rounded
-                    // square beside the round home
-                    // button before snapping into its
-                    // circle (the screenshot report,
-                    // 2026-12-24). Updating in the same
-                    // cycle as the placement change
-                    // means that intermediate shape is
-                    // never drawn.
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        accessoryInline = inline
-                    }
-                }
-            }
+            MiniPlayerAccessory()
         }
     }
 
@@ -641,10 +583,6 @@ struct ContentView: View {
 @available(iOS 26.0, *)
 @available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
-    /// Reports the inline (minimized) placement so
-    /// the tab bar can give the search tab its
-    /// separate role only in the compact row.
-    var onInlineChange: (Bool) -> Void = { _ in }
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.colorScheme) private var colorScheme
@@ -682,8 +620,6 @@ struct MiniPlayerAccessory: View {
 
     var body: some View {
         content
-            .onAppear { onInlineChange(isInline) }
-            .onChange(of: placement) { _, _ in onInlineChange(isInline) }
     }
 
     @ViewBuilder
