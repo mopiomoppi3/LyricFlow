@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.4
+
+- アルバムページの両脇のボタン（シャッフルと追加／チェック）の色を変えた。今までは真ん中の再生ボタンと同じ白い円でアイコンが中抜きだったのを、ページの色が透けて見える半透明の薄い円に白いアイコンにした。スクロールで上部に張り付く縮小行の両脇も同じ色。大きさ48pt（縮小行は44pt）と位置、真ん中の再生ボタン（白で中抜き）、タイトル、アーティスト名、説明文は変えていない。
+- The album page's flanking buttons (shuffle and add/check) changed colour. They were white circles with knocked-out glyphs like the play pill; they are now translucent pale circles with white glyphs, the page colour showing through the fill. The compact row that pins to the top on scroll matches. Their 48pt size (44pt in the pinned row) and position, the white knocked-out play pill, the title, artist name and description are unchanged.
+
 ## v17.20.3
 
 - ラジオタブでも右上にアカウントアイコンが出る形にした。今まではホーム、新着、ライブラリ、検索にはタイトルと同じ行にアイコンがあったのに、ラジオだけタイトルだけだった。アイコンを押すと他のタブと同じく設定が開く。ラジオの中身、Your Mixes、カテゴリ、タブバー、ミニプレイヤーは変えていない。

@@ -6099,11 +6099,35 @@ struct AlbumPageView: View {
         .contentShape(shape)
     }
 
+    /// A translucent pale circle with a white glyph:
+    /// the shuffle and add-to-library buttons flanking
+    /// the play pill. The page colour shows through
+    /// the fill, so the circle reads as a lighter
+    /// shade of the page itself.
+    private func translucentCircle<Content: View>(
+        shadowRadius: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        ZStack {
+            Circle()
+                .fill(Color.white.opacity(0.24))
+                .shadow(color: .black.opacity(0.12),
+                        radius: shadowRadius, x: 0, y: 4)
+            content()
+                .foregroundStyle(Color.white)
+        }
+        .overlay {
+            Circle().stroke(Color.white.opacity(0.10),
+                            lineWidth: 1)
+        }
+        .contentShape(Circle())
+    }
+
     /// The reference's button row at a modest size: a
-    /// white shuffle circle, the big white play pill,
-    /// and a white add-to-library circle, every glyph
-    /// knocked out of the white. Playing no longer
-    /// closes the page.
+    /// translucent shuffle circle, the big white play
+    /// pill with its glyphs knocked out, and a
+    /// translucent add-to-library circle. Playing no
+    /// longer closes the page.
     private func actionRow(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
@@ -6112,7 +6136,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                whiteKnockout(shape: Circle(), shadowRadius: 8) {
+                translucentCircle(shadowRadius: 8) {
                     Image(systemName: "shuffle")
                         .font(.system(size: 19, weight: .semibold))
                 }
@@ -6140,7 +6164,7 @@ struct AlbumPageView: View {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                whiteKnockout(shape: Circle(), shadowRadius: 8) {
+                translucentCircle(shadowRadius: 8) {
                     Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
                         .font(.system(size: 20, weight: .semibold))
                 }
@@ -6163,7 +6187,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                whiteKnockout(shape: Circle(), shadowRadius: 6) {
+                translucentCircle(shadowRadius: 6) {
                     Image(systemName: "shuffle")
                         .font(.system(size: 15, weight: .semibold))
                 }
@@ -6192,7 +6216,7 @@ struct AlbumPageView: View {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                whiteKnockout(shape: Circle(), shadowRadius: 6) {
+                translucentCircle(shadowRadius: 6) {
                     Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
                         .font(.system(size: 16, weight: .semibold))
                 }
