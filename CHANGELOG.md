@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.1
+
+- 単語同期（カラオケハイライト）がない曲では、歌った文字を太くしない形にした。今までは行全体が明るくなる時に太い描画も一緒に出ていたが、単語同期がない行は明るい層も通常の太さのままになる。単語同期がある曲の太さ（英語+0.02、日本語など+0.22）、浮き1.3pt、カスケード、改行は変えていない。
+- Lines without syllable timing no longer take the heavier sung rendering. The whole line still lights up, but at the ordinary weight; with syllable timing the sung weight (Latin +0.02, the rest +0.22), the 1.3pt lift, the cascade and line wrapping are unchanged.
+
 ## v17.23.0
 
 - 歌詞ハイライトで歌った文字が太くなる量を、日本語などは+0.30から+0.22に下げた。標準の太さからはheavyあたりまで届く増分で、英語の+0.02、浮き1.3pt、カスケード、改行は変えていない。

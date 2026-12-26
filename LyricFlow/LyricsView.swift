@@ -4154,6 +4154,11 @@ private struct ActiveSweepLine: View {
     /// exactly, and background-vocal membership.
     private func placedGlyphs(row: RowLayout,
                               backgroundRanges: [Range<Int>]) -> [PlacedGlyph] {
+        // Without syllable timing there is no travelling
+        // highlight front, so the bright layer keeps the
+        // ordinary weight instead of the heavier sung
+        // rendering.
+        let hasSyllableTiming = !(line.syllables?.isEmpty ?? true)
         var latinByOffset: [Bool] = []
         for seg in latinSegments(of: row.text) {
             latinByOffset += Array(repeating: seg.isLatin, count: seg.text.count)
@@ -4252,14 +4257,18 @@ private struct ActiveSweepLine: View {
                 // around heavy -- capped at
                 // black so a bold or heavy base setting
                 // does not run past the axis.
-                let sungFont = UIFont.systemFont(
-                    ofSize: size,
-                    weight: UIFont.Weight(rawValue: min(
-                        weight.rawValue + (isLatin ? 0.02 : 0.22),
-                        UIFont.Weight.black.rawValue)))
+                let sungFont = hasSyllableTiming
+                    ? UIFont.systemFont(
+                        ofSize: size,
+                        weight: UIFont.Weight(rawValue: min(
+                            weight.rawValue + (isLatin ? 0.02 : 0.22),
+                            UIFont.Weight.black.rawValue)))
+                    : font
                 let pad: CGFloat = 3
                 let textSize = (glyph.char as NSString).size(withAttributes: [.font: font])
-                let sungTextSize = (glyph.char as NSString).size(withAttributes: [.font: sungFont])
+                let sungTextSize = hasSyllableTiming
+                    ? (glyph.char as NSString).size(withAttributes: [.font: sungFont])
+                    : textSize
                 let imageSize = CGSize(width: ceil(max(textSize.width, sungTextSize.width)) + pad * 2,
                                        height: ceil(font.lineHeight) + pad * 2)
                 let format = UIGraphicsImageRendererFormat()
@@ -4273,7 +4282,7 @@ private struct ActiveSweepLine: View {
                     }.cgImage
                 }
                 placed.image = render(font)
-                placed.sungImage = render(sungFont)
+                placed.sungImage = hasSyllableTiming ? render(sungFont) : nil
                 placed.imageSize = imageSize
             }
             return placed
