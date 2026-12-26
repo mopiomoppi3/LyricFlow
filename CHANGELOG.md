@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.1
+
+- 歌詞は全部、1行最大9文字で折り返す形にした。今までは左右に分かれるパート分けの行だけが9文字上限で、通常の行は画面幅で折り返していた。今は全行に同じ上限が効き、折り返しの選び方は今までどおりフレーズ境界・助詞・孤立行などの規則で決まる。浮き、ハイライト、カスケード、スクロール、左右振り分け、翻訳行、間奏ドットは変えていない。
+- Every lyric line now folds at nine characters a row. The nine-character cap used to apply only to part-split lines sitting left and right, while ordinary lines wrapped at the full width; it now applies to all lines, with the breaks still chosen by the same phrase-boundary, particle and orphan rules as before. The glyph lift, highlight, cascade, scrolling, part sides, translation rows and interlude dots are unchanged.
+
 ## v17.18.0
 
 - 歌詞モードにした時のお気に入りボタン（星）と三点リーダーの移動する速さを、曲名・アーティスト名と同じにした。名目上はどちらも同じ0.26秒のバネだったが、三点リーダーの字形は通常モードのSwiftUIメニューと歌詞モードのUIKitボタンで差し替わっていて、その差し替えで移動アニメーションに乗らず先に着いてしまっていた。今は字形自体は常駐するSwiftUIの画像で、メニューは透明な受け側がタップだけを受け、曲名・アーティスト名と星・三点リーダーは同じ1つのバネ定数で移動する。星の大きさ21pt・太さmedium、三点リーダー18pt、配置、間隔の締まり方、ジャケ写のモーフ、Singのせり上がり、メニューの中身は変えていない。

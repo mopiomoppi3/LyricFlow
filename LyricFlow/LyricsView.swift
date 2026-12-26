@@ -947,8 +947,7 @@ private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range:
     return result.isEmpty ? nil : result
 }
 
-/// Further folds rows to a hard character cap, used
-/// for part-split lines: a row that already fits the
+/// Further folds rows to a hard character cap: a row that already fits the
 /// cap is kept exactly as the ordinary wrapping chose
 /// it, and a longer row is rebalanced into the fewest
 /// rows the cap allows. Breaks prefer word boundaries
@@ -1054,7 +1053,7 @@ private func characterCappedRows(_ rows: [String],
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = [], maxCharacters: Int? = nil) -> [String] {
-    // A character cap (part-split lines: nine) first
+    // A character cap (nine, on every line) first
     // narrows the width the ordinary wrapping sees --
     // nine full-width glyphs at the line's font size --
     // so its phrase, orphan and particle rules choose
@@ -1850,7 +1849,7 @@ struct SyncedLyricsScroller: View, Equatable {
     private func advance(of item: FlowItem, contentWidth: CGFloat) -> CGFloat {
         if let lineIndex = item.lineIndex, lines.indices.contains(lineIndex) {
             let line = lines[lineIndex]
-            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks, maxCharacters: partRowCharacterCap(for: line)).count
+            let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: fontWeightName, aiBreaks: line.aiBreaks, maxCharacters: rowCharacterCap(for: line)).count
             let reserved = translationRowHeight(for: line, contentWidth: contentWidth)
             // The drawn row is exactly: the wrapped
             // lyric rows, the 2pt VStack gap, the
@@ -1916,7 +1915,7 @@ struct SyncedLyricsScroller: View, Equatable {
         let rows = wrappedRows(text: line.text, syllables: line.syllables,
                                maxWidth: contentWidth, fontSize: fontSize,
                                weightName: fontWeightName, aiBreaks: line.aiBreaks,
-                               maxCharacters: partRowCharacterCap(for: line))
+                               maxCharacters: rowCharacterCap(for: line))
         let rowHeight = focusSlotHeight - spacing
         guard rowHeight > 0, location.y >= -6,
               location.y < CGFloat(rows.count) * rowHeight + 6 else { return false }
@@ -2721,19 +2720,12 @@ struct SyncedLyricsScroller: View, Equatable {
         return sides[line.index] == .trailing ? .trailing : .leading
     }
 
-    /// Part-split lines fold at nine characters a row:
-    /// with singers on both sides a long row runs the
-    /// full width and the left/right reading is lost.
-    /// A line only counts as part-split when the song
-    /// actually has more than one part and this line
-    /// belongs to one; ordinary lines keep the full
-    /// width exactly as before.
-    private func partRowCharacterCap(for line: LyricLine) -> Int? {
-        guard line.agentId != nil,
-              Set(lines.compactMap(\.agentId)).count > 1 else {
-            return nil
-        }
-        return 9
+    /// Every lyric line folds at nine characters a
+    /// row, part-split or not. The cap goes through
+    /// the ordinary wrapping, so its phrase, orphan
+    /// and particle rules still choose the breaks.
+    private func rowCharacterCap(for line: LyricLine) -> Int? {
+        9
     }
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
@@ -2837,7 +2829,7 @@ struct SyncedLyricsScroller: View, Equatable {
         // highlight start during the scroll than late
         let preMount = adjustedNow >= line.time - 0.5 && adjustedNow < lineEnd(at: line.index) + 1.0
         let showSweep = isCurrent || line.index == previousIndex || preMount
-        let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks, maxCharacters: partRowCharacterCap(for: line))
+        let rows = wrappedRows(text: line.text, syllables: line.syllables, maxWidth: contentWidth, fontSize: fontSize, weightName: weightName, aiBreaks: line.aiBreaks, maxCharacters: rowCharacterCap(for: line))
         let rowBgRanges = rowBackgroundRanges(line: line, rows: rows)
         let base = ZStack(alignment: Alignment(horizontal: alignment, vertical: .top)) {
             // Inactive lines render through the SAME
@@ -2865,7 +2857,7 @@ struct SyncedLyricsScroller: View, Equatable {
             }
             .opacity(isCurrent ? 0 : 1)
             if showSweep {
-                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment, isCurrent: isCurrent, maxCharacters: partRowCharacterCap(for: line))
+                ActiveSweepLine(player: player, line: line, end: lineEnd(at: line.index), contentWidth: contentWidth, fontSize: fontSize, fontWeightName: weightName, timingOffset: timingOffset, alignment: alignment, isCurrent: isCurrent, maxCharacters: rowCharacterCap(for: line))
                     .opacity(isCurrent ? 1 : 0)
                     // The crossfade animation applies to
                     // the SWEEP layer only. It used to
@@ -3080,7 +3072,7 @@ private struct ActiveSweepLine: View {
     /// pre-mounts before the line starts, so mounting
     /// alone does not say when the line became visible.
     var isCurrent: Bool = false
-    /// The part-split row cap (nine characters), so
+    /// The row cap (nine characters), so
     /// the sweep folds exactly where the plain rows do.
     var maxCharacters: Int? = nil
 
