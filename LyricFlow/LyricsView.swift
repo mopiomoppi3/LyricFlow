@@ -2425,12 +2425,15 @@ struct SyncedLyricsScroller: View, Equatable {
     /// previous line wraps to. (Scrolling the previous line to the
     /// top instead let a two-row previous line push the active
     /// line down.)
-    /// Scroll easing with a clear speed profile (the
-    /// request): a fast launch and a long, soft landing, instead
-    /// of the near-linear spring used before. Used for every
-    /// follow scroll and for the settle-back after a manual drag.
+    /// Scroll easing: the speed starts from rest, rises
+    /// quickly, then lands long and soft. The first
+    /// control point sits on the time axis, so the
+    /// opening speed is zero and travel eases in
+    /// instead of jumping straight to near its fastest
+    /// in the first frame. Used for every follow
+    /// scroll and for the settle-back after a manual drag.
     private var scrollAnimation: Animation {
-        .timingCurve(0.3, 0.85, 0.25, 1.0, duration: 0.84)
+        .timingCurve(0.2, 0.0, 0.2, 1.0, duration: 0.84)
     }
 
     /// The follow easing, or nil while the player is
@@ -3453,19 +3456,24 @@ private func cascadeTotalDuration(belowCount: Int) -> Double {
         .max() ?? 0.66
 }
 
-/// The scroll's timing curve (0.3, 0.85, 0.25, 1.0) as
+/// The scroll's timing curve (0.2, 0.0, 0.2, 1.0) as
 /// a function: given the time fraction x, returns the
 /// progress fraction y of the cubic bezier through
-/// (0, 0), (0.3, 0.85), (0.25, 1.0), (1, 1), solved by
-/// bisection on the bezier's x(t).
+/// (0, 0), (0.2, 0.0), (0.2, 1.0), (1, 1), solved by
+/// bisection on the bezier's x(t). The first control
+/// point on the time axis makes the opening speed
+/// zero: each row eases in from rest when its turn
+/// comes instead of starting at near its fastest
+/// speed in a single frame, and the long soft
+/// landing at the end is unchanged.
 private func cascadeCurve(_ x: Double) -> Double {
     func bx(_ t: Double) -> Double {
         let u = 1 - t
-        return 3 * u * u * t * 0.3 + 3 * u * t * t * 0.25 + t * t * t
+        return 3 * u * u * t * 0.2 + 3 * u * t * t * 0.2 + t * t * t
     }
     func by(_ t: Double) -> Double {
         let u = 1 - t
-        return 3 * u * u * t * 0.85 + 3 * u * t * t * 1.0 + t * t * t
+        return 3 * u * u * t * 1.0 + t * t * t
     }
     var lo = 0.0
     var hi = 1.0
@@ -3622,8 +3630,19 @@ private struct ActiveSweepLine: View {
             let predicted = player.isPlaying
                 ? anchorPlayback + Date().timeIntervalSince(anchorWall)
                 : anchorPlayback
-            if abs(predicted - (player.livePlaybackTime() + timingOffset)) > 0.3 {
+            let live = player.livePlaybackTime() + timingOffset
+            if abs(predicted - live) > 1.0 {
+                // A seek: land on the real position.
                 reanchorSweep()
+            } else if abs(predicted - live) > 0.3 {
+                // A stall's drift, corrected without a
+                // step: the drawn time is already clamped
+                // near the real position, so re-anchoring
+                // on the drawn time itself keeps the
+                // front exactly where it is instead of
+                // snapping it by the clamp offset.
+                anchorPlayback = displayAdjusted(live: live, wall: Date())
+                anchorWall = Date()
             }
         }
         .onChange(of: isCurrent) { _, nowCurrent in
@@ -3788,13 +3807,12 @@ private struct ActiveSweepLine: View {
     /// into a stop before a long silence gap (the tangent
     /// at a long flat interval's ends is zero) and out of
     /// it again. A short flat interval is only the seam
-    /// between two phrases sung back to back, so its ends
-    /// keep the neighbouring phrase speed instead: zeroing
-    /// them made the front surge through each phrase,
-    /// stall almost dead at every seam, then surge again,
-    /// which read as the highlight catching at every
-    /// phrase boundary. The front pauses only for the
-    /// seam's own brief span.
+    /// between two phrases sung back to back: holding
+    /// the front still across it dropped its speed to
+    /// zero in one frame at every seam, so the front
+    /// creeps through a short seam instead (see the
+    /// seam handling below) and only eases to a stop
+    /// for a real silence.
     private func sungCount(at adjusted: Double, anchors: [(time: Double, sung: Double)], total: Double) -> Double {
         guard total > 0, let first = anchors.first, let last = anchors.last else { return 0 }
         if adjusted <= first.time { return 0 }
@@ -3808,6 +3826,39 @@ private struct ActiveSweepLine: View {
             guard dt > 0.0001 else { return b.sung }
             return a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt
         }
+        // A short flat interval between phrases still
+        // held the front dead still for its whole span,
+        // so the speed fell from the phrase speed to
+        // zero in one frame and jumped back just as
+        // suddenly, however the end tangents were set.
+        // Instead the front creeps through a short
+        // seam at a little over half the neighbouring
+        // phrase speed, borrowing that much sung count
+        // half from the phrase before and half from
+        // the phrase after, so the speed eases down
+        // into the seam and back up out of it with no
+        // step either way. A long silence keeps its
+        // flat interval and its ease to a stop.
+        var pts = anchors
+        for i in 1..<(n - 2) {
+            let dt = pts[i + 1].time - pts[i].time
+            guard dt > 0.0001, dt < 0.35,
+                  pts[i + 1].sung <= pts[i].sung else { continue }
+            let prevDt = pts[i].time - pts[i - 1].time
+            let nextDt = pts[i + 2].time - pts[i + 1].time
+            let prevSung = pts[i].sung - pts[i - 1].sung
+            let nextSung = pts[i + 2].sung - pts[i + 1].sung
+            guard prevDt > 0.0001, nextDt > 0.0001,
+                  prevSung > 0, nextSung > 0 else { continue }
+            let speed = min(prevSung / prevDt, nextSung / nextDt)
+            let advance = min(0.6 * speed * dt,
+                              0.4 * min(prevSung, nextSung))
+            pts[i].sung -= advance / 2
+            pts[i + 1].sung += advance / 2
+        }
+        for i in 1..<n {
+            pts[i].sung = min(max(pts[i].sung, pts[i - 1].sung), total)
+        }
         // Interval speeds, then a tangent at every anchor:
         // the weighted harmonic mean of the neighbouring
         // speeds. Where one side is flat, the tangent is
@@ -3817,20 +3868,20 @@ private struct ActiveSweepLine: View {
         // so the front crosses the seam without stalling.
         var delta = [Double](repeating: 0, count: n - 1)
         for i in 0..<(n - 1) {
-            let dt = anchors[i + 1].time - anchors[i].time
+            let dt = pts[i + 1].time - pts[i].time
             delta[i] = dt > 0.0001
-                ? (anchors[i + 1].sung - anchors[i].sung) / dt : 0
+                ? (pts[i + 1].sung - pts[i].sung) / dt : 0
         }
         func isLongFlat(_ i: Int) -> Bool {
-            delta[i] <= 0 && anchors[i + 1].time - anchors[i].time >= 0.35
+            delta[i] <= 0 && pts[i + 1].time - pts[i].time >= 0.35
         }
         var tangent = [Double](repeating: 0, count: n)
         tangent[0] = delta[0]
         tangent[n - 1] = delta[n - 2]
         for i in 1..<(n - 1) {
             if delta[i - 1] > 0, delta[i] > 0 {
-                let h0 = anchors[i].time - anchors[i - 1].time
-                let h1 = anchors[i + 1].time - anchors[i].time
+                let h0 = pts[i].time - pts[i - 1].time
+                let h1 = pts[i + 1].time - pts[i].time
                 let w1 = 2 * h1 + h0
                 let w2 = h1 + 2 * h0
                 tangent[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i])
@@ -3863,8 +3914,8 @@ private struct ActiveSweepLine: View {
             }
         }
         for i in 1..<n {
-            let a = anchors[i - 1]
-            let b = anchors[i]
+            let a = pts[i - 1]
+            let b = pts[i]
             if adjusted <= b.time {
                 // A flat interval (a phrase seam or a
                 // silence) holds the front where it is;

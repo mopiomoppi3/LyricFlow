@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.25.4
+
+- 歌詞の動きの引っかかりを直した。スクロール移動は今まで、動き始めの速さが0からいきなりほぼ最速に跳ね上がる形だったので、行が変わるたびに各行が引っかかるように動き出していた。今は速さ0からなめらかに立ち上がり、着地の柔らかさはそのままにした。ハイライトも、フレーズの短い継ぎ目では前後の速さのまま進む形にしたつもりが、実際は継ぎ目の間だけ完全に止まって速さが一瞬で0に落ちていたので、今は継ぎ目を少しゆっくり進んで速さがなめらかにつながる形にした。0.35秒以上の本当の無音では今まで通り止まる。浮き量、改行、太さ、ドット、カスケードの遅れの形は変えていない。
+- The lyric motion no longer catches. Scroll travel used to jump from rest to near its fastest speed in the first frame, so every row started with a jerk at each line change; it now eases in from rest with the same soft landing. The highlight likewise still stopped dead across a short phrase seam, its speed falling to zero in one frame, and now creeps through the seam a little slower so the speed joins up smoothly. A real silence of 0.35 seconds or more still brings it to a stop. The lift amount, line wrapping, glyph weight, dots and the cascade delay shape are unchanged.
+
 ## v17.25.3
 
 - 開いているタブのアイコンだけを常にアクセントカラーにした。選択中のタブのアイコンにアクセントカラーの画像を使い、選択ピル、未選択タブのアイコン、選択中の文字、検索タブは変えていない。
