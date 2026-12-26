@@ -255,7 +255,7 @@ struct LyricsView: View {
             animationsPaused: animationsPaused,
             shareLyricsRequest: shareLyricsRequest,
             cardTitle: track?.title ?? "",
-            cardArtist: track?.displayArtist ?? "",
+            cardArtist: track?.shownArtist ?? "",
             cardArtworkURL: track.flatMap { player.artworkURL(for: $0) }
         )
         .equatable()

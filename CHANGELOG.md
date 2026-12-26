@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.2
+
+- featuring曲でも、featの人の名前をアーティスト名に出さない形にした。アーティスト名の表示（プレイヤー、ミニプレイヤー、曲リスト、アルバムページ、キュー、歌詞カード、ロック画面など）では「A feat. B」「A (featuring B)」のfeat以降を切ってメインのアーティストだけを出す。曲名側の（feat. ...）は今までどおり。保存しているアーティスト名と、検索・解決・照合・歌詞取得などの内部処理で使う名前は変えていない。
+- A featuring credit no longer shows in the artist name. Artist slots -- the player, the mini player, track lists, the album page, the queue, lyric cards, the lock screen and the like -- cut everything from "feat." / "featuring" onward, so "A feat. B" and "A (featuring B)" show only the main artist. A "(feat. ...)" in the track title itself stays as before, and the stored artist name and the name used internally for searching, resolving, matching and fetching lyrics are unchanged.
+
 ## v17.18.1
 
 - 歌詞は全部、1行最大9文字で折り返す形にした。今までは左右に分かれるパート分けの行だけが9文字上限で、通常の行は画面幅で折り返していた。今は全行に同じ上限が効き、折り返しの選び方は今までどおりフレーズ境界・助詞・孤立行などの規則で決まる。浮き、ハイライト、カスケード、スクロール、左右振り分け、翻訳行、間奏ドットは変えていない。

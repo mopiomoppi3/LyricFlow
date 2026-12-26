@@ -550,7 +550,7 @@ struct PlayerView: View {
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text(track.displayArtist)
+                    Text(track.shownArtist)
                         .font(.system(size: 17))
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
@@ -992,7 +992,7 @@ struct PlayerView: View {
         let titleHeight: CGFloat = lyricsHeader ? 20 : (small ? 22 : 24)
         let artistHeight: CGFloat = lyricsHeader ? 18 : (small ? 20 : 22)
         let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
-        let artistTextWidth = ceil((track.displayArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
+        let artistTextWidth = ceil((track.shownArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
         // The lyrics header's two lines sit closer
         // together (the gap between the artist name and the
         // title in lyrics mode is wide): no spacing
@@ -1029,7 +1029,7 @@ struct PlayerView: View {
             // name (see ArtistNameMenuButton).
             ZStack {
                 MarqueeText(
-                    text: track.displayArtist,
+                    text: track.shownArtist,
                     uiFont: artistFont,
                     color: .white.opacity(0.55),
                     height: artistHeight,
@@ -1037,7 +1037,7 @@ struct PlayerView: View {
                 )
                 ArtistNameMenuButton(
                     albumTitle: track.displayAlbum.isEmpty ? track.title : track.displayAlbum,
-                    artistName: track.displayArtist,
+                    artistName: track.shownArtist,
                     onAlbum: openAlbum,
                     onArtist: openArtist
                 )
@@ -2261,7 +2261,7 @@ struct PlayerView: View {
                         .font(.system(size: 16))
                         .foregroundStyle(.white.opacity(0.9))
                         .lineLimit(1)
-                    Text(track.displayArtist)
+                    Text(track.shownArtist)
                         .font(.system(size: 14))
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
@@ -2696,7 +2696,7 @@ struct MiniPlayerView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(track.displayArtist)
+                    Text(track.shownArtist)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -3068,7 +3068,7 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
             subtitle: albumSubtitle,
             image: UIImage(systemName: "rectangle.stack")
         ) { _ in onAlbum() }
-        let artistSubtitle = track.displayArtist.isEmpty ? nil : track.displayArtist
+        let artistSubtitle = track.shownArtist.isEmpty ? nil : track.shownArtist
         let artist = UIAction(
             title: "アーティストへ移動",
             subtitle: artistSubtitle,
@@ -3135,8 +3135,8 @@ private struct TrackCreditsView: View {
         NavigationStack {
             List {
                 row("曲名", track.title)
-                if !track.displayArtist.isEmpty {
-                    row("アーティスト", track.displayArtist)
+                if !track.shownArtist.isEmpty {
+                    row("アーティスト", track.shownArtist)
                 }
                 if !track.displayAlbum.isEmpty {
                     row("アルバム", track.displayAlbum)
@@ -3494,7 +3494,7 @@ struct TrackLyricsSettingsView: View {
                         Text(track.title)
                             .font(.headline)
                             .lineLimit(1)
-                        Text(track.displayArtist)
+                        Text(track.shownArtist)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

@@ -62,6 +62,29 @@ struct Track: Identifiable, Codable, Hashable {
         return name ?? ""
     }
 
+    /// The artist name as shown in artist slots: a
+    /// featuring credit ("A feat. B", "A (featuring
+    /// B)") is cut, so only the main artist shows.
+    /// The stored name and `displayArtist` keep the
+    /// credit for searching and matching.
+    var shownArtist: String {
+        Track.artistNameShown(displayArtist)
+    }
+
+    static func artistNameShown(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        let pattern = #"(?i)[\s\(\[\-–—,&・]*\b(?:featuring|feat\.?|ft\.)(?=$|[\s\(\[\)\]]).*$"#
+        guard let range = trimmed.range(of: pattern, options: .regularExpression) else {
+            return trimmed
+        }
+        var name = String(trimmed[..<range.lowerBound])
+        while let last = name.last,
+              " \t,\u{26}\u{30fb}-\u{2013}\u{2014}([\u{00b7}".contains(last) {
+            name.removeLast()
+        }
+        return name.isEmpty ? trimmed : name
+    }
+
     /// The album name for display and album search:
     /// empty when the stored album is really a view
     /// count that slipped in from a byline (older

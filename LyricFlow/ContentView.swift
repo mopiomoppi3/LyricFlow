@@ -668,7 +668,7 @@ struct MiniPlayerAccessory: View {
             (track.title, .systemFont(ofSize: 12.5, weight: .semibold))
         ]
         if !track.artist.isEmpty {
-            lines.append((track.displayArtist, .systemFont(ofSize: 10)))
+            lines.append((track.shownArtist, .systemFont(ofSize: 10)))
         }
         let durations = lines.compactMap { text, font -> Double? in
             let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
@@ -774,7 +774,7 @@ struct MiniPlayerAccessory: View {
                         )
                         if !track.artist.isEmpty {
                             MarqueeText(
-                                text: track.displayArtist,
+                                text: track.shownArtist,
                                 uiFont: .systemFont(ofSize: 10),
                                 color: .primary,
                                 height: 12,
@@ -912,7 +912,7 @@ struct MiniPlayerBar: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if !track.artist.isEmpty {
-                        Text(track.displayArtist)
+                        Text(track.shownArtist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -1033,7 +1033,7 @@ private struct MacPlaybackBar: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(player.currentTrack?.displayArtist ?? "LyricFlow")
+                Text(player.currentTrack?.shownArtist ?? "LyricFlow")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1513,7 +1513,7 @@ struct StandaloneMiniPlayerView: View {
                 Text(player.currentTrack?.title ?? "再生停止中")
                     .font(.headline)
                     .lineLimit(1)
-                Text(player.currentTrack?.displayArtist ?? "LyricFlow")
+                Text(player.currentTrack?.shownArtist ?? "LyricFlow")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

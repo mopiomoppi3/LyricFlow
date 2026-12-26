@@ -2578,7 +2578,7 @@ final class PlayerController: ObservableObject {
         guard let track = currentTrack else { return }
         var info: [String: Any] = [:]
         info[MPMediaItemPropertyTitle] = track.title
-        info[MPMediaItemPropertyArtist] = track.artist
+        info[MPMediaItemPropertyArtist] = track.shownArtist
         if !track.album.isEmpty { info[MPMediaItemPropertyAlbumTitle] = track.album }
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime

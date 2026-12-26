@@ -549,7 +549,7 @@ struct HomeView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(track.displayArtist)
+                Text(track.shownArtist)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1077,7 +1077,7 @@ struct LibraryView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-            Text(track.displayArtist)
+            Text(track.shownArtist)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -4244,7 +4244,7 @@ struct ArtistPageView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text(track.displayArtist)
+                Text(track.shownArtist)
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
@@ -4434,7 +4434,7 @@ struct TopSongsListView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(track.displayArtist)
+                Text(track.shownArtist)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -4669,7 +4669,7 @@ struct GenrePageView: View {
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(2)
                                                 .multilineTextAlignment(.leading)
-                                            Text(track.displayArtist)
+                                            Text(track.shownArtist)
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
@@ -5622,7 +5622,7 @@ struct AlbumPageView: View {
                 NavigationLink {
                     ArtistNamePageView(name: page.artist)
                 } label: {
-                    Text(page.artist)
+                    Text(Track.artistNameShown(page.artist))
                         .padding(.top, 7)
                         .font(.system(size: 19))
                         .foregroundStyle(Color.white)
@@ -5934,7 +5934,7 @@ struct AlbumPageView: View {
                             Label(library.isFavorite(track) ? "お気に入りから削除" : "お気に入りに追加",
                                   systemImage: library.isFavorite(track) ? "star.slash" : "star")
                         }
-                        ShareLink(item: "\(track.title) — \(track.artist)") {
+                        ShareLink(item: "\(track.title) — \(track.shownArtist)") {
                             Label("曲を共有", systemImage: "square.and.arrow.up")
                         }
                     } label: {
@@ -6034,7 +6034,7 @@ struct AlbumPageView: View {
         if !otherWorks.isEmpty || !recommendedContent.isEmpty || !otherRecommendations.isEmpty {
             VStack(alignment: .leading, spacing: 30) {
                 if !otherWorks.isEmpty {
-                    shelf(title: "\(page.artist)のその他の作品",
+                    shelf(title: "\(Track.artistNameShown(page.artist))のその他の作品",
                           items: otherWorks, kind: .album, artistName: page.artist,
                           listItems: otherWorksAll.isEmpty ? otherWorks : otherWorksAll)
                 }
