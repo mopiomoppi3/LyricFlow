@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.8
+
+- 検索画面右上のアカウントアイコンを直した。下に別のLiquid Glassの円を足す形をやめ、アカウントアイコン自体にLiquid Glassの円を付け、その円をアイコンより2pt大きい38ptにした。アイコン自体の大きさは36ptのまま。検索欄、ジャンル、タブバー、ミニプレイヤー、他のタブのアカウントアイコンは変えていない。
+- The account icon at the top right of the search screen is fixed. The separate Liquid Glass circle below it is gone; the account icon itself now sits in a Liquid Glass circle 2pt wider than the icon, 38pt around the unchanged 36pt icon. The search field, genres, tab bar, mini player and the account icons on the other tabs are unchanged.
+
 ## v17.20.7
 
 - アルバムページで再生中の曲の曲名を太くするのをやめた。再生中の行も他の行と同じ太さで、番号の表示はそのまま。「ディスク2」のローカル曲の行も同じ。棚、フッター、再生ボタンは変えていない。
