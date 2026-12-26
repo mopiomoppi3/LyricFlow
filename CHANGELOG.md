@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.8
+
+- ピン留めした曲がライブラリページの最上部に、ジャケ写と曲名の3列グリッドで並ぶ形にした。最大9個までで、10個目をピン留めすると一番古いものが外れる。タップするとピン留めした曲の並びをキューにして再生し、長押しでピン留めを解除できる。今までは下の2列グリッドにお気に入りやプレイリストと混ざって、個数の上限もなかった。ライブラリの他の項目（プレイリスト、アーティスト、アルバム、曲等）とピン留めの保存形式は変えていない。
+- Pinned songs now sit at the very top of the library page in a three-column grid of artwork over title, at most nine of them; pinning a tenth lets the oldest one go. Tapping one plays the pinned row as its queue, and a long press unpins it. They used to be mixed into the two-column grid below with the favourites and playlists, with no limit on how many there were. Every other library row and the way pins are stored are unchanged.
+
 ## v17.19.7
 
 - 歌詞モードの三点リーダーメニューの上二つ（お気に入りと共有）を直した。今まではパレット表示で、小さいアイコンだけが離れて出て、文字もなかった。今はアイコンの下に「お気に入り」「共有」の文字が付いたタイルが横に並ぶ形。お気に入り済みの時は斜線付きの星ではなく、塗りつぶした星が出る。メニューの他の項目と順番、暗いメニュー、星21pt・太さmedium、三点リーダー18ptは変えていない。

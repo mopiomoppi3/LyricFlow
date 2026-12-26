@@ -917,6 +917,31 @@ struct LibraryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    // Pinned songs sit at the very top
+                    // of the library in three columns,
+                    // artwork over name, at most nine;
+                    // tapping one plays the pinned
+                    // row as its queue.
+                    if !library.pinnedTracks.isEmpty {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
+                            ForEach(Array(library.pinnedTracks.prefix(9))) { track in
+                                Button {
+                                    player.select(track, library: library, queue: Array(library.pinnedTracks.prefix(9)))
+                                } label: {
+                                    pinnedCard(track)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        library.togglePinned(track)
+                                    } label: {
+                                        Label("ピン留めを解除", systemImage: "pin.slash")
+                                    }
+                                }
+                            }
+                        }
+                        .padding(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
+                    }
                     libraryMenuRow(icon: "music.note.list", title: "プレイリスト") {
                         LibraryPlaylistListView()
                     }
@@ -944,19 +969,6 @@ struct LibraryView: View {
                     // playlists, and the albums and
                     // singles added to the library
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 18) {
-                        // Pinned songs sit at the very
-                        // top of the library grid, the
-                        // way Apple Music pins them;
-                        // tapping one plays the pinned
-                        // row as its queue.
-                        ForEach(library.pinnedTracks) { track in
-                            Button {
-                                player.select(track, library: library, queue: library.pinnedTracks)
-                            } label: {
-                                pinnedCard(track)
-                            }
-                            .buttonStyle(.plain)
-                        }
                         Button {
                             openPlaylistSource = .favorites
                         } label: {
@@ -1077,32 +1089,25 @@ struct LibraryView: View {
     }
 
     private func pinnedCard(_ track: Track) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topTrailing) {
+        VStack(alignment: .center, spacing: 6) {
+            ZStack {
                 Color(.secondarySystemBackground)
                 if let url = track.thumbnailURL {
                     ArtworkImage(url: url) {
                         Color.clear
                     }
                 }
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 3)
-                    .padding(8)
             }
             .aspectRatio(1, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             Text(track.title)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-            Text(track.shownArtist)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
 

@@ -636,6 +636,12 @@ final class LibraryStore: ObservableObject {
             pinnedTracks.removeAll { $0.videoId == track.videoId }
         } else {
             pinnedTracks.insert(track, at: 0)
+            // The library shows at most nine
+            // pinned songs, three across; pinning
+            // a tenth lets the oldest one go.
+            if pinnedTracks.count > 9 {
+                pinnedTracks.removeLast(pinnedTracks.count - 9)
+            }
         }
         save()
     }
