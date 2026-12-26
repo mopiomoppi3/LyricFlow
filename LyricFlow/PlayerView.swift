@@ -1133,11 +1133,15 @@ struct PlayerView: View {
         }
     }
 
-    /// The favourite button's haptic: a single firm "tock" —
-    /// a rigid impact at full intensity instead of the softer
-    /// medium bump used before.
+    /// The favourite button's haptic: two firm "tocks" in
+    /// quick succession, each a rigid impact at full intensity.
     private func favoriteTock() {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1.0)
+        let generator = UIImpactFeedbackGenerator(style: .rigid)
+        generator.prepare()
+        generator.impactOccurred(intensity: 1.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            generator.impactOccurred(intensity: 1.0)
+        }
     }
 
     /// Whether the loaded lyrics can be shared as

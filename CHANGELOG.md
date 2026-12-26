@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.6
+
+- プレイヤーのお気に入りボタン（星）を押した時の振動を2回連続にした。星の大きさ21pt・太さmedium、三点リーダー、歌詞モードへの移動、メニューは変えていない。
+- Tapping the player's favourite star now gives two haptic tocks in quick succession instead of one. The star's 21pt size and medium weight, the ellipsis, the move into lyrics mode and the menu are unchanged.
+
 ## v17.19.5
 
 - 歌詞カスケードの遅れの曲線を変えた。今までは反比例みたいな形で、下の行に行くほど行ごとの遅れの差が小さくなり、下の3行くらいがほぼ同時に動き出していた。今は下に行くほど差が大きくなる形で、フォーカスのすぐ下は約0.06秒、5行下と6行下の間は約0.08秒、9行下と10行下の間は約0.10秒の差が付く。遅れ自体は1行下で約0.06秒、5行下で約0.34秒、10行下で0.80秒。浮き1.3pt、通った文字の太さ、改行、ハイライト、スクロール量、歌詞モードに入った最初の着地でカスケードしない形は変えていない。
