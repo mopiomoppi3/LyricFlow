@@ -4041,7 +4041,8 @@ private struct ActiveSweepLine: View {
                          // front for a lift wave to ride.
                          sung: anchors.total > 0 ? progress.sung : -10,
                          total: anchors.total,
-                         slowFactors: slowFactors)
+                         slowFactors: slowFactors.lift,
+                         glowFactors: slowFactors.glow)
             }
         }
     }
@@ -4055,27 +4056,40 @@ private struct ActiveSweepLine: View {
     /// stays at 0 everywhere. Slow glyphs rise higher
     /// and glow at the front (see drawGlyphs); ordinary
     /// lines keep the plain 1.3pt lift with no glow.
-    private func slowGlyphFactors(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> [Double] {
-        guard anchors.total > 0 else { return [] }
+    private func slowGlyphFactors(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (lift: [Double], glow: [Double]) {
+        guard anchors.total > 0 else { return ([], []) }
         var factors = [Double](repeating: 0, count: Int(ceil(anchors.total)))
+        var glowFactors = [Double](repeating: 0, count: Int(ceil(anchors.total)))
         for i in anchors.anchors.indices.dropLast() {
             let a = anchors.anchors[i]
             let b = anchors.anchors[i + 1]
             let dsung = b.sung - a.sung
             guard dsung > 0.01 else { continue }
-            let pace = (b.time - a.time) / dsung
+            let duration = b.time - a.time
+            let pace = duration / dsung
             let u = min(max((pace - 0.22) / (0.55 - 0.22), 0), 1)
             let factor = u * u * (3 - 2 * u)
+            // Pace alone is not enough for the glow:
+            // a couple of characters sung inside a
+            // second have a slow pace on paper, but
+            // nothing about them is drawn out. The
+            // glow needs the stretch itself to last
+            // -- nothing under a second, full
+            // strength from a second and a half. The
+            // lift keeps following the pace alone.
+            let s = min(max((duration - 1.0) / 0.5, 0), 1)
+            let glowFactor = factor * s * s * (3 - 2 * s)
             guard factor > 0 else { continue }
             let lo = max(Int(floor(a.sung)), 0)
             let hi = min(Int(ceil(b.sung)), factors.count)
             if lo < hi {
                 for idx in lo..<hi {
                     factors[idx] = max(factors[idx], factor)
+                    glowFactors[idx] = max(glowFactors[idx], glowFactor)
                 }
             }
         }
-        return factors
+        return (factors, glowFactors)
     }
 
     /// Where the sweep front sits inside one row, as a
@@ -4148,7 +4162,8 @@ private struct ActiveSweepLine: View {
                           localFraction: Double,
                           sung: Double = 0,
                           total: Double = 0,
-                          slowFactors: [Double] = []) -> some View {
+                          slowFactors: [Double] = [],
+                          glowFactors: [Double] = []) -> some View {
         // The feather is a constant ~6.5pt wide wherever
         // the front is. It used to be 0.045 of each row's
         // own width, so a short row (a few characters,
@@ -4183,7 +4198,8 @@ private struct ActiveSweepLine: View {
                 context.drawLayer { layer in
                     drawGlyphs(&layer, placed: placed, sung: sung, total: total,
                                liftedThrough: lifted, yOffset: headroom,
-                               sungLayer: true, slowFactors: slowFactors)
+                               sungLayer: true, slowFactors: slowFactors,
+                               glowFactors: glowFactors)
                     // The same feathered front the mask
                     // gradient drew before, applied as a
                     // destination-in alpha ramp.
@@ -4220,7 +4236,8 @@ private struct ActiveSweepLine: View {
                             placed: [PlacedGlyph], sung: Double,
                             total: Double, liftedThrough: Double,
                             yOffset: CGFloat, sungLayer: Bool = false,
-                            slowFactors: [Double] = []) {
+                            slowFactors: [Double] = [],
+                            glowFactors: [Double] = []) {
         for item in placed {
             guard let image = sungLayer ? (item.sungImage ?? item.image)
                                         : item.image else { continue }
@@ -4284,9 +4301,12 @@ private struct ActiveSweepLine: View {
             // feathered mask still decides what of the
             // bright layer shows, so the glow never
             // runs ahead of the highlight.
-            if sungLayer, slow > 0.01, let glyphIndex {
+            let glowSlow = glyphIndex.flatMap {
+                glowFactors.indices.contains($0) ? glowFactors[$0] : nil
+            } ?? 0
+            if sungLayer, glowSlow > 0.01, let glyphIndex {
                 let behind = sung - Double(glyphIndex)
-                let glow = slow * min(max(1 - max(behind - 0.5, 0) / 3, 0), 1)
+                let glow = glowSlow * min(max(1 - max(behind - 0.5, 0) / 3, 0), 1)
                 if glow > 0.01 {
                     context.drawLayer { layer in
                         layer.opacity = 0.55 * glow

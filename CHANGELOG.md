@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.25.1
+
+- 短い歌詞の区間で発光しない形にした。今までは1文字あたりの秒数だけでゆっくりさを判定していたので、2文字を1秒もかけずに歌う区間でも計算上はゆっくりになり、先端が光っていた。今は発光に区間そのものの長さも必要で、1秒未満の区間では光らず、1.5秒以上続くゆっくりな区間で今まで通り光る。浮き、カスケード、改行、太さは変えていない。
+- Short lyric stretches no longer glow. Slowness used to come from seconds per character alone, so a couple of characters sung inside a second counted as slow on paper and the front lit up. The glow now also needs the stretch itself to last: nothing under a second, and a slow stretch of a second and a half or more glows as before. The lift, cascade, line wrapping and glyph weight are unchanged.
+
 ## v17.25.0
 
 - 歌詞ハイライトがフレーズの継ぎ目で引っかかる形を直した。今までは短い継ぎ目の両端でもハイライトの速さが0まで落ちる形だったので、フレーズの中では勢いよく進み、継ぎ目でほぼ止まり、また勢いよく進む動きになっていた。今は短い継ぎ目では前後のフレーズの速さのまま進み、止まるのは0.35秒以上の本当の無音の時だけにした。浮き、カスケード、改行、太さ、ドットは変えていない。
