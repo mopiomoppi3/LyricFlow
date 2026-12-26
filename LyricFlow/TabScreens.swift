@@ -6074,19 +6074,15 @@ struct AlbumPageView: View {
     /// it: the play pill is white, and its icon and
     /// text are cut out of the white so the page
     /// behind shows through the glyphs themselves.
-    /// A shadow and, on a light page, a faint edge
-    /// keep the white shape visible over pale
-    /// artwork.
+    /// On a light page, a faint edge keeps the
+    /// white shape visible over pale artwork.
     private func whiteKnockout<ShapeType: Shape, Content: View>(
         shape: ShapeType,
-        shadowRadius: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
         ZStack {
             shape
                 .fill(Color.white)
-                .shadow(color: .black.opacity(isLight ? 0.22 : 0.25),
-                        radius: shadowRadius, x: 0, y: 4)
             content()
                 .foregroundStyle(Color.black)
                 .blendMode(.destinationOut)
@@ -6105,14 +6101,11 @@ struct AlbumPageView: View {
     /// the fill, so the circle reads as a lighter
     /// shade of the page itself.
     private func translucentCircle<Content: View>(
-        shadowRadius: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
         ZStack {
             Circle()
                 .fill(Color.white.opacity(0.24))
-                .shadow(color: .black.opacity(0.12),
-                        radius: shadowRadius, x: 0, y: 4)
             content()
                 .foregroundStyle(Color.white)
         }
@@ -6136,7 +6129,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                translucentCircle(shadowRadius: 8) {
+                translucentCircle() {
                     Image(systemName: "shuffle")
                         .font(.system(size: 19, weight: .semibold))
                 }
@@ -6149,7 +6142,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: queue)
                 }
             } label: {
-                whiteKnockout(shape: Capsule(), shadowRadius: 10) {
+                whiteKnockout(shape: Capsule()) {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 16, weight: .semibold))
@@ -6164,7 +6157,7 @@ struct AlbumPageView: View {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                translucentCircle(shadowRadius: 8) {
+                translucentCircle() {
                     Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
                         .font(.system(size: 20, weight: .semibold))
                 }
@@ -6176,9 +6169,9 @@ struct AlbumPageView: View {
 
     /// The compact action row that pins to the top
     /// once the real one has scrolled away, mirroring
-    /// the reference app's scrolled state (the
-    /// request): shuffle, play, and the
-    /// library toggle over a blurred tint.
+    /// the reference app's scrolled state: shuffle,
+    /// play, and the library toggle over a blurred
+    /// tint.
     private func pinnedActionBar(_ page: AlbumPageData) -> some View {
         HStack(spacing: 16) {
             Button {
@@ -6187,7 +6180,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: shuffled)
                 }
             } label: {
-                translucentCircle(shadowRadius: 6) {
+                translucentCircle() {
                     Image(systemName: "shuffle")
                         .font(.system(size: 15, weight: .semibold))
                 }
@@ -6200,7 +6193,7 @@ struct AlbumPageView: View {
                     player.select(first, library: library, queue: queue)
                 }
             } label: {
-                whiteKnockout(shape: Capsule(), shadowRadius: 6) {
+                whiteKnockout(shape: Capsule()) {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 13, weight: .semibold))
@@ -6216,7 +6209,7 @@ struct AlbumPageView: View {
                 favoriteTock()
                 library.toggleFavoriteAlbum(item)
             } label: {
-                translucentCircle(shadowRadius: 6) {
+                translucentCircle() {
                     Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
                         .font(.system(size: 16, weight: .semibold))
                 }
@@ -6313,16 +6306,13 @@ struct AlbumPageView: View {
                             // where they were.
                             // The playing track keeps
                             // its number like every
-                            // other row; its title is
-                            // semibold instead.
+                            // other row.
                             Text("\(index + 1)")
                                 .font(.system(size: 14))
                                 .foregroundStyle(secondaryText)
                                 .frame(width: 16, alignment: .leading)
                             Text(track.title)
-                                .font(.system(size: 16,
-                                              weight: player.currentTrack?.videoId == track.videoId
-                                                  ? .semibold : .regular))
+                                .font(.system(size: 16))
                                 .foregroundStyle(primaryText)
                                 .lineLimit(1)
                             Spacer()
@@ -6413,9 +6403,7 @@ struct AlbumPageView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Text(track.title)
-                                    .font(.system(size: 16,
-                                                  weight: player.currentTrack?.videoId == track.videoId
-                                                      ? .semibold : .regular))
+                                    .font(.system(size: 16))
                                     .foregroundStyle(primaryText)
                                     .lineLimit(1)
                                 Spacer()

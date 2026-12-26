@@ -1,5 +1,15 @@
 # Changelog
 
+## v17.20.7
+
+- アルバムページで再生中の曲の曲名を太くするのをやめた。再生中の行も他の行と同じ太さで、番号の表示はそのまま。「ディスク2」のローカル曲の行も同じ。棚、フッター、再生ボタンは変えていない。
+- The playing track's title on the album page is no longer semibold. Its row now matches every other row's weight, with the track number shown as before; the Disc 2 local-track rows match too. The shelves, footer and play button are unchanged.
+
+## v17.20.6
+
+- アルバムページの再生ボタンとその左右のボタン（シャッフルと追加／チェック）から影を外した。スクロールで上部に張り付く縮小行のボタンも同じく影なし。色、大きさ、位置、タイトル、アーティスト名、説明文は変えていない。
+- The album page's play button and the buttons flanking it (shuffle and add/check) no longer cast a shadow. The compact row that pins to the top on scroll is shadowless too. Colours, sizes, positions, the title, artist name and description are unchanged.
+
 ## v17.20.5
 
 - 開いているタブのピル（選択中のタブの背景）をアクセントカラーにした。iOS 26の標準タブバーでは選択インジケーターにアクセントカラーを付け、それより前の浮遊タブバーでは選択中のピルの塗りをアクセントカラーの薄い色にした。選択中のアイコンと文字の色、タブバーの形、未選択タブの色は変えていない。
