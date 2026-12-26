@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.4
+
+- モーションアートワークの画質を上げた。今までは複数画質のプレイリストをそのまま再生していたので、小さい画質から始まって短いループの間に大きい画質へ上がり切らず、画面いっぱいの表示がぼやけていた。プレイリストの中から一番大きい画質を選んで再生する形にした（平均12Mbps以下の候補がある時はその中で一番大きいもの）。取得に失敗した時は今まで通り元のプレイリストで再生する。表示位置、ぼかし、繰り返しは変えていない。
+- Motion artwork plays at full quality now. The multivariant playlist used to be handed to the player as-is, so playback could start on a small rendition and a short loop could finish before adaptive selection climbed to a large one, leaving the full-bleed artwork soft. The largest rendition in the playlist is now chosen directly (the largest at or under 12 Mbps average when one is offered), falling back to the original playlist if that lookup fails. Position, blur and looping are unchanged.
+
 ## v17.22.3
 
 - アルバムページのフッターから「Apple Digital Master」の表示を消した。リリース日、曲数と合計時間、レーベルの行と、その下の棚は変えていない。

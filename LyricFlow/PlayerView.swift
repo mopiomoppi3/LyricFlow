@@ -5679,39 +5679,30 @@ struct MotionVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
-        let item = AVPlayerItem(url: url)
-        let player = AVQueuePlayer()
-        player.isMuted = true
-        player.actionAtItemEnd = .advance
-        let looper = AVPlayerLooper(player: player, templateItem: item)
-        context.coordinator.looper = looper
-        context.coordinator.player = player
-        context.coordinator.statusObservation = item.observe(\.status, options: [.new]) { item, _ in
-            if item.status == .failed {
-                AppLog.log("motion: playback failed \(item.error?.localizedDescription ?? "unknown")")
-            } else if item.status == .readyToPlay {
-                AppLog.log("motion: ready to play")
-            }
-        }
-        view.playerLayer.player = player
-        player.play()
-        AppLog.log("motion: playback started")
+        start(url, in: view, coordinator: context.coordinator)
         return view
     }
 
     func updateUIView(_ view: PlayerView, context: Context) {
         view.playerLayer.frame = view.bounds
-        if let player = context.coordinator.player, player.rate == 0 {
+        if context.coordinator.currentURL != url {
+            start(url, in: view, coordinator: context.coordinator)
+        } else if let player = context.coordinator.player, player.rate == 0 {
             player.play()
         }
     }
 
     static func dismantleUIView(_ view: PlayerView, coordinator: Coordinator) {
+        coordinator.loadTask?.cancel()
+        coordinator.loadTask = nil
+        coordinator.currentURL = nil
         coordinator.statusObservation?.invalidate()
+        coordinator.statusObservation = nil
         coordinator.player?.pause()
         coordinator.player?.replaceCurrentItem(with: nil)
         coordinator.looper = nil
         coordinator.player = nil
+        view.playerLayer.player = nil
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -5720,5 +5711,135 @@ struct MotionVideoView: UIViewRepresentable {
         var player: AVQueuePlayer?
         var looper: AVPlayerLooper?
         var statusObservation: NSKeyValueObservation?
+        var loadTask: Task<Void, Never>?
+        var currentURL: URL?
+    }
+
+    private func start(_ url: URL, in view: PlayerView, coordinator: Coordinator) {
+        coordinator.loadTask?.cancel()
+        coordinator.statusObservation?.invalidate()
+        coordinator.statusObservation = nil
+        coordinator.player?.pause()
+        coordinator.player?.replaceCurrentItem(with: nil)
+        coordinator.looper = nil
+        coordinator.player = nil
+        view.playerLayer.player = nil
+        coordinator.currentURL = url
+        coordinator.loadTask = Task { @MainActor in
+            let resolved = await Self.highQualityVariantURL(for: url)
+            guard !Task.isCancelled, coordinator.currentURL == url else { return }
+            let item = AVPlayerItem(url: resolved)
+            let player = AVQueuePlayer()
+            player.isMuted = true
+            player.actionAtItemEnd = .advance
+            let looper = AVPlayerLooper(player: player, templateItem: item)
+            coordinator.looper = looper
+            coordinator.player = player
+            coordinator.statusObservation = item.observe(\.status, options: [.new]) { item, _ in
+                if item.status == .failed {
+                    AppLog.log("motion: playback failed \(item.error?.localizedDescription ?? "unknown")")
+                } else if item.status == .readyToPlay {
+                    AppLog.log("motion: ready to play")
+                }
+            }
+            view.playerLayer.player = player
+            view.playerLayer.frame = view.bounds
+            player.play()
+            AppLog.log("motion: playback started")
+        }
+    }
+
+    /// Resolved variant playlists, kept for the
+    /// launch so recreating the view does not fetch
+    /// the multivariant playlist again.
+    @MainActor private static var variantCache: [URL: URL] = [:]
+
+    /// The artwork URL points at a multivariant
+    /// playlist whose small renditions are listed
+    /// first (664x886 on a verified tall playlist,
+    /// with 2048x2732 further down). Handed the
+    /// playlist as-is, adaptive selection is free
+    /// to start on a small rendition, and a short
+    /// loop can finish before it climbs to a large
+    /// one, so the full-bleed artwork stays soft.
+    /// Pick the largest rendition the playlist
+    /// offers instead, keeping to the renditions
+    /// at or under 12 Mbps average when there are
+    /// any -- the largest size is offered at
+    /// several bitrates, and the highest of those
+    /// is far more data than the display can
+    /// show. Any failure leaves the original
+    /// playlist in place.
+    @MainActor
+    private static func highQualityVariantURL(for master: URL) async -> URL {
+        if let cached = variantCache[master] { return cached }
+        var request = URLRequest(url: master)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let playlist = String(data: data, encoding: .utf8),
+              playlist.contains("#EXT-X-STREAM-INF:") else {
+            return master
+        }
+        struct Variant {
+            var url: URL
+            var width: Int
+            var height: Int
+            var bitrate: Int
+            var area: Int { width * height }
+        }
+        func attribute(_ pattern: String, in line: String) -> [Int] {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(
+                      in: line, range: NSRange(line.startIndex..., in: line)) else {
+                return []
+            }
+            return (1..<match.numberOfRanges).compactMap { index in
+                Range(match.range(at: index), in: line)
+                    .flatMap { Int(line[$0]) }
+            }
+        }
+        var variants: [Variant] = []
+        let lines = playlist.components(separatedBy: .newlines)
+        for (index, line) in lines.enumerated()
+        where line.hasPrefix("#EXT-X-STREAM-INF:") {
+            let resolution = attribute(#"RESOLUTION=(\d+)x(\d+)"#, in: line)
+            guard resolution.count == 2 else { continue }
+            let average = attribute(#"AVERAGE-BANDWIDTH=(\d+)"#, in: line).first
+            let peak = attribute(#"[, :]BANDWIDTH=(\d+)"#, in: line).first
+            guard let bitrate = average ?? peak else { continue }
+            var address: String?
+            if let uriRange = line.range(of: #"URI="([^"]+)""#,
+                                         options: .regularExpression) {
+                address = String(line[uriRange])
+                    .replacingOccurrences(of: "URI=\"", with: "")
+                    .replacingOccurrences(of: "\"", with: "")
+            } else {
+                for next in lines.dropFirst(index + 1) {
+                    let trimmed = next.trimmingCharacters(in: .whitespaces)
+                    if trimmed.isEmpty { continue }
+                    if !trimmed.hasPrefix("#") { address = trimmed }
+                    break
+                }
+            }
+            guard let address,
+                  let variantURL = URL(string: address, relativeTo: master)?.absoluteURL,
+                  variantURL.scheme == "https" else { continue }
+            variants.append(Variant(url: variantURL,
+                                    width: resolution[0],
+                                    height: resolution[1],
+                                    bitrate: bitrate))
+        }
+        let capped = variants.filter { $0.bitrate <= 12_000_000 }
+        let pool = capped.isEmpty ? variants : capped
+        guard let best = pool.max(by: {
+            ($0.area, $0.bitrate) < ($1.area, $1.bitrate)
+        }) else {
+            return master
+        }
+        if variantCache.count >= 64 { variantCache.removeAll() }
+        variantCache[master] = best.url
+        AppLog.log("motion: variant \(best.width)x\(best.height) avg=\(best.bitrate)")
+        return best.url
     }
 }
