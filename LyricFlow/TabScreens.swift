@@ -3092,6 +3092,31 @@ struct SearchView: View {
     /// focused or a query is present.
     private var searching: Bool { fieldFocused || !query.isEmpty }
 
+    /// The Liquid Glass circle under the account
+    /// icon: the same 36pt circle, with the bar
+    /// and play glyph inside it at 20pt, 2pt larger
+    /// than the account icon's own glyph. Real
+    /// Liquid Glass on iOS 26, the flat circle fill
+    /// on older systems.
+    @ViewBuilder
+    private var searchGlassCircle: some View {
+        let glyph = HStack(spacing: 3) {
+            Capsule()
+                .frame(width: 5, height: 18)
+            Image(systemName: "play.fill")
+                .font(.system(size: 20, weight: .semibold))
+        }
+        .foregroundStyle(.primary)
+        .frame(width: 36, height: 36)
+        if #available(iOS 26.0, *) {
+            glyph.glassEffect(.regular, in: Circle())
+        } else {
+            glyph
+                .background(Color(.secondarySystemBackground), in: Circle())
+                .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -3109,17 +3134,20 @@ struct SearchView: View {
                     // space still visible on Search (and
                     // Home) only (the report,
                     //).
-                    HStack(alignment: .center) {
+                    HStack(alignment: .top) {
                         Text("検索")
                             .font(.largeTitle.weight(.bold))
                             .foregroundStyle(.primary)
                         Spacer()
-                        Button {
-                            showSettings = true
-                        } label: {
-                            AccountIconView()
+                        VStack(alignment: .trailing, spacing: 8) {
+                            Button {
+                                showSettings = true
+                            } label: {
+                                AccountIconView()
+                            }
+                            .buttonStyle(.plain)
+                            searchGlassCircle
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 searchFieldRow

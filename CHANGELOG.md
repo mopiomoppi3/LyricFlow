@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.0
+
+- 検索画面の右上のアカウントアイコンの下に、Liquid Glassの円を追加した。円はアカウントアイコンと同じ36ptで、中のバーと再生のアイコンだけ20ptと2pt大きくした。検索欄、ジャンル、タブバー、ミニプレイヤーは変えていない。
+- A Liquid Glass circle now sits under the account icon at the top right of the search screen. The circle is the same 36pt as the account icon, with the bar-and-play glyph inside it at 20pt, 2pt larger. The search field, genres, tab bar and mini player are unchanged.
+
 ## v17.19.9
 
 - ローカルの曲を追加できるようにした。ライブラリ上部の新規プレイリストのピルにある追加ボタン（arrow.up.document）から端末内の音声ファイルを選ぶと、アプリ内にコピーして取り込み、ファイルのタグから曲名・アーティスト・アルバム・長さ・ジャケ写を読み取る。取り込んだ曲はライブラリの「ローカルの曲」に並び、タップでそのまま再生でき、キュー・お気に入り・ピン留め・プレイリスト・Sing・歌詞も通常の曲と同じように使える。ファイルアプリから音声ファイルをLyricFlowで開いても追加できる。再生できない形式のファイルは取り込まず、その旨を表示する。一覧でスワイプして消すと取り込んだファイルも一緒に消える。既存の再生、キュー、おすすめ、検索、歌詞は変えていない。
