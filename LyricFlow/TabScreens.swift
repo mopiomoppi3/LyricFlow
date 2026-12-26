@@ -5941,14 +5941,10 @@ struct AlbumPageView: View {
             Text(appleTitle.isEmpty ? (page?.title ?? item.title) : appleTitle)
                 .padding(.top, 20)
                 .font(.system(size: 21, weight: .bold))
-                // The header text is white like the
-                // action row below it; on a light
-                // page a soft shadow keeps the white
-                // letters readable over the pale
-                // artwork and tint.
-                .foregroundStyle(Color.white)
-                .shadow(color: .black.opacity(isLight ? 0.45 : 0),
-                        radius: 6, x: 0, y: 2)
+                // The header text follows the play
+                // pill: black on a light page, white
+                // on a dark one.
+                .foregroundStyle(isLight ? Color.black : Color.white)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let page {
@@ -5958,9 +5954,7 @@ struct AlbumPageView: View {
                     Text(Track.artistNameShown(page.artist))
                         .padding(.top, 7)
                         .font(.system(size: 16))
-                        .foregroundStyle(Color.white)
-                        .shadow(color: .black.opacity(isLight ? 0.45 : 0),
-                                radius: 6, x: 0, y: 2)
+                        .foregroundStyle(isLight ? Color.black : Color.white)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
@@ -5994,9 +5988,7 @@ struct AlbumPageView: View {
                         // request).
                         .padding(.bottom, -10)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.8))
-                        .shadow(color: .black.opacity(isLight ? 0.45 : 0),
-                                radius: 6, x: 0, y: 2)
+                        .foregroundStyle(isLight ? Color.black.opacity(0.8) : Color.white.opacity(0.8))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }

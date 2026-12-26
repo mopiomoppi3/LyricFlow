@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.2
+
+- アルバムページで再生ボタンが黒のとき（明るいページ）は、アルバム名、アーティスト名、ジャンル行も黒にした。暗いページでは今まで通り白。両脇ボタン、大きさ、影なしは変えていない。
+- On light album pages, where the play button is black, the album title, artist name and genre line are now black too. Dark pages keep white text, and the flanking buttons, sizes and shadowless look are unchanged.
+
 ## v17.24.1
 
 - お気に入りボタンの2回連続の振動の間隔を広げた。0.12秒から0.20秒にした。星の大きさ、メニュー、モーフは変えていない。
