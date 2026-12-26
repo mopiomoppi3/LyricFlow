@@ -2976,35 +2976,30 @@ final class InnertubeClient {
     }
 
     /// The release page to open from a track: the
-    /// track's own release. When the track carries
-    /// a stored album name, that name is the release
-    /// it came from -- a single stays that single
+    /// track's own release. A stored album name
+    /// that names a release of its own -- an album
+    /// title, or a single carrying its edition
+    /// tail -- is the release the track came from,
+    /// so a single version stays on that single
     /// even when a later album also contains the
-    /// song (the report, 2026-12-25: from the
-    /// single version of Brand New, go-to-album
-    /// opened POPS, the album that also contains
-    /// it, instead of the Brand New single). The
-    /// earlier containing-album rule (v17.88, for
-    /// a pre-release single pinned over its album)
-    /// sent every single-named track to the earliest
-    /// multi-track collection, which is exactly
-    /// that jump. A same-named release holding this
-    /// very video is the track's own release even
-    /// without a stored album name. Only a track
-    /// whose own release did not verify that way
-    /// still gets the containing-album lookup --
-    /// the iTunes catalogue names the
+    /// song. A stored name that is only the song
+    /// title itself, or no stored name at all,
+    /// does not say which release the track came
+    /// from; a one-track page holding this very
+    /// video is then only the advance single, so
+    /// those tracks get the containing-album
+    /// lookup -- the iTunes catalogue names the
     /// collection for the exact song and artist --
-    /// and only adopted after its YouTube Music
-    /// page is fetched and shown to actually
-    /// contain this track among several, under the
-    /// same artist. Only the earliest such
-    /// collection is ever adopted -- never the
-    /// fullest, which put later best-of albums
-    /// first -- and a tied or unverified choice
-    /// keeps the direct match. Opening a single
-    /// itself (search results, the artist page's
-    /// singles carousel) never comes through here.
+    /// adopted only after its YouTube Music page
+    /// is fetched and shown to actually contain
+    /// this track among several, under the same
+    /// artist. Only the earliest such collection
+    /// is ever adopted -- never the fullest, which
+    /// put later best-of albums first -- and a
+    /// tied or unverified choice keeps the direct
+    /// match. Opening a single itself (search
+    /// results, the artist page's singles
+    /// carousel) never comes through here.
     private var containingAlbumCache: [String: ReleaseItem] = [:]
     private let containingAlbumCacheLock = NSLock()
 
@@ -3027,8 +3022,7 @@ final class InnertubeClient {
         // edition's recording does not verify, and
         // an unverified page is never opened --
         // opening the single is better than opening
-        // a completely different album (the report,
-        // 2026-12-24).
+        // a completely different album.
         func pageHoldsTrack(_ page: AlbumPageData) -> Bool {
             if page.tracks.contains(where: { $0.videoId == track.videoId }) {
                 return true
@@ -3036,6 +3030,8 @@ final class InnertubeClient {
             guard artistMatches(page.artist) else { return false }
             return page.tracks.contains { candidate in
                 guard LyricsClient.normalizedForMatch(candidate.title) == titleNorm
+                    || Self.baseTitleForMatch(candidate.title, artistName: artist)
+                        == Self.baseTitleForMatch(track.title, artistName: artist)
                 else { return false }
                 if track.durationSeconds > 0, candidate.durationSeconds > 0 {
                     return abs(candidate.durationSeconds - track.durationSeconds) <= 4
@@ -3043,7 +3039,7 @@ final class InnertubeClient {
                 return true
             }
         }
-        func verifiedCandidate(named name: String, requireMultiTrack: Bool = false) async -> (item: ReleaseItem, holdsVideo: Bool)? {
+        func verifiedCandidate(named name: String, requireMultiTrack: Bool = false) async -> (item: ReleaseItem, holdsVideo: Bool, trackCount: Int)? {
             let nameNorm = LyricsClient.normalizedForMatch(Self.releaseBaseTitle(name))
             guard let candidates = try? await searchAlbums(
                 query: "\(name) \(artist)") else { return nil }
@@ -3064,7 +3060,7 @@ final class InnertubeClient {
                 }
                 return score(a) > score(b)
             }
-            var firstVerified: ReleaseItem?
+            var firstVerified: (item: ReleaseItem, trackCount: Int)?
             for candidate in ordered.prefix(5) where
                 LyricsClient.normalizedForMatch(Self.releaseBaseTitle(candidate.title)) == nameNorm {
                 let bylineArtist = Self.parseAlbumByline(candidate.subtitle).artist
@@ -3079,28 +3075,42 @@ final class InnertubeClient {
                 // (the album version of a single's song)
                 // is kept only if no own release shows.
                 if page.tracks.contains(where: { $0.videoId == track.videoId }) {
-                    return (candidate, true)
+                    return (candidate, true, page.tracks.count)
                 }
-                if firstVerified == nil { firstVerified = candidate }
+                if firstVerified == nil {
+                    firstVerified = (candidate, page.tracks.count)
+                }
             }
-            return firstVerified.map { ($0, false) }
+            return firstVerified.map { ($0.item, false, $0.trackCount) }
         }
 
         // The track's own release first, verified on
-        // its page. A stored album name names the
-        // release this track came from, single or
-        // album alike, so a verified match opens
-        // as-is. Without a stored album name, a
-        // same-named release whose page holds this
-        // very video is likewise the track's own
-        // release and opens as-is; sending it on to
-        // the containing-album lookup below landed
-        // on a different album that merely contains
-        // the same recording. The lookup remains
-        // only for tracks whose own release did not
-        // verify that way.
+        // its page. A stored album name that names a
+        // release of its own -- an album title, or a
+        // single carrying its edition tail -- opens
+        // as-is, so a single version stays on that
+        // single instead of jumping to a later album
+        // containing the song. A stored name that is
+        // only the song title itself, or no stored
+        // name at all, does not say which release
+        // the track came from: a one-track page
+        // holding this very video is then just the
+        // advance single, and the containing-album
+        // lookup below gets to name the multi-track
+        // release the song belongs to. A multi-track
+        // direct match always opens as-is, and the
+        // single remains the fallback when no
+        // containing album verifies.
+        let storedTrimmed = storedAlbum.trimmingCharacters(in: .whitespaces)
+        let storedHasEditionTail =
+            Self.releaseBaseTitle(storedTrimmed) != storedTrimmed
+        let storedBase = Self.baseTitleForMatch(
+            Self.releaseBaseTitle(storedAlbum), artistName: artist)
+        let songBase = Self.baseTitleForMatch(track.title, artistName: artist)
+        let storedNamesRelease = !storedTrimmed.isEmpty
+            && (storedHasEditionTail || storedBase != songBase)
         let direct = await verifiedCandidate(named: albumName)
-        if let direct, !storedAlbum.isEmpty || direct.holdsVideo {
+        if let direct, direct.trackCount > 1 || storedNamesRelease {
             return direct.item
         }
         containingAlbumCacheLock.lock()
@@ -3142,7 +3152,9 @@ final class InnertubeClient {
                     guard let name = result["trackName"] as? String,
                           let resultArtist = result["artistName"] as? String,
                           let collection = result["collectionName"] as? String,
-                          LyricsClient.normalizedForMatch(name) == titleNorm,
+                          LyricsClient.normalizedForMatch(name) == titleNorm
+                            || Self.baseTitleForMatch(name, artistName: resultArtist)
+                                == songBase,
                           artistMatches(resultArtist)
                     else { continue }
                     if let collectionArtist = result["collectionArtistName"] as? String,

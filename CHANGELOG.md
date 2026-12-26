@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.3
+
+- アルバムへ移動で、ブルーアンビエンスのような先行シングル1曲だけのページが開く形を直した。保存されたアルバム名が曲名そのものだけ、または無い曲は、どの盤から来たか分からないものとして扱い、その曲を含む複数曲の盤（ブルーアンビエンスならUnity）を探して、ページにその曲が入っているのを確認できた場合だけそちらを開く。シングル版として保存された曲（「- Single」の付いた盤名）は今まで通りそのシングルが開き、複数曲の盤が直接見つかった場合もそのまま開く。収録盤が確認できないときは今まで通りシングルが開く。
+- Go-to-album no longer lands on the one-track advance single for songs like ブルーアンビエンス. When the stored album name is only the song title itself, or there is none, the track's release is treated as unknown and the multi-track release containing the song (Unity, for ブルーアンビエンス) is looked up and opened only after its page is verified to hold the track. A track stored as a single version, with the edition tail on its release name, still opens that single, a directly matched multi-track release still opens as-is, and the single remains the fallback when no containing album verifies.
+
 ## v17.24.2
 
 - アルバムページで再生ボタンが黒のとき（明るいページ）は、アルバム名、アーティスト名、ジャンル行も黒にした。暗いページでは今まで通り白。両脇ボタン、大きさ、影なしは変えていない。
