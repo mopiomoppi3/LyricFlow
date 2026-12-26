@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.25.2
+
+- 残り時間が0になっても再生時間が増え続ける形を直した。今までは再生位置が表示上の曲の長さを過ぎると、長さそのものが再生位置に合わせて伸びていたので、残りは-0:00のまま左の時間が増えていた。今は曲の長さは再生位置では伸びず、表示する再生時間も曲の長さで止まる。再生とキューは変えていない。
+- The elapsed time no longer keeps counting up while the remaining time reads zero. Playback running past the shown duration used to extend the duration itself to follow the playhead, so the remaining time stayed at -0:00 while the elapsed time grew. The duration no longer follows the playhead, and the shown elapsed time stops at the duration. Playback and the queue are unchanged.
+
 ## v17.25.1
 
 - 短い歌詞の区間で発光しない形にした。今までは1文字あたりの秒数だけでゆっくりさを判定していたので、2文字を1秒もかけずに歌う区間でも計算上はゆっくりになり、先端が光っていた。今は発光に区間そのものの長さも必要で、1秒未満の区間では光らず、1.5秒以上続くゆっくりな区間で今まで通り光る。浮き、カスケード、改行、太さは変えていない。

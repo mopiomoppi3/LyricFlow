@@ -512,10 +512,13 @@ final class PlayerController: ObservableObject {
                 // HE-AAC report is what made a 3:40
                 // song show -1:49. An item length near
                 // double a known length is the doubled
-                // report and is ignored; playback
+                // report and is ignored. Playback
                 // running past the shown duration
-                // extends it, so the bar never ends
-                // before the song does.
+                // does not extend it: the elapsed
+                // time stops at the duration while
+                // the remaining time reads zero,
+                // instead of counting up past the
+                // end of the bar.
                 let trackDuration = Double(self.currentTrack?.durationSeconds ?? 0)
                 var best = max(self.streamLengthSeconds, trackDuration)
                 if let itemDuration = self.player.currentItem?.duration.seconds,
@@ -524,10 +527,6 @@ final class PlayerController: ObservableObject {
                     if !doubledReport {
                         best = max(best, itemDuration)
                     }
-                }
-                let live = time.seconds.isFinite ? time.seconds : 0
-                if live > best, live < best + 600 {
-                    best = live
                 }
                 if best > 0, abs(best - self.duration) > 0.5 {
                     self.duration = best

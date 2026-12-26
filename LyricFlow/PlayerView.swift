@@ -3472,7 +3472,9 @@ private struct ProgressSection: View {
     @State private var scrubValue: Double = 0
 
     private var displayTime: Double {
-        isScrubbing ? scrubValue : clock.currentTime
+        let raw = isScrubbing ? scrubValue : clock.currentTime
+        guard duration > 0 else { return max(raw, 0) }
+        return min(max(raw, 0), duration)
     }
 
     private var progressFraction: Double {
