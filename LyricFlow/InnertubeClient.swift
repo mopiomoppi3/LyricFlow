@@ -1040,7 +1040,7 @@ final class InnertubeClient {
         return best.videoId
     }
 
-    func streamURL(videoId: String, avoidHLS: Bool? = nil, skipVisionOS: Bool = false) async throws -> ResolvedStream {
+    func streamURL(videoId: String, avoidHLS: Bool? = nil, skipVisionOS: Bool = false, excludingClientLabel: String? = nil) async throws -> ResolvedStream {
         // First try: the visionOS client (the identity NewPipe uses and
         // BitChord's resolver puts first). It used to serve direct URLs
         // with no PO token and no range cap, but the 2026-12-24 device
@@ -1054,7 +1054,7 @@ final class InnertubeClient {
         // straight to the token clients.
         var attemptLog: [String] = []
         var cappedVisionStream: ResolvedStream?
-        if !skipVisionOS {
+        if !skipVisionOS, excludingClientLabel != "VISIONOS" {
             if let vision = await usableVisionStream(videoId: videoId, avoidHLS: avoidHLS) {
                 if !vision.capped {
                     lastStreamDiagnostic = "visionOS client (no token needed)"
@@ -1139,10 +1139,19 @@ final class InnertubeClient {
         // PO token session: without it googlevideo serves only about the
         // first megabyte of a file and then answers 403 (measured on device
         // and from the workstation).
-        let visitor = await visitorData()
+        var visitor = await visitorData()
         var sessionToken: String?
         var videoToken: String?
         var poDiagnostic = "PO token not attempted (no visitor data)"
+        // Two passes over the token clients. A minted URL can still
+        // be capped at 1 MiB when the session behind it has gone
+        // stale, and every client then hands back a URL that dies
+        // mid-download; the second pass drops the PO session and
+        // the visitor id and mints both afresh, which is the state
+        // a fresh launch starts from, so recovery needs no restart.
+        for pass in 0...1 {
+        sessionToken = nil
+        videoToken = nil
         if let visitor {
             if let tokens = await PoTokenService.shared.tokens(videoId: videoId, visitorData: visitor) {
                 sessionToken = tokens.session
@@ -1157,11 +1166,12 @@ final class InnertubeClient {
         // still answered 403 with tokens attached (v0.10), while the
         // android/web family is the combination measured working in the
         // field. Without a token the historical order is kept.
+        let usableAttempts = attempts.filter { $0.label != excludingClientLabel }
         let orderedAttempts: [Attempt]
         if sessionToken != nil {
-            orderedAttempts = attempts.filter { $0.label == "ANDROID" } + attempts.filter { $0.label != "ANDROID" }
+            orderedAttempts = usableAttempts.filter { $0.label == "ANDROID" } + usableAttempts.filter { $0.label != "ANDROID" }
         } else {
-            orderedAttempts = attempts
+            orderedAttempts = usableAttempts
         }
         var lastReason = "No client returned a streamingData section"
         for attempt in orderedAttempts {
@@ -1193,7 +1203,21 @@ final class InnertubeClient {
                         components.queryItems = items
                         if let withToken = components.url { finalURL = withToken }
                     }
-                    return ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json), lengthSeconds: ResolvedStream.lengthSeconds(from: json))
+                    let stream = ResolvedStream(url: finalURL, clientLabel: attempt.label, itag: picked.itag, mimeType: picked.mimeType, isHLS: picked.isHLS, loudnessDb: ResolvedStream.loudnessDb(from: json), lengthSeconds: ResolvedStream.lengthSeconds(from: json))
+                    // A playable URL is not proof the whole file is
+                    // served: probe past the 1 MiB cap exactly as
+                    // the visionOS stream is probed, and move on to
+                    // the next client when this one is capped
+                    // instead of handing playback a URL that dies
+                    // mid-download.
+                    if await Self.isRangeCapped(stream) {
+                        let entry = "\(attempt.label): 403 past 1 MiB (range cap), trying the next client"
+                        attemptLog.append(entry)
+                        AppLog.log(entry)
+                        if cappedVisionStream == nil { cappedVisionStream = stream }
+                        continue
+                    }
+                    return stream
                 }
                 if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String {
                     let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? ""
@@ -1211,13 +1235,20 @@ final class InnertubeClient {
                 AppLog.log(entry)
             }
         }
+        if pass == 0 {
+            AppLog.log("全クライアントで取得できないためPOセッションとvisitorを新規に取り直して再試行")
+            await PoTokenService.shared.invalidate()
+            visitor = await refreshVisitorData()
+            continue
+        }
+        }
         lastStreamDiagnostic = attemptLog.joined(separator: " | ")
         // Every token client failed too: the capped visionOS stream
         // is still better than nothing (AVPlayer may get further
         // than the download did), so hand it back rather than
         // failing outright.
         if let cappedVisionStream {
-            AppLog.log("PO-token clients all failed; returning capped visionOS stream as a last resort")
+            AppLog.log("PO-token clients all failed; returning capped stream as a last resort")
             return cappedVisionStream
         }
         throw InnertubeError.noStream(lastStreamDiagnostic)
@@ -1241,6 +1272,24 @@ final class InnertubeClient {
             return (stream, false)
         }
         return (stream, http.statusCode == 403)
+    }
+
+    /// Whether googlevideo caps this stream at 1 MiB: a 2-byte
+    /// range probe just past the cap, presenting as the client
+    /// that minted the URL. 403 means capped; 206/200 means the
+    /// whole file is served, and 416 just means the file is
+    /// shorter than the probe offset. A probe that cannot run at
+    /// all does not block the stream.
+    static func isRangeCapped(_ stream: ResolvedStream) async -> Bool {
+        guard !stream.isHLS else { return false }
+        var request = URLRequest(url: stream.url)
+        request.setValue(mediaUserAgent(forClientLabel: stream.clientLabel), forHTTPHeaderField: "User-Agent")
+        request.setValue("bytes=1048576-1048577", forHTTPHeaderField: "Range")
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else {
+            return false
+        }
+        return http.statusCode == 403
     }
 
     static let visionOSUserAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
@@ -3434,6 +3483,12 @@ final class PoTokenService: NSObject {
             .flatMap { $0.windows }
             .first { $0.isKeyWindow }
         window?.addSubview(view)
+    }
+
+    /// Drops the minted session so the next request builds a new
+    /// one from scratch, the state a fresh launch starts from.
+    func invalidate() {
+        reset()
     }
 
     private func reset() {

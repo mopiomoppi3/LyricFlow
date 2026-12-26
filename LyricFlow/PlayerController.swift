@@ -1187,13 +1187,12 @@ final class PlayerController: ObservableObject {
             // played from the local file.
             await Self.preflight(resolved)
             usedDownloadFallback = true
-            // A download that dies at the 1 MiB range cap (the
-            // 2026-12-24 log: 403 at offset 1048576 on nearly every
-            // track) must not be retried the same way, and handing
-            // the capped URL to AVPlayer fails the same way. Resolve
-            // once more skipping visionOS, so the PO-token clients
-            // mint the URL, and download that instead.
-            var tokenFallbackTried = false
+            // A download that dies at the 1 MiB range cap must not
+            // be retried the same way, and handing the capped URL
+            // to AVPlayer fails the same way. Resolve once more
+            // excluding the client that just failed, so another
+            // client mints the URL, and download that instead.
+            var clientFallbackTried = false
             while true {
                 if resolved.isHLS {
                     AppLog.log("HLS マニフェストのため AVPlayer で直接再生")
@@ -1209,15 +1208,17 @@ final class PlayerController: ObservableObject {
                 } catch {
                     AppLog.log("ダウンロード失敗 (\(resolved.clientLabel)): \(error.localizedDescription)")
                     guard currentTrack?.videoId == track.videoId else { return }
-                    if !tokenFallbackTried, resolved.clientLabel == "VISIONOS",
+                    if !clientFallbackTried,
                        let retry = try? await InnertubeClient.shared.streamURL(
-                           videoId: playId, avoidHLS: streamRetryCount >= 1, skipVisionOS: true) {
-                        tokenFallbackTried = true
+                           videoId: playId, avoidHLS: streamRetryCount >= 1,
+                           excludingClientLabel: resolved.clientLabel) {
+                        clientFallbackTried = true
+                        let failedClient = resolved.clientLabel
                         resolved = retry
                         currentLoudnessDb = retry.loudnessDb
                         pendingRemoteURL = retry.url
                         pendingMediaUA = InnertubeClient.mediaUserAgent(forClientLabel: retry.clientLabel)
-                        AppLog.log("ダウンロード失敗のためPOトークン経路で再解決: \(retry.clientLabel)")
+                        AppLog.log("ダウンロード失敗のため別クライアントで再解決: \(failedClient) -> \(retry.clientLabel)")
                         await Self.preflight(retry)
                         continue
                     }

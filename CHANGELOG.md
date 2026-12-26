@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.0
+
+- たまに再生失敗が復活して、クライアントを変えてアプリを再起動しないと直らない問題を直した。原因は、POトークン系クライアントが返したURLをそのまま採用していたことで、セッションが古くなるとURLが1MiBで打ち切られ、ダウンロードが途中で403になって再生失敗になっていた。再起動で直っていたのは、POセッションとvisitorが新規に取り直されるため。今はトークン系クライアントのURLもvisionOSと同じく1MiB先をプローブし、打ち切られるURLは採用せず次のクライアントを試す。全クライアントで取得できない時は、POセッションとvisitorを捨てて新規に取り直してからもう一度全クライアントを試すので、再起動なしで復旧する。ダウンロードが失敗した時も、今まではvisionOSの時だけ再解決していたのを、失敗したクライアントを避けて別クライアントで再解決する形にした。MV差し替え、キュー、おすすめ、検索、歌詞、背景は変えていない。
+- Playback no longer strands itself in the failure state that only changing the client and relaunching used to clear. URLs from the PO-token clients were accepted as returned, so once the session behind them went stale the URL was capped at 1 MiB, the download died partway with a 403, and playback failed; relaunching helped only because it minted a fresh PO session and visitor id. Token-client URLs are now probed past the 1 MiB cap exactly like the visionOS stream, a capped URL is passed over for the next client, and when every client fails the PO session and visitor id are dropped and minted afresh before one more pass over all clients, so recovery happens without a restart. A failed download also re-resolves through a different client now, where before only a visionOS failure did. The MV substitution, queue, recommendations, search, lyrics and background are unchanged.
+
 ## v17.18.9
 
 - 設定「データと情報」の容量表示を数字にした。0の項目が「Zero KB」ではなく「0 KB」と出る。容量の内訳、合計、削除の動作、設定画面の他の項目は変えていない。
