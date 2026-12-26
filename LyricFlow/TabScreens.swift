@@ -6010,7 +6010,7 @@ struct AlbumPageView: View {
             .animation(.easeInOut(duration: 0.45), value: motionActive)
             Text(appleTitle.isEmpty ? (page?.title ?? item.title) : appleTitle)
                 .padding(.top, 20)
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 21, weight: .bold))
                 // The header text is white like the
                 // action row below it; on a light
                 // page a soft shadow keeps the white
@@ -6027,7 +6027,7 @@ struct AlbumPageView: View {
                 } label: {
                     Text(Track.artistNameShown(page.artist))
                         .padding(.top, 7)
-                        .font(.system(size: 19))
+                        .font(.system(size: 16))
                         .foregroundStyle(Color.white)
                         .shadow(color: .black.opacity(isLight ? 0.45 : 0),
                                 radius: 6, x: 0, y: 2)
@@ -6063,7 +6063,7 @@ struct AlbumPageView: View {
                         // the year read too wide (the
                         // request).
                         .padding(.bottom, -10)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.8))
                         .shadow(color: .black.opacity(isLight ? 0.45 : 0),
                                 radius: 6, x: 0, y: 2)
@@ -6136,9 +6136,9 @@ struct AlbumPageView: View {
             } label: {
                 translucentCircle() {
                     Image(systemName: "shuffle")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                 }
-                .frame(width: 48, height: 48)
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             Button {
@@ -6150,9 +6150,9 @@ struct AlbumPageView: View {
                 whiteKnockout(shape: Capsule()) {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                         Text("再生")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                     }
                 }
                 .frame(width: 156, height: 44)
@@ -6164,9 +6164,9 @@ struct AlbumPageView: View {
             } label: {
                 translucentCircle() {
                     Image(systemName: library.isFavoriteAlbum(item) ? "checkmark" : "plus")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                 }
-                .frame(width: 48, height: 48)
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
         }

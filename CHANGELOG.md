@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.2
+
+- アルバムページの曲名、アーティスト名、ジャンルの行、再生ボタンの文字とアイコン、両脇ボタンのアイコンを小さくした。曲名は24ptから21pt、アーティスト名は19ptから16pt、ジャンルの行は13ptから12pt、再生のアイコンは16ptから14pt、文字は18ptから15pt、両脇のアイコンは19ptと20ptから16ptと17ptにした。両脇ボタンの高さは48ptから再生ボタンと同じ44ptに合わせた。色、影なし、配置は変えていない。
+- The album page header and action row are smaller: title 24pt to 21pt, artist 19pt to 16pt, the genre line 13pt to 12pt, the play icon 16pt to 14pt with its label 18pt to 15pt, and the flanking icons 19pt and 20pt to 16pt and 17pt. The flanking buttons now stand 44pt tall, matching the play button, instead of 48pt. Colours, the shadowless form and the layout are unchanged.
+
 ## v17.22.1
 
 - アルバムページの背景が白やホワイト寄りの明るい色の時は、再生ボタンを黒にした。今までは明るいページでも白いピルのままだった。暗いページでは今まで通り白いピルで、アイコンと「再生」の文字は中抜きのまま。スクロールで上部に張り付く縮小行の再生ボタンも同じ。両脇のボタン、大きさ、影なしは変えていない。
