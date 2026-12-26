@@ -1618,7 +1618,6 @@ struct PlayerView: View {
             .clipShape(Capsule())
             .modifier(SingGlassModifier())
             .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .contentShape(Capsule())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -3299,15 +3298,18 @@ private struct PlayerMenuCluster: View, Equatable {
 /// iOS 26, ultra-thin material below it. Not
 /// `.interactive()`: that adds a press highlight ring
 /// inside the capsule on long press. The glass
-/// renders into a rectangular layer, so without a
-/// capsule clip its backdrop -- and the shadow cast
-/// from that rectangle -- shows as a dark square
-/// behind the round button; clip to the capsule the
-/// glass is drawn in.
+/// renders into a rectangular layer. Clipping to
+/// the capsule alone did not remove the grey square
+/// behind the round button: a shadow applied
+/// outside this modifier was cast from that
+/// rectangular layer, past the clip. Flatten the
+/// glass into one layer and clip that to the
+/// capsule, and keep shadows off the result.
 private struct SingGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular, in: Capsule())
+                .compositingGroup()
                 .clipShape(Capsule())
         } else {
             content.background(.ultraThinMaterial, in: Capsule())

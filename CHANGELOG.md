@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.5
+
+- Singボタンの後ろに灰色の四角が見えていたのを消した。ガラスは矩形のレイヤーに描かれていて、カプセル形で切り取るだけでは、その外側に付けていた影が矩形のレイヤーから落ちて四角く見えていた。ガラスを1枚のレイヤーにまとめてからカプセル形で切り取り、影は付けない形にした。Singボタンの位置、大きさ、せり上がり、展開、動作は変えていない。
+- The grey square behind the Sing button is gone. The glass renders into a rectangular layer, and clipping it to the capsule was not enough: the shadow applied outside that clip was cast from the rectangular layer and showed as a square. The glass is now flattened into one layer, clipped to the capsule, and carries no shadow. The Sing button's position, size, rise, expansion and behaviour are unchanged.
+
 ## v17.17.4
 
 - 歌詞の文字が浮く量を2.0ptから1.7ptにした。すでに浮いた文字の量も同じ1.7ptで、行末の圧縮、英語は1単語単位で上がる形、ハイライトを通った文字が少し太くなる形など、浮きの仕組み自体は変えていない。
