@@ -4058,10 +4058,9 @@ private struct ActiveSweepLine: View {
             // four characters past that, smoothstepped
             // so the climb enters and leaves with zero
             // slope and neighbours never step apart.
-            // Latin words anchor every glyph to the
-            // word's first index (see placedGlyphs), so
-            // the word climbs as one piece; other glyphs
-            // anchor to themselves.
+            // Every glyph anchors to its own countable
+            // index, so each character climbs on its
+            // own, Latin and non-Latin alike.
             let lift: CGFloat = (item.liftIndex ?? item.glyph.countableIndex).map { index in
                 // Already behind the front when the
                 // line became visible: fully raised,
@@ -4125,11 +4124,8 @@ private struct ActiveSweepLine: View {
         var isBackground: Bool
         var topPadding: CGFloat
         /// The countable index the lift slope is
-        /// anchored to. For a Latin word every glyph
-        /// shares the word's first index, so the whole
-        /// word rises as one piece (in English, rise
-        /// one word at a time); every other glyph
-        /// anchors to itself, as before.
+        /// anchored to: the glyph's own index, so
+        /// every character rises on its own.
         var liftIndex: Int? = nil
         /// The glyph pre-rendered once, white on
         /// transparent, with 3pt of padding around
@@ -4165,48 +4161,11 @@ private struct ActiveSweepLine: View {
         }
         let mainAscender = UIFont.systemFont(ofSize: CGFloat(fontSize)).ascender
         let bgAscender = UIFont.systemFont(ofSize: CGFloat(fontSize) * 0.78).ascender
-        // Latin words rise as one piece: every glyph of
-        // a word (internal apostrophes and hyphens, and
-        // punctuation stuck to its end, included) takes
-        // the word's first countable index as its lift
-        // anchor, so the whole word climbs together
-        // instead of letter by letter. Non-Latin glyphs
-        // anchor to themselves, exactly as before.
-        func isWordLetter(_ s: String) -> Bool {
-            guard s.count == 1, let v = s.unicodeScalars.first?.value,
-                  s.unicodeScalars.count == 1 else { return false }
-            return (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A)
-                || (v >= 0xC0 && v <= 0x24F)
-        }
-        var liftIndices: [Int?] = row.glyphs.map { $0.countableIndex }
-        var gi = 0
-        while gi < row.glyphs.count {
-            guard isWordLetter(row.glyphs[gi].char) else { gi += 1; continue }
-            var end = gi
-            while end + 1 < row.glyphs.count {
-                let next = row.glyphs[end + 1].char
-                if isWordLetter(next) {
-                    end += 1
-                } else if (next == "'" || next == "\u{2019}" || next == "-"),
-                          end + 2 < row.glyphs.count,
-                          isWordLetter(row.glyphs[end + 2].char) {
-                    end += 2
-                } else {
-                    break
-                }
-            }
-            // Punctuation stuck to the word's end rides
-            // with it instead of lagging a letter behind.
-            while end + 1 < row.glyphs.count,
-                  [".", ",", "!", "?", ";", ":", ")", "]", "\"", "\u{201D}"]
-                    .contains(row.glyphs[end + 1].char) {
-                end += 1
-            }
-            if let anchor = row.glyphs[gi].countableIndex {
-                for k in gi...end { liftIndices[k] = anchor }
-            }
-            gi = end + 1
-        }
+        // Every glyph anchors the lift slope to its
+        // own countable index, so Latin characters
+        // rise one at a time, the same way non-Latin
+        // glyphs do.
+        let liftIndices: [Int?] = row.glyphs.map { $0.countableIndex }
         var charOffset = 0
         var glyphPosition = 0
         return row.glyphs.map { glyph in

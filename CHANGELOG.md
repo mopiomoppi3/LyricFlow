@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.7
+
+- 英語の歌詞の浮き方を日本語と同じにした。今までは英語は単語ごと、日本語は文字ごとに浮いていたが、英語も文字ごとに浮く形にした。浮き1.3pt、カスケード、改行、太さは変えていない。
+- Latin lyric glyphs now lift the same way non-Latin glyphs do. English words used to rise as one piece while Japanese rose character by character; every character now rises on its own. The 1.3pt lift, the cascade, line wrapping and glyph weight are unchanged.
+
 ## v17.23.6
 
 - 同期歌詞の編集で、各行を左・右にパート分けできる形にした。編集画面の各行に「自動／左／右」の切り替えがあり、左・右を選ぶとその行がその側に表示され、自動に戻すと取得したパート情報どおりに戻る。追加した行にも同じ切り替えがある。指定は曲ごとに保存され、バックアップにも含まれる。ドットの非表示、行の削除・修正、時刻の編集、行の追加、同時ハイライトは変えていない。
