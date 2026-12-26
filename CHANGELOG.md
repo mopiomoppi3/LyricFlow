@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.5
+
+- 間奏ドットの普通の収縮の膨らみを小さくした。今までは通常のパルスで最大1.35倍まで膨らんでいたのを、最大1.20倍にした。ドットの間隔の広がりも膨らみに合わせて小さくなり、真ん中のドットの位置は固定のまま。最後の大きな収縮の形と間隔、タイミング、ハイライト、浮きは変えていない。
+- The regular interlude-dot pulse swells less. Its peak goes from 1.35x to 1.20x the resting size, with the gaps widening by the matching smaller amount and the middle dot's centre still fixed. The final big contraction's shape and spacing, the timing, the highlight and the glyph lift are unchanged.
+
 ## v17.23.4
 
 - 設定「検索タブを分ける」の「コンパクト時のみ」が再び効く形にした。検索の役割は通常時もコンパクト時も分かれた丸いボタンになるため、コンパクト時のみでは、最小化したコンパクト表示の間だけ検索タブにその役割を与え、通常時はバー内の一つのタブに戻す。切り替えはアニメーションなしで行い、アイコンは標準のsystemImageのままなので、コンパクト化の瞬間に検索タブが一瞬膨らむ形にはならない。「常に分ける」「分けない」、他のタブ、ミニプレイヤーの見た目は変えていない。

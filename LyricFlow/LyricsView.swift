@@ -4416,7 +4416,7 @@ struct InterludeDotsView: View {
     /// two swell cycles (v1.28 on device: "swell, swell,
     /// shrink") and two contractions below resting size
     /// (v1.33). The finale peak (1.6) is bigger than the
-    /// regular pulse peak (1.35) — the request,
+    /// regular pulse peak (1.20) — the request,
     ///: 最後の収縮はもっと大きく膨らんで.
     /// The split: half the window swelling, then a
     /// fifth held at the peak, then the shrink — the swell runs a little longer and a
@@ -4464,7 +4464,7 @@ struct InterludeDotsView: View {
     private func pulseScale(at now: Double) -> CGFloat {
         let phase = (now - start) / pulseCycle * 2 * Double.pi
         let wave = 0.5 - 0.5 * cos(phase)
-        return CGFloat(1.0 + 0.35 * wave)
+        return CGFloat(1.0 + 0.20 * wave)
     }
 
     /// Whitening across the pre-finale span: the dots
@@ -4700,8 +4700,8 @@ struct InterludeDotsView: View {
 /// The pre-finale interlude pulse as three shape
 /// layers animated by Core Animation. The scale and
 /// side-dot positions follow the same cosine wave
-/// the SwiftUI version sampled (rest 1.0, peak 1.35,
-/// spacing 8 + 5.6 * wave, middle centre fixed at
+/// the SwiftUI version sampled (rest 1.0, peak 1.20,
+/// spacing 8 + 3.2 * wave, middle centre fixed at
 /// 36.5), and each dot's opacity ramps to full white
 /// in turn across the pre-finale span, exactly as
 /// `lit` computed it. Animations are (re)built only
@@ -4774,8 +4774,8 @@ private final class PulseDotsUIView: UIView {
         let span = max(finaleStart - start, 0.1)
         let phase = min(max(liveNow - start, 0), span)
         let waveNow = 0.5 - 0.5 * cos(phase / pulseCycle * 2 * Double.pi)
-        let scaleNow = 1.0 + 0.35 * waveNow
-        let centresNow: [Double] = [17.5 - 5.6 * waveNow, 36.5, 55.5 + 5.6 * waveNow]
+        let scaleNow = 1.0 + 0.20 * waveNow
+        let centresNow: [Double] = [17.5 - 3.2 * waveNow, 36.5, 55.5 + 3.2 * waveNow]
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -4801,9 +4801,9 @@ private final class PulseDotsUIView: UIView {
         for k in 0...samples {
             let f = Double(k) / Double(samples)
             let wave = 0.5 - 0.5 * cos(f * 2 * Double.pi)
-            scaleValues.append(NSNumber(value: 1.0 + 0.35 * wave))
-            leftValues.append(NSNumber(value: 17.5 - 5.6 * wave))
-            rightValues.append(NSNumber(value: 55.5 + 5.6 * wave))
+            scaleValues.append(NSNumber(value: 1.0 + 0.20 * wave))
+            leftValues.append(NSNumber(value: 17.5 - 3.2 * wave))
+            rightValues.append(NSNumber(value: 55.5 + 3.2 * wave))
             keyTimes.append(NSNumber(value: f))
         }
         // Begin in the past by the position inside the
