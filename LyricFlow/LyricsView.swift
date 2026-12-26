@@ -3785,10 +3785,16 @@ private struct ActiveSweepLine: View {
     /// position jumping. The cubic passes through every
     /// anchor at its own time, never overshoots or runs
     /// backwards, and its speed is continuous: it eases
-    /// into a stop before a gap (the tangent at a flat
-    /// interval's ends is zero) and out of it again, and
-    /// a fast phrase is entered and left gradually
-    /// instead of at full speed from the first frame.
+    /// into a stop before a long silence gap (the tangent
+    /// at a long flat interval's ends is zero) and out of
+    /// it again. A short flat interval is only the seam
+    /// between two phrases sung back to back, so its ends
+    /// keep the neighbouring phrase speed instead: zeroing
+    /// them made the front surge through each phrase,
+    /// stall almost dead at every seam, then surge again,
+    /// which read as the highlight catching at every
+    /// phrase boundary. The front pauses only for the
+    /// seam's own brief span.
     private func sungCount(at adjusted: Double, anchors: [(time: Double, sung: Double)], total: Double) -> Double {
         guard total > 0, let first = anchors.first, let last = anchors.last else { return 0 }
         if adjusted <= first.time { return 0 }
@@ -3804,12 +3810,19 @@ private struct ActiveSweepLine: View {
         }
         // Interval speeds, then a tangent at every anchor:
         // the weighted harmonic mean of the neighbouring
-        // speeds, or zero where either side is flat.
+        // speeds. Where one side is flat, the tangent is
+        // zero only when that flat span is a real silence
+        // (0.35s or more); a shorter flat span is a phrase
+        // seam, and the anchor keeps the sung side's speed
+        // so the front crosses the seam without stalling.
         var delta = [Double](repeating: 0, count: n - 1)
         for i in 0..<(n - 1) {
             let dt = anchors[i + 1].time - anchors[i].time
             delta[i] = dt > 0.0001
                 ? (anchors[i + 1].sung - anchors[i].sung) / dt : 0
+        }
+        func isLongFlat(_ i: Int) -> Bool {
+            delta[i] <= 0 && anchors[i + 1].time - anchors[i].time >= 0.35
         }
         var tangent = [Double](repeating: 0, count: n)
         tangent[0] = delta[0]
@@ -3821,14 +3834,23 @@ private struct ActiveSweepLine: View {
                 let w1 = 2 * h1 + h0
                 let w2 = h1 + 2 * h0
                 tangent[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i])
+            } else if delta[i - 1] > 0, !isLongFlat(i) {
+                tangent[i] = delta[i - 1]
+            } else if delta[i] > 0, !isLongFlat(i - 1) {
+                tangent[i] = delta[i]
             }
         }
         // Fritsch-Carlson limiting, so no interval can
-        // overshoot its end anchors.
+        // overshoot its end anchors. A short flat seam
+        // keeps its end tangents (it evaluates as a
+        // constant below, so they cannot overshoot it);
+        // only a long silence zeroes them.
         for i in 0..<(n - 1) {
             if delta[i] <= 0 {
-                tangent[i] = 0
-                tangent[i + 1] = 0
+                if isLongFlat(i) {
+                    tangent[i] = 0
+                    tangent[i + 1] = 0
+                }
             } else {
                 let alpha = tangent[i] / delta[i]
                 let beta = tangent[i + 1] / delta[i]
@@ -3844,6 +3866,12 @@ private struct ActiveSweepLine: View {
             let a = anchors[i - 1]
             let b = anchors[i]
             if adjusted <= b.time {
+                // A flat interval (a phrase seam or a
+                // silence) holds the front where it is;
+                // the end tangents describe the sung
+                // intervals either side, not travel
+                // across the flat span itself.
+                if b.sung <= a.sung { return a.sung }
                 let dt = b.time - a.time
                 guard dt > 0.0001 else { return b.sung }
                 let u = (adjusted - a.time) / dt

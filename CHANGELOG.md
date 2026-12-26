@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.25.0
+
+- 歌詞ハイライトがフレーズの継ぎ目で引っかかる形を直した。今までは短い継ぎ目の両端でもハイライトの速さが0まで落ちる形だったので、フレーズの中では勢いよく進み、継ぎ目でほぼ止まり、また勢いよく進む動きになっていた。今は短い継ぎ目では前後のフレーズの速さのまま進み、止まるのは0.35秒以上の本当の無音の時だけにした。浮き、カスケード、改行、太さ、ドットは変えていない。
+- The lyric highlight no longer catches at phrase seams. Its speed used to fall to zero at both ends of even a short seam between phrases, so the front surged through each phrase, stalled almost dead at the seam, then surged again. Across a short seam it now keeps the neighbouring phrase speed, and it only eases to a stop for a real silence of 0.35 seconds or more. The lift, cascade, line wrapping, glyph weight and dots are unchanged.
+
 ## v17.24.9
 
 - 拡張アートワーク上端の鏡面帯を1.5pt増やした。最小の帯は30ptから31.5ptになり、余り高さがそれより大きい場合も帯は今までより1.5pt高くなる。ぼかし半径2.5ptと表示位置の形は変えていない。
