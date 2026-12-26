@@ -3509,12 +3509,9 @@ private struct ActiveSweepLine: View {
     /// this line became visible. Scroll travel can keep
     /// the line out of the focus slot while its first
     /// characters are sung; those glyphs are already
-    /// behind the front when the line arrives, so they
-    /// sit fully raised instead of only partway up the
-    /// lift slope (where the scroll kept the line from entering
-    /// from the first character's highlight, just that
-    /// stretch was not floating -- places the
-    /// highlight has already passed should be raised).
+    /// behind the front when the line arrives, so the
+    /// lift slope is drawn shifted ahead for them
+    /// (see drawGlyphs) instead of only partway up it.
     @State private var liftedThrough: Double = 0
     @State private var mountedLine: Int = -1
     /// Free-running sweep clock anchor: the playback
@@ -4081,17 +4078,36 @@ private struct ActiveSweepLine: View {
         // bright Text on top, revealed by a gradient mask
         // whose front follows the sweep fraction.
         let progress = sweepProgress(anchors: anchors, wall: wall)
-        let slowFactors = slowGlyphFactors(anchors: anchors)
+        // The sung count runs in the syllables' own
+        // character units, while the glyphs are indexed
+        // by the line text's countable characters. The
+        // two counts differ whenever the timed syllables
+        // omit characters the text carries (punctuation,
+        // a parenthesised echo), and then the glyphs past
+        // the syllable total never lifted at all while
+        // the earlier stretch sat raised. Map the count
+        // into glyph units so every glyph the front
+        // passes takes part in the lift.
+        let glyphTotal = rowLayouts.flatMap(\.glyphs)
+            .compactMap(\.countableIndex).max()
+            .map { Double($0 + 1) } ?? 0
+        let scale = anchors.total > 0 && glyphTotal > 0
+            ? glyphTotal / anchors.total : 1
+        let sung = anchors.total > 0 ? progress.sung * scale : -10
+        let slowFactors = slowGlyphFactors(anchors: anchors, scale: scale)
         return VStack(alignment: alignment, spacing: 0) {
             ForEach(rowLayouts.indices, id: \.self) { rowIndex in
                 sweepRow(rowLayouts[rowIndex],
                          placed: placedRows[rowIndex],
-                         localFraction: rowFrontFraction(rowLayouts[rowIndex], sung: progress.sung),
+                         localFraction: rowFrontFraction(
+                            rowLayouts[rowIndex],
+                            sung: anchors.total > 0 ? sung : progress.sung),
                          // No syllable timing: the whole line
                          // is simply lit, with no travelling
                          // front for a lift wave to ride.
-                         sung: anchors.total > 0 ? progress.sung : -10,
-                         total: anchors.total,
+                         sung: sung,
+                         total: anchors.total > 0 ? glyphTotal : anchors.total,
+                         liftedThrough: liftedThrough * scale,
                          slowFactors: slowFactors.lift,
                          glowFactors: slowFactors.glow)
             }
@@ -4107,10 +4123,12 @@ private struct ActiveSweepLine: View {
     /// stays at 0 everywhere. Slow glyphs rise higher
     /// and glow at the front (see drawGlyphs); ordinary
     /// lines keep the plain 1.3pt lift with no glow.
-    private func slowGlyphFactors(anchors: (anchors: [(time: Double, sung: Double)], total: Double)) -> (lift: [Double], glow: [Double]) {
+    private func slowGlyphFactors(anchors: (anchors: [(time: Double, sung: Double)], total: Double),
+                                  scale: Double = 1) -> (lift: [Double], glow: [Double]) {
         guard anchors.total > 0 else { return ([], []) }
-        var factors = [Double](repeating: 0, count: Int(ceil(anchors.total)))
-        var glowFactors = [Double](repeating: 0, count: Int(ceil(anchors.total)))
+        let count = Int(ceil(anchors.total * scale))
+        var factors = [Double](repeating: 0, count: count)
+        var glowFactors = [Double](repeating: 0, count: count)
         for i in anchors.anchors.indices.dropLast() {
             let a = anchors.anchors[i]
             let b = anchors.anchors[i + 1]
@@ -4126,18 +4144,49 @@ private struct ActiveSweepLine: View {
             // nothing about them is drawn out. The
             // glow needs the stretch itself to last
             // -- nothing under a second, full
-            // strength from a second and a half. The
-            // lift keeps following the pace alone.
+            // strength from a second and a half -- and
+            // a single character never glows, however
+            // long it is held. The lift keeps
+            // following the pace alone, on the square
+            // root of the pace factor, so a stretch
+            // slow enough to glow also rises most of
+            // the way to the full slow lift instead of
+            // glowing at nearly the ordinary height.
             let s = min(max((duration - 1.0) / 0.5, 0), 1)
-            let glowFactor = factor * s * s * (3 - 2 * s)
+            let glowFactor = dsung > 1
+                ? factor * s * s * (3 - 2 * s) : 0
             guard factor > 0 else { continue }
-            let lo = max(Int(floor(a.sung)), 0)
-            let hi = min(Int(ceil(b.sung)), factors.count)
+            let lo = max(Int(floor(a.sung * scale)), 0)
+            let hi = min(Int(ceil(b.sung * scale)), factors.count)
             if lo < hi {
                 for idx in lo..<hi {
-                    factors[idx] = max(factors[idx], factor)
+                    factors[idx] = max(factors[idx], factor.squareRoot())
                     glowFactors[idx] = max(glowFactors[idx], glowFactor)
                 }
+            }
+        }
+        // The factor used to step at every segment
+        // boundary -- the first syllable is always its
+        // own segment, so one held opening character
+        // rose up to 3.5pt beside neighbours at the
+        // ordinary 1.3pt, a 2.2pt cliff in the
+        // baseline. Spread the lift factor over the
+        // neighbouring glyphs so the raised stretch
+        // slopes into the ordinary stretch instead of
+        // stepping; the inside of a long slow stretch
+        // keeps its full factor.
+        let kernel: [Double] = [1, 2, 3, 4, 3, 2, 1]
+        let kernelSum = kernel.reduce(0, +)
+        for _ in 0..<2 {
+            let source = factors
+            for idx in factors.indices {
+                var weighted = 0.0
+                for (offset, weight) in kernel.enumerated() {
+                    let neighbour = min(max(idx + offset - 3, 0),
+                                        source.count - 1)
+                    weighted += weight * source[neighbour]
+                }
+                factors[idx] = weighted / kernelSum
             }
         }
         return (factors, glowFactors)
@@ -4213,6 +4262,7 @@ private struct ActiveSweepLine: View {
                           localFraction: Double,
                           sung: Double = 0,
                           total: Double = 0,
+                          liftedThrough: Double = 0,
                           slowFactors: [Double] = [],
                           glowFactors: [Double] = []) -> some View {
         // The feather is a constant ~6.5pt wide wherever
@@ -4239,6 +4289,7 @@ private struct ActiveSweepLine: View {
         // keeps the row's layout height exactly.
         let headroom: CGFloat = 10
         let lifted = liftedThrough
+        // (in glyph units, mapped by the caller)
         return Canvas { context, size in
             context.opacity = 0.45
             drawGlyphs(&context, placed: placed, sung: sung, total: total,
@@ -4289,6 +4340,16 @@ private struct ActiveSweepLine: View {
                             yOffset: CGFloat, sungLayer: Bool = false,
                             slowFactors: [Double] = [],
                             glowFactors: [Double] = []) {
+        // When the line only became visible after the
+        // front had already passed a stretch, that
+        // stretch sits raised -- but as the same slope
+        // the front would have drawn, shifted ahead,
+        // not as a block at full height beside glyphs
+        // still at rest. The binary form stepped the
+        // whole lift amount between neighbouring
+        // glyphs at the arrival point.
+        let liftSung = liftedThrough >= 1
+            ? max(sung, liftedThrough + 2.25) : sung
         for item in placed {
             guard let image = sungLayer ? (item.sungImage ?? item.image)
                                         : item.image else { continue }
@@ -4310,35 +4371,37 @@ private struct ActiveSweepLine: View {
             // the slowest pace.
             let liftAmount = 1.3 + 2.2 * slow
             let lift: CGFloat = glyphIndex.map { index in
-                // Already behind the front when the
-                // line became visible: fully raised,
-                // not partway up the slope.
-                if Double(index) < liftedThrough {
-                    return CGFloat(-liftAmount)
-                }
                 // Near the line's end the four-character
                 // runway no longer exists: the front stops
                 // at the last character, so a fixed four
                 // left the final glyphs only partway up
-                // when the line scrolled away. The slope therefore
-                // compresses over the last few glyphs --
-                // but no further than two characters of
-                // travel. Compressing to exactly the
-                // travel remaining left the last glyph
-                // climbing inside 0.75 characters, over
-                // five times the others' speed (only the
-                // last glyph floats up fast). At the
-                // two-character floor the last two glyphs
-                // climb at the same speed as each other,
-                // and the sung count keeps advancing
-                // past the line's end at singing speed
-                // (see sweepProgress) so they still reach
-                // the full 1.3pt before the line scrolls
-                // away, while the start of each climb
-                // still waits for the front to enter the
-                // glyph.
-                let travel = min(4.0, max(total - Double(index) - 0.25, 2.0))
-                let u = min(max((sung - Double(index) - 0.25) / travel, 0), 1)
+                // when the line scrolled away. The slope
+                // therefore compresses over the last few
+                // glyphs, one character of travel less
+                // for each glyph nearer the end, down to
+                // two for the last glyph. The gentler
+                // compression before it left the
+                // second-to-last glyph fully raised beside
+                // a last glyph barely started, the widest
+                // neighbour step in the whole slope. The
+                // sung count keeps advancing past the
+                // line's end at singing speed (see
+                // sweepProgress), so the last glyph still
+                // reaches the full lift before the line
+                // scrolls away, while the start of each
+                // climb still waits for the front to enter
+                // the glyph.
+                var travel = min(4.0, 2.0 + max(total - 1 - Double(index), 0))
+                // On a slow stretch the climb also runs
+                // over less travel, so the glyphs at the
+                // glowing front are already most of the
+                // way up while they glow. At the ordinary
+                // four-character travel the front glyph
+                // had barely moved and the raised stretch
+                // sat behind the glow, so the slow line
+                // read as glowing without the large lift.
+                travel *= 1 - 0.375 * slow
+                let u = min(max((liftSung - Double(index) - 0.25) / travel, 0), 1)
                 return CGFloat(-liftAmount * u * u * (3 - 2 * u))
             } ?? 0
             let rect = CGRect(x: item.glyph.x - 3,

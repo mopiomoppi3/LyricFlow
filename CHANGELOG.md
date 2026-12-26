@@ -1,5 +1,13 @@
 # Changelog
 
+## v17.25.6
+
+- 歌詞の浮きのガタガタを直した。ゆっくりな区間の浮き量が区間の境目でいきなり切り替わっていたので、長く伸ばした最初の1文字だけ最大3.5ptまで浮いて隣が通常の1.3ptのまま、という段差が出ていた。今は浮き量が隣の文字へなめらかに広がり、段差なくつながる。タイミング側の文字数と歌詞本文の文字数がずれる曲では、後ろの方の文字が最後まで浮かなかったので、本文の文字数に合わせて浮く形にした。行が遅れて見えるようになった時も、歌い終わった部分だけが一段高く浮く形ではなく、浮きの斜面そのものが前にずれた形にした。行末の圧縮も緩やかにして、最後の文字の手前で段差が出ないようにした。
+- ゆっくりな行では、発光している先端の文字がまだ浮き上がっていない形だったので、浮きの進みを発光に連動させた。ゆっくりな区間ほど浮き上がりが早く進み、浮き量も最大の3.5ptに近いところまで上がる。1文字だけの行・区間では、長さによらず発光しない形にした。浮き量1.3pt（ゆっくりな行は最大3.5pt）、改行、太さ、カスケード、ドットは変えていない。
+
+- The lyric lift no longer sits jagged. The slow-stretch lift amount used to step at every segment boundary, so one held opening character could rise the full 3.5pt beside neighbours at the ordinary 1.3pt. The amount now spreads smoothly over the neighbouring glyphs. On tracks where the timed syllables count fewer characters than the line text carries, the trailing glyphs never lifted at all; the count is now mapped into the text's own units so every glyph takes part. A line that only becomes visible late now draws the lift slope shifted ahead instead of a raised block beside glyphs at rest, and the end-of-line compression eases more gradually so no step opens before the last glyph.
+- On a slow line the glowing front glyphs had barely started rising, so the line read as glowing without the large lift. The climb now runs faster the slower the stretch, and the amount rises closer to the full 3.5pt, so the glow and the lift arrive together. A single character never glows, however long it is held. The 1.3pt lift (3.5pt at the slowest), wrapping, glyph weight, cascade and dots are unchanged.
+
 ## v17.25.5
 
 - キューパネルの要素を純正の実寸に寄せて小さくした。キューと履歴の行はジャケ写64pt・曲名19pt・アーティスト15ptから、ジャケ写48pt・曲名15pt・アーティスト13ptにし、行の間隔も詰めた。シャッフルなどのピルは高さ50ptから38pt、アイコンは17ptから14ptにした。「再生を続ける」は20ptから15pt、その下の再生元・AutoPlayの行は15ptから13ptにした。ヘッダーの曲名群は歌詞モードと同じ大きさにそろえ、曲名17pt・アーティスト15ptから曲名15pt・アーティスト13ptにした（星21ptと三点リーダー18ptは元から同じ）。ヘッダーのジャケ写70pt、シークバー、再生コントロール、音量、下部ボタンは変えていない。
