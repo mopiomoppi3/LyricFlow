@@ -595,7 +595,8 @@ struct SettingsView: View {
                         if matches("再生 音質 クロスフェード 自動再生") { settingsRow(icon: "speaker.wave.2", title: "再生", subtitle: "音質・クロスフェード・自動再生") { settingsPage3 } }
                         if matches("イコライザ プリセット 空間 ハイレゾ") { settingsRow(icon: "slider.horizontal.3", title: "イコライザ", subtitle: "10バンド・プリセット") { settingsPage7 } }
                         if matches("YouTube ログイン アカウント") { settingsRow(icon: "person.crop.circle", title: "YouTube", subtitle: "ログイン・アカウント") { settingsPage4 } }
-                        if matches("データ 情報 書き出し 読み込み キャッシュ 通知 アップデート 季節 挨拶 クリスマス 年明け") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("データ 情報 書き出し 読み込み キャッシュ 通知 季節 挨拶 クリスマス 年明け") { settingsRow(icon: "externaldrive", title: "データと情報", subtitle: "書き出し・読み込み・キャッシュ") { settingsPage5 } }
+                        if matches("アップデート 更新 インストール SideStore TrollStore IPA ダウンロード") { settingsRow(icon: "arrow.down.circle", title: "アップデート", subtitle: "確認・インストール方法") { UpdateSettingsView() } }
                         if matches("詳細 アカウント 音質 ソース ストレージ") { settingsRow(icon: "gearshape", title: "詳細設定", subtitle: "アカウント・音質・ストレージ") { settingsPage8 } }
                         if matches("エラーログ 再生失敗") { settingsRow(icon: "doc.text", title: "エラーログ", subtitle: "再生失敗の詳細") { settingsPage6 } }
                     }
@@ -661,6 +662,213 @@ struct SettingsView: View {
 
 
 
+}
+
+/// Update check and install choices. Reached from
+/// the Settings list, and from the update popup's
+/// install button with the found release already in
+/// hand. Checking fetches the newest GitHub Release;
+/// when it is newer than the running build, the
+/// install section offers SideStore, TrollStore, or
+/// downloading the IPA inside the app.
+struct UpdateSettingsView: View {
+    private let isPresentedAsSheet: Bool
+    @State private var release: UpdateChecker.Release?
+    @State private var checking = false
+    @State private var statusMessage: String?
+    @State private var openMessage: String?
+    @State private var showDownloadedFile = false
+    @StateObject private var downloader = IPADownloadModel()
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+
+    init(initialRelease: UpdateChecker.Release? = nil,
+         isPresentedAsSheet: Bool = false) {
+        self.isPresentedAsSheet = isPresentedAsSheet
+        _release = State(initialValue: initialRelease)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Text("現在のバージョン")
+                    Spacer()
+                    Text(UpdateChecker.currentVersion.map { "v\($0)" } ?? "-")
+                        .foregroundStyle(.secondary)
+                }
+                if let release {
+                    HStack {
+                        Text("新しいバージョン")
+                        Spacer()
+                        Text("v\(release.version)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button {
+                    Task { await check() }
+                } label: {
+                    HStack {
+                        Text(checking ? "確認しています…" : "アップデートを確認")
+                        if checking {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(checking)
+                if let statusMessage {
+                    Text(statusMessage)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("アップデート")
+            } footer: {
+                Text("新しいバージョンが公開されているかを確認します。")
+            }
+            if let release {
+                Section {
+                    Button("SideStoreでインストール") {
+                        openInstaller(UpdateChecker.sideStoreInstallURL(for: release),
+                                      name: "SideStore")
+                    }
+                    Button("TrollStoreでインストール") {
+                        openInstaller(UpdateChecker.trollStoreInstallURL(for: release),
+                                      name: "TrollStore")
+                    }
+                    Button(downloader.downloading
+                           ? "IPAをダウンロードしています…"
+                           : "IPAをダウンロード") {
+                        if let ipaURL = release.ipaURL {
+                            downloader.download(from: ipaURL)
+                        } else {
+                            openMessage = "IPAのダウンロード先が見つかりませんでした。"
+                        }
+                    }
+                    .disabled(downloader.downloading)
+                    if downloader.downloading {
+                        ProgressView(value: downloader.progress)
+                        Text("\(Int(downloader.progress * 100))%")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    if downloader.file != nil, !downloader.downloading {
+                        Button("ダウンロードしたIPAを共有") {
+                            showDownloadedFile = true
+                        }
+                    }
+                    if let message = downloader.message ?? openMessage {
+                        Text(message)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("インストール方法")
+                } footer: {
+                    Text("SideStore／TrollStoreがインストールされている端末では、それぞれのアプリが開いてインストールが始まります。TrollStoreが入っていない端末では、拡大鏡アプリが開く場合があります。IPAはアプリ内でダウンロードし、完了後に保存先や共有先を選べます。")
+                }
+            }
+        }
+        .navigationTitle("アップデート")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isPresentedAsSheet {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("閉じる") { dismiss() }
+                }
+            }
+        }
+        .task {
+            if release == nil { await check() }
+        }
+        .onChange(of: downloader.file?.id) { _, id in
+            if id != nil { showDownloadedFile = true }
+        }
+        .sheet(isPresented: $showDownloadedFile) {
+            if let file = downloader.file {
+                ShareSheet(items: [file.url])
+            }
+        }
+    }
+
+    private func check() async {
+        guard !checking else { return }
+        checking = true
+        let latest = await UpdateChecker.fetchLatestRelease()
+        checking = false
+        guard let latest else {
+            statusMessage = "アップデートを確認できませんでした。通信環境をご確認のうえ、もう一度お試しください。"
+            return
+        }
+        if let current = UpdateChecker.currentVersion,
+           UpdateChecker.isNewer(latest.version, than: current) {
+            release = latest
+            statusMessage = nil
+        } else {
+            release = nil
+            statusMessage = "最新バージョンです。"
+        }
+    }
+
+    private func openInstaller(_ url: URL?, name: String) {
+        guard let url else {
+            openMessage = "IPAのダウンロード先が見つかりませんでした。"
+            return
+        }
+        openMessage = nil
+        openURL(url) { accepted in
+            if !accepted {
+                openMessage = "\(name)を開けませんでした。インストールされているかご確認ください。"
+            }
+        }
+    }
+}
+
+/// Downloads the release IPA inside the app, with
+/// progress, and hands the finished file to the
+/// share sheet so it can be saved or sent on.
+@MainActor
+private final class IPADownloadModel: ObservableObject {
+    @Published var downloading = false
+    @Published var progress = 0.0
+    @Published var file: ExportFile?
+    @Published var message: String?
+    private var observation: NSKeyValueObservation?
+
+    func download(from url: URL) {
+        guard !downloading else { return }
+        downloading = true
+        progress = 0
+        file = nil
+        message = nil
+        let task = URLSession.shared.downloadTask(with: url) { [weak self] tempURL, response, _ in
+            var savedURL: URL?
+            if let tempURL,
+               (response as? HTTPURLResponse)?.statusCode == 200 {
+                let destination = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(url.lastPathComponent)
+                try? FileManager.default.removeItem(at: destination)
+                if (try? FileManager.default.moveItem(at: tempURL, to: destination)) != nil {
+                    savedURL = destination
+                }
+            }
+            Task { @MainActor in
+                guard let self else { return }
+                self.observation = nil
+                self.downloading = false
+                if let savedURL {
+                    self.progress = 1
+                    self.file = ExportFile(url: savedURL)
+                } else {
+                    self.message = "IPAをダウンロードできませんでした。通信環境をご確認のうえ、もう一度お試しください。"
+                }
+            }
+        }
+        observation = task.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] taskProgress, _ in
+            let fraction = taskProgress.fractionCompleted
+            Task { @MainActor in self?.progress = fraction }
+        }
+        task.resume()
+    }
 }
 
 /// Sing settings (user, 2026-12-18): whether the

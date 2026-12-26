@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.2
+
+- 設定に「アップデート」の欄を追加した。開くと新しいバージョンが公開されているかを確認し、「アップデートを確認」で今すぐ確認し直せる。新しいバージョンがあるときはインストール方法を選べる。SideStoreでインストール／TrollStoreでインストールでは、それぞれのアプリが開いてそのIPAのインストールが始まる。IPAをダウンロードでは、アプリ内でそのままダウンロードして（進み具合も出る）、完了後に保存先や共有先を選べる。更新ポップアップのボタンも「インストール」になり、押すとこの設定画面が開いてインストール方法を選べる形にした。更新通知、スキップ、あとでの仕組みは変えていない。
+- Settings gained an Update page. Opening it checks whether a newer version is published, and the check button runs the check again on the spot. When a newer version exists, the install method can be chosen there: installing with SideStore or with TrollStore opens that app on the release IPA, and downloading the IPA fetches it inside the app with progress shown, then offers the share sheet to save or send it on. The update popup's button is now Install, and tapping it opens this settings page with the install choices. Update notifications, skipping a version, and remind-later are unchanged.
+
 ## v17.19.1
 
 - 歌詞の文字が浮く量を1.7ptから1.3ptにした。浮きの斜面、英語は1単語単位で上がる形、行末の圧縮、通った文字の太さ、カスケード、1行最大9文字の改行は変えていない。

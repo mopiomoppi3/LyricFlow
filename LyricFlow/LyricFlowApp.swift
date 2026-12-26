@@ -11,9 +11,9 @@ struct LyricFlowApp: App {
     @State private var pendingBackup: LyricFlowBackup?
     @State private var importMessage: String?
     @State private var availableUpdate: UpdateChecker.Release?
+    @State private var installRelease: UpdateChecker.Release?
     @State private var lastAlertedUpdateVersion: String?
     @State private var seasonalGreeting: SeasonalGreeting?
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
@@ -89,9 +89,17 @@ struct LyricFlowApp: App {
                     Color.clear.alert("アップデートがあります",
                        isPresented: Binding(get: { availableUpdate != nil },
                                             set: { if !$0 { availableUpdate = nil } })) {
-                    Button("アップデート") {
-                        if let url = availableUpdate?.url { openURL(url) }
+                    Button("インストール") {
+                        let release = availableUpdate
                         availableUpdate = nil
+                        // Presenting the sheet in the
+                        // same beat as the alert
+                        // dismissing can drop it, so
+                        // let the alert finish first.
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            installRelease = release
+                        }
                     }
                     Button("あとで", role: .cancel) { availableUpdate = nil }
                     Button("このバージョンをスキップ") {
@@ -102,8 +110,14 @@ struct LyricFlowApp: App {
                     }
                 } message: {
                     Text(availableUpdate.map {
-                        "LyricFlow v\($0.version) が公開されています。SideStoreでアップデートするか、リリースページからIPAをダウンロードしてください。"
+                        "LyricFlow v\($0.version) が公開されています。「インストール」を押すと、インストール方法を選べる設定画面が開きます。"
                     } ?? "")
+                    }
+                }
+                .sheet(item: $installRelease) { release in
+                    NavigationStack {
+                        UpdateSettingsView(initialRelease: release,
+                                           isPresentedAsSheet: true)
                     }
                 }
                 .overlay(alignment: .top) {
@@ -386,14 +400,26 @@ private struct SeasonalGreetingCard: View {
 /// Checks the newest GitHub Release on launch (no server of
 /// our own needed) and reports it when it is newer than the
 /// running build and the user has not skipped that version.
-/// Installing still happens in SideStore/AltStore (via the
-/// altstore.json source in the repo) or by hand from the
-/// release page; iOS does not let a sideloaded app replace
-/// itself.
+/// Installing still happens outside the app --
+/// SideStore, TrollStore, or the downloaded IPA by
+/// hand; iOS does not let a sideloaded app replace
+/// itself. The update settings page hands the
+/// release's IPA to whichever of those is chosen.
 enum UpdateChecker {
-    struct Release {
+    struct Release: Identifiable {
         let version: String
         let url: URL
+        /// The release's IPA asset, when the release
+        /// carries one. The install choices and the
+        /// in-app download all start from this URL.
+        let ipaURL: URL?
+        var id: String { version }
+    }
+
+    /// The running build's version, as shown in
+    /// Settings.
+    static var currentVersion: String? {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     }
 
     static let skippedVersionKey = "skippedUpdateVersion"
@@ -406,10 +432,12 @@ enum UpdateChecker {
     private static let latestReleaseAPI =
         URL(string: "https://api.github.com/repos/nununununununununununununu/LyricFlow/releases/latest")!
 
-    static func checkForUpdate() async -> Release? {
-        guard let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else {
-            return nil
-        }
+    /// The newest published release, whatever version
+    /// is running. The manual check in Settings uses
+    /// this directly so it can also report "already
+    /// up to date" and can show a version the alert
+    /// was told to skip.
+    static func fetchLatestRelease() async -> Release? {
         var request = URLRequest(url: latestReleaseAPI)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
@@ -420,10 +448,56 @@ enum UpdateChecker {
               let htmlURL = (json["html_url"] as? String).flatMap(URL.init(string:))
         else { return nil }
         let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        guard isNewer(latest, than: current),
-              UserDefaults.standard.string(forKey: skippedVersionKey) != latest
+        // Prefer the versioned asset name; the plain
+        // LyricFlow.ipa asset is the same build.
+        let assets = (json["assets"] as? [[String: Any]]) ?? []
+        let ipaAssets = assets.filter {
+            ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true
+        }
+        let ipaAsset = ipaAssets.first {
+            ($0["name"] as? String)?.hasPrefix("LyricFlow-v") == true
+        } ?? ipaAssets.first
+        let ipaURL = (ipaAsset?["browser_download_url"] as? String)
+            .flatMap(URL.init(string:))
+        return Release(version: latest, url: htmlURL, ipaURL: ipaURL)
+    }
+
+    static func checkForUpdate() async -> Release? {
+        guard let current = currentVersion,
+              let latest = await fetchLatestRelease(),
+              isNewer(latest.version, than: current),
+              UserDefaults.standard.string(forKey: skippedVersionKey) != latest.version
         else { return nil }
-        return Release(version: latest, url: htmlURL)
+        return latest
+    }
+
+    // MARK: - Install hand-off
+
+    /// SideStore's documented install scheme:
+    /// sidestore://install?url=<IPA download URL>
+    /// opens SideStore on that IPA.
+    static func sideStoreInstallURL(for release: Release) -> URL? {
+        installURL(scheme: "sidestore", host: "install", release: release)
+    }
+
+    /// TrollStore takes over the system magnifier
+    /// scheme: apple-magnifier://install?url=<IPA
+    /// download URL> opens TrollStore on that IPA.
+    /// On a device without TrollStore the same URL
+    /// opens the Magnifier app instead.
+    static func trollStoreInstallURL(for release: Release) -> URL? {
+        installURL(scheme: "apple-magnifier", host: "install", release: release)
+    }
+
+    private static func installURL(scheme: String, host: String,
+                                   release: Release) -> URL? {
+        guard let ipaURL = release.ipaURL else { return nil }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        guard let encoded = ipaURL.absoluteString
+            .addingPercentEncoding(withAllowedCharacters: allowed)
+        else { return nil }
+        return URL(string: "\(scheme)://\(host)?url=\(encoded)")
     }
 
     /// Numeric dotted-version compare ("17.11.2" >
