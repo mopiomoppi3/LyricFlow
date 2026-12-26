@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.4
+
+- 歌詞の文字が浮く量を2.0ptから1.7ptにした。すでに浮いた文字の量も同じ1.7ptで、行末の圧縮、英語は1単語単位で上がる形、ハイライトを通った文字が少し太くなる形など、浮きの仕組み自体は変えていない。
+- The lyric glyph lift is 1.7pt instead of 2.0pt. Glyphs already raised sit at the same 1.7pt, and the lift mechanism itself -- the line-end compression, Latin words rising as one word, and sung glyphs reading a touch bolder -- is unchanged.
+
 ## v17.17.3
 
 - 拡張アートワーク上端の鏡面部分を少しぼかした。鏡面バンドだけに半径4ptのぼかしをかけ、継ぎ目から下のジャケット自体は今までどおり鮮明なまま。鏡面バンドの高さ（最低30pt）、画像の位置、下端、モーションアートワーク、生成背景、アルバムページのスクロール時の引っかかりとぼかし、タイトル周りのぼかし開始位置は変えていない。
