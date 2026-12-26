@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.7
+
+- 歌詞ハイライトで歌った文字が太くなる量を、英語はさらに下げ、日本語などはさらに上げた。英語は+0.05から+0.02に、日本語などは+0.15から+0.30にした（太さの上限はblackまで）。英語はもともと一段太い太さで出ていて、太さの軸もなめらかに変わるので小さい増分で足りるが、日本語などの字形は太さが段階的にしか変わらないため、小さい増分ではほとんど同じ太さに見えていた。標準の太さからはheavyからblackの範囲まで届く増分にした。浮き1.3pt、カスケード、改行は変えていない。
+- The extra weight sung lyric glyphs take is split further by script: Latin glyphs go from +0.05 to +0.02, and the rest from +0.15 to +0.30, capped at black. Latin already renders one weight step above the base on a continuously interpolated weight axis, so a small step is enough, while the fallback faces behind dense glyphs change in coarser steps and a small increment landed on nearly the same face. From the standard semibold the larger step now reaches the heavy-to-black range. The 1.3pt lift, the cascade and line wrapping are unchanged.
+
 ## v17.22.6
 
 - タブバーがコンパクト化する瞬間に検索タブが一瞬大きく膨らむ形を直した。今まではスクロールで最小化した状態に合わせて検索タブの役割を付け外ししていたので、そのたびにタブの構造が作り直されて出現アニメーションが走っていた。役割は設定だけで決めて最初から固定する形にしたので、通常時はタブバーに一体化して並び、最小化した時だけ右端の丸ボタンに分かれる動きはシステムが行う。検索アイコンも画像化したものから標準のsystemImageに変えた。「分けない」設定はそのまま残し、他のタブ、ミニプレイヤー、コンパクト化は変えていない。

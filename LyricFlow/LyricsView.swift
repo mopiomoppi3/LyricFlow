@@ -3969,10 +3969,11 @@ private struct ActiveSweepLine: View {
         /// it never lays out or rasterises text.
         var image: CGImage? = nil
         /// The same glyph rendered a little heavier
-        /// (weight +0.05 for Latin glyphs, +0.15 for
-        /// the rest), for the bright layer the highlight
-        /// reveals. Same origin and image size, so
-        /// nothing shifts when the front passes.
+        /// (weight +0.02 for Latin glyphs, +0.30 for
+        /// the rest, capped at black), for the bright
+        /// layer the highlight reveals. Same origin
+        /// and image size, so nothing shifts when
+        /// the front passes.
         var sungImage: CGImage? = nil
         var imageSize: CGSize = .zero
     }
@@ -4071,13 +4072,22 @@ private struct ActiveSweepLine: View {
                 // reads a little bolder as it lifts, and
                 // the rest is untouched. Latin glyphs
                 // already sit one weight step above the
-                // base, so their extra step is the
-                // smaller one (+0.05); the rest take
-                // +0.15, which reads clearly on dense
-                // glyphs where a smaller step does not.
+                // base and their font interpolates the
+                // weight axis continuously, so a small
+                // extra step (+0.02) is enough. The
+                // fallback faces behind dense glyphs
+                // change in coarser steps, where a step
+                // of that size can land on nearly the
+                // same face, so the rest take +0.30 --
+                // from the standard semibold that reaches
+                // the heavy-to-black range -- capped at
+                // black so a bold or heavy base setting
+                // does not run past the axis.
                 let sungFont = UIFont.systemFont(
                     ofSize: size,
-                    weight: UIFont.Weight(rawValue: weight.rawValue + (isLatin ? 0.05 : 0.15)))
+                    weight: UIFont.Weight(rawValue: min(
+                        weight.rawValue + (isLatin ? 0.02 : 0.30),
+                        UIFont.Weight.black.rawValue)))
                 let pad: CGFloat = 3
                 let textSize = (glyph.char as NSString).size(withAttributes: [.font: font])
                 let sungTextSize = (glyph.char as NSString).size(withAttributes: [.font: sungFont])
