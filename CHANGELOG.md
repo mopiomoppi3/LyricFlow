@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.20.9
+
+- ライブラリのピン留めグリッドの曲名を太く、小さくした。今までは15ptの通常の太さだったのを、13ptのsemiboldにした。ジャケ写、3列グリッド、最大9個、タップで再生、長押しで解除は変えていない。
+- The titles in the library's pinned grid are bolder and smaller. They were 15pt at regular weight and are now 13pt semibold. The artwork, the three-column grid, the nine-pin limit, tap to play and long press to unpin are unchanged.
+
 ## v17.20.8
 
 - 検索画面右上のアカウントアイコンを直した。下に別のLiquid Glassの円を足す形をやめ、アカウントアイコン自体にLiquid Glassの円を付け、その円をアイコンより2pt大きい38ptにした。アイコン自体の大きさは36ptのまま。検索欄、ジャンル、タブバー、ミニプレイヤー、他のタブのアカウントアイコンは変えていない。
