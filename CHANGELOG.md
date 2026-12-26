@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.5
+
+- 歌詞カスケードの遅れの曲線を変えた。今までは反比例みたいな形で、下の行に行くほど行ごとの遅れの差が小さくなり、下の3行くらいがほぼ同時に動き出していた。今は下に行くほど差が大きくなる形で、フォーカスのすぐ下は約0.06秒、5行下と6行下の間は約0.08秒、9行下と10行下の間は約0.10秒の差が付く。遅れ自体は1行下で約0.06秒、5行下で約0.34秒、10行下で0.80秒。浮き1.3pt、通った文字の太さ、改行、ハイライト、スクロール量、歌詞モードに入った最初の着地でカスケードしない形は変えていない。
+- The lyric cascade delay curve changed shape. It used to saturate, so the step between neighbouring rows shrank further down and the bottom few rows started almost together. The step now widens with distance: about 0.06s between the focus and the row below it, about 0.08s between the fifth and sixth rows down, and about 0.10s between the ninth and tenth. The delay itself is about 0.06s one row down, 0.34s five rows down and 0.80s ten rows down. The 1.3pt glyph lift, sung-glyph weight, line breaks, highlight, scroll distance and the no-cascade first landing into lyrics mode are unchanged.
+
 ## v17.19.4
 
 - 10文字以内の歌詞は、1行に収まる場合は折り返さず1行で出す形にした。10文字を超える歌詞は今までどおり1行最大9文字で、単語や活用の途中で切れない改行位置を選ぶ。浮き1.3pt、通った文字の太さ、カスケード、ハイライト、左右振り分け、翻訳は変えていない。
