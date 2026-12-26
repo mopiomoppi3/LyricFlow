@@ -6507,12 +6507,6 @@ struct AlbumPageView: View {
         let dateText = releaseDateText.isEmpty ? page.year : releaseDateText
         let lines = [dateText, countText, labelText].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
-            if digitalMaster {
-                Text("Apple Digital Master")
-                    .font(.system(size: 15))
-                    .foregroundStyle(faintText)
-                    .padding(.bottom, 10)
-            }
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.caption)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.3
+
+- アルバムページのフッターから「Apple Digital Master」の表示を消した。リリース日、曲数と合計時間、レーベルの行と、その下の棚は変えていない。
+- The album page footer no longer shows "Apple Digital Master". The release date, track count with total length, label line and the shelves below are unchanged.
+
 ## v17.22.2
 
 - アルバムページの曲名、アーティスト名、ジャンルの行、再生ボタンの文字とアイコン、両脇ボタンのアイコンを小さくした。曲名は24ptから21pt、アーティスト名は19ptから16pt、ジャンルの行は13ptから12pt、再生のアイコンは16ptから14pt、文字は18ptから15pt、両脇のアイコンは19ptと20ptから16ptと17ptにした。両脇ボタンの高さは48ptから再生ボタンと同じ44ptに合わせた。色、影なし、配置は変えていない。
