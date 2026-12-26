@@ -2968,7 +2968,7 @@ private struct ArtistNameMenuButton: UIViewRepresentable {
 /// what a dark-styled UIMenu does. The items
 /// follow Apple Music's menu (mimic every item that can be
 /// mimicked) -- favourite/share as the top
-/// palette, pin, playlist, station, album and
+/// row of tiles, pin, playlist, station, album and
 /// artist with their names as subtitles,
 /// credits, share lyrics, report, and remove
 /// from library. Download is the one item left
@@ -3026,21 +3026,24 @@ private struct DarkPlayerMenuButton: UIViewRepresentable {
     func updateUIView(_ button: UIButton, context: Context) {
         button.overrideUserInterfaceStyle = .dark
         let favorite = UIAction(
-            title: isFavorite ? "取り消し" : "お気に入り",
-            image: UIImage(systemName: isFavorite ? "star.slash" : "star")
+            title: "お気に入り",
+            image: UIImage(systemName: isFavorite ? "star.fill" : "star")
         ) { _ in onFavorite() }
         let share = UIAction(
             title: "共有",
             image: UIImage(systemName: "square.and.arrow.up")
         ) { _ in onShare() }
-        // A palette only shows in place when it is
-        // also inline; with displayAsPalette alone
-        // it became an untitled submenu row -- the
-        // blank row with just a chevron at the top
-        // of the menu.
+        // The top row is a medium-element inline
+        // section: the two actions sit side by side
+        // as tiles, each with its symbol above its
+        // label. displayAsPalette is for picking
+        // from a collection (colours and the like);
+        // with only two actions it left two small
+        // symbols floating far apart with no labels.
         let palette = UIMenu(title: "",
-                             options: [.displayInline, .displayAsPalette],
+                             options: .displayInline,
                              children: [favorite, share])
+        palette.preferredElementSize = .medium
 
         let pin = UIAction(
             title: isPinned ? "ピン留めを解除" : "曲をピン留め",

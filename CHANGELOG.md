@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.7
+
+- 歌詞モードの三点リーダーメニューの上二つ（お気に入りと共有）を直した。今まではパレット表示で、小さいアイコンだけが離れて出て、文字もなかった。今はアイコンの下に「お気に入り」「共有」の文字が付いたタイルが横に並ぶ形。お気に入り済みの時は斜線付きの星ではなく、塗りつぶした星が出る。メニューの他の項目と順番、暗いメニュー、星21pt・太さmedium、三点リーダー18ptは変えていない。
+- The top two items of the lyrics-mode ellipsis menu (favourite and share) are fixed. They used to render as a palette: two small symbols floating far apart with no labels, and a slashed star when the track was already a favourite. They now sit side by side as tiles with the symbol above its label, and a favourited track shows a filled star. Every other menu item and its order, the dark menu, the 21pt medium-weight star and the 18pt ellipsis are unchanged.
+
 ## v17.19.6
 
 - プレイヤーのお気に入りボタン（星）を押した時の振動を2回連続にした。星の大きさ21pt・太さmedium、三点リーダー、歌詞モードへの移動、メニューは変えていない。
