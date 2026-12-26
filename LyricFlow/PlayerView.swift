@@ -3871,7 +3871,7 @@ struct CustomLyricsEditorView: View {
             } header: {
                 Text(track.title)
             } footer: {
-                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。行と行の間の「＋」で新しい行を追加できます。追加した行は、文字を入力すると歌詞に表示されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。開始時刻と終了時刻は0.1秒・1秒単位で調整でき、元の時刻に戻すと上書きは取り消されます。終了時刻を次の行の開始時刻より後ろにすると、その間は2つの行が同時にハイライトされます。順番が逆転する開始時刻は、表示が壊れないよう自動で収まる範囲に調整されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。追加した行は、取得元が変わっても開始時刻の位置に表示されます。")
+                Text("編集は自動で保存され、この曲の同期歌詞にだけ適用されます。行と行の間の「＋」で新しい行を追加できます。追加した行は、文字を入力すると歌詞に表示されます。文字を空にするか元の歌詞に戻すと、修正は取り消されます。開始時刻と終了時刻は0.1秒・1秒単位で調整でき、元の時刻に戻すと上書きは取り消されます。終了時刻を次の行の開始時刻より後ろにすると、その間は2つの行が同時にハイライトされます。順番が逆転する開始時刻は、表示が壊れないよう自動で収まる範囲に調整されます。同じ歌詞行の繰り返しは、出現箇所ごとに別々に編集できます。取得元や歌詞が変わって行が一致しなくなった編集は、適用されなくなるだけで、表示が壊れることはありません。追加した行は、取得元が変わっても開始時刻の位置に表示されます。パート分けでは各行を左・右に分けられ、「自動」に戻すと取得したパート情報どおりの表示に戻ります。")
             }
             if store.count(videoId: track.videoId) > 0 {
                 Section {
@@ -3901,7 +3901,7 @@ struct CustomLyricsEditorView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("追加した行、削除した行、修正した文字、間奏ドットの非表示指定、開始時刻と終了時刻の変更がすべて元に戻ります。")
+            Text("追加した行、削除した行、修正した文字、間奏ドットの非表示指定、開始時刻と終了時刻の変更、パート分けがすべて元に戻ります。")
         }
     }
 
@@ -4060,6 +4060,7 @@ struct CustomLyricsEditorView: View {
                                      defaultEnd: defaultEnd(offset: offset, line: line),
                                      videoId: track.videoId, line: line)
                 }
+                partSidePicker(selection: partSideBinding(for: line))
             }
             Toggle("この行を削除する", isOn: deletedBinding(for: line))
                 .font(.subheadline)
@@ -4100,6 +4101,7 @@ struct CustomLyricsEditorView: View {
             timeStepper(title: "終了時刻", value: end, original: end) { newValue in
                 store.setAddedEndTime(newValue, videoId: track.videoId, key: key)
             }
+            partSidePicker(selection: addedPartSideBinding(for: key))
             if showsDotsToggle {
                 Toggle("この行の前の間奏ドットを表示しない",
                        isOn: addedHideDotsBinding(for: key))
@@ -4197,6 +4199,41 @@ struct CustomLyricsEditorView: View {
             .controlSize(.small)
             .frame(minWidth: 42)
             .accessibilityLabel("\(label)秒")
+    }
+
+    /// The part-side row: automatic (the part
+    /// data decides), left, or right. There is
+    /// no centre choice.
+    @ViewBuilder
+    private func partSidePicker(selection: Binding<String>) -> some View {
+        Picker("パート分け", selection: selection) {
+            Text("自動").tag("")
+            Text("左").tag("leading")
+            Text("右").tag("trailing")
+        }
+        .pickerStyle(.segmented)
+        .font(.subheadline)
+        .padding(.vertical, 2)
+    }
+
+    private func partSideBinding(for line: LyricLine) -> Binding<String> {
+        Binding(
+            get: { store.edit(videoId: track.videoId, line: line)?.partSide ?? "" },
+            set: {
+                store.setPartSide(LyricPartSide(rawValue: $0),
+                                  videoId: track.videoId, line: line)
+            }
+        )
+    }
+
+    private func addedPartSideBinding(for key: String) -> Binding<String> {
+        Binding(
+            get: { store.addedEdit(videoId: track.videoId, key: key)?.partSide ?? "" },
+            set: {
+                store.setAddedPartSide(LyricPartSide(rawValue: $0),
+                                       videoId: track.videoId, key: key)
+            }
+        )
     }
 
     private func textBinding(for line: LyricLine) -> Binding<String> {

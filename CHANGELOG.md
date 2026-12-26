@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.6
+
+- 同期歌詞の編集で、各行を左・右にパート分けできる形にした。編集画面の各行に「自動／左／右」の切り替えがあり、左・右を選ぶとその行がその側に表示され、自動に戻すと取得したパート情報どおりに戻る。追加した行にも同じ切り替えがある。指定は曲ごとに保存され、バックアップにも含まれる。ドットの非表示、行の削除・修正、時刻の編集、行の追加、同時ハイライトは変えていない。
+- The synced-lyrics editor can now assign each line to the left or right part. Every row gains an 自動／左／右 (automatic / left / right) switch: left or right pins the line to that side, and automatic hands it back to the fetched part data. Hand-added lines get the same switch. The choice is stored per track and travels with backups. Hiding dots, deleting and correcting lines, time editing, adding lines and simultaneous highlighting are unchanged.
+
 ## v17.23.5
 
 - 間奏ドットの普通の収縮の膨らみを小さくした。今までは通常のパルスで最大1.35倍まで膨らんでいたのを、最大1.20倍にした。ドットの間隔の広がりも膨らみに合わせて小さくなり、真ん中のドットの位置は固定のまま。最後の大きな収縮の形と間隔、タイミング、ハイライト、浮きは変えていない。

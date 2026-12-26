@@ -5097,6 +5097,11 @@ struct CustomLyricEdit: Codable, Equatable {
     /// backups decode unchanged.
     var added: Bool?
     var insertAfter: String?
+    /// Hand-set part side, "leading" or
+    /// "trailing"; nil leaves the side to the
+    /// part data. Optional, so older records
+    /// and backups decode unchanged.
+    var partSide: String?
 
     var isEmpty: Bool {
         added != true
@@ -5105,6 +5110,7 @@ struct CustomLyricEdit: Codable, Equatable {
             && hideDotsBefore != true
             && startTime == nil
             && endTime == nil
+            && partSide == nil
     }
 }
 
@@ -5196,6 +5202,13 @@ final class CustomLyricsStore: ObservableObject {
         update(videoId: videoId, line: line) { $0.hideDotsBefore = hide ? true : nil }
     }
 
+    /// Saves a hand-set part side; nil removes
+    /// the override, so the part data decides
+    /// the side again.
+    func setPartSide(_ side: LyricPartSide?, videoId: String, line: LyricLine) {
+        update(videoId: videoId, line: line) { $0.partSide = side?.rawValue }
+    }
+
     /// Saves a hand-set start time, rounded to the
     /// editor's 0.1s step; handing the original time
     /// back (within half a step) removes the
@@ -5275,6 +5288,12 @@ final class CustomLyricsStore: ObservableObject {
     func setAddedHideDotsBefore(_ hide: Bool, videoId: String, key: String) {
         update(videoId: videoId, key: key) {
             $0.hideDotsBefore = hide ? true : nil
+        }
+    }
+
+    func setAddedPartSide(_ side: LyricPartSide?, videoId: String, key: String) {
+        update(videoId: videoId, key: key) {
+            $0.partSide = side?.rawValue
         }
     }
 
@@ -5370,6 +5389,10 @@ final class CustomLyricsStore: ObservableObject {
                 applied.syllables = nil
                 applied.aiBreaks = []
             }
+            if let raw = edit?.partSide,
+               let side = LyricPartSide(rawValue: raw) {
+                applied.partSideOverride = side
+            }
             rows.append(Row(line: applied, original: line, edit: edit,
                             sourceOffset: offset, addedKey: nil,
                             sequence: offset))
@@ -5393,7 +5416,11 @@ final class CustomLyricsStore: ObservableObject {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
             let start = max(0, pair.value.startTime ?? 0)
-            let synthetic = LyricLine(index: 0, time: start, text: text)
+            var synthetic = LyricLine(index: 0, time: start, text: text)
+            if let raw = pair.value.partSide,
+               let side = LyricPartSide(rawValue: raw) {
+                synthetic.partSideOverride = side
+            }
             rows.append(Row(line: synthetic, original: synthetic,
                             edit: pair.value, sourceOffset: -1,
                             addedKey: pair.key,

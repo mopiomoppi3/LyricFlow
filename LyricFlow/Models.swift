@@ -190,13 +190,17 @@ struct LyricLine: Identifiable {
     /// background vocal (an x-bg span riding on a
     /// main line, e.g. the parenthesised echo).
     var backgroundRanges: [Range<Int>] = []
+    /// Hand-set side from the custom synced-lyrics
+    /// editor; nil means the part data (or the
+    /// ordinary left side) decides.
+    var partSideOverride: LyricPartSide? = nil
     var id: Int { index }
 }
 
 /// Which side of the lyrics screen a part line
 /// sits on. There is no centre any more: every line
 /// of a song with part data is left or right.
-enum LyricPartSide {
+enum LyricPartSide: String, Codable {
     case leading
     case trailing
 
@@ -216,7 +220,10 @@ extension Array where Element == LyricLine {
     /// -- sits opposite the singer before it, and
     /// a run of lines from the same group part
     /// stays on that one side instead of flipping
-    /// line by line. A chorus before anyone has
+    /// line by line. A hand-set side from the
+    /// editor wins over the part data for its
+    /// line and sets the context the lines after
+    /// it follow. A chorus before anyone has
     /// sung sits opposite the first singer who
     /// follows, or left when there is none. A
     /// line with no part data keeps the ordinary
@@ -241,6 +248,14 @@ extension Array where Element == LyricLine {
         var previousAgentId: String? = nil
         var previousWasGroup = false
         for line in self {
+            if let override = line.partSideOverride {
+                sides.append(override)
+                previousSide = override
+                previousAgentId = line.agentId
+                previousWasGroup = line.agentType == "group"
+                    || line.agentType == "other"
+                continue
+            }
             guard let agentId = line.agentId else {
                 sides.append(.leading)
                 continue
