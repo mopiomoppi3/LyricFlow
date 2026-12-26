@@ -1,5 +1,11 @@
 # Changelog
 
+## v17.25.7
+
+- 間奏の3点ドットの最後の収縮を少し小さくした。膨らみの最大は1.6倍から1.45倍になり、縮む時も最後まで縮み切らず、通常の大きさより少し小さいところ（0.8倍）まで縮んで、そこからフェードアウトして消える形にした。通常の収縮（1.20倍）、中心ドットの位置を基準にした間隔の形、歌詞が出てくるタイミングは変えていない。あわせて、3点ドット全体の位置を4ptだけ左寄りにした。左右に分かれる歌詞行でもドットは今まで通り左側に出て、間隔と形はそのまま全体が少し左へ寄る。
+
+- The interlude dots' final contraction is a little smaller. The swell now peaks at 1.45x instead of 1.6x, and the shrink no longer runs all the way down to nothing: the dots shrink to a little below their resting size (0.8x) and fade out from there. The regular pulse (1.20x), the spacing shape around the fixed middle dot, and the timing of the incoming lyric are unchanged. The whole three-dot row also sits 4pt further left; on left/right part-split lines the dots still appear on the left as before, with the same spacing and shape, just shifted slightly left.
+
 ## v17.25.6
 
 - 歌詞の浮きのガタガタを直した。ゆっくりな区間の浮き量が区間の境目でいきなり切り替わっていたので、長く伸ばした最初の1文字だけ最大3.5ptまで浮いて隣が通常の1.3ptのまま、という段差が出ていた。今は浮き量が隣の文字へなめらかに広がり、段差なくつながる。タイミング側の文字数と歌詞本文の文字数がずれる曲では、後ろの方の文字が最後まで浮かなかったので、本文の文字数に合わせて浮く形にした。行が遅れて見えるようになった時も、歌い終わった部分だけが一段高く浮く形ではなく、浮きの斜面そのものが前にずれた形にした。行末の圧縮も緩やかにして、最後の文字の手前で段差が出ないようにした。

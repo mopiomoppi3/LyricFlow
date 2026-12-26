@@ -4704,28 +4704,26 @@ struct InterludeDotsView: View {
         return span / cycles
     }
 
-    /// Inside the finale: ONE big swell, then — without
-    /// settling back — the dots shrink away to nothing
-    /// and vanish exactly at `end`. The words
-    /// : 「大きく膨らんでそのまま縮んで消える」.
-    /// Two readings were tried and rejected before this:
-    /// two swell cycles (v1.28 on device: "swell, swell,
-    /// shrink") and two contractions below resting size
-    /// (v1.33). The finale peak (1.6) is bigger than the
-    /// regular pulse peak (1.20) — the request,
-    ///: 最後の収縮はもっと大きく膨らんで.
-    /// The split: half the window swelling, then a
-    /// fifth held at the peak, then the shrink — the swell runs a little longer and a
-    /// real beat of hold once it has swelled (:
-    /// 膨らみだけちょっと長く / 膨らんだら少しだけ
-    /// タメて), so the window itself also grew from
-    /// 0.7s to 0.9s to keep the shrink from being
-    /// squeezed.
+    /// Inside the finale: ONE swell, then — without
+    /// settling back — the dots shrink past their
+    /// resting size to a little smaller than rest and
+    /// fade out from there, gone by `finaleEnd`. The
+    /// finale peak (1.45) stays bigger than the regular
+    /// pulse peak (1.20), but only a little. The split:
+    /// half the window swelling, a short hold at the
+    /// peak, then the shrink-and-fade. The shrink runs
+    /// on a cosine falloff from the peak down to 0.8
+    /// over the first 65% of its span; over the last
+    /// 35% the scale only eases a touch further (to
+    /// 0.74) while the opacity fades to zero (see
+    /// `finaleOpacity`), so the dots dissolve at a
+    /// slightly-small size instead of shrinking away
+    /// to nothing.
     private func scale(at now: Double) -> CGFloat {
         // Past the finale's end the dots are GONE and stay gone:
-        // the cosine shrink curve is periodic, so an
-        // unclamped p > 1 past `end` swelled the dots
-        // back up for an instant after they vanished
+        // the cosine curves are periodic, so an
+        // unclamped p > 1 past `end` would swell the dots
+        // back up for an instant after they vanished.
         if now >= finaleEnd { return 0 }
         if now >= finaleStart {
             let local = now - finaleStart
@@ -4733,22 +4731,40 @@ struct InterludeDotsView: View {
             let holdDur = finaleWindow * 0.05
             if local < swellDur {
                 let wave = 0.5 - 0.5 * cos(local / swellDur * Double.pi)
-                return CGFloat(1.0 + 0.6 * wave)
+                return CGFloat(1.0 + 0.45 * wave)
             }
             if local < swellDur + holdDur {
-                return 1.6
+                return 1.45
             }
             let p = min(max((local - swellDur - holdDur) / (finaleWindow - swellDur - holdDur), 0), 1)
-            // A smooth, even shrink from the peak to
-            // zero (cosine falloff). The first attempt
-            // used 1 - p*p, which barely moves for half
-            // the phase and then darts away in the last
-            // instant — one called the vanishing
-            // wrong, so the shrink now
-            // starts immediately and stays steady.
-            return CGFloat(1.6 * (0.5 + 0.5 * cos(p * Double.pi)))
+            if p < 0.65 {
+                let q = p / 0.65
+                let fall = 0.5 - 0.5 * cos(q * Double.pi)
+                return CGFloat(1.45 + (0.8 - 1.45) * fall)
+            }
+            let r = (p - 0.65) / 0.35
+            let fall = 0.5 - 0.5 * cos(r * Double.pi)
+            return CGFloat(0.8 + (0.74 - 0.8) * fall)
         }
         return pulseScale(at: now)
+    }
+
+    /// Opacity through the finale: full until the
+    /// shrink has brought the dots a little below
+    /// their resting size, then a cosine fade to zero
+    /// over the last 35% of the shrink span, matching
+    /// the scale's own split in `scale(at:)`.
+    private func finaleOpacity(at now: Double) -> Double {
+        if now >= finaleEnd { return 0 }
+        guard now >= finaleStart else { return 1 }
+        let local = now - finaleStart
+        let swellDur = finaleWindow * 0.5
+        let holdDur = finaleWindow * 0.05
+        guard local >= swellDur + holdDur else { return 1 }
+        let p = min(max((local - swellDur - holdDur) / (finaleWindow - swellDur - holdDur), 0), 1)
+        guard p >= 0.65 else { return 1 }
+        let r = (p - 0.65) / 0.35
+        return 0.5 + 0.5 * cos(r * Double.pi)
     }
 
     /// All three dots pulse together: from
@@ -4834,9 +4850,11 @@ struct InterludeDotsView: View {
 
     private func dotsRow(at liveNow: Double) -> some View {
         if liveNow >= finaleStart {
-            // Finale: exactly the original layout and
-            // movement (protected — spacing, scale and
-            // the middle dot's centre unchanged).
+            // Finale: the same layout and spacing shape
+            // as the pre-finale pulse, with the middle
+            // dot's centre fixed at 32.5 in content
+            // coordinates (the whole row sits 4pt left
+            // of where it used to).
             let s = dotScale(at: liveNow)
             let middleOffset: CGFloat = 8 - dotSpacing(at: liveNow)
             return AnyView(HStack(spacing: dotSpacing(at: liveNow)) {
@@ -4845,12 +4863,12 @@ struct InterludeDotsView: View {
                         .fill(Color.white)
                         .frame(width: 11, height: 11)
                         .scaleEffect(dotScale(at: liveNow))
-                        .opacity(0.35 + 0.65 * lit(i, at: liveNow))
+                        .opacity((0.35 + 0.65 * lit(i, at: liveNow)) * finaleOpacity(at: liveNow))
                 }
             }
             .offset(x: middleOffset)
             .animation(nil, value: s)
-            .padding(.leading, 12)
+            .padding(.leading, 8)
             .frame(maxWidth: .infinity, alignment: .leading))
         }
         // Pre-finale: the same geometry (middle dot
@@ -4998,7 +5016,7 @@ struct InterludeDotsView: View {
 /// side-dot positions follow the same cosine wave
 /// the SwiftUI version sampled (rest 1.0, peak 1.20,
 /// spacing 8 + 3.2 * wave, middle centre fixed at
-/// 36.5), and each dot's opacity ramps to full white
+/// 32.5), and each dot's opacity ramps to full white
 /// in turn across the pre-finale span, exactly as
 /// `lit` computed it. Animations are (re)built only
 /// when the window, cycle or play state changes, or
@@ -5071,7 +5089,7 @@ private final class PulseDotsUIView: UIView {
         let phase = min(max(liveNow - start, 0), span)
         let waveNow = 0.5 - 0.5 * cos(phase / pulseCycle * 2 * Double.pi)
         let scaleNow = 1.0 + 0.20 * waveNow
-        let centresNow: [Double] = [17.5 - 3.2 * waveNow, 36.5, 55.5 + 3.2 * waveNow]
+        let centresNow: [Double] = [13.5 - 3.2 * waveNow, 32.5, 51.5 + 3.2 * waveNow]
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -5098,8 +5116,8 @@ private final class PulseDotsUIView: UIView {
             let f = Double(k) / Double(samples)
             let wave = 0.5 - 0.5 * cos(f * 2 * Double.pi)
             scaleValues.append(NSNumber(value: 1.0 + 0.20 * wave))
-            leftValues.append(NSNumber(value: 17.5 - 3.2 * wave))
-            rightValues.append(NSNumber(value: 55.5 + 3.2 * wave))
+            leftValues.append(NSNumber(value: 13.5 - 3.2 * wave))
+            rightValues.append(NSNumber(value: 51.5 + 3.2 * wave))
             keyTimes.append(NSNumber(value: f))
         }
         // Begin in the past by the position inside the
