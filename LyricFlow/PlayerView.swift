@@ -1171,13 +1171,13 @@ struct PlayerView: View {
         }
     }
 
-    /// The favourite button's haptic: two firm "tocks" in
-    /// quick succession, each a rigid impact at full intensity.
+    /// The favourite button's haptic: two firm "tocks",
+    /// each a rigid impact at full intensity.
     private func favoriteTock() {
         let generator = UIImpactFeedbackGenerator(style: .rigid)
         generator.prepare()
         generator.impactOccurred(intensity: 1.0)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
             generator.impactOccurred(intensity: 1.0)
         }
     }

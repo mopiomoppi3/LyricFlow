@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.1
+
+- お気に入りボタンの2回連続の振動の間隔を広げた。0.12秒から0.20秒にした。星の大きさ、メニュー、モーフは変えていない。
+- The favourite button's double haptic tock now has a wider gap, from 0.12 seconds to 0.20 seconds. The star size, the menu and the morph are unchanged.
+
 ## v17.24.0
 
 - 歌詞ハイライトで歌った文字が太くなる量をさらに下げた。日本語など非ラテン文字は+0.22から+0.18にした。英語などラテン文字の+0.02、浮き、カスケード、改行は変えていない。
