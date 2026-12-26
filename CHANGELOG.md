@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.7
+
+- 歌詞カスケードの遅れ方を、反比例みたいな曲線にした。1行あたり一律に遅れる形ではなく、フォーカスに近い行ははっきり遅れ（1行下で約0.09秒、2行下で0.15秒）、下に行くほど遅れの増え方が小さくなって、10行下では約0.38秒で頭打ちに近づく。全体の時間は一番遅く動き終わる行に合わせてあるので、途中で切れる行はない。歌詞モードに入った最初の着地でカスケードしない形、浮き、ハイライト、スクロール量、改行、左右振り分け、翻訳、間奏ドットは変えていない。
+- The lyric cascade delay now follows a saturating, inverse-proportion-like curve instead of a flat per-row stagger. Rows near the focus lag clearly -- about 0.09s one row down and 0.15s two rows down -- while each further row adds less delay than the one before, levelling off at about 0.38s ten rows down. The total duration matches the latest-finishing row, so no row is cut off mid-travel. The first landing into lyrics mode still does not cascade, and the glyph lift, highlight, scroll distance, line breaking, part sides, translation and interlude dots are unchanged.
+
 ## v17.17.6
 
 - 歌詞カスケードをもう少し強くした。フォーカスより下の行が動き出す遅れは1行あたり0.04秒から0.05秒になり、10行下の行は0.40秒後ではなく0.50秒後に動き出す。全体の時間も行数に応じて伸ばしてあるので、最後の行まで途中で切れずに動ききる。歌詞モードに入った最初の着地でカスケードしない形、浮き、ハイライト、スクロール量、改行、左右振り分け、翻訳、間奏ドットは変えていない。

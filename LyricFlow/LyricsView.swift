@@ -1375,8 +1375,12 @@ struct SyncedLyricsScroller: View, Equatable {
     /// one rigid block, exactly like a plain animated
     /// scroll (the distinction: スクロールは無効
     /// ではなくアニメーションだけ適用しない). Only the
-    /// items below the focus are delayed, 0.05s per line
-    /// of distance, each on its own schedule.
+    /// items below the focus are delayed on a
+    /// saturating curve (see cascadeRowDelay): rows
+    /// near the focus lag clearly, and each further
+    /// row adds less delay than the one before, so
+    /// the far rows level off instead of spreading
+    /// ever wider.
     /// The travel is a GeometryEffect driven by one
     /// animated progress value: the render layer applies
     /// the transforms per frame and the rows' content is
@@ -2252,7 +2256,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         if cascadeDelta != 0 {
                             cascadeActive = true
                             let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = 0.66 + Double(belowCount) * 0.026
+                            cascadeDuration = cascadeTotalDuration(belowCount: belowCount)
                             cascadeProgress = 0
                             withAnimation(.linear(duration: cascadeDuration)) {
                                 cascadeProgress = 1
@@ -2976,22 +2980,24 @@ private struct CascadeTravelEffect: GeometryEffect {
         // speed left the lower rows still travelling
         // when the next line change cut them off, so
         // they read as not moving a full line at all.
-        // Delay 0.05s per row, travel 0.66s shrinking
+        // The delay follows a saturating curve (see
+        // cascadeRowDelay), travel is 0.66s shrinking
         // by 0.024s per row (floor 0.36s), both capped
         // at ten rows down; the focus and everything
         // above it travel the plain 0.66s at once.
+        // A flat per-row stagger spread the start
+        // times evenly: at 0.065s per row the last of
+        // ten rows only started 0.65s after the focus
+        // and the spread read as too wide, while 0.03
+        // read as rows moving in lockstep. The curve
+        // puts the clear lag near the focus -- about
+        // 0.09s one row down, 0.15s two rows down --
+        // and levels off further down, about 0.38s
+        // ten rows down, each extra row adding less
+        // delay than the one before.
         let steps = Double(min(max(distance, 0), 10))
-        // Per-row stagger: at 0.065s the spread of
-        // start times read as too wide -- the last of
-        // ten rows below only started 0.65s after the
-        // focus -- and 0.03 read as rows moving in
-        // lockstep. At 0.05 the last row starts at
-        // 0.50s; the total duration grows by the
-        // delay minus the travel shrink (0.026s per
-        // row below) so the last row still finishes
-        // its full travel instead of being cut off.
-        let delay = distance > 0 ? steps * 0.05 : 0
-        let localDuration = distance > 0 ? max(0.66 - steps * 0.024, 0.36) : 0.66
+        let delay = distance > 0 ? cascadeRowDelay(steps) : 0
+        let localDuration = distance > 0 ? cascadeRowTravel(steps) : 0.66
         let x = (elapsed - delay) / localDuration
         let travelled: Double
         if x <= 0 { travelled = 0 }
@@ -2999,6 +3005,40 @@ private struct CascadeTravelEffect: GeometryEffect {
         else { travelled = cascadeCurve(x) }
         return ProjectionTransform(CGAffineTransform(translationX: 0, y: -delta * CGFloat(travelled)))
     }
+}
+
+/// How long a row below the focus waits before it
+/// starts travelling, by its distance in rows. The
+/// delay grows on a saturating curve -- 0.6 * n /
+/// (n + 6) -- so the rows near the focus lag
+/// clearly (about 0.09s one row down, 0.15s two
+/// rows down) while each further row adds less
+/// delay than the one before, levelling off at
+/// about 0.38s ten rows down instead of spreading
+/// ever wider.
+private func cascadeRowDelay(_ steps: Double) -> Double {
+    0.6 * steps / (steps + 6)
+}
+
+/// How long a row below the focus takes to travel:
+/// 0.66s shrinking by 0.024s per row of distance,
+/// floored at 0.36s, so a delayed row still
+/// completes its full travel quickly.
+private func cascadeRowTravel(_ steps: Double) -> Double {
+    max(0.66 - steps * 0.024, 0.36)
+}
+
+/// The whole cascade's duration: the latest finish
+/// among the focus row and the rows below it, so
+/// no row is cut off mid-travel when the cascade
+/// settles. With the saturating delay the latest
+/// finish sits a few rows down, not at the last
+/// row, so it is taken over every row in range.
+private func cascadeTotalDuration(belowCount: Int) -> Double {
+    guard belowCount > 0 else { return 0.66 }
+    return (1...belowCount)
+        .map { cascadeRowDelay(Double($0)) + cascadeRowTravel(Double($0)) }
+        .max() ?? 0.66
 }
 
 /// The scroll's timing curve (0.3, 0.85, 0.25, 1.0) as
