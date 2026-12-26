@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.17.9
+
+- Singをオンにしてもボーカルが残って聞こえる問題を直した。AI分離の引き算は、校正した1チャンク分のゲインを曲全体に固定で使っていたため、ステムが校正時より静かに出る部分では引き不足になっていた。今は再生側でその場の音に合わせて引き算のゲインを調整する。引き算の後に残る成分を下げる処理も強くし、歌っている間は真ん中の帯域を2%、左右の帯域を8%まで下げ（今までは5%と20%で、ステレオのリバーブやハモリがはっきり残っていた）、フレーズの間も15%と30%まで下げる。歌っているかどうかの判定も敏感にして長く保持するので、静かな部分や音節の切れ目で残りが戻ってこない。簡易モードも左右の帯域を25%ではなく10%まで下げる。Singボタンの位置・形・せり上がり、翻訳ボタン、再生コントロール、歌詞、モデル選択・削除、AIと簡易の別、beta表示は変えていない。
+- Sing no longer leaves the vocal clearly audible. The AI subtraction used one gain fitted to a single calibration chunk for the whole song, so wherever the stem came out quieter than that chunk it under-subtracted; the playback side now adapts the subtraction gain to the audio it is actually processing. The cleanup after subtraction is stronger too: while someone is singing the centre band goes to 2% and the side band to 8% at level 0 (was 5% and 20%, which left stereo reverb and panned harmony plainly audible), relaxing only to 15% and 30% between phrases. The singing gate is more sensitive and holds longer, so quiet passages and the gaps between syllables no longer let the residual pump back up. Simple mode likewise takes the side band to 10% instead of 25%. The Sing button's position, shape and rise, the translation button, the playback controls, the lyrics, model choice and deletion, the AI/simple distinction and the beta notice are unchanged.
+
 ## v17.17.8
 
 - プレイヤーのお気に入りボタン（星）をもう一段階太くした。太さはregularからmediumになり、大きさ21pt、三点リーダー18pt、配置、歌詞モードへのモーフは今までどおり。左余白の小さい星や他の画面の星は変えていない。
