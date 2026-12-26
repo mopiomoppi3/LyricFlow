@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.5
+
+- 歌詞ハイライトで歌った文字が太くなる量を、英語と日本語で分けた。今まではどちらも同じ+0.10だったのを、英語は+0.05に下げ、日本語などは+0.15に上げた。英語はもともと一段太い太さで出ているので、ハイライトでさらに太くなる量は小さくて済み、日本語ははっきり太くなったのが分かる量にした。浮き1.3pt、カスケード、改行は変えていない。
+- The extra weight sung lyric glyphs take is now split by script. It was +0.10 for everything; Latin glyphs now take +0.05 and the rest +0.15. Latin already renders one weight step above the base, so its highlight step can be the smaller one, while Japanese glyphs now bolden by an amount that reads clearly. The 1.3pt lift, the cascade and line wrapping are unchanged.
+
 ## v17.21.4
 
 - 複数アーティストの表示を「ILLIT、HANA」のような「、」区切りから「ILLIT & HANA」のような「 & 」区切りにした。表示だけの変更で、保存されているアーティスト名、検索、マッチングは変えていない。feat.の名前をアーティスト名に出さない形もそのまま。

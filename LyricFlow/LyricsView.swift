@@ -3858,7 +3858,7 @@ private struct ActiveSweepLine: View {
     /// lift for this frame. Both layers carry the
     /// same lift, so no dim ghost sits under a raised
     /// bright glyph. The bright (sung) layer blits
-    /// the one-weight-step-heavier rendering of each
+    /// the slightly heavier rendering of each
     /// glyph, so only the stretch the highlight has
     /// passed reads a little bolder; the feathered mask that
     /// reveals it is unchanged, so the highlight's
@@ -3955,9 +3955,9 @@ private struct ActiveSweepLine: View {
         /// this image at the glyph's x and lift;
         /// it never lays out or rasterises text.
         var image: CGImage? = nil
-        /// The same glyph rendered one weight step
-        /// heavier (weight +0.10, the semibold-to-
-        /// bold step), for the bright layer the highlight
+        /// The same glyph rendered a little heavier
+        /// (weight +0.05 for Latin glyphs, +0.15 for
+        /// the rest), for the bright layer the highlight
         /// reveals. Same origin and image size, so
         /// nothing shifts when the front passes.
         var sungImage: CGImage? = nil
@@ -4052,15 +4052,19 @@ private struct ActiveSweepLine: View {
                     ? .regular
                     : lyricUIFontWeight(weightName: isLatin ? oneStepUpWeight(fontWeightName) : fontWeightName)
                 let font = UIFont.systemFont(ofSize: size, weight: weight)
-                // The sung rendering: the same glyph one
-                // weight step above its own (+0.10, the
-                // semibold-to-bold step), so the stretch
-                // the highlight has passed reads clearly
-                // a little bolder as it lifts, and the
-                // rest is untouched.
+                // The sung rendering: the same glyph a
+                // little heavier than its own weight, so
+                // the stretch the highlight has passed
+                // reads a little bolder as it lifts, and
+                // the rest is untouched. Latin glyphs
+                // already sit one weight step above the
+                // base, so their extra step is the
+                // smaller one (+0.05); the rest take
+                // +0.15, which reads clearly on dense
+                // glyphs where a smaller step does not.
                 let sungFont = UIFont.systemFont(
                     ofSize: size,
-                    weight: UIFont.Weight(rawValue: weight.rawValue + 0.10))
+                    weight: UIFont.Weight(rawValue: weight.rawValue + (isLatin ? 0.05 : 0.15)))
                 let pad: CGFloat = 3
                 let textSize = (glyph.char as NSString).size(withAttributes: [.font: font])
                 let sungTextSize = (glyph.char as NSString).size(withAttributes: [.font: sungFont])
