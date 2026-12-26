@@ -773,6 +773,7 @@ struct MiniPlayerAccessory: View {
                             width: viewportWidth,
                             cycleDuration: cycle
                         )
+                        .equatable()
                         if !track.artist.isEmpty {
                             MarqueeText(
                                 text: track.shownArtist,
@@ -782,6 +783,7 @@ struct MiniPlayerAccessory: View {
                                 width: viewportWidth,
                                 cycleDuration: cycle
                             )
+                            .equatable()
                         }
                     }
                 }

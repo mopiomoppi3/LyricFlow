@@ -1044,6 +1044,7 @@ struct PlayerView: View {
                         height: titleHeight,
                         width: min(titleTextWidth, titleWidth - (player.isLoading ? 34 : 0))
                     )
+                    .equatable()
                 }
                 .buttonStyle(.plain)
                 if player.isLoading {
@@ -1067,6 +1068,7 @@ struct PlayerView: View {
                     height: artistHeight,
                     width: min(artistTextWidth, titleWidth)
                 )
+                .equatable()
                 ArtistNameMenuButton(
                     albumTitle: track.displayAlbum.isEmpty ? track.title : track.displayAlbum,
                     artistName: track.shownArtist,
@@ -2808,7 +2810,7 @@ struct MiniPlayerView: View {
 /// copy takes the first copy's place and the wrap is
 /// invisible) instead of scrolling back. The text width is measured with
 /// UIKit so no layout feedback loop is involved.
-struct MarqueeText: View {
+struct MarqueeText: View, Equatable {
     var text: String
     var uiFont: UIFont
     var color: Color
@@ -2826,8 +2828,27 @@ struct MarqueeText: View {
     /// Nil keeps the line's own cycle.
     var cycleDuration: Double? = nil
     @State private var offsetX: CGFloat = 0
-    @State private var isScrolling = false
+    /// How far the left edge fade has come in, 0 at
+    /// rest and 1 while scrolling. Animated on a
+    /// schedule set when the scroll starts, so no
+    /// state changes partway through the scroll.
+    @State private var fadeAmount: Double = 0
+    @State private var wasOverflowing = false
     @State private var loopTask: Task<Void, Never>?
+
+    /// Compared on the inputs alone, so a parent
+    /// re-render with the same line leaves the
+    /// running scroll animation untouched instead
+    /// of re-evaluating the label under it.
+    static func == (lhs: MarqueeText, rhs: MarqueeText) -> Bool {
+        lhs.text == rhs.text
+            && lhs.uiFont.fontName == rhs.uiFont.fontName
+            && lhs.uiFont.pointSize == rhs.uiFont.pointSize
+            && lhs.color == rhs.color
+            && lhs.height == rhs.height
+            && lhs.width == rhs.width
+            && lhs.cycleDuration == rhs.cycleDuration
+    }
 
     private var textWidth: CGFloat {
         (text as NSString).size(withAttributes: [.font: uiFont]).width
@@ -2864,7 +2885,22 @@ struct MarqueeText: View {
         .onAppear { runLoop() }
         .onDisappear { loopTask?.cancel() }
         .onChange(of: text) { _, _ in runLoop() }
-        .onChange(of: width) { _, _ in runLoop() }
+        .onChange(of: textWidth) { _, _ in runLoop() }
+        .onChange(of: width) { _, _ in
+            // A width change alone does not restart
+            // a running scroll: the distance travelled
+            // is the text width plus the gap, which
+            // the viewport width does not change, so
+            // restarting only snapped the line back
+            // to the start partway through. The loop
+            // starts or stops only when the line
+            // crosses between fitting and overflowing.
+            if overflow > 4, !wasOverflowing {
+                runLoop()
+            } else if overflow <= 4, wasOverflowing {
+                runLoop()
+            }
+        }
         .onChange(of: cycleDuration) { _, _ in runLoop() }
     }
 
@@ -2887,11 +2923,11 @@ struct MarqueeText: View {
         // the full 30pt fade.
         let fade: CGFloat = min(30, max(10, width * 0.07))
         let zone = (overflow > 4 && width > 0) ? min(fade / width, 0.5) : 0
-        let leftZone = isScrolling ? zone : 0
+        let leftZone = zone * CGFloat(fadeAmount)
         return LinearGradient(
             stops: [
-                .init(color: isScrolling ? .clear : .black, location: 0),
-                .init(color: .black.opacity(isScrolling ? 0.55 : 1), location: leftZone * 0.5),
+                .init(color: .black.opacity(1 - fadeAmount), location: 0),
+                .init(color: .black.opacity(1 - 0.45 * fadeAmount), location: leftZone * 0.5),
                 .init(color: .black, location: leftZone),
                 .init(color: .black, location: 1 - zone),
                 .init(color: .black.opacity(0.55), location: 1 - zone * 0.5),
@@ -2904,12 +2940,14 @@ struct MarqueeText: View {
 
     private func runLoop() {
         loopTask?.cancel()
+        wasOverflowing = overflow > 4 && width > 0
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             offsetX = 0
+            fadeAmount = 0
         }
-        guard overflow > 4, width > 0 else { return }
+        guard wasOverflowing else { return }
         // 30pt/s (24pt/s x 1.25). One loop travels the full text
         // width plus the gap between copies, then
         // wraps: at that offset the second copy sits
@@ -2924,30 +2962,42 @@ struct MarqueeText: View {
         // loop begins together with the line it is
         // paired with.
         let cycleWait = max(0, (cycleDuration ?? 0) - 1.6 - scrollDuration)
+        let fadeLead = min(1.0, scrollDuration * 0.2)
         loopTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
                 if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 0.3)) { isScrolling = true }
-                // Constant speed, no easing into or out
-                // of the scroll.
+                // The whole scroll is scheduled here,
+                // at its start: the left fade comes in,
+                // the line travels at a constant speed
+                // with no easing into or out of the
+                // scroll, and the fade goes back out
+                // over the last stretch on a delayed
+                // animation. Nothing wakes or changes
+                // state partway through, which is where
+                // the line used to catch.
+                withAnimation(.easeInOut(duration: 0.3)) { fadeAmount = 1 }
                 withAnimation(.linear(duration: scrollDuration)) {
                     offsetX = -distance
                 }
-                let fadeLead = min(1.0, scrollDuration * 0.2)
-                try? await Task.sleep(nanoseconds: UInt64(max(0, scrollDuration - fadeLead) * 1_000_000_000))
-                if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: fadeLead)) { isScrolling = false }
-                try? await Task.sleep(nanoseconds: UInt64(fadeLead * 1_000_000_000))
+                withAnimation(.easeInOut(duration: fadeLead).delay(max(0, scrollDuration - fadeLead))) {
+                    fadeAmount = 0
+                }
+                // A beat past the end before wrapping:
+                // at the full distance the second copy
+                // sits exactly where the first started,
+                // so holding that frame is invisible,
+                // while wrapping a frame early is not.
+                try? await Task.sleep(nanoseconds: UInt64((scrollDuration + 0.05) * 1_000_000_000))
                 if Task.isCancelled { break }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
                     offsetX = 0
-                    isScrolling = false
+                    fadeAmount = 0
                 }
                 if cycleWait > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(cycleWait * 1_000_000_000))
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, cycleWait - 0.05) * 1_000_000_000))
                     if Task.isCancelled { break }
                 }
             }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.9
+
+- プレイヤーの曲名スクロールが途中で引っかかる形を直した。今まではスクロールの途中で左端のぼかしを切り替えるために起きて状態を変えていて、表示幅が変わるたびにスクロールを最初からやり直していた。ぼかしの出入りもスクロール開始時にまとめて予約する形にし、幅が変わっても収まる／はみ出すの境目を越えた時だけ開始・停止する形にした。同じ行のまま親画面が再描画されても、流れているスクロールには触らない。曲名・アーティスト名の大きさ、プレイヤーの配置、ミニプレイヤーの同時開始と収まる行が止まる形は変えていない。
+- The player title marquee no longer catches partway through its scroll. It used to wake mid-scroll to switch the left edge fade, and any viewport width change restarted the scroll from the beginning. The fade in and out are now scheduled when the scroll starts, a width change only starts or stops the loop when the line crosses between fitting and overflowing, and a parent re-render with the same line leaves the running scroll untouched. Title and artist sizes, the player layout, and the mini player's shared start with fitting lines standing still are unchanged.
+
 ## v17.21.8
 
 - LRCLIBの単語同期（カラオケの進むハイライト）が読み込まれる形にした。単語ごとのタイミングはsyncedLyricsではなくlyricsfileに入っているのに、今まではsyncedLyricsだけを読んでいたので、hasWordSyncの曲でも行同期のままになっていた。lyricsfileの単語タイミングを読む形にし、単語同期の候補を行同期の候補より優先する。あわせて、feat.の表記ゆれ（曲名側の「(feat. asmi)」、アーティスト側の「feat. asmi」や「、asmi」）でも同じ曲として一致する形にした。他の提供元、左右振り分け、ハイライトの見た目は変えていない。
