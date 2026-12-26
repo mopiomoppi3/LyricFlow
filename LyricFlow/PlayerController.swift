@@ -1435,8 +1435,8 @@ final class PlayerController: ObservableObject {
                                 if !box.singAlignLocked {
                                     if box.singAlignCooldown > 0 {
                                         box.singAlignCooldown -= 1
-                                    } else if Double(singLevel) < 0.5 {
-                                        box.singAlignCooldown = 32
+                                    } else if Double(singLevel) < 0.9 {
+                                        box.singAlignCooldown = 8
                                         let margin = Int(0.20 * box.sampleRate)
                                         let searchCount = frameCount + margin * 2
                                         if box.stemSearchL.count < searchCount {
@@ -1514,7 +1514,7 @@ final class PlayerController: ObservableObject {
                                                 // a delayed vocal (the weird,
                                                 // overlapping sound reported
                                                 // 2026-12-20).
-                                                if bestCorr > 0.30 {
+                                                if bestCorr > 0.22 {
                                                     var resE = 0.0, baseE = 0.0, covN = 0
                                                     let g = min(max(Double(snapshot.gain), 0.5), 1.3)
                                                     for i in 0..<seg {
@@ -1529,7 +1529,7 @@ final class PlayerController: ObservableObject {
                                                         resE += aL * aL + aR * aR
                                                         covN += 1
                                                     }
-                                                    if covN > seg / 2, baseE > 0, resE < baseE * 0.90 {
+                                                    if covN > seg / 2, baseE > 0, resE < baseE * 0.95 {
                                                         box.singStemOffsetFrames = bestShift
                                                         box.singAlignLocked = true
                                                         box.singStemTrust = 1
@@ -1587,7 +1587,7 @@ final class PlayerController: ObservableObject {
                             box.singAdaptedGain = min(
                                 max(Double(snapshot.gain), 0.5), 1.3)
                         }
-                        if let stemRMS, targetLevel < 0.5 {
+                        if let stemRMS, targetLevel < 0.9 {
                             var origE = 0.0, aiE = 0.0, stemE = 0.0, cov = 0
                             var dot = 0.0
                             let remove0 = (1 - targetLevel)
@@ -1621,7 +1621,7 @@ final class PlayerController: ObservableObject {
                                 // the simple mode takes over.
                                 let good = aiE < origE * 0.995
                                     && stemE < 1.44 * origE
-                                box.singStemTrust += 0.03
+                                box.singStemTrust += 0.01
                                     * ((good ? 1.0 : 0.0) - box.singStemTrust)
                                 // A locked offset that stops
                                 // cancelling (seek into a
@@ -1629,7 +1629,7 @@ final class PlayerController: ObservableObject {
                                 // wrong alias) re-opens the
                                 // alignment search instead of
                                 // sitting on simple mode.
-                                if box.singStemTrust < 0.35, box.singAlignLocked {
+                                if box.singStemTrust < 0.20, box.singAlignLocked {
                                     box.singAlignLocked = false
                                     box.singAlignCooldown = 0
                                     box.singStemTrust = 0.5
@@ -1672,7 +1672,7 @@ final class PlayerController: ObservableObject {
                         // original. The simple mode covers the
                         // playhead until the lock lands.
                         let stemTrusted = box.singAlignLocked
-                            && box.singStemTrust > 0.35
+                            && box.singStemTrust > 0.20
                         var coveredFrames = 0
                         for i in 0..<frameCount {
                             let li = i * frameStride
@@ -1702,13 +1702,13 @@ final class PlayerController: ObservableObject {
                                 * (side - box.fallbackSideLowpass)
                             // Simple mode: attenuate the mid
                             // vocal band, and the side vocal
-                            // band too (to 10% at level 0;
+                            // band too (to 4% at level 0;
                             // 25% left the stereo reverb and
                             // panned harmony clearly audible
                             // over the removed dry vocal).
                             let newMid = box.fallbackMidLowpass
                                 + level * (mid - box.fallbackMidLowpass)
-                            let sideFactor = 0.10 + 0.90 * level
+                            let sideFactor = 0.04 + 0.96 * level
                             let newSide = box.fallbackSideLowpass
                                 + sideFactor * (side - box.fallbackSideLowpass)
                             let simpleL = newMid + newSide
@@ -1759,17 +1759,17 @@ final class PlayerController: ObservableObject {
                             // by the stem's own envelope:
                             // while the stem says someone is
                             // singing, the mid band goes to
-                            // 2% and the side band to 8% at
+                            // 2% and the side band to 4% at
                             // level 0 (the side band at 20%
                             // left stereo reverb and panned
                             // harmony plainly audible), and
                             // between phrases it relaxes to
-                            // 15% / 30% so the
+                            // 8% / 15% so the
                             // accompaniment's centre does
                             // not stay thinned through
                             // intros and breaks. The gate
                             // reaches full strength at a
-                            // stem envelope of ~0.045 and
+                            // stem envelope of ~0.033 and
                             // holds ~350 ms, so quiet verses
                             // and the gaps between syllables
                             // no longer let the residual
@@ -1782,15 +1782,15 @@ final class PlayerController: ObservableObject {
                                 : 1.0 - exp(-1.0 / (0.35 * box.sampleRate))
                             box.singStemEnvelope += envCoeff
                                 * (stemMid - box.singStemEnvelope)
-                            let singGate = min(1, box.singStemEnvelope * 22)
+                            let singGate = min(1, box.singStemEnvelope * 30)
                             let aiMid = (rawAiL + rawAiR) / 2
                             let aiSide = (rawAiL - rawAiR) / 2
                             box.aiMidLowpass += alpha
                                 * (aiMid - box.aiMidLowpass)
                             box.aiSideLowpass += alpha
                                 * (aiSide - box.aiSideLowpass)
-                            let mopMid = 1 - (0.85 + 0.13 * singGate) * (1 - level)
-                            let mopSide = 1 - (0.70 + 0.22 * singGate) * (1 - level)
+                            let mopMid = 1 - (0.92 + 0.06 * singGate) * (1 - level)
+                            let mopSide = 1 - (0.85 + 0.11 * singGate) * (1 - level)
                             let newAiMid = box.aiMidLowpass
                                 + mopMid * (aiMid - box.aiMidLowpass)
                             let newAiSide = box.aiSideLowpass
@@ -1818,10 +1818,10 @@ final class PlayerController: ObservableObject {
                             ? Double(coveredFrames) / Double(frameCount) : 0
                         let mode: SingShared.TapMode =
                             (coverage > 0.9 && box.singAIBlend > 0.9
-                             && singLevel < 0.5 && (stemRMS ?? 0) > 0.005)
+                             && singLevel < 0.9 && (stemRMS ?? 0) > 0.0005)
                             ? .ai
                             : (coverage > 0.1 && box.singAIBlend > 0.1
-                               && singLevel < 0.5 && (stemRMS ?? 0) > 0.005)
+                               && singLevel < 0.9 && (stemRMS ?? 0) > 0.0005)
                             ? .mixed : .fallback
                         box.buffersSinceTapRecord += 1
                         if box.buffersSinceTapRecord >= 16 {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.7
+
+- Singで、分離できているのに簡易モードになって声が残る形を直した。再生側の位置合わせは、短いバッファでの相関と残留エネルギーの条件が厳しくてロックしないことがあり、その間はずっと簡易モードのままだった。条件を実態に合わせて緩め、再探索の間隔も短くし、ボーカルを少しだけ下げた状態でも位置合わせと状態表示がAI分離として出る形にした。信頼度の低下も遅くしたので、合唱や伴奏の強い一瞬でAIから簡易モードへ落ちにくくなった。残る声については、簡易モードの横方向の帯域を10%から4%へ、AI分離後の掃除を歌唱中は横方向8%から4%へ、フレーズの間は真ん中15%・横方向30%から8%・15%へ下げ、歌唱判定も弱い声で効く形にした。Singボタン、バー、モデル選択、beta表示、プレイヤーの配置は変えていない。
+- Sing no longer sits in simple mode with the vocal still audible after separation has finished. The playback-side alignment lock demanded a correlation and residual-energy drop that short tap buffers often could not meet, so it never locked and simple mode covered the whole song; the thresholds now match what short buffers can show, the search retries sooner, and alignment plus the mode display also work when the vocal is only partly lowered. Stem trust also decays more slowly, so a loud chorus or accompaniment passage no longer drops AI back to simple mode. For the remaining vocal, simple mode's side band goes from 10% to 4%, the post-subtraction cleanup from 8% to 4% on the side band while singing and from 15% / 30% to 8% / 15% between phrases, and the singing gate now reaches full strength on quieter vocals. The Sing button, bar, model choice, beta notice and player layout are unchanged.
+
 ## v17.21.6
 
 - 歌詞の1行9文字制限を、日本語だけの行だけに適用する形にした。英語が入っている行は文字数で制限せず、画面幅に収まるところまで1行に入れてから折る。日本語だけの行の9文字制限、10文字以下を1行にする形、言葉の途中で切らない改行、浮き、カスケード、太さは変えていない。
