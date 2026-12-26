@@ -765,13 +765,13 @@ struct MiniPlayerAccessory: View {
 // MARK: - Selected tab pill tint
 
 /// Colours the native tab bar's selection pill
-/// with the accent colour. Only the indicator
-/// behind the selected tab is tinted: the
-/// selected glyph and label keep the colour the
-/// system gives them, and the unselected tabs
-/// are untouched. The appearance is copied from
-/// the bar itself so its glass background and
-/// item colours stay exactly as they were.
+/// and the selected tab's glyph with the accent
+/// colour. The selected label and the unselected
+/// tabs keep the colour the system gives them,
+/// and the search item is left alone. The
+/// appearance is copied from the bar itself so
+/// its glass background and item colours stay
+/// exactly as they were.
 private struct TabBarSelectionPillTint: UIViewRepresentable {
     var accent: Color
 
@@ -804,6 +804,21 @@ private struct TabBarSelectionPillTint: UIViewRepresentable {
 
     final class Coordinator {
         func apply(_ color: UIColor, to tabBar: UITabBar) {
+            // The selected glyph gets its own
+            // accent-tinted image, so only the
+            // icon changes colour: the label,
+            // the unselected tabs and the search
+            // item keep their system colours.
+            if let items = tabBar.items {
+                for item in items where item.title != AppTab.search.title {
+                    if let image = item.image {
+                        item.selectedImage = image.withTintColor(
+                            color,
+                            renderingMode: .alwaysOriginal
+                        )
+                    }
+                }
+            }
             guard tabBar.standardAppearance.selectionIndicatorTintColor != color else { return }
             let image = Self.capsuleImage()
             let standard = (tabBar.standardAppearance.copy() as? UITabBarAppearance)

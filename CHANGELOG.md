@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.25.3
+
+- 開いているタブのアイコンだけを常にアクセントカラーにした。選択中のタブのアイコンにアクセントカラーの画像を使い、選択ピル、未選択タブのアイコン、選択中の文字、検索タブは変えていない。
+- The open tab's icon is now always in the accent colour. The selected tab's glyph uses an accent-tinted image, while the selection pill, the unselected tab icons, the selected label and the search tab are unchanged.
+
 ## v17.25.2
 
 - 残り時間が0になっても再生時間が増え続ける形を直した。今までは再生位置が表示上の曲の長さを過ぎると、長さそのものが再生位置に合わせて伸びていたので、残りは-0:00のまま左の時間が増えていた。今は曲の長さは再生位置では伸びず、表示する再生時間も曲の長さで止まる。再生とキューは変えていない。
