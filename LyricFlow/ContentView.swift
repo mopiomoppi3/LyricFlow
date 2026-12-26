@@ -245,16 +245,19 @@ struct ContentView: View {
     @AppStorage(AppSettings.appearanceKey) private var appearanceMode: String = "system"
     /// How the search tab separates from the bar:
     /// "compactOnly" (the default), "always", or
-    /// "never". The role is decided from this
-    /// setting alone and never from the scroll
-    /// state: with the search role in place from
-    /// the start, the system keeps search inside
-    /// the expanded bar and separates it into the
-    /// round button only while the bar is
-    /// minimized. Changing the role as the bar
-    /// minimized rebuilt the tab structure and the
-    /// search tab swelled for a moment.
+    /// "never". The search role separates the tab
+    /// into its own round button in every bar
+    /// state, expanded or minimized, so the
+    /// compact-only shape gives the tab that role
+    /// only while the bottom accessory reports the
+    /// minimized inline placement; in the expanded
+    /// bar it is an ordinary tab inside the bar.
+    /// The role change itself runs with animations
+    /// disabled and the icon is the stock system
+    /// image, so the tab takes its new shape
+    /// without swelling past it for a moment.
     @AppStorage("searchTabSeparation") private var searchTabSeparation = "compactOnly"
+    @State private var accessoryInline = false
     @State private var selection: AppTab = .home
     @StateObject private var router = AppRouter()
     @State private var windowSize: CGSize = .zero
@@ -372,14 +375,12 @@ struct ContentView: View {
                 Label { Text(AppTab.library.title) } icon: { Image(uiImage: TabGlyphs.symbol(AppTab.library.icon)) }
             }
 
-            // The search role is fixed from the
-            // setting alone ("never" opts out), and
-            // the icon is the stock system image:
+            // The icon is the stock system image:
             // a rendered image glyph jumped in size
             // while the glass bar morphed.
             Tab("検索", systemImage: "magnifyingglass",
                 value: AppTab.search,
-                role: searchTabSeparation == "never" ? nil : .search) {
+                role: searchTabRole) {
                 NavigationStack {
                     SearchView().routedDestinations(tab: .search, router: router)
                 }
@@ -388,7 +389,30 @@ struct ContentView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .background { TabBarSelectionPillTint(accent: accent) }
         .tabViewBottomAccessory {
-            MiniPlayerAccessory()
+            MiniPlayerAccessory { inline in
+                guard inline != accessoryInline else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    accessoryInline = inline
+                }
+            }
+        }
+    }
+
+    /// The search tab's role for the separation
+    /// setting: always separated, never
+    /// separated, or separated only while the bar
+    /// is minimized into the compact row.
+    @available(iOS 18.0, *)
+    private var searchTabRole: TabRole? {
+        switch searchTabSeparation {
+        case "always":
+            return .search
+        case "never":
+            return nil
+        default:
+            return accessoryInline ? .search : nil
         }
     }
 
@@ -583,6 +607,11 @@ struct ContentView: View {
 @available(iOS 26.0, *)
 @available(iOS 26.0, *)
 struct MiniPlayerAccessory: View {
+    /// Reports whether the accessory sits inline
+    /// with the minimized tab bar, so the search
+    /// tab can take its separated shape in the
+    /// compact row only.
+    var onInlineChange: (Bool) -> Void = { _ in }
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.colorScheme) private var colorScheme
@@ -620,6 +649,9 @@ struct MiniPlayerAccessory: View {
 
     var body: some View {
         content
+            .onChange(of: placement, initial: true) { _, newPlacement in
+                onInlineChange(newPlacement == .inline)
+            }
     }
 
     @ViewBuilder

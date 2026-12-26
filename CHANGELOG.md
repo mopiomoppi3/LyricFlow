@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.4
+
+- 設定「検索タブを分ける」の「コンパクト時のみ」が再び効く形にした。検索の役割は通常時もコンパクト時も分かれた丸いボタンになるため、コンパクト時のみでは、最小化したコンパクト表示の間だけ検索タブにその役割を与え、通常時はバー内の一つのタブに戻す。切り替えはアニメーションなしで行い、アイコンは標準のsystemImageのままなので、コンパクト化の瞬間に検索タブが一瞬膨らむ形にはならない。「常に分ける」「分けない」、他のタブ、ミニプレイヤーの見た目は変えていない。
+- The "コンパクト時のみ" choice in the search-tab separation setting works again. The search role separates the tab into its own round button in both bar states, so compact-only now gives the tab that role only while the bar is minimized into the compact row, and keeps it an ordinary tab inside the expanded bar. The switch runs with animations disabled and the icon stays the stock system image, so the search tab does not swell for a moment as the bar minimizes. Always, never, the other tabs and the mini player's look are unchanged.
+
 ## v17.23.3
 
 - ジャケ写がMVのサムネイルになっている場所をなくした。曲のジャケ写表示を共通化し、MVの静止画（i.ytimg.com）しか持っていない曲は、アルバムジャケ写が解決するまでプレースホルダーを出し、解決できなければそのままにする。対象は曲の行、ホームのカードとReplayカード、ピン留め、プレイリストのジャケ写とヘッダー、Replay、トップソング、ジャンルページ、キューの行で、プレイヤーとミニプレイヤーも解決が終わる前にMVサムネイルを出さない形にした。アルバムページの曲はページのジャケ写を引き継ぎ、アルバムジャケ写の解決はキャッシュして同じ曲への同時リクエストをまとめ、保存されたアルバム名やアーティスト名の表記ゆれでも見つかるよう候補を広げた。MV音源の差し替え、再生、レイアウトは変えていない。
