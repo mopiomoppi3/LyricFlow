@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.8
+
+- LRCLIBの単語同期（カラオケの進むハイライト）が読み込まれる形にした。単語ごとのタイミングはsyncedLyricsではなくlyricsfileに入っているのに、今まではsyncedLyricsだけを読んでいたので、hasWordSyncの曲でも行同期のままになっていた。lyricsfileの単語タイミングを読む形にし、単語同期の候補を行同期の候補より優先する。あわせて、feat.の表記ゆれ（曲名側の「(feat. asmi)」、アーティスト側の「feat. asmi」や「、asmi」）でも同じ曲として一致する形にした。他の提供元、左右振り分け、ハイライトの見た目は変えていない。
+- LRCLIB word sync (the progressing karaoke highlight) loads now. Per-word timing lives in the lyricsfile field, not in syncedLyrics, and only syncedLyrics was being read, so even hasWordSync entries arrived line-timed. The lyricsfile word timings are parsed and a word-timed entry now outranks a line-timed entry of the same song. Featuring-credit spellings also match across their shapes ("(feat. asmi)" in the title, "feat. asmi" or "、asmi" in the artist). Other providers, the left/right part split and the highlight's look are unchanged.
+
 ## v17.21.7
 
 - Singで、分離できているのに簡易モードになって声が残る形を直した。再生側の位置合わせは、短いバッファでの相関と残留エネルギーの条件が厳しくてロックしないことがあり、その間はずっと簡易モードのままだった。条件を実態に合わせて緩め、再探索の間隔も短くし、ボーカルを少しだけ下げた状態でも位置合わせと状態表示がAI分離として出る形にした。信頼度の低下も遅くしたので、合唱や伴奏の強い一瞬でAIから簡易モードへ落ちにくくなった。残る声については、簡易モードの横方向の帯域を10%から4%へ、AI分離後の掃除を歌唱中は横方向8%から4%へ、フレーズの間は真ん中15%・横方向30%から8%・15%へ下げ、歌唱判定も弱い声で効く形にした。Singボタン、バー、モデル選択、beta表示、プレイヤーの配置は変えていない。

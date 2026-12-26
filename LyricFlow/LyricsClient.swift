@@ -657,6 +657,27 @@ final class LyricsClient {
         return a == b || a.contains(b) || b.contains(a)
     }
 
+    /// Name comparison for LRCLIB entries, where the
+    /// featuring credit moves between the title and
+    /// the artist and changes shape ("Title (feat. B)"
+    /// by "A", "Title" by "A feat. B", "Title [feat. B]"
+    /// by "A、B"). Dropping the feat/featuring/ft
+    /// token before comparing lets those spellings of
+    /// the same credit match each other.
+    private func lrclibNormalized(_ text: String) -> String {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty && !["feat", "featuring", "ft"].contains($0) }
+            .joined()
+    }
+
+    private func lrclibNameMatch(_ candidate: String, _ target: String) -> Bool {
+        let a = lrclibNormalized(candidate)
+        let b = lrclibNormalized(target)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a == b || a.contains(b) || b.contains(a)
+    }
+
     // MARK: - LRCLIB
 
     private func lrclibGet(track: Track) async throws -> Candidate? {
@@ -696,10 +717,10 @@ final class LyricsClient {
     private func candidate(fromLRCLIBJSON json: [String: Any], track: Track) -> Candidate? {
         let duration = (json["duration"] as? NSNumber)?.doubleValue
         let delta = duration.map { abs($0 - Double(track.durationSeconds)) }
-        let titleOK = nameMatch(json["trackName"] as? String ?? "", track.title)
-        let artistOK = nameMatch(json["artistName"] as? String ?? "", track.artist)
+        let titleOK = lrclibNameMatch(json["trackName"] as? String ?? "", track.title)
+        let artistOK = lrclibNameMatch(json["artistName"] as? String ?? "", track.artist)
             || (!track.displayArtist.isEmpty
-                && nameMatch(json["artistName"] as? String ?? "", track.displayArtist))
+                && lrclibNameMatch(json["artistName"] as? String ?? "", track.displayArtist))
         // Same-title different-song guard: LRCLIB search — the
         // title-only lookup especially — returns other
         // artists' songs with the same name, and with
@@ -714,18 +735,38 @@ final class LyricsClient {
         // "Puzzle" by 変な人 (214s) matched CNBLUE's
         // "Puzzle" at exactly 214s (report,
         // 2026-12-16), so there the artist must match.
-        let exactTitle = normalized(json["trackName"] as? String ?? "") == normalized(track.title)
+        let exactTitle = lrclibNormalized(json["trackName"] as? String ?? "") == lrclibNormalized(track.title)
         let durationOK = delta.map { $0 <= 2 } ?? false
         let artistIsASCII = [track.artist, track.displayArtist]
             .allSatisfy { $0.allSatisfy { $0.isASCII } }
         guard titleOK,
               artistOK || (artistIsASCII && exactTitle && durationOK)
         else { return nil }
+        // Word timing rides in the lyricsfile field:
+        // syncedLyrics is line-timed only, so reading
+        // just that field left every LRCLIB result
+        // without the per-word timing the progressing
+        // highlight needs, even on entries flagged
+        // hasWordSync. Prefer the lyricsfile lines
+        // (they carry each word's start) and keep the
+        // line-timed parse as the fallback.
+        var wordLines: [LyricLine] = []
+        if let lyricsfile = json["lyricsfile"] as? String, !lyricsfile.isEmpty {
+            wordLines = LRCLIBLyricsFileParser.parse(lyricsfile)
+        }
+        if !wordLines.isEmpty {
+            var c = score(synced: true, durationDelta: delta, titleMatch: titleOK, artistMatch: artistOK, provider: "LRCLIB")
+            // A word-timed entry beats a line-timed
+            // entry of the same song.
+            c = Candidate(result: LyricsResult(provider: "LRCLIB", syncedLines: wordLines, plainLines: nil), score: c.score + 50, note: c.note + " wordSync")
+            return c
+        }
         if let synced = json["syncedLyrics"] as? String, !synced.isEmpty {
             let lines = LRCParser.parse(synced)
             if !lines.isEmpty {
                 var c = score(synced: true, durationDelta: delta, titleMatch: titleOK, artistMatch: artistOK, provider: "LRCLIB")
-                c = Candidate(result: LyricsResult(provider: "LRCLIB", syncedLines: lines, plainLines: nil), score: c.score, note: c.note)
+                let bonus = lines.contains { !($0.syllables?.isEmpty ?? true) } ? 50 : 0
+                c = Candidate(result: LyricsResult(provider: "LRCLIB", syncedLines: lines, plainLines: nil), score: c.score + bonus, note: c.note)
                 return c
             }
         }
@@ -747,14 +788,61 @@ enum LRCParser {
         let timestampPattern = "\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]"
         guard let regex = try? NSRegularExpression(pattern: timestampPattern) else { return [] }
         let tagRegex = try? NSRegularExpression(pattern: "\\[[^\\]]*\\]")
-        var collected: [(time: Double, text: String)] = []
+        let wordTagRegex = try? NSRegularExpression(pattern: "<(\\d+):(\\d+(?:\\.\\d+)?)>")
+        var collected: [(time: Double, text: String, syllables: [LyricSyllable]?)] = []
         for rawLine in raw.components(separatedBy: "\n") {
             let nsLine = rawLine as NSString
             let matches = regex.matches(in: rawLine, range: NSRange(location: 0, length: nsLine.length))
             if matches.isEmpty { continue }
-            var text = rawLine
+            var body = rawLine
             if let tagRegex = tagRegex {
-                text = tagRegex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "")
+                body = tagRegex.stringByReplacingMatches(in: body, range: NSRange(location: 0, length: (body as NSString).length), withTemplate: "")
+            }
+            // Enhanced LRC carries a <mm:ss.xx> tag
+            // before each word. Those tags are timing,
+            // not text: lift them into syllables and
+            // keep only the words themselves on screen.
+            var syllables: [LyricSyllable]? = nil
+            var text = body
+            if let wordTagRegex,
+               wordTagRegex.firstMatch(in: body, range: NSRange(location: 0, length: (body as NSString).length)) != nil {
+                var segments: [(time: Double, text: String)] = []
+                var endTime: Double? = nil
+                var cursor = body.startIndex
+                var pendingTime: Double? = nil
+                let nsBody = body as NSString
+                for match in wordTagRegex.matches(in: body, range: NSRange(location: 0, length: nsBody.length)) {
+                    guard let whole = Range(match.range, in: body),
+                          let minuteRange = Range(match.range(at: 1), in: body),
+                          let secondRange = Range(match.range(at: 2), in: body),
+                          let minutes = Double(body[minuteRange]),
+                          let seconds = Double(body[secondRange]) else { continue }
+                    let before = String(body[cursor..<whole.lowerBound])
+                    if let pendingTime {
+                        if before.isEmpty {
+                            endTime = minutes * 60 + seconds
+                        } else {
+                            segments.append((time: pendingTime, text: before))
+                        }
+                    }
+                    pendingTime = minutes * 60 + seconds
+                    cursor = whole.upperBound
+                }
+                let tail = String(body[cursor...])
+                if let pendingTime, !tail.isEmpty {
+                    segments.append((time: pendingTime, text: tail))
+                }
+                text = segments.map(\.text).joined()
+                if !segments.isEmpty {
+                    syllables = segments.enumerated().map { index, segment in
+                        let next = index + 1 < segments.count
+                            ? segments[index + 1].time
+                            : (endTime ?? segment.time + max(0.2, 0.15 * Double(segment.text.count)))
+                        return LyricSyllable(time: segment.time,
+                                             duration: max(next - segment.time, 0.05),
+                                             text: segment.text)
+                    }
+                }
             }
             text = text.trimmingCharacters(in: .whitespaces)
             if text.isEmpty { continue }
@@ -764,15 +852,169 @@ enum LRCParser {
                       let secondRange = Range(match.range(at: 2), in: rawLine),
                       let minutes = Double(rawLine[minuteRange]),
                       let seconds = Double(rawLine[secondRange]) else { continue }
-                collected.append((time: minutes * 60 + seconds, text: text))
+                collected.append((time: minutes * 60 + seconds, text: text, syllables: syllables))
             }
         }
         collected.sort { $0.time < $1.time }
         var lines: [LyricLine] = []
         for (index, entry) in collected.enumerated() {
-            lines.append(LyricLine(index: index, time: entry.time, text: entry.text))
+            lines.append(LyricLine(index: index, time: entry.time, text: entry.text, syllables: entry.syllables))
         }
         return lines
+    }
+}
+
+/// LRCLIB's lyricsfile field: a small YAML document
+/// whose lines each carry start_ms/end_ms and a words
+/// list with a start_ms per word. That word timing is
+/// what hasWordSync flags; syncedLyrics alone is
+/// line-timed. Only the shape the field actually
+/// uses is parsed here (plain, single-quoted and
+/// double-quoted scalars under lines/words), and a
+/// document that does not parse into timed lines
+/// yields nothing, leaving the line-timed fallback.
+enum LRCLIBLyricsFileParser {
+    private struct Word {
+        var text = ""
+        var startMS: Double? = nil
+        var endMS: Double? = nil
+    }
+
+    private struct Entry {
+        var text = ""
+        var startMS: Double? = nil
+        var endMS: Double? = nil
+        var words: [Word] = []
+    }
+
+    static func parse(_ raw: String) -> [LyricLine] {
+        var entries: [Entry] = []
+        var inLines = false
+        var current: Entry? = nil
+        var currentWord: Word? = nil
+
+        func finishWord() {
+            if let word = currentWord, current != nil {
+                current?.words.append(word)
+            }
+            currentWord = nil
+        }
+        func finishEntry() {
+            finishWord()
+            if let entry = current {
+                entries.append(entry)
+            }
+            current = nil
+        }
+
+        for rawLine in raw.components(separatedBy: "\n") {
+            let line = rawLine.hasSuffix("\r") ? String(rawLine.dropLast()) : rawLine
+            if !inLines {
+                if line == "lines:" { inLines = true }
+                continue
+            }
+            // The plain: block (and anything else at
+            // the top level) ends the lines list.
+            if !line.isEmpty, !line.hasPrefix(" "), !line.hasPrefix("- ") {
+                break
+            }
+            if line.hasPrefix("- ") {
+                finishEntry()
+                current = Entry()
+                if let value = scalarValue(in: String(line.dropFirst(2)), key: "text") {
+                    current?.text = value
+                }
+                continue
+            }
+            guard current != nil else { continue }
+            if line.hasPrefix("  - ") {
+                finishWord()
+                currentWord = Word()
+                if let value = scalarValue(in: String(line.dropFirst(4)), key: "text") {
+                    currentWord?.text = value
+                }
+                continue
+            }
+            if line.hasPrefix("    ") {
+                let field = String(line.dropFirst(4))
+                if let value = scalarValue(in: field, key: "start_ms") {
+                    currentWord?.startMS = Double(value)
+                } else if let value = scalarValue(in: field, key: "end_ms") {
+                    currentWord?.endMS = Double(value)
+                } else if let value = scalarValue(in: field, key: "text") {
+                    currentWord?.text = value
+                }
+                continue
+            }
+            if line.hasPrefix("  ") {
+                let field = String(line.dropFirst(2))
+                if let value = scalarValue(in: field, key: "start_ms") {
+                    current?.startMS = Double(value)
+                } else if let value = scalarValue(in: field, key: "end_ms") {
+                    current?.endMS = Double(value)
+                } else if let value = scalarValue(in: field, key: "text") {
+                    current?.text = value
+                }
+                continue
+            }
+        }
+        finishEntry()
+
+        var lines: [LyricLine] = []
+        for (entryIndex, entry) in entries.enumerated() {
+            let text = entry.text.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+            let timedWords = entry.words.filter { $0.startMS != nil && !$0.text.isEmpty }
+            let startMS = entry.startMS ?? timedWords.first?.startMS
+            guard let startMS else { continue }
+            var syllables: [LyricSyllable]? = nil
+            if !timedWords.isEmpty {
+                syllables = timedWords.enumerated().map { index, word in
+                    let wordStart = word.startMS ?? startMS
+                    let nextStart = index + 1 < timedWords.count
+                        ? timedWords[index + 1].startMS
+                        : nil
+                    let nextLineStart = entryIndex + 1 < entries.count
+                        ? entries[entryIndex + 1].startMS
+                        : nil
+                    let endMS = word.endMS ?? nextStart ?? entry.endMS
+                        ?? nextLineStart
+                        ?? wordStart + max(200, 150 * Double(word.text.count))
+                    return LyricSyllable(
+                        time: wordStart / 1000,
+                        duration: max(endMS - wordStart, 50) / 1000,
+                        text: word.text)
+                }
+            }
+            lines.append(LyricLine(index: lines.count,
+                                   time: startMS / 1000,
+                                   text: text,
+                                   syllables: syllables))
+        }
+        lines.sort { $0.time < $1.time }
+        for i in lines.indices { lines[i].index = i }
+        return lines
+    }
+
+    /// The scalar after "key:" in one YAML line,
+    /// unquoted. Plain scalars keep their inner
+    /// spacing; quoted ones keep leading/trailing
+    /// spaces that are part of the sung text.
+    private static func scalarValue(in field: String, key: String) -> String? {
+        guard field.hasPrefix(key + ":") else { return nil }
+        var value = String(field.dropFirst(key.count + 1))
+        if value.hasPrefix(" ") { value = String(value.dropFirst()) }
+        if value.count >= 2, value.hasPrefix("'"), value.hasSuffix("'") {
+            return String(value.dropFirst().dropLast())
+                .replacingOccurrences(of: "''", with: "'")
+        }
+        if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
+            return String(value.dropFirst().dropLast())
+                .replacingOccurrences(of: "\\\"", with: "\"")
+                .replacingOccurrences(of: "\\n", with: "\n")
+                .replacingOccurrences(of: "\\\\", with: "\\")
+        }
+        return value.trimmingCharacters(in: .whitespaces)
     }
 }
 
