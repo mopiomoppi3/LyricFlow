@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.1
+
+- 歌詞の文字が浮く量を1.7ptから1.3ptにした。浮きの斜面、英語は1単語単位で上がる形、行末の圧縮、通った文字の太さ、カスケード、1行最大9文字の改行は変えていない。
+- The lyric glyph lift is smaller, 1.3pt instead of 1.7pt. Its slope, Latin words rising as one word, the line-end compression, the sung glyphs' extra weight, the cascade and the nine-character line cap are unchanged.
+
 ## v17.19.0
 
 - たまに再生失敗が復活して、クライアントを変えてアプリを再起動しないと直らない問題を直した。原因は、POトークン系クライアントが返したURLをそのまま採用していたことで、セッションが古くなるとURLが1MiBで打ち切られ、ダウンロードが途中で403になって再生失敗になっていた。再起動で直っていたのは、POセッションとvisitorが新規に取り直されるため。今はトークン系クライアントのURLもvisionOSと同じく1MiB先をプローブし、打ち切られるURLは採用せず次のクライアントを試す。全クライアントで取得できない時は、POセッションとvisitorを捨てて新規に取り直してからもう一度全クライアントを試すので、再起動なしで復旧する。ダウンロードが失敗した時も、今まではvisionOSの時だけ再解決していたのを、失敗したクライアントを避けて別クライアントで再解決する形にした。MV差し替え、キュー、おすすめ、検索、歌詞、背景は変えていない。
