@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.0
+
+- 歌詞ハイライトで歌った文字が太くなる量をさらに下げた。日本語など非ラテン文字は+0.22から+0.18にした。英語などラテン文字の+0.02、浮き、カスケード、改行は変えていない。
+- Sung lyric glyphs take a smaller extra weight step. Non-Latin glyphs go from +0.22 to +0.18; Latin glyphs stay at +0.02, and the lift, the cascade and line wrapping are unchanged.
+
 ## v17.23.9
 
 - コンパクト化した直後に右端の検索丸ボタンが一瞬大きく膨らむ形をなくした。検索タブの役割をスクロール状態で切り替える形をやめ、最初から常に検索の役割で固定し、アイコンも標準のsystemImageのままにした。タブ構造が再構築されないので、通常時はバーに一体化し、コンパクト化した時だけ丸ボタンに分かれる動きはシステムが行う。他のタブ、ミニプレイヤー、コンパクト化は変えていない。

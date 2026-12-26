@@ -4202,7 +4202,7 @@ private struct ActiveSweepLine: View {
         /// it never lays out or rasterises text.
         var image: CGImage? = nil
         /// The same glyph rendered a little heavier
-        /// (weight +0.02 for Latin glyphs, +0.22 for
+        /// (weight +0.02 for Latin glyphs, +0.18 for
         /// the rest, capped at black), for the bright
         /// layer the highlight reveals. Same origin
         /// and image size, so nothing shifts when
@@ -4279,16 +4279,16 @@ private struct ActiveSweepLine: View {
                 // fallback faces behind dense glyphs
                 // change in coarser steps, where a step
                 // of that size can land on nearly the
-                // same face, so the rest take +0.22 --
+                // same face, so the rest take +0.18 --
                 // from the standard semibold that reaches
-                // around heavy -- capped at
+                // between bold and heavy -- capped at
                 // black so a bold or heavy base setting
                 // does not run past the axis.
                 let sungFont = hasSyllableTiming
                     ? UIFont.systemFont(
                         ofSize: size,
                         weight: UIFont.Weight(rawValue: min(
-                            weight.rawValue + (isLatin ? 0.02 : 0.22),
+                            weight.rawValue + (isLatin ? 0.02 : 0.18),
                             UIFont.Weight.black.rawValue)))
                     : font
                 let pad: CGFloat = 3
