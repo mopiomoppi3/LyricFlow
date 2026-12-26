@@ -4051,7 +4051,7 @@ struct ArtistPageView: View {
 
             // Blend the portrait into progressively softer copies before adding tint.
             heroImage(width: width, height: photoHeight)
-                .blur(radius: 2)
+                .blur(radius: 1)
                 .mask(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.68),
@@ -4059,7 +4059,7 @@ struct ArtistPageView: View {
                     ], startPoint: .top, endPoint: .bottom)
                 )
             heroImage(width: width, height: photoHeight)
-                .blur(radius: 7)
+                .blur(radius: 3.5)
                 .mask(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.745),

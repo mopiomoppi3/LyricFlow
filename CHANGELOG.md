@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.6
+
+- アーティストページのヒーロー写真下部のぼかしを弱くした。段階ぼかしの半径は2ptと7ptから1ptと3.5ptになり、下端へ向けて写真の輪郭が今までより残る。ぼかしの始まる位置、背景色、グラデーション、ロゴまわり、スクロール時の引っかかりとフェード、引っ張った時の伸ばしは変えていない。
+- The blur along the bottom of the artist page hero photo is weaker. The staged blur radii go from 2pt and 7pt to 1pt and 3.5pt, so more of the photo's detail survives toward the bottom edge. Where the blur starts, the background colour, the gradient, the logo area, the scroll catch and fade, and the pull-down stretch are unchanged.
+
 ## v17.18.5
 
 - 拡張アートワーク上端の鏡面部分のぼかしを弱くし、ぼかしの始まりがきっぱり見えない形にした。ぼかしの半径は4ptから2.5ptになり、鏡面バンドは下に鮮明な鏡面、上にぼかした鏡面を重ねて、ぼかした方は継ぎ目から18ptの間で段階的に消える。継ぎ目のところでは鮮明な鏡面と鮮明なジャケットがそのままつながり、ぼかしは上に行くほど少しずつ効いてくる。鏡面バンドの高さ（最低30pt）、画像の位置、下端、タイトル周りのぼかし開始位置、モーションアートワーク、生成背景、アルバムページのスクロール時の引っかかりとぼかしは変えていない。
