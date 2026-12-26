@@ -1559,6 +1559,17 @@ struct SyncedLyricsScroller: View, Equatable {
     @State private var cascadeActive = false
     @State private var cascadeDelta: CGFloat = 0
     @State private var cascadeTarget: Int = 0
+    /// The next line whose scroll travel has
+    /// already started ahead of the focus flip.
+    /// The flip itself still happens on the usual
+    /// anticipation, so appearance and highlight
+    /// timing do not move; only the travel starts
+    /// early enough for the incoming line to be
+    /// on its slot when its singing -- and the
+    /// highlight front -- begins, instead of the
+    /// front already being partway across while
+    /// the line is still travelling up.
+    @State private var preScrolledPos: Int? = nil
     /// Dots choreography — the standing rule,
     /// repeated many times : when the
     /// dots come out, the waiting lyrics must NOT
@@ -2206,6 +2217,82 @@ struct SyncedLyricsScroller: View, Equatable {
         cascadeDelta = 0
     }
 
+    /// Starts the cascade travel from one flow
+    /// position to another: the exact advance of
+    /// the items passed, driven by one linear
+    /// progress value, settling through
+    /// finishCascade when the latest row lands.
+    private func startCascade(from old: Int, to new: Int,
+                              proxy: ScrollViewProxy, flow: [FlowItem],
+                              contentWidth: CGFloat) {
+        cascadeDelta = cascadeAdvance(from: old, to: new, in: flow, contentWidth: contentWidth)
+        cascadeTarget = new
+        guard cascadeDelta != 0 else { return }
+        cascadeActive = true
+        let belowCount = max(min(flow.count - 1 - new, 10), 0)
+        cascadeDuration = cascadeTotalDuration(belowCount: belowCount)
+        cascadeProgress = 0
+        withAnimation(.linear(duration: cascadeDuration)) {
+            cascadeProgress = 1
+        }
+        let target = new
+        let total = cascadeDuration
+        cascadeFinishTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(total))
+            guard !Task.isCancelled, cascadeTarget == target else { return }
+            finishCascade(proxy: proxy, flow: flow)
+        }
+    }
+
+    /// Starts the next line's scroll travel ahead
+    /// of its focus flip, when it is an ordinary
+    /// line following an ordinary line. The focus
+    /// row's travel runs 0.66s on a curve whose
+    /// last stretch is a long, soft landing, so
+    /// starting half a second before the singing
+    /// puts the line effectively on its slot when
+    /// the highlight front sets off from the
+    /// first character; starting only on the
+    /// flip's 0.15s anticipation left the front
+    /// already partway across while the line was
+    /// still travelling up. The flip, appearance
+    /// and highlight timing stay where they were.
+    /// Dots, credits, overlaps and a cascade still
+    /// in flight keep their existing paths: the
+    /// travel is never cut short to start early,
+    /// and a short line simply starts as early as
+    /// the previous travel allows.
+    private func maybePreScroll(adjusted: Double,
+                                proxy: ScrollViewProxy, flow: [FlowItem],
+                                contentWidth: CGFloat) {
+        guard player.isPlaying, !interacting, !animationsPaused,
+              !initialFollowPending, !cascadeActive,
+              preScrolledPos == nil, dotsShiftIndex == nil,
+              dotsExitPos == nil, overlappingIndices.isEmpty,
+              flow.indices.contains(followPos) else { return }
+        let nextPos = followPos + 1
+        guard flow.indices.contains(nextPos),
+              let currentIndex = flow[followPos].lineIndex,
+              let nextIndex = flow[nextPos].lineIndex,
+              lines.indices.contains(currentIndex),
+              lines.indices.contains(nextIndex) else { return }
+        if let currentEnd = sungEnd(at: currentIndex),
+           currentEnd > flow[nextPos].start {
+            return
+        }
+        let singingStart = min(
+            flow[nextPos].start,
+            lines[nextIndex].syllables?.first?.time ?? flow[nextPos].start)
+        guard singingStart > adjusted + 0.15,
+              singingStart <= adjusted + 0.5 else { return }
+        preScrolledPos = nextPos
+        if introLift != 0 {
+            withAnimation(scrollAnimation) { introLift = 0 }
+        }
+        startCascade(from: followPos, to: nextPos,
+                     proxy: proxy, flow: flow, contentWidth: contentWidth)
+    }
+
     /// Whether a tap landed on the lyric text itself
     /// (within a small tolerance), as opposed to the
     /// empty space beside a short line, the reserved
@@ -2388,6 +2475,7 @@ struct SyncedLyricsScroller: View, Equatable {
                     DragGesture(minimumDistance: 10)
                         .onChanged { _ in
                             settleTask?.cancel()
+                            preScrolledPos = nil
                             finishCascade(proxy: proxy, flow: flow)
                             if dotsExitPos != nil {
                                 dotsExitTask?.cancel()
@@ -2453,6 +2541,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         // there, in place, with no cascade
                         // of lines arriving from below.
                         initialFollowPending = false
+                        preScrolledPos = nil
                         finishCascade(proxy: proxy, flow: flow)
                         if flow.indices.contains(newValue),
                            !flow[newValue].isCredits {
@@ -2472,6 +2561,7 @@ struct SyncedLyricsScroller: View, Equatable {
                         // the offset animation. The follow
                         // itself (which line is current)
                         // keeps tracking the clock.
+                        preScrolledPos = nil
                         finishCascade(proxy: proxy, flow: flow)
                         dotsExitTask?.cancel()
                         dotsExitPos = nil
@@ -2483,6 +2573,18 @@ struct SyncedLyricsScroller: View, Equatable {
                         }
                         return
                     }
+                    if newValue == preScrolledPos {
+                        // The travel to this line
+                        // already started ahead of the
+                        // flip (see maybePreScroll):
+                        // the flip only brings the
+                        // appearance and highlight with
+                        // it, and the running cascade
+                        // settles on its own schedule.
+                        preScrolledPos = nil
+                        return
+                    }
+                    preScrolledPos = nil
                     // A forward move of three or four
                     // items also cascades when no dots
                     // or credits item lies between:
@@ -2552,24 +2654,9 @@ struct SyncedLyricsScroller: View, Equatable {
                             //).
                             return
                         }
-                        cascadeDelta = cascadeAdvance(from: oldValue, to: newValue, in: flow, contentWidth: contentWidth)
-                        cascadeTarget = newValue
-                        if cascadeDelta != 0 {
-                            cascadeActive = true
-                            let belowCount = max(min(flow.count - 1 - newValue, 10), 0)
-                            cascadeDuration = cascadeTotalDuration(belowCount: belowCount)
-                            cascadeProgress = 0
-                            withAnimation(.linear(duration: cascadeDuration)) {
-                                cascadeProgress = 1
-                            }
-                            let target = newValue
-                            let total = cascadeDuration
-                            cascadeFinishTask = Task { @MainActor in
-                                try? await Task.sleep(for: .seconds(total))
-                                guard !Task.isCancelled, cascadeTarget == target else { return }
-                                finishCascade(proxy: proxy, flow: flow)
-                            }
-                        }
+                        startCascade(from: oldValue, to: newValue,
+                                     proxy: proxy, flow: flow,
+                                     contentWidth: contentWidth)
                     } else {
                         finishCascade(proxy: proxy, flow: flow)
                         dotsExitTask?.cancel()
@@ -2620,18 +2707,30 @@ struct SyncedLyricsScroller: View, Equatable {
                 .onChange(of: contentWidth) { _, _ in
                     reanchorFocus(proxy: proxy, flow: flow)
                 }
+                // Inside the ScrollViewReader, where
+                // `proxy` exists: the next line's
+                // travel starts ahead of its focus
+                // flip (see maybePreScroll). The
+                // follow itself stays on the clock
+                // handler below.
+                .onReceive(player.clock.$currentTime) { t in
+                    maybePreScroll(adjusted: t + timingOffset,
+                                   proxy: proxy, flow: flow,
+                                   contentWidth: contentWidth)
+                }
             }
             .onReceive(player.clock.$currentTime) { t in
                 // The follow runs 0.15s AHEAD of the clock:
-                // the scroll starts moving just before each
-                // line begins, so it never crashes into the
-                // line's start (the slight anticipatory
-                // feint one described —
-                // kept really small). The sweep itself
-                // still runs on the true clock inside
+                // the flip lands just before each line
+                // begins (the slight anticipatory feint
+                // one described — kept really
+                // small), while the scroll travel itself
+                // started earlier still (see
+                // maybePreScroll). The sweep itself runs
+                // on the true clock inside
                 // ActiveSweepLine, so nothing highlights
-                // early; the line is simply in place and
-                // lit the moment its singing starts.
+                // early; the line is in place and lit
+                // the moment its singing starts.
                 let overlap = overlappingLineIndices(at: t + timingOffset)
                 if overlap != overlappingIndices {
                     overlappingIndices = overlap
@@ -2922,8 +3021,11 @@ struct SyncedLyricsScroller: View, Equatable {
         // scroll anchor (entering the dots never
         // scrolls; the credits never scroll), so
         // anchor on the line before them, which is
-        // where the scroll already rests.
-        var target = followPos
+        // where the scroll already rests. A line
+        // already travelled to ahead of its flip
+        // is where the scroll rests instead.
+        var target = preScrolledPos ?? followPos
+        if !flow.indices.contains(target) { target = followPos }
         while target > 0, flow[target].lineIndex == nil {
             target -= 1
         }

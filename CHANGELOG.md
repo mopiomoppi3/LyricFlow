@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.4
+
+- 歌詞ハイライトが途中から始まる形を直した。今までは次の行へのスクロールが、行が始まる0.15秒前にフォーカスが移る時から始まっていたので、行が定位置に着く頃にはハイライトがすでに途中まで進んでいた。今は通常の行から次の通常の行へ移る時、スクロールの移動だけを歌い始めの0.5秒前から始め、行が定位置に着いてからハイライトが最初の文字から進む。フォーカスが移る時刻、見た目の切り替え、ハイライトの時刻、浮き、カスケードの形、改行、太さ、ドットは変えていない。間奏ドット、クレジット、重なっている行では今まで通りの動きになる。
+- The lyric highlight no longer starts partway across the line. The scroll to the next line used to begin only when the focus flipped, 0.15 seconds before the line started, so by the time the line reached its slot the highlight front was already partway through it. Moving from one ordinary line to the next, the scroll travel now starts half a second before the singing, so the line is on its slot when the highlight sets off from the first character. The focus flip, appearance change and highlight timing are unchanged, as are the lift, the cascade shape, line wrapping, glyph weight and the dots; interlude dots, credits and overlapping lines keep their existing motion.
+
 ## v17.24.3
 
 - アルバムへ移動で、ブルーアンビエンスのような先行シングル1曲だけのページが開く形を直した。保存されたアルバム名が曲名そのものだけ、または無い曲は、どの盤から来たか分からないものとして扱い、その曲を含む複数曲の盤（ブルーアンビエンスならUnity）を探して、ページにその曲が入っているのを確認できた場合だけそちらを開く。シングル版として保存された曲（「- Single」の付いた盤名）は今まで通りそのシングルが開き、複数曲の盤が直接見つかった場合もそのまま開く。収録盤が確認できないときは今まで通りシングルが開く。
