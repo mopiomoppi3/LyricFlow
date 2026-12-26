@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.2
+
+- AutoPlayボタンを押した時のキュー画面を、∞ピルが白くアクティブになり、「再生を続ける」の下に「同じようなミュージックを AutoPlay 中」と出て、おすすめの曲がキューの続きとしてジャケ写・曲名・アーティスト・ドラッグハンドルの大きな行で並ぶ形にした。AutoPlay中はおすすめの曲だけの見出しは出さず、更新ボタンは見出しの行に置いた。AutoPlayを切ると今までの形（再生元のアルバム名とおすすめの曲の見出し）に戻る。キューの移動・削除・消去、おすすめの曲の再生・次に再生・キューに追加、再生コントロール、歌詞モード、プレイヤーの配置は変えていない。
+- The queue panel with AutoPlay on now follows the stock form: the infinity pill lights up white, "同じようなミュージックを AutoPlay 中" sits under the Continue Playing heading, and the recommended tracks continue the queue as the same large artwork/title/artist rows with a drag handle, with no separate recommendations header and the refresh button moved into the heading row. Turning AutoPlay off brings back the source album line and the recommendations header. Moving, removing and clearing the queue, playing a recommendation or sending it to play next or the queue, the playback controls, lyrics mode and the player layout are unchanged.
+
 ## v17.21.1
 
 - キューボタンを押した時の画面を、再生中の曲の下にシャッフル／リピート／自動再生／クロスフェードのピルが並び、「再生を続ける」と再生元のアルバム名の下にキューの曲がジャケ写・曲名・アーティスト・ドラッグハンドルで並ぶ形にした。ピルは横幅いっぱいに広がって高さも増し、キューの行はジャケ写64pt・曲名19ptになった。履歴、おすすめの曲、キューの移動・削除・消去、再生コントロール、歌詞モード、プレイヤーの配置は変えていない。

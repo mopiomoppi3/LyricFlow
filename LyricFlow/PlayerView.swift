@@ -2003,6 +2003,9 @@ struct PlayerView: View {
                 }
                 playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
                     player.autoplayEnabled.toggle()
+                    if player.autoplayEnabled {
+                        loadRecommendations()
+                    }
                 }
                 playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
                     player.crossfadeEnabled.toggle()
@@ -2059,6 +2062,16 @@ struct PlayerView: View {
                                     .font(.system(size: 20, weight: .bold))
                                     .foregroundStyle(.white)
                                 Spacer()
+                                if player.autoplayEnabled {
+                                    Button {
+                                        loadRecommendations(force: true)
+                                    } label: {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.85))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                                 if !upcomingTracks.isEmpty {
                                     Button("消去") {
                                         withAnimation(.easeInOut(duration: 0.25)) {
@@ -2069,7 +2082,12 @@ struct PlayerView: View {
                                     .foregroundStyle(.white.opacity(0.85))
                                 }
                             }
-                            if let album = player.currentTrack?.displayAlbum, !album.isEmpty {
+                            if player.autoplayEnabled {
+                                Text("同じようなミュージックを AutoPlay 中")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.white.opacity(0.55))
+                                    .lineLimit(1)
+                            } else if let album = player.currentTrack?.displayAlbum, !album.isEmpty {
                                 Text("再生元: \(album)")
                                     .font(.system(size: 15))
                                     .foregroundStyle(.white.opacity(0.55))
@@ -2080,10 +2098,8 @@ struct PlayerView: View {
                         .padding(.top, 20)
                         .padding(.bottom, 8)
                         .id("panelUpNext")
-                        if upcomingTracks.isEmpty {
-                            Text(player.autoplayEnabled
-                                 ? "キューは空です。終わるとおすすめの曲が続きます"
-                                 : "キューは空です")
+                        if upcomingTracks.isEmpty && !player.autoplayEnabled {
+                            Text("キューは空です")
                                 .font(.system(size: 14))
                                 .foregroundStyle(.white.opacity(0.55))
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2116,23 +2132,30 @@ struct PlayerView: View {
                                 }
                             }
                         }
-                        HStack {
-                            Text("おすすめの曲")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            Button {
-                                loadRecommendations(force: true)
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.85))
+                        // With AutoPlay on, the recommended
+                        // tracks continue the queue directly
+                        // under the heading, in the same
+                        // large rows, with no section header
+                        // of their own.
+                        if !player.autoplayEnabled {
+                            HStack {
+                                Text("おすすめの曲")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Button {
+                                    loadRecommendations(force: true)
+                                } label: {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 18)
+                            .padding(.bottom, 4)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 18)
-                        .padding(.bottom, 4)
                         if recommendedLoading && recommendedTracks.isEmpty {
                             HStack(spacing: 8) {
                                 ProgressView()
@@ -2158,7 +2181,9 @@ struct PlayerView: View {
                             .padding(.top, 4)
                         }
                         ForEach(recommendedTracks) { track in
-                            panelRow(track, trailingSymbol: "plus") {
+                            panelRow(track,
+                                     queueStyle: player.autoplayEnabled,
+                                     trailingSymbol: player.autoplayEnabled ? nil : "plus") {
                                 player.playRecommended(track, library: library)
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     showHistory = false
