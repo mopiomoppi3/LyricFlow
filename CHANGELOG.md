@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.8
+
+- 進みがゆっくりな歌詞では、文字の浮きを大きくし、ハイライトの先端が発光する形にした。歌う速さ（1文字あたりの秒数）からゆっくりさを判定し、通常の速さでは今まで通り浮き1.3ptで発光なし、ゆっくりなほど浮きが最大3.5ptまで大きくなり、先端の文字が一番強く光って数文字後ろで消える。浮いた文字はそのまま上がったまま。通常の行、カスケード、改行、太さは変えていない。
+- Slow-moving lyric lines now lift further and glow at the highlight front. Slowness comes from the singing pace itself (seconds per character): at an ordinary pace the lift stays the plain 1.3pt with no glow, and the slower the stretch, the higher the glyphs rise, up to 3.5pt, with the glow strongest right at the front and fading a few characters behind it. Raised glyphs stay raised. Ordinary lines, the cascade, line wrapping and glyph weight are unchanged.
+
 ## v17.23.7
 
 - 英語の歌詞の浮き方を日本語と同じにした。今までは英語は単語ごと、日本語は文字ごとに浮いていたが、英語も文字ごとに浮く形にした。浮き1.3pt、カスケード、改行、太さは変えていない。
