@@ -79,7 +79,10 @@ enum AppSettings {
     }
 
     static func formattedCacheBytes(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let formatter = ByteCountFormatter()
+        formatter.allowsNonnumericFormatting = false
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
     }
 
     /// Clears every disposable cache in the

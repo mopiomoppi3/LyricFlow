@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.9
+
+- 設定「データと情報」の容量表示を数字にした。0の項目が「Zero KB」ではなく「0 KB」と出る。容量の内訳、合計、削除の動作、設定画面の他の項目は変えていない。
+- Storage sizes in Settings now always show digits. An empty item reads "0 KB" instead of "Zero KB". The breakdown, the total, clearing behaviour and every other settings row are unchanged.
+
 ## v17.18.8
 
 - 年間リプレイは年末（12月）に今のカード形式で出し、それ以外の時期は月間リプレイをプレイリストにした。12月はホームのカードが「Replay'26」で、タップすると全画面の年間リプレイが開く。1月から11月はカードが「○月のリプレイ」になり、タップするとその月のトップソングのプレイリストが開く。プレイリストの一覧にも同じ月間リプレイが並ぶ。月間プレイリストは再生・シャッフルでき、曲はスワイプで消せない。リプレイ以外の画面、再生、キュー、おすすめ、検索は変えていない。
