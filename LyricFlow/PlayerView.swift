@@ -1991,30 +1991,26 @@ struct PlayerView: View {
             // them the panel shows the history normally,
             // and the up-next tracks (in effective play
             // order, so a shuffled order during shuffle).
-            // Each pill is exactly as wide as the small
-            // artwork at the panel's top-left (70pt), spread across the artwork
-            // column with spacers so the row starts and
-            // ends flush with the artwork above.
-            HStack(spacing: 0) {
+            // The four pills share the row's width equally,
+            // starting and ending flush with the header
+            // artwork's column.
+            HStack(spacing: 12) {
                 playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
                     player.toggleShuffle()
                 }
-                Spacer()
                 playbackPill(systemImage: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) {
                     player.cycleRepeat()
                 }
-                Spacer()
                 playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
                     player.autoplayEnabled.toggle()
                 }
-                Spacer()
                 playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
                     player.crossfadeEnabled.toggle()
                 }
             }
             .padding(.horizontal, artworkInset)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
             // The history sits ABOVE the queue in the
             // scroll content, like the stock app:
             // the panel opens scrolled to the up-next
@@ -2022,7 +2018,7 @@ struct PlayerView: View {
             // tracks out from under the header. Display
             // order in the history block is oldest first,
             // so the most recently played track sits
-            // right above 次に再生. A plain VStack (not
+            // right above the up-next section. A plain VStack (not
             // lazy) keeps the opening scrollTo exact even
             // with a long history.
             ScrollViewReader { proxy in
@@ -2057,24 +2053,32 @@ struct PlayerView: View {
                                 }
                             }
                         }
-                        HStack {
-                            Text("次に再生")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            if !upcomingTracks.isEmpty {
-                                Button("消去") {
-                                    withAnimation(.easeInOut(duration: 0.25)) {
-                                        player.clearUpcoming()
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text("再生を続ける")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                if !upcomingTracks.isEmpty {
+                                    Button("消去") {
+                                        withAnimation(.easeInOut(duration: 0.25)) {
+                                            player.clearUpcoming()
+                                        }
                                     }
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.white.opacity(0.85))
                                 }
-                                .font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.85))
+                            }
+                            if let album = player.currentTrack?.displayAlbum, !album.isEmpty {
+                                Text("再生元: \(album)")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.white.opacity(0.55))
+                                    .lineLimit(1)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 18)
-                        .padding(.bottom, 4)
+                        .padding(.top, 20)
+                        .padding(.bottom, 8)
                         .id("panelUpNext")
                         if upcomingTracks.isEmpty {
                             Text(player.autoplayEnabled
@@ -2086,7 +2090,7 @@ struct PlayerView: View {
                                 .padding(.top, 4)
                         }
                         ForEach(upcomingTracks) { track in
-                            panelRow(track) {
+                            panelRow(track, queueStyle: true) {
                                 player.select(track, library: library, queue: player.queue)
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     showHistory = false
@@ -2238,22 +2242,23 @@ struct PlayerView: View {
     private func playbackPill(systemImage: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(active ? Color.black : Color.white)
-                .frame(width: 70)
-                .frame(height: 38)
-                .background(Capsule().fill(active ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Capsule().fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.16)))
         }
         .buttonStyle(.plain)
     }
 
     private func panelRow(_ track: Track,
+                          queueStyle: Bool = false,
                           trailingSymbol: String? = nil,
                           action: @escaping () -> Void,
                           trailingAction: (() -> Void)? = nil) -> some View {
         HStack(spacing: 4) {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: queueStyle ? 14 : 12) {
                 Group {
                     if let url = player.artworkURL(for: track) {
                         ArtworkImage(url: url) {
@@ -2263,24 +2268,31 @@ struct PlayerView: View {
                         Color.white.opacity(0.12)
                     }
                 }
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(width: queueStyle ? 64 : 52, height: queueStyle ? 64 : 52)
+                .clipShape(RoundedRectangle(cornerRadius: queueStyle ? 8 : 6))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: queueStyle ? 19 : 16))
+                        .foregroundStyle(.white.opacity(0.95))
                         .lineLimit(1)
                     Text(track.shownArtist)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: queueStyle ? 15 : 14))
+                        .foregroundStyle(.white.opacity(queueStyle ? 0.55 : 0.5))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, queueStyle ? 7 : 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        if queueStyle {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.35))
+                .frame(width: 36, height: 36)
+                .allowsHitTesting(false)
+        }
         if let trailingSymbol, let trailingAction {
             Button(action: trailingAction) {
                 Image(systemName: trailingSymbol)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.1
+
+- キューボタンを押した時の画面を、再生中の曲の下にシャッフル／リピート／自動再生／クロスフェードのピルが並び、「再生を続ける」と再生元のアルバム名の下にキューの曲がジャケ写・曲名・アーティスト・ドラッグハンドルで並ぶ形にした。ピルは横幅いっぱいに広がって高さも増し、キューの行はジャケ写64pt・曲名19ptになった。履歴、おすすめの曲、キューの移動・削除・消去、再生コントロール、歌詞モード、プレイヤーの配置は変えていない。
+- The queue panel now follows the stock form: the four playback pills sit under the playing track, then a Continue Playing heading with the source album under it, and the queued tracks as larger rows with artwork, title, artist and a drag handle. The pills stretch across the row and stand taller, and queue rows use 64pt artwork with 19pt titles. History, recommendations, moving, removing and clearing the queue, the playback controls, lyrics mode and the player layout are unchanged.
+
 ## v17.21.0
 
 - アルバムへローカルの曲を追加する画面で、ボタンの文字が見える色にした。暗いアルバムページの白い色がシートにも引き継がれて、「ファイルから追加」と「完了」が白地に白で見えなくなっていた。追加画面ではアクセントカラーで出す形にしたので、ファイルの取り込みも、既存のローカルの曲の付け外しもそのまま使える。アルバムページ、ローカルの曲一覧、再生は変えていない。
