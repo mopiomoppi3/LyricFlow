@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.0
+
+- アルバムへローカルの曲を追加する画面で、ボタンの文字が見える色にした。暗いアルバムページの白い色がシートにも引き継がれて、「ファイルから追加」と「完了」が白地に白で見えなくなっていた。追加画面ではアクセントカラーで出す形にしたので、ファイルの取り込みも、既存のローカルの曲の付け外しもそのまま使える。アルバムページ、ローカルの曲一覧、再生は変えていない。
+- The buttons on the add-local-tracks-to-album sheet are visible again. The dark album page's white tint carried into the sheet, so "ファイルから追加" and "完了" drew white on white. The sheet now uses the accent colour for its own controls, so importing files and attaching or detaching existing local tracks work as shown. The album page, the local-track list and playback are unchanged.
+
 ## v17.20.9
 
 - ライブラリのピン留めグリッドの曲名を太く、小さくした。今までは15ptの通常の太さだったのを、13ptのsemiboldにした。ジャケ写、3列グリッド、最大9個、タップで再生、長押しで解除は変えていない。

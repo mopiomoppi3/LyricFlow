@@ -2996,9 +2996,12 @@ struct AlbumLocalTrackPickerView: View {
     var albumArtist: String
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppSettings.accentKey) private var accentName: String = "red"
     @State private var showImporter = false
     @State private var isImporting = false
     @State private var importMessage: String?
+
+    private var accent: Color { AppSettings.accentColor(for: accentName) }
 
     var body: some View {
         NavigationStack {
@@ -3010,11 +3013,13 @@ struct AlbumLocalTrackPickerView: View {
                         HStack {
                             Label("ファイルから追加",
                                   systemImage: "arrow.up.document")
+                                .foregroundStyle(accent)
                             Spacer()
                             if isImporting {
                                 ProgressView()
                             }
                         }
+                        .contentShape(Rectangle())
                     }
                     .disabled(isImporting)
                 } footer: {
@@ -3064,7 +3069,7 @@ struct AlbumLocalTrackPickerView: View {
                                 if attached {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(accent)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -3078,8 +3083,17 @@ struct AlbumLocalTrackPickerView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
+                        .foregroundStyle(accent)
                 }
             }
+            // The album page tints its chrome white
+            // on a dark page, and that tint carries
+            // into this sheet, where the list rows
+            // are pale: the import button and the
+            // Done button would draw white on white.
+            // The sheet takes the accent colour
+            // back for its own controls.
+            .tint(accent)
             .fileImporter(
                 isPresented: $showImporter,
                 allowedContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff],
