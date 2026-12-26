@@ -931,7 +931,7 @@ struct PlayerView: View {
                     .resizable()
                     .scaledToFill()
             } else if let url = player.artworkURL(for: track) {
-                ArtworkImage(url: url, fallbackURL: track.thumbnailURL) {
+                ArtworkImage(url: url) {
                         artworkPlaceholder
                 }
             } else {
@@ -2308,14 +2308,8 @@ struct PlayerView: View {
         HStack(spacing: 4) {
         Button(action: action) {
             HStack(spacing: queueStyle ? 14 : 12) {
-                Group {
-                    if let url = player.artworkURL(for: track) {
-                        ArtworkImage(url: url) {
-                                Color.white.opacity(0.12)
-                        }
-                    } else {
-                        Color.white.opacity(0.12)
-                    }
+                TrackArtworkImage(track: track) {
+                    Color.white.opacity(0.12)
                 }
                 .frame(width: queueStyle ? 64 : 52, height: queueStyle ? 64 : 52)
                 .clipShape(RoundedRectangle(cornerRadius: queueStyle ? 8 : 6))

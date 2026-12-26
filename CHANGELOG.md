@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.3
+
+- ジャケ写がMVのサムネイルになっている場所をなくした。曲のジャケ写表示を共通化し、MVの静止画（i.ytimg.com）しか持っていない曲は、アルバムジャケ写が解決するまでプレースホルダーを出し、解決できなければそのままにする。対象は曲の行、ホームのカードとReplayカード、ピン留め、プレイリストのジャケ写とヘッダー、Replay、トップソング、ジャンルページ、キューの行で、プレイヤーとミニプレイヤーも解決が終わる前にMVサムネイルを出さない形にした。アルバムページの曲はページのジャケ写を引き継ぎ、アルバムジャケ写の解決はキャッシュして同じ曲への同時リクエストをまとめ、保存されたアルバム名やアーティスト名の表記ゆれでも見つかるよう候補を広げた。MV音源の差し替え、再生、レイアウトは変えていない。
+- Track jackets are never MV thumbnails any more. Track artwork display is shared: a track whose only image is a video still (i.ytimg.com) shows the placeholder until its album artwork resolves, and keeps it if none is found. This covers song rows, the home cards and Replay card, pinned songs, playlist artwork and headers, Replay, top songs, the genre page and queue rows, and the player and mini player no longer show the MV still while resolution is still running. Album-page tracks inherit the page jacket, album artwork resolution is cached with concurrent requests for the same track shared, and its candidates widened so stored album and artist spellings still match. MV audio substitution, playback and layout are unchanged.
+
 ## v17.23.2
 
 - ラジオタブの分類を、「気分・シーンのミックス」にまとめる形から、エネルギーミックス、ワークアウトミックス、チルミックスのように、ミックスごとの見出しで分ける形にした。Your Mixesが先頭にある形、発見・新着ミックス、ジャンルミックス、その他のミックス、公式ミックスのジャケ写は変えていない。あわせて、ミックスを押した時は曲が流れ始めるのではなく、そのミックスのプレイリスト画面が開く形にした。再生はプレイリスト画面の再生・シャッフルボタンや曲のタップから始まる。

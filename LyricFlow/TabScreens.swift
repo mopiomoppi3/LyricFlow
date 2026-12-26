@@ -319,7 +319,6 @@ struct HomeView: View {
     @State private var showSettings: Bool = false
     @State private var showReplayStory: Bool = false
     @State private var showMonthlyReplay: Bool = false
-    @State private var resolvedArtwork: [String: String] = [:]
     @State private var seasonalPlaylists: [ReleaseItem] = []
 
     private var recentTracks: [Track] {
@@ -506,10 +505,9 @@ struct HomeView: View {
                     .layoutPriority(1)
                     Spacer(minLength: 8)
                     if let top = stats.topArtists.first ?? stats.topSongs.first,
-                       !top.thumbnailURLString.isEmpty,
-                       let url = URL(string: top.thumbnailURLString) {
-                        ArtworkImage(url: url) {
-                                Color.white.opacity(0.15)
+                       !top.thumbnailURLString.isEmpty {
+                        TrackArtworkImage(track: top.track) {
+                            Color.white.opacity(0.15)
                         }
                         .frame(width: 84, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -581,42 +579,12 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder
     private func cardArtwork(_ track: Track) -> some View {
-        if let url = resolvedArtwork[track.videoId].flatMap(URL.init(string:)) ?? track.thumbnailURL {
-            ArtworkImage(url: url) {
-                    Color(.secondarySystemBackground)
-            }
-            .frame(width: 150, height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-        } else {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.secondarySystemBackground))
-                .frame(width: 150, height: 150)
-                .overlay {
-                    Image(systemName: "music.note")
-                        .foregroundStyle(.secondary)
-                }
+        TrackArtworkImage(track: track, noteWhenMissing: true) {
+            Color(.secondarySystemBackground)
         }
-    }
-
-    private func resolveArtwork() {
-        let targets = (songs + recentTracks).filter {
-            $0.thumbnailURLString.contains("ytimg") && resolvedArtwork[$0.videoId] == nil
-        }
-        guard !targets.isEmpty else { return }
-        Task {
-            await withTaskGroup(of: (String, String?).self) { group in
-                for track in targets {
-                    group.addTask {
-                        (track.videoId, await InnertubeClient.shared.albumArtworkURL(for: track))
-                    }
-                }
-                for await (videoId, url) in group {
-                    if let url { resolvedArtwork[videoId] = url }
-                }
-            }
-        }
+        .frame(width: 150, height: 150)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func load() {
@@ -627,7 +595,6 @@ struct HomeView: View {
             do {
                 songs = try await InnertubeClient.shared.homeSongs()
                 isLoading = false
-                resolveArtwork()
             } catch {
                 errorMessage = error.localizedDescription
                 isLoading = false
@@ -1150,13 +1117,8 @@ struct LibraryView: View {
 
     private func pinnedCard(_ track: Track) -> some View {
         VStack(alignment: .center, spacing: 6) {
-            ZStack {
+            TrackArtworkImage(track: track) {
                 Color(.secondarySystemBackground)
-                if let url = track.thumbnailURL {
-                    ArtworkImage(url: url) {
-                        Color.clear
-                    }
-                }
             }
             .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -1325,13 +1287,8 @@ struct ReplayView: View {
                 .font(.headline)
                 .foregroundStyle(.secondary)
                 .frame(width: 28, alignment: .trailing)
-            ZStack {
+            TrackArtworkImage(track: entry.track) {
                 Color(.secondarySystemBackground)
-                if !entry.thumbnailURLString.isEmpty, let url = URL(string: entry.thumbnailURLString) {
-                    ArtworkImage(url: url) {
-                            Color.clear
-                    }
-                }
             }
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -2097,17 +2054,29 @@ struct ReplayStoryView: View {
 
     private func preloadImages() async {
         let current = stats
-        var urls: [String] = []
+        var entries: [ReplayEntry] = []
         for entry in Array(current.topSongs.prefix(5)) + Array(current.topArtists.prefix(1)) + Array(current.topAlbums.prefix(5)) {
-            if !entry.thumbnailURLString.isEmpty, !urls.contains(entry.thumbnailURLString) {
-                urls.append(entry.thumbnailURLString)
+            if !entry.thumbnailURLString.isEmpty,
+               !entries.contains(where: { $0.thumbnailURLString == entry.thumbnailURLString }) {
+                entries.append(entry)
             }
         }
-        for string in urls {
+        for entry in entries {
+            // A video still is never the jacket:
+            // resolve the album artwork instead, and
+            // leave the entry without a preloaded
+            // image when none is found.
+            var string = entry.thumbnailURLString
+            if string.contains("ytimg.com") {
+                guard let resolved = await InnertubeClient.shared
+                        .albumArtworkURL(for: entry.track)
+                else { continue }
+                string = resolved
+            }
             guard let url = URL(string: string),
                   let (data, _) = try? await URLSession.shared.data(from: url),
                   let image = UIImage(data: data) else { continue }
-            images[string] = image
+            images[entry.thumbnailURLString] = image
         }
         if let top = current.topArtists.first ?? current.topSongs.first,
            let image = images[top.thumbnailURLString],
@@ -2142,10 +2111,9 @@ struct ReplayStoryView: View {
             Color.white.opacity(0.14)
             if let image = images[entry.thumbnailURLString] {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let url = URL(string: entry.thumbnailURLString),
-                      !entry.thumbnailURLString.isEmpty {
-                ArtworkImage(url: url) {
-                        Color.clear
+            } else if !entry.thumbnailURLString.isEmpty {
+                TrackArtworkImage(track: entry.track) {
+                    Color.clear
                 }
             } else {
                 Image(systemName: "music.note")
@@ -2513,9 +2481,9 @@ struct UserPlaylistArtworkView: View {
     var body: some View {
         ZStack {
             Color(.secondarySystemBackground)
-            if let url = track?.thumbnailURL {
-                ArtworkImage(url: url) {
-                        Color.clear
+            if let track {
+                TrackArtworkImage(track: track) {
+                    Color.clear
                 }
             } else {
                 Image(systemName: "music.note")
@@ -3049,7 +3017,7 @@ struct AlbumLocalTrackPickerView: View {
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                ArtworkImage(url: track.thumbnailURL) {
+                                TrackArtworkImage(track: track) {
                                     Color.secondary.opacity(0.15)
                                 }
                                 .frame(width: 44, height: 44)
@@ -4608,7 +4576,11 @@ struct ArtistPageView: View {
 
     private func topSongRow(_ track: Track, queue: [Track]) -> some View {
         HStack(spacing: 12) {
-            artwork(track.thumbnailURL, size: 44, radius: 6)
+            TrackArtworkImage(track: track) {
+                Color.secondary.opacity(0.15)
+            }
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
                     .font(.system(size: 14))
@@ -4798,7 +4770,11 @@ struct TopSongsListView: View {
 
     private func row(_ track: Track) -> some View {
         HStack(spacing: 12) {
-            artwork(track.thumbnailURL)
+            TrackArtworkImage(track: track) {
+                Color(.secondarySystemBackground)
+            }
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
                     .font(.system(size: 14))
@@ -4858,19 +4834,6 @@ struct TopSongsListView: View {
         .onTapGesture { player.select(track, library: library, queue: displayed) }
     }
 
-    private func artwork(_ url: URL?) -> some View {
-        Group {
-            if let url {
-                ArtworkImage(url: url) {
-                    Color(.secondarySystemBackground)
-                }
-            } else {
-                Color(.secondarySystemBackground)
-            }
-        }
-        .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
 }
 
 /// The full other-works list behind the album
@@ -4996,28 +4959,10 @@ struct GenrePageView: View {
     @State private var songs: [Track] = []
     @State private var playlists: [ReleaseItem] = []
     @State private var loaded = false
-    /// Album artwork resolved per track (videoId ->
-    /// URL string) for tracks whose own thumbnail is
-    /// a YouTube video still.
-    @State private var artworks: [String: String] = [:]
-
     /// Playlist tracks carry video thumbnails
     /// (i.ytimg.com stills from the MV), never album
-    /// art — verified against the live playlist
-    /// response . The standing rule is
-    /// that artwork is never an MV still, so those
-    /// tracks show a placeholder until their album
-    /// artwork resolves.
-    private static func isVideoThumbnail(_ urlString: String) -> Bool {
-        urlString.contains("ytimg.com")
-    }
-
-    private func displayArtworkURL(for track: Track) -> URL? {
-        if Self.isVideoThumbnail(track.thumbnailURLString) {
-            return artworks[track.videoId].flatMap { URL(string: $0) }
-        }
-        return track.thumbnailURL
-    }
+    /// art. TrackArtworkImage keeps the placeholder
+    /// up until the album artwork resolves.
 
     var body: some View {
         ScrollView {
@@ -5033,7 +4978,11 @@ struct GenrePageView: View {
                                         player.select(track, library: library, queue: songs)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            artwork(displayArtworkURL(for: track), size: 160, radius: 10)
+                                            TrackArtworkImage(track: track) {
+                                                Color.secondary.opacity(0.15)
+                                            }
+                                            .frame(width: 160, height: 160)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
                                             Text(track.title)
                                                 .font(.subheadline.weight(.medium))
                                                 .foregroundStyle(.primary)
@@ -5119,25 +5068,6 @@ struct GenrePageView: View {
                 songs = (try? await InnertubeClient.shared.searchSongs(query: category.query)) ?? []
             }
             loaded = true
-            // Resolve album artwork for the tracks
-            // whose thumbnail is a video still, in
-            // parallel; each card fills in as its
-            // artwork lands.
-            let videoTracks = songs.filter { Self.isVideoThumbnail($0.thumbnailURLString) }
-            if !videoTracks.isEmpty {
-                await withTaskGroup(of: (String, String?).self) { group in
-                    for track in videoTracks {
-                        group.addTask {
-                            (track.videoId, await InnertubeClient.shared.albumArtworkURL(for: track))
-                        }
-                    }
-                    for await (videoId, url) in group {
-                        if let url {
-                            artworks[videoId] = url
-                        }
-                    }
-                }
-            }
         }
     }
 

@@ -78,6 +78,52 @@ struct ArtworkImage<Placeholder: View>: View {
     }
 }
 
+/// A track's jacket. A video still (an
+/// i.ytimg.com frame) is never shown as the
+/// jacket: the placeholder stands until the
+/// album artwork resolves, and stays if no
+/// album artwork is found.
+struct TrackArtworkImage<Placeholder: View>: View {
+    var track: Track
+    var noteWhenMissing: Bool = false
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var resolvedArtwork: String?
+
+    private var isVideoStill: Bool {
+        track.thumbnailURLString.contains("ytimg.com")
+    }
+
+    private var displayURL: URL? {
+        if isVideoStill {
+            return resolvedArtwork.flatMap(URL.init(string:))
+        }
+        return track.thumbnailURL
+    }
+
+    var body: some View {
+        Group {
+            if let url = displayURL {
+                ArtworkImage(url: url) {
+                    placeholder()
+                }
+            } else if noteWhenMissing {
+                placeholder()
+                    .overlay {
+                        Image(systemName: "music.note")
+                            .foregroundStyle(.secondary)
+                    }
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: track.videoId + "|" + track.thumbnailURLString) {
+            guard isVideoStill else { return }
+            resolvedArtwork = await InnertubeClient.shared
+                .albumArtworkURL(for: track)
+        }
+    }
+}
+
 struct SongRow: View {
     var track: Track
     var queue: [Track] = []
@@ -91,7 +137,6 @@ struct SongRow: View {
     var isSearchResult: Bool = false
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
-    @State private var resolvedArtwork: String?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -188,10 +233,6 @@ struct SongRow: View {
         .onTapGesture {
             player.select(track, library: library, queue: queue)
         }
-        .task(id: track.videoId) {
-            guard track.thumbnailURLString.contains("ytimg") else { return }
-            resolvedArtwork = await InnertubeClient.shared.albumArtworkURL(for: track)
-        }
     }
 
     private var subtitle: String {
@@ -201,23 +242,12 @@ struct SongRow: View {
         return parts.joined(separator: " - ")
     }
 
-    @ViewBuilder
     private var artwork: some View {
-        if let url = resolvedArtwork.flatMap(URL.init(string:)) ?? track.thumbnailURL {
-            ArtworkImage(url: url) {
-                Color(.secondarySystemBackground)
-            }
-            .frame(width: 52, height: 52)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        } else {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(.secondarySystemBackground))
-                .frame(width: 52, height: 52)
-                .overlay {
-                    Image(systemName: "music.note")
-                        .foregroundStyle(.secondary)
-                }
+        TrackArtworkImage(track: track, noteWhenMissing: true) {
+            Color(.secondarySystemBackground)
         }
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 

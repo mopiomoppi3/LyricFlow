@@ -430,10 +430,15 @@ final class PlayerController: ObservableObject {
     @Published private(set) var displayArtworkURL: URL?
 
     /// The artwork to display for any track: for the playing
-    /// track, the resolved display URL; otherwise the track's own.
+    /// track, the resolved display URL; otherwise the track's
+    /// own -- unless that is a video still, which is never
+    /// shown as the jacket.
     func artworkURL(for track: Track) -> URL? {
         if track.videoId == currentTrack?.videoId, let displayArtworkURL {
             return displayArtworkURL
+        }
+        if track.thumbnailURLString.contains("ytimg.com") {
+            return nil
         }
         return track.thumbnailURL
     }
@@ -2383,25 +2388,34 @@ final class PlayerController: ObservableObject {
         // wide (nearly 1000 device pixels), so the shared
         // 540px thumbnail renders soft (ジャケ写の画質が悪い). The display copy
         // is fetched at 1080 instead; list rows keep 540.
-        displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
-        var url = displayArtworkURL
         // Album artwork lives on googleusercontent; anything else
         // (an i.ytimg.com frame) is a video still, not the cover.
-        // Resolve the album's cover art and show that instead.
-        if !track.thumbnailURLString.contains("googleusercontent"),
-           let resolved = await InnertubeClient.shared.albumArtworkURL(for: track),
-           let resolvedURL = URL(string: InnertubeClient.upgradedThumbnailURL(resolved, size: 1080)) {
-            guard currentTrack?.videoId == track.videoId else { return }
-            displayArtworkURL = resolvedURL
-            url = resolvedURL
+        // A video still is never put on screen, not even while
+        // the album's cover art resolves: the placeholder stands
+        // until the resolved cover lands.
+        let isVideoStill = track.thumbnailURLString.contains("ytimg.com")
+        var url: URL?
+        if isVideoStill {
+            if let resolved = await InnertubeClient.shared.albumArtworkURL(for: track),
+               let resolvedURL = URL(string: InnertubeClient.upgradedThumbnailURL(resolved, size: 1080)) {
+                guard currentTrack?.videoId == track.videoId else { return }
+                displayArtworkURL = resolvedURL
+                url = resolvedURL
+            }
+        } else {
+            displayArtworkURL = URL(string: InnertubeClient.upgradedThumbnailURL(track.thumbnailURLString, size: 1080))
+            url = displayArtworkURL
         }
         // The upgraded or resolved cover can fail to
         // load where the track's own thumbnail would
         // have worked; fall back to that rather than
-        // leaving the header on its placeholder.
+        // leaving the header on its placeholder --
+        // unless the track's own image is the video
+        // still, which stays off screen.
         var candidates: [URL] = []
         if let url { candidates.append(url) }
-        if let own = track.thumbnailURL, !candidates.contains(own) {
+        if !isVideoStill, let own = track.thumbnailURL,
+           !candidates.contains(own) {
             candidates.append(own)
         }
         for candidate in candidates {

@@ -157,7 +157,7 @@ struct LyricsView: View {
         GeometryReader { geo in
             ZStack {
                 Color.black
-                if let track = track, let url = track.thumbnailURL {
+                if let track = track, let url = player.artworkURL(for: track) {
                     AsyncImage(url: url) { phase in
                         switch phase {
                         case .success(let image):

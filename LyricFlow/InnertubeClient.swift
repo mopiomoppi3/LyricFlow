@@ -313,7 +313,7 @@ final class InnertubeClient {
             collectRenderers(json, key: "musicResponsiveListItemRenderer", into: &renderers)
             for renderer in renderers {
                 if let track = parseSongRenderer(renderer) {
-                    items.append(ReleaseItem(browseId: "", title: track.title, subtitle: track.artist, thumbnailURLString: track.thumbnailURLString))
+                    items.append(ReleaseItem(browseId: "", title: track.title, subtitle: track.artist, thumbnailURLString: track.thumbnailURLString.contains("ytimg.com") ? "" : track.thumbnailURLString))
                 }
             }
         }
@@ -3235,18 +3235,78 @@ final class InnertubeClient {
         }
         if let songs = try? await searchSongs(query: query), let top = songs.first {
             if let album = await albumArtworkURL(for: top), let url = URL(string: album) { return url }
+            if top.thumbnailURLString.contains("ytimg.com") { return nil }
             return URL(string: top.thumbnailURLString)
         }
         return nil
     }
 
+    private var albumArtworkCache: [String: String] = [:]
+    private var albumArtworkTasks: [String: Task<String?, Never>] = [:]
+    private let albumArtworkLock = NSLock()
+
+    /// Resolved album artwork, cached and shared
+    /// between every row asking for the same track
+    /// at once, so a list of video-still tracks
+    /// resolves each jacket once instead of once
+    /// per appearance.
     func albumArtworkURL(for track: Track) async -> String? {
-        let albumName = track.album.isEmpty ? track.title : track.album
-        guard let item = try? await searchAlbum(title: albumName, artist: track.artist),
-              let page = try? await fetchAlbumPage(item),
-              !page.thumbnailURLString.isEmpty
-        else { return nil }
-        return page.thumbnailURLString
+        let key = track.videoId + "|" + track.displayAlbum
+            + "|" + track.displayArtist
+        albumArtworkLock.lock()
+        if let cached = albumArtworkCache[key] {
+            albumArtworkLock.unlock()
+            return cached
+        }
+        if let running = albumArtworkTasks[key] {
+            albumArtworkLock.unlock()
+            return await running.value
+        }
+        let task = Task<String?, Never> {
+            await self.resolveAlbumArtworkURL(for: track)
+        }
+        albumArtworkTasks[key] = task
+        albumArtworkLock.unlock()
+        let resolved = await task.value
+        albumArtworkLock.lock()
+        if let resolved {
+            albumArtworkCache[key] = resolved
+        }
+        albumArtworkTasks[key] = nil
+        albumArtworkLock.unlock()
+        return resolved
+    }
+
+    private func resolveAlbumArtworkURL(for track: Track) async -> String? {
+        let artist = track.displayArtist.isEmpty
+            ? track.artist : track.displayArtist
+        // The stored album names the release the
+        // track came from; a single whose album
+        // field is missing or unusable is looked up
+        // under its own title as well.
+        var names: [String] = []
+        for name in [track.displayAlbum, track.title]
+        where !name.isEmpty && !names.contains(name) {
+            names.append(name)
+        }
+        var artists: [String] = []
+        for name in [artist, track.shownArtist]
+        where !name.isEmpty && !artists.contains(name) {
+            artists.append(name)
+        }
+        if artists.isEmpty { artists = [""] }
+        for name in names {
+            for candidateArtist in artists {
+                guard let item = try? await searchAlbum(
+                        title: name, artist: candidateArtist),
+                      let page = try? await fetchAlbumPage(item),
+                      !page.thumbnailURLString.isEmpty,
+                      !page.thumbnailURLString.contains("ytimg.com")
+                else { continue }
+                return page.thumbnailURLString
+            }
+        }
+        return nil
     }
 
     func fetchAlbumPage(_ item: ReleaseItem) async throws -> AlbumPageData {
@@ -3345,7 +3405,7 @@ final class InnertubeClient {
                               album: track.album.isEmpty ? title : track.album,
                               durationText: track.durationText,
                               durationSeconds: track.durationSeconds,
-                              thumbnailURLString: track.thumbnailURLString.isEmpty ? thumb : track.thumbnailURLString,
+                              thumbnailURLString: (track.thumbnailURLString.isEmpty || track.thumbnailURLString.contains("ytimg.com")) && !thumb.isEmpty && !thumb.contains("ytimg.com") ? thumb : track.thumbnailURLString,
                               isUnavailable: track.isUnavailable)
                 tracks.append(track)
             }
@@ -3364,7 +3424,7 @@ final class InnertubeClient {
            let desc = header["description"] as? [String: Any] {
             albumDescription = runText(desc)
         }
-        return AlbumPageData(title: title, artist: artist, year: year, thumbnailURLString: thumb, tracks: tracks, description: albumDescription)
+        return AlbumPageData(title: title, artist: artist, year: year, thumbnailURLString: thumb.contains("ytimg.com") ? "" : thumb, tracks: tracks, description: albumDescription)
     }
 }
 // MARK: - PO token (BotGuard) support
