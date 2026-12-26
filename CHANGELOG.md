@@ -1,5 +1,15 @@
 # Changelog
 
+## v17.25.5
+
+- キューパネルの要素を純正の実寸に寄せて小さくした。キューと履歴の行はジャケ写64pt・曲名19pt・アーティスト15ptから、ジャケ写48pt・曲名15pt・アーティスト13ptにし、行の間隔も詰めた。シャッフルなどのピルは高さ50ptから38pt、アイコンは17ptから14ptにした。「再生を続ける」は20ptから15pt、その下の再生元・AutoPlayの行は15ptから13ptにした。ヘッダーの曲名群は歌詞モードと同じ大きさにそろえ、曲名17pt・アーティスト15ptから曲名15pt・アーティスト13ptにした（星21ptと三点リーダー18ptは元から同じ）。ヘッダーのジャケ写70pt、シークバー、再生コントロール、音量、下部ボタンは変えていない。
+- 履歴を出す時、上のジャケ写群も同じように動く形にした。今まではヘッダーのジャケ写・曲名・星がスクロールの外にあり、位置を測って追いかけていたので、履歴の行と動きがずれていた。今は開くアニメーションが着地したらヘッダーそのものがスクロールの中身に入り、履歴・ヘッダー・キューが一つの列として一緒に動く。閉じる時はスクロールで動いた位置から戻る。
+- キューパネルのスクロールは、開いた時の定位置（ヘッダーが上端、履歴が隠れた位置）と履歴の一番上で軽く引っかかる形にした。近くで止まろうとした時だけその位置に収まり、キューを下へ大きくスクロールする時や履歴を上へたどる時は邪魔をしない。
+
+- The queue panel's pieces now sit at the stock app's measured sizes. Queue and history rows go from 64pt artwork, a 19pt title and a 15pt artist to 48pt artwork, a 15pt title and a 13pt artist, with tighter row spacing. The shuffle/repeat/AutoPlay/crossfade pills go from 50pt tall with a 17pt glyph to 38pt with a 14pt glyph. 再生を続ける goes from 20pt to 15pt and the source/AutoPlay line under it from 15pt to 13pt. The header title block now matches the lyrics-mode header, 15pt title and 13pt artist instead of 17pt and 15pt; the 21pt star and 18pt ellipsis already matched. The 70pt header artwork, the seek bar, the transport controls, the volume row and the bottom buttons are unchanged.
+- Pulling the history out now moves every artwork in the panel together. The header artwork, title and star used to sit outside the scroll view and chase its position by measurement, so they drifted against the history rows. Once the opening morph lands, the header itself becomes part of the scroll content, and history, header and queue move as one column; closing travels back from wherever the panel had scrolled the header to.
+- The panel scroll now catches gently at its resting places: the header at the top with the history hidden above it, as it opens, and the very top of the history. It only settles onto one when a scroll would come to rest nearby, and stays out of the way of a longer scroll down the queue or up through the history.
+
 ## v17.25.4
 
 - 歌詞の動きの引っかかりを直した。スクロール移動は今まで、動き始めの速さが0からいきなりほぼ最速に跳ね上がる形だったので、行が変わるたびに各行が引っかかるように動き出していた。今は速さ0からなめらかに立ち上がり、着地の柔らかさはそのままにした。ハイライトも、フレーズの短い継ぎ目では前後の速さのまま進む形にしたつもりが、実際は継ぎ目の間だけ完全に止まって速さが一瞬で0に落ちていたので、今は継ぎ目を少しゆっくり進んで速さがなめらかにつながる形にした。0.35秒以上の本当の無音では今まで通り止まる。浮き量、改行、太さ、ドット、カスケードの遅れの形は変えていない。

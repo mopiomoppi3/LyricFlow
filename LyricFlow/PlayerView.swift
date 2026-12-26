@@ -19,6 +19,36 @@ private struct PanelHeaderTopKey: PreferenceKey {
     }
 }
 
+private struct PanelHeaderContentKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+/// The queue panel catches gently at its resting places:
+/// the current track's header at the top (the position
+/// the panel opens at, history hidden above it) and the
+/// very top of the history. A scroll whose resting place
+/// would land near one of those settles exactly on it;
+/// a scroll headed further into the queue, or further
+/// up through a long history, passes through untouched.
+private struct PanelSnapBehavior: ScrollTargetBehavior {
+    var headerOffset: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let proposed = target.rect.minY
+        var resting: [CGFloat] = [0]
+        if headerOffset > 80 {
+            resting.append(headerOffset)
+        }
+        guard let nearest = resting.min(by: {
+            abs($0 - proposed) < abs($1 - proposed)
+        }), abs(nearest - proposed) <= 44 else { return }
+        target.rect.origin.y = nearest
+    }
+}
+
 struct PlayerView: View {
     /// One spring for the title-block morph: the title /
     /// artist and the star + ellipsis cluster travel on
@@ -41,6 +71,18 @@ struct PlayerView: View {
     /// title and star/menu scroll with the panel.
     @State private var panelHeaderTop: CGFloat = 0
     @State private var panelHeaderTracking: Bool = false
+    /// Once the opening morph has settled, the header
+    /// artwork, title and star/menu live inside the
+    /// panel's scroll content itself, so pulling the
+    /// history down moves every artwork in the panel
+    /// together as one column. The morph overlays hand
+    /// over to that in-scroll header and hide.
+    @State private var panelHeaderSettled: Bool = false
+    @State private var panelSettleTask: Task<Void, Never>? = nil
+    /// The header's position inside the scroll content,
+    /// which is the scroll offset the panel rests at
+    /// when it opens.
+    @State private var panelHeaderContentY: CGFloat = 0
     /// The queue panel's おすすめの曲, from the catalog
     /// recommendation engine, and the track they were
     /// fetched for (a track change refetches).
@@ -205,11 +247,17 @@ struct PlayerView: View {
                             }
                             }
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo), headerInset: headerInset(geo: geo), topPad: artworkTopPad(geo: geo))
-                                .offset(y: showHistory ? panelHeaderTop : 0)
+                                .offset(y: panelHeaderSettled ? 0 : panelHeaderTop)
+                                .opacity(showHistory && panelHeaderSettled ? 0 : 1)
+                                .allowsHitTesting(!(showHistory && panelHeaderSettled))
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
-                                .offset(y: showHistory ? panelHeaderTop : 0)
+                                .offset(y: panelHeaderSettled ? 0 : panelHeaderTop)
+                                .opacity(showHistory && panelHeaderSettled ? 0 : 1)
+                                .allowsHitTesting(!(showHistory && panelHeaderSettled))
                             morphMenuCluster(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, headerInset: headerInset(geo: geo))
-                                .offset(y: showHistory ? panelHeaderTop : 0)
+                                .offset(y: panelHeaderSettled ? 0 : panelHeaderTop)
+                                .opacity(showHistory && panelHeaderSettled ? 0 : 1)
+                                .allowsHitTesting(!(showHistory && panelHeaderSettled))
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
                         // While the queue panel is open its
@@ -218,7 +266,6 @@ struct PlayerView: View {
                         // region; outside the panel the clip
                         // rect is expanded past everything.
                         .clipShape(Rectangle().inset(by: showHistory ? 0 : -1000))
-                        .animation(nil, value: panelHeaderTop)
                         .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -427,14 +474,33 @@ struct PlayerView: View {
             }
         }
         .onChange(of: showHistory) { _, isHistory in
-            panelHeaderTop = 0
-            panelHeaderTracking = false
+            panelSettleTask?.cancel()
             if isHistory {
+                panelHeaderTop = 0
+                panelHeaderTracking = false
+                panelHeaderSettled = false
                 controlsHideTask?.cancel()
                 if controlsHidden {
                     withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
                 }
+                // Hand the header over to the copy inside
+                // the scroll content once the morph has
+                // landed, so the whole panel then moves
+                // as one column.
+                panelSettleTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 620_000_000)
+                    guard !Task.isCancelled, showHistory else { return }
+                    panelHeaderSettled = true
+                }
             } else {
+                // The overlays take the header back at
+                // wherever the panel had scrolled it to,
+                // then travel home with the morph.
+                panelHeaderSettled = false
+                panelHeaderTracking = false
+                withAnimation(Self.historyMorphSpring) {
+                    panelHeaderTop = 0
+                }
                 scheduleControlsHide()
             }
         }
@@ -605,7 +671,7 @@ struct PlayerView: View {
             }
             .frame(width: leftWidth)
             if showHistory {
-                historyPanel(artworkInset: 20)
+                historyPanel(artworkInset: 20, headerInScroll: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 LyricsView(
@@ -906,8 +972,28 @@ struct PlayerView: View {
 
     // MARK: - Artwork mode
 
+    /// The current track's cover, from the copy already
+    /// downloaded for the background and Now Playing
+    /// where there is one: showing it directly keeps the
+    /// header off the placeholder when a second load of
+    /// the same URL through AsyncImage fails.
     @ViewBuilder
-    /// THE artwork — one single view for both modes (こうなって欲しい). It sits with its
+    private func currentArtworkImage(track: Track) -> some View {
+        if track.videoId == player.currentTrack?.videoId,
+           let image = player.artworkImage {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else if let url = player.artworkURL(for: track) {
+            ArtworkImage(url: url) {
+                    artworkPlaceholder
+            }
+        } else {
+            artworkPlaceholder
+        }
+    }
+
+    /// THE artwork — one single view for both modes. It sits with its
     /// top-left corner at the big artwork's top-left corner
     /// and only its SIZE animates between the big square
     /// and the 70pt header square, so the corner is pinned
@@ -916,28 +1002,11 @@ struct PlayerView: View {
     /// landed offset and the shrink did not read as
     /// corner-pinned — so the
     /// morph is done by hand here instead.
+    @ViewBuilder
     private func morphArtwork(track: Track, bigSize: CGFloat, inset: CGFloat, headerInset: CGFloat, topPad: CGFloat) -> some View {
         let small = showLyrics || showHistory
         let side = small ? 70 : bigSize
-        return Group {
-            if track.videoId == player.currentTrack?.videoId,
-               let image = player.artworkImage {
-                // The cover already downloaded for the
-                // background and Now Playing: showing it
-                // directly keeps the header off the
-                // placeholder when a second load of the
-                // same URL through AsyncImage fails.
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if let url = player.artworkURL(for: track) {
-                ArtworkImage(url: url) {
-                        artworkPlaceholder
-                }
-            } else {
-                artworkPlaceholder
-            }
-        }
+        return currentArtworkImage(track: track)
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: small ? 10 : 12))
         // With motion artwork playing full-bleed behind
@@ -1015,28 +1084,26 @@ struct PlayerView: View {
         // short title was still part of the button, so
         // tapping the background in the lyrics header
         // opened the album page.
-        // The lyrics header's type sizes follow the
+        // The small header's type sizes follow the
         // reference Apple Music crop (2026-12-25):
         // measured at 3x, the title's cap height is
         // 32px (10.7pt, a 15pt font) against the 72pt
         // artwork, and the artist's is 27px (9pt, a
-        // 13pt font). The history header and the big
-        // title block keep their sizes.
-        let lyricsHeader = showLyrics && !showHistory
-        let titleFont = UIFont.systemFont(ofSize: lyricsHeader ? 15 : (small ? 17 : 19), weight: small ? .semibold : .bold)
-        let artistFont = UIFont.systemFont(ofSize: lyricsHeader ? 13 : (small ? 15 : 17), weight: .regular)
-        let titleHeight: CGFloat = lyricsHeader ? 20 : (small ? 22 : 24)
-        let artistHeight: CGFloat = lyricsHeader ? 18 : (small ? 20 : 22)
+        // 13pt font). The lyrics header and the queue
+        // panel header share those sizes; the big title
+        // block keeps its own.
+        let titleFont = UIFont.systemFont(ofSize: small ? 15 : 19, weight: small ? .semibold : .bold)
+        let artistFont = UIFont.systemFont(ofSize: small ? 13 : 17, weight: .regular)
+        let titleHeight: CGFloat = small ? 20 : 24
+        let artistHeight: CGFloat = small ? 18 : 22
         let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
         let artistTextWidth = ceil((track.shownArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
-        // The lyrics header's two lines sit closer
-        // together (the gap between the artist name and the
-        // title in lyrics mode is wide): no spacing
-        // between the line boxes, whose own heights
-        // already carry the leading. The top padding
-        // below grows by half the removed spacing so
-        // the block stays centred on the artwork.
-        return VStack(alignment: .leading, spacing: lyricsHeader ? 0 : (small ? 2 : 3)) {
+        // The small header's two lines sit close
+        // together: no spacing between the line boxes,
+        // whose own heights already carry the leading.
+        // The top padding below keeps the block centred
+        // on the artwork.
+        return VStack(alignment: .leading, spacing: small ? 0 : 3) {
             HStack(spacing: 8) {
                 Button {
                     openAlbum()
@@ -1085,7 +1152,7 @@ struct PlayerView: View {
         }
         .frame(width: titleWidth, alignment: .leading)
         .padding(.leading, small ? inset + 82 : 12)
-        .padding(.top, lyricsHeader ? 24 : (small ? 21 : bigTop))
+        .padding(.top, small ? 24 : bigTop)
         // Lyrics toggle follows the Apple Music recording
         // (2026-12-21): the artwork's left edge stays pinned
         // while it shrinks to the header square in about
@@ -2008,14 +2075,16 @@ struct PlayerView: View {
         max((geo.size.width - 40 - artworkLayout(geo: geo).size) / 2, 0)
     }
 
-    private func historyPanel(artworkInset: CGFloat) -> some View {
+    private func historyPanel(artworkInset: CGFloat, headerInScroll: Bool = false) -> some View {
         // The whole panel scrolls as one column, like
         // the stock app: the history sits above the
         // current track's header, hidden when the panel
         // opens at the header, and pulling down brings
-        // it out from above the artwork. The header
-        // spacer keeps the morph overlays' space; their
-        // offset follows the spacer's position.
+        // it out from above the artwork. While the
+        // opening morph travels, a spacer keeps the
+        // overlays' space; once it lands, the header
+        // itself sits in this column and scrolls with
+        // the history and the queue as one piece.
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
@@ -2049,17 +2118,28 @@ struct PlayerView: View {
                             }
                         }
                         if let track = player.currentTrack {
-                            lyricsHeader(track: track)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    GeometryReader { headerGeo in
-                                        Color.clear.preference(
+                            Group {
+                                if headerInScroll || panelHeaderSettled {
+                                    panelHeaderRow(track: track)
+                                } else {
+                                    lyricsHeader(track: track)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                GeometryReader { headerGeo in
+                                    Color.clear
+                                        .preference(
                                             key: PanelHeaderTopKey.self,
                                             value: headerGeo.frame(in: .named("historyPanel")).minY
                                         )
-                                    }
-                                )
-                                .id("panelHeader")
+                                        .preference(
+                                            key: PanelHeaderContentKey.self,
+                                            value: headerGeo.frame(in: .named("historyPanelContent")).minY
+                                        )
+                                }
+                            )
+                            .id("panelHeader")
                         }
                         HStack(spacing: 12) {
                             playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
@@ -2078,12 +2158,12 @@ struct PlayerView: View {
                                 player.crossfadeEnabled.toggle()
                             }
                         }
-                        .padding(.top, 14)
-                        .padding(.bottom, 10)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text("再生を続ける")
-                                    .font(.system(size: 20, weight: .bold))
+                                    .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(.white)
                                 Spacer()
                                 if player.autoplayEnabled {
@@ -2108,19 +2188,19 @@ struct PlayerView: View {
                             }
                             if player.autoplayEnabled {
                                 Text("同じようなミュージックを AutoPlay 中")
-                                    .font(.system(size: 15))
+                                    .font(.system(size: 13))
                                     .foregroundStyle(.white.opacity(0.55))
                                     .lineLimit(1)
                             } else if let album = player.currentTrack?.displayAlbum, !album.isEmpty {
                                 Text("再生元: \(album)")
-                                    .font(.system(size: 15))
+                                    .font(.system(size: 13))
                                     .foregroundStyle(.white.opacity(0.55))
                                     .lineLimit(1)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 20)
-                        .padding(.bottom, 8)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
                         .id("panelUpNext")
                         if upcomingTracks.isEmpty && !player.autoplayEnabled {
                             Text("キューは空です")
@@ -2238,15 +2318,22 @@ struct PlayerView: View {
                             }
                         }
                     }
+                    .coordinateSpace(name: "historyPanelContent")
                     .padding(.top, 4)
                     .padding(.bottom, 12)
                     .frame(minHeight: 900, alignment: .top)
                     .padding(.horizontal, artworkInset)
                 }
                 .coordinateSpace(name: "historyPanel")
+                .scrollTargetBehavior(PanelSnapBehavior(headerOffset: panelHeaderContentY + 4))
                 .onPreferenceChange(PanelHeaderTopKey.self) { top in
                     if panelHeaderTracking {
                         panelHeaderTop = top
+                    }
+                }
+                .onPreferenceChange(PanelHeaderContentKey.self) { contentY in
+                    if abs(contentY - panelHeaderContentY) > 0.5 {
+                        panelHeaderContentY = contentY
                     }
                 }
                 .onAppear {
@@ -2260,6 +2347,75 @@ struct PlayerView: View {
                     loadRecommendations()
                 }
         }
+    }
+
+    /// The current track's header as part of the panel's
+    /// scroll column: the same artwork, title, artist and
+    /// star/menu the morph overlays carry, at the same
+    /// sizes and in the same 86pt slot, so the hand-over
+    /// between the two is invisible and the header then
+    /// scrolls with the rest of the panel.
+    private func panelHeaderRow(track: Track) -> some View {
+        GeometryReader { geo in
+            let titleFont = UIFont.systemFont(ofSize: 15, weight: .semibold)
+            let artistFont = UIFont.systemFont(ofSize: 13, weight: .regular)
+            let titleWidth = max(geo.size.width - 166, 80)
+            let titleTextWidth = ceil((track.title as NSString).size(withAttributes: [.font: titleFont]).width) + 1
+            let artistTextWidth = ceil((track.shownArtist as NSString).size(withAttributes: [.font: artistFont]).width) + 1
+            HStack(spacing: 12) {
+                currentArtworkImage(track: track)
+                    .frame(width: 70, height: 70)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .contentShape(RoundedRectangle(cornerRadius: 10))
+                    .onTapGesture {
+                        showHistory = false
+                        showLyrics = false
+                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        Button {
+                            openAlbum()
+                        } label: {
+                            MarqueeText(
+                                text: track.title,
+                                uiFont: titleFont,
+                                color: .white,
+                                height: 20,
+                                width: min(titleTextWidth, titleWidth - (player.isLoading ? 34 : 0))
+                            )
+                            .equatable()
+                        }
+                        .buttonStyle(.plain)
+                        if player.isLoading {
+                            LoadingDotsView()
+                        }
+                    }
+                    ZStack {
+                        MarqueeText(
+                            text: track.shownArtist,
+                            uiFont: artistFont,
+                            color: .white.opacity(0.55),
+                            height: 18,
+                            width: min(artistTextWidth, titleWidth)
+                        )
+                        .equatable()
+                        ArtistNameMenuButton(
+                            albumTitle: track.displayAlbum.isEmpty ? track.title : track.displayAlbum,
+                            artistName: track.shownArtist,
+                            onAlbum: openAlbum,
+                            onArtist: openArtist
+                        )
+                        .frame(width: min(artistTextWidth, titleWidth), height: 18)
+                    }
+                    .frame(width: min(artistTextWidth, titleWidth), alignment: .leading)
+                }
+                .frame(width: titleWidth, alignment: .leading)
+                Spacer(minLength: 0)
+                menuCluster(track: track, inHeader: true)
+            }
+            .frame(width: geo.size.width, height: 86)
+        }
+        .frame(height: 86)
     }
 
     private var upcomingTracks: [Track] {
@@ -2299,10 +2455,10 @@ struct PlayerView: View {
     private func playbackPill(systemImage: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(active ? Color.black : Color.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
+                .frame(height: 38)
                 .background(Capsule().fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.16)))
         }
         .buttonStyle(.plain)
@@ -2315,33 +2471,33 @@ struct PlayerView: View {
                           trailingAction: (() -> Void)? = nil) -> some View {
         HStack(spacing: 4) {
         Button(action: action) {
-            HStack(spacing: queueStyle ? 14 : 12) {
+            HStack(spacing: 12) {
                 TrackArtworkImage(track: track) {
                     Color.white.opacity(0.12)
                 }
-                .frame(width: queueStyle ? 64 : 52, height: queueStyle ? 64 : 52)
-                .clipShape(RoundedRectangle(cornerRadius: queueStyle ? 8 : 6))
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.system(size: queueStyle ? 19 : 16))
+                        .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.95))
                         .lineLimit(1)
                     Text(track.shownArtist)
-                        .font(.system(size: queueStyle ? 15 : 14))
+                        .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(queueStyle ? 0.55 : 0.5))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, queueStyle ? 7 : 5)
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         if queueStyle {
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.35))
-                .frame(width: 36, height: 36)
+                .frame(width: 32, height: 32)
                 .allowsHitTesting(false)
         }
         if let trailingSymbol, let trailingAction {
