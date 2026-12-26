@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.4
+
+- キューボタン右上の再生モードバッジを小さくした。円は23ptから18pt、中のシャッフル／リピートのアイコンは11ptから8.5ptになり、両方オンの時のピルも同じ割合で細くなった。位置は変えていない。シャッフル／リピートの時だけ出て通常再生では出ず、キューの画面を開いている間も出ない。
+- The playback-mode badge at the queue button's top-right corner is smaller. The disc goes from 23pt to 18pt and the shuffle/repeat glyph inside from 11pt to 8.5pt, with the both-on pill narrowing to match. Its position is unchanged. It shows for shuffle and/or repeat only, nothing in plain sequential playback, and it stays hidden while the queue screen is open.
+
 ## v17.18.3
 
 - ハイライトが通った歌詞の文字が、浮くのと同時に少し太くなるのが見える形にした。通った文字の太さは今まで+0.04（半段階未満）で、変わっているように見えなかった。今は+0.10（semiboldからboldへの1段階分）太く描くので、浮き上がるのと一緒に少し太くなったのが分かる。浮き量1.7pt、浮きの斜面、英語は1単語単位で上がる形、カスケード、ハイライトの境界、1行最大9文字の改行は変えていない。

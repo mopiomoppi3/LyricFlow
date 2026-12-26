@@ -1905,16 +1905,16 @@ struct PlayerView: View {
                     // on by default, so its badge would sit
                     // there permanently. An overlay, so the
                     // frozen row layout never moves.
-                    if !playbackModeBadgeSymbols.isEmpty {
-                        HStack(spacing: 2) {
+                    if !showHistory, !playbackModeBadgeSymbols.isEmpty {
+                        HStack(spacing: 1) {
                             ForEach(playbackModeBadgeSymbols, id: \.self) { symbol in
                                 Image(systemName: symbol)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(size: 8.5, weight: .bold))
                                     .foregroundStyle(Color.white)
                             }
                         }
-                        .padding(.horizontal, playbackModeBadgeSymbols.count > 1 ? 6 : 0)
-                        .frame(minWidth: 23, minHeight: 23)
+                        .padding(.horizontal, playbackModeBadgeSymbols.count > 1 ? 4 : 0)
+                        .frame(minWidth: 18, minHeight: 18)
                         .background(Color.white.opacity(0.35), in: Capsule())
                         .offset(x: 6, y: -6)
                         .allowsHitTesting(false)
