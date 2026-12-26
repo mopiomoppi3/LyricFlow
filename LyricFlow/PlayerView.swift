@@ -12,6 +12,13 @@ extension PlayerView {
     }()
 }
 
+private struct PanelHeaderTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 struct PlayerView: View {
     /// One spring for the title-block morph: the title /
     /// artist and the star + ellipsis cluster travel on
@@ -26,6 +33,14 @@ struct PlayerView: View {
     @Environment(\.openURL) private var openURL
     @State private var lyricsState: LyricsLoadState = .loading
     @State private var showHistory: Bool = false
+    /// Where the queue panel's header sits inside its
+    /// scroll view: 0 when the panel opens, positive
+    /// while the history is pulled down from above the
+    /// header, negative once the queue is scrolled up.
+    /// The morph overlays follow it so the artwork,
+    /// title and star/menu scroll with the panel.
+    @State private var panelHeaderTop: CGFloat = 0
+    @State private var panelHeaderTracking: Bool = false
     /// The queue panel's おすすめの曲, from the catalog
     /// recommendation engine, and the track they were
     /// fetched for (a track change refetches).
@@ -190,10 +205,20 @@ struct PlayerView: View {
                             }
                             }
                             morphArtwork(track: track, bigSize: artworkLayout(geo: geo).size, inset: artworkCornerInset(geo: geo), headerInset: headerInset(geo: geo), topPad: artworkTopPad(geo: geo))
+                                .offset(y: showHistory ? panelHeaderTop : 0)
                             morphTitle(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, inset: headerInset(geo: geo), regionWidth: geo.size.width - 40)
+                                .offset(y: showHistory ? panelHeaderTop : 0)
                             morphMenuCluster(track: track, bigTop: artworkTopPad(geo: geo) + artworkLayout(geo: geo).size + artworkLayout(geo: geo).gapTop, headerInset: headerInset(geo: geo))
+                                .offset(y: showHistory ? panelHeaderTop : 0)
                         }
                         .frame(height: max(geo.size.height - windowInsets.top - windowInsets.bottom - (isShortScreen(geo: geo) ? 251 : 331), 0), alignment: .top)
+                        // While the queue panel is open its
+                        // header scrolls with the content, so
+                        // the overlays are clipped to the
+                        // region; outside the panel the clip
+                        // rect is expanded past everything.
+                        .clipShape(Rectangle().inset(by: showHistory ? 0 : -1000))
+                        .animation(nil, value: panelHeaderTop)
                         .animation(.spring(response: 0.26, dampingFraction: 1.0), value: showLyrics)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showHistory)
                         if let error = player.errorMessage {
@@ -402,6 +427,8 @@ struct PlayerView: View {
             }
         }
         .onChange(of: showHistory) { _, isHistory in
+            panelHeaderTop = 0
+            panelHeaderTracking = false
             if isHistory {
                 controlsHideTask?.cancel()
                 if controlsHidden {
@@ -1953,11 +1980,9 @@ struct PlayerView: View {
     /// a History header with a Clear button and the play history
     /// as artwork rows, with the up-next queue below it. The
     /// controls under the region never move.
-    /// The history panel, modelled on the stock app's: the
-    /// current track's mini header (same as the lyrics header)
-    /// stays pinned at the top with a frosted backdrop while the
-    /// history rows scroll underneath it. The 履歴 / 消去 bar
-    /// lives in the grab-handle row (see grabHandle).
+    /// The history panel, modelled on the stock app's:
+    /// one scrolling column with the history above the
+    /// current track's header and the queue below it.
     /// The big artwork's top-left corner inside the
     /// region: it is horizontally centred and sits 8pt
     /// below the region's top. The lyrics/history header
@@ -1970,63 +1995,16 @@ struct PlayerView: View {
     }
 
     private func historyPanel(artworkInset: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            // The pinned header is IN FLOW at the top (not
-            // an overlay), so it needs no background at all:
-            // it sits on the player's gradient exactly like
-            // the lyrics-mode header. The grey
-            // ultraThinMaterial band it used to carry is
-            // gone (なぞの背景の灰色
-            // やめて), and the rows scroll in the area
-            // below the header instead of underneath it.
-            if let track = player.currentTrack {
-                lyricsHeader(track: track)
-                    .padding(.horizontal, artworkInset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            // The four playback pills from the stock app's
-            // panel: shuffle,
-            // repeat, autoplay, crossfade — all wired to
-            // the real modes in PlayerController. Below
-            // them the panel shows the history normally,
-            // and the up-next tracks (in effective play
-            // order, so a shuffled order during shuffle).
-            // The four pills share the row's width equally,
-            // starting and ending flush with the header
-            // artwork's column.
-            HStack(spacing: 12) {
-                playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
-                    player.toggleShuffle()
-                }
-                playbackPill(systemImage: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) {
-                    player.cycleRepeat()
-                }
-                playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
-                    player.autoplayEnabled.toggle()
-                    if player.autoplayEnabled {
-                        loadRecommendations()
-                    }
-                }
-                playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
-                    player.crossfadeEnabled.toggle()
-                }
-            }
-            .padding(.horizontal, artworkInset)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            // The history sits ABOVE the queue in the
-            // scroll content, like the stock app:
-            // the panel opens scrolled to the up-next
-            // section, and swiping down pulls the history
-            // tracks out from under the header. Display
-            // order in the history block is oldest first,
-            // so the most recently played track sits
-            // right above the up-next section. A plain VStack (not
-            // lazy) keeps the opening scrollTo exact even
-            // with a long history.
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 2) {
+        // The whole panel scrolls as one column, like
+        // the stock app: the history sits above the
+        // current track's header, hidden when the panel
+        // opens at the header, and pulling down brings
+        // it out from above the artwork. The header
+        // spacer keeps the morph overlays' space; their
+        // offset follows the spacer's position.
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 2) {
                         HStack {
                             Text("履歴")
                                 .font(.system(size: 15, weight: .bold))
@@ -2056,6 +2034,38 @@ struct PlayerView: View {
                                 }
                             }
                         }
+                        if let track = player.currentTrack {
+                            lyricsHeader(track: track)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    GeometryReader { headerGeo in
+                                        Color.clear.preference(
+                                            key: PanelHeaderTopKey.self,
+                                            value: headerGeo.frame(in: .named("historyPanel")).minY
+                                        )
+                                    }
+                                )
+                                .id("panelHeader")
+                        }
+                        HStack(spacing: 12) {
+                            playbackPill(systemImage: "shuffle", active: player.shuffleEnabled) {
+                                player.toggleShuffle()
+                            }
+                            playbackPill(systemImage: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) {
+                                player.cycleRepeat()
+                            }
+                            playbackPill(systemImage: "infinity", active: player.autoplayEnabled) {
+                                player.autoplayEnabled.toggle()
+                                if player.autoplayEnabled {
+                                    loadRecommendations()
+                                }
+                            }
+                            playbackPill(systemImage: "arrow.2.squarepath", active: player.crossfadeEnabled) {
+                                player.crossfadeEnabled.toggle()
+                            }
+                        }
+                        .padding(.top, 14)
+                        .padding(.bottom, 10)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text("再生を続ける")
@@ -2219,14 +2229,22 @@ struct PlayerView: View {
                     .frame(minHeight: 900, alignment: .top)
                     .padding(.horizontal, artworkInset)
                 }
+                .coordinateSpace(name: "historyPanel")
+                .onPreferenceChange(PanelHeaderTopKey.self) { top in
+                    if panelHeaderTracking {
+                        panelHeaderTop = top
+                    }
+                }
                 .onAppear {
-                    proxy.scrollTo("panelUpNext", anchor: .top)
+                    proxy.scrollTo("panelHeader", anchor: .top)
+                    DispatchQueue.main.async {
+                        panelHeaderTracking = true
+                    }
                     loadRecommendations()
                 }
                 .onChange(of: player.currentTrack?.videoId) { _, _ in
                     loadRecommendations()
                 }
-            }
         }
     }
 

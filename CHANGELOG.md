@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.3
+
+- キュー画面で、履歴が上のジャケ写よりも上に隠れる形にした。パネル全体が1つのスクロールになり、開いた直後は再生中の曲のヘッダーから見えて、下に引くと「履歴」と過去の曲がジャケ写の上から出てくる。ジャケ写・曲名・星と三点リーダーはスクロールに付いて動く。キューの曲、ピル、「再生を続ける」、おすすめ、再生コントロールは変えていない。
+- In the queue panel, the history now hides above the artwork. The whole panel scrolls as one column, opening at the playing track's header; pulling down brings the History heading and past tracks out from above the artwork, and the artwork, title and star/menu travel with the scroll. The queued tracks, pills, Continue Playing heading, recommendations and playback controls are unchanged.
+
 ## v17.21.2
 
 - AutoPlayボタンを押した時のキュー画面を、∞ピルが白くアクティブになり、「再生を続ける」の下に「同じようなミュージックを AutoPlay 中」と出て、おすすめの曲がキューの続きとしてジャケ写・曲名・アーティスト・ドラッグハンドルの大きな行で並ぶ形にした。AutoPlay中はおすすめの曲だけの見出しは出さず、更新ボタンは見出しの行に置いた。AutoPlayを切ると今までの形（再生元のアルバム名とおすすめの曲の見出し）に戻る。キューの移動・削除・消去、おすすめの曲の再生・次に再生・キューに追加、再生コントロール、歌詞モード、プレイヤーの配置は変えていない。
