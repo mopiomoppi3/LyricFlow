@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.23.2
+
+- ラジオタブの分類を、「気分・シーンのミックス」にまとめる形から、エネルギーミックス、ワークアウトミックス、チルミックスのように、ミックスごとの見出しで分ける形にした。Your Mixesが先頭にある形、発見・新着ミックス、ジャンルミックス、その他のミックス、公式ミックスのジャケ写は変えていない。あわせて、ミックスを押した時は曲が流れ始めるのではなく、そのミックスのプレイリスト画面が開く形にした。再生はプレイリスト画面の再生・シャッフルボタンや曲のタップから始まる。
+- The radio tab now groups its mixes under each mix's own heading -- エネルギーミックス, ワークアウトミックス, チルミックス and so on -- instead of collecting them under one 気分・シーンのミックス heading. Your Mixes still leads, and the discovery, genre and other groups and the official artwork are unchanged. Tapping a mix also opens its playlist page instead of starting playback; playing starts from that page's play and shuffle buttons or a track tap.
+
 ## v17.23.1
 
 - 単語同期（カラオケハイライト）がない曲では、歌った文字を太くしない形にした。今までは行全体が明るくなる時に太い描画も一緒に出ていたが、単語同期がない行は明るい層も通常の太さのままになる。単語同期がある曲の太さ（英語+0.02、日本語など+0.22）、浮き1.3pt、カスケード、改行は変えていない。

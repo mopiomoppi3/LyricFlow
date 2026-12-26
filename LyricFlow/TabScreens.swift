@@ -7083,12 +7083,11 @@ struct RadioView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 14) {
                                 ForEach(section.1, id: \.browseId) { item in
-                                    Button {
-                                        Task {
-                                            if let tracks = try? await InnertubeClient.shared.fetchPlaylistTracks(item), let first = tracks.first {
-                                                player.select(first, library: library, queue: tracks)
-                                            }
-                                        }
+                                    // A mix card opens its playlist
+                                    // page; playback starts from
+                                    // there, not on the tap itself.
+                                    NavigationLink {
+                                        PlaylistPageView(item: item)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 8) {
                                             ArtworkImage(url: item.thumbnailURL) {

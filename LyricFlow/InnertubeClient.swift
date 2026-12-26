@@ -2516,9 +2516,10 @@ final class InnertubeClient {
     /// signed-in device this returns the same
     /// sections and cards as the official tab.
     /// Cards are classified by kind (Your Mixes,
-    /// discovery/new-release, mood/scene, genre,
-    /// other) in that order; nothing is substituted
-    /// when the account gets no personal mixes back.
+    /// discovery/new-release, each named category
+    /// mix, genre, other) in that order; nothing
+    /// is substituted when the account gets no
+    /// personal mixes back.
     func radioMixSections() async throws -> [(String, [ReleaseItem])] {
         // The page needs its params: browseId alone
         // answers HTTP 401 even signed in (the
@@ -2565,17 +2566,21 @@ final class InnertubeClient {
             return out
         }
         // The signed-in page is one untitled grid
-        // of cards (My Mixes, the mood/category
-        // mixes, recaps), not titled carousels.
+        // of cards (My Mixes, the category mixes,
+        // recaps), not titled carousels.
         // The cards are classified by kind (workout
         // mixes and the like were mixed into
         // Your Mixes, so sort them into groups):
         // Your Mixes proper first, then discovery
-        // and new-release mixes, mood/scene mixes
-        // and genre mixes, with anything the
-        // title rules miss kept under その他
-        // rather than dropped. Liked Music is an
-        // auto playlist, not a mix, and stays out.
+        // and new-release mixes, each named
+        // category mix under its own heading
+        // (エネルギーミックス, ワークアウトミックス
+        // and so on, rather than one combined
+        // mood/scene group) and genre mixes, with
+        // anything the title rules miss kept under
+        // その他 rather than dropped. Liked Music
+        // is an auto playlist, not a mix, and
+        // stays out.
         func classified(_ items: [ReleaseItem]) -> [(String, [ReleaseItem])] {
             // Heading, title keywords. Japanese and
             // English spellings both, matched
@@ -2583,8 +2588,8 @@ final class InnertubeClient {
             // whose keyword appears in the title
             // wins, so マイ ミックス stays Your
             // Mixes while マイ ワークアウト ミックス
-            // (no マイ ミックス adjacency) lands in
-            // the scene group.
+            // (no マイ ミックス adjacency) lands
+            // under ワークアウトミックス.
             let groups: [(String, [String])] = [
                 ("Your Mixes", ["マイ ミックス", "マイミックス", "my mix",
                                 "スーパーミックス", "スーパー ミックス",
@@ -2592,34 +2597,35 @@ final class InnertubeClient {
                 ("発見・新着ミックス", ["ディスカバー", "discover", "新着",
                                         "ニューリリース", "new release",
                                         "おすすめ"]),
-                ("気分・シーンのミックス", ["ワークアウト", "workout",
-                                            "エネルギー", "energy",
-                                            "チル", "chill",
-                                            "フォーカス", "focus", "集中",
-                                            "パーティー", "party",
-                                            "ドライブ", "drive", "driving",
-                                            "リラックス", "relax",
-                                            "気分が上がる", "feel good", "feel-good",
-                                            "睡眠", "sleep",
-                                            "ロマンス", "romance",
-                                            "悲し", "sad",
-                                            "ハッピー", "happy",
-                                            "朝", "morning",
-                                            "夜", "night",
-                                            "勉強", "study",
-                                            "ランニング", "running",
-                                            "ヨガ", "yoga",
-                                            "瞑想", "meditation",
-                                            "カフェ", "cafe", "café",
-                                            "雨", "rainy",
-                                            "夏", "summer",
-                                            "冬", "winter",
-                                            "春", "spring",
-                                            "秋", "autumn",
-                                            "クリスマス", "christmas",
-                                            "ホリデー", "holiday",
-                                            "通勤", "commute",
-                                            "仕事", "work"]),
+                ("エネルギーミックス", ["エネルギー", "energy"]),
+                ("ワークアウトミックス", ["ワークアウト", "workout"]),
+                ("チルミックス", ["チル", "chill"]),
+                ("ドライブミックス", ["ドライブ", "drive", "driving"]),
+                ("フォーカスミックス", ["フォーカス", "focus"]),
+                ("集中ミックス", ["集中"]),
+                ("気分が上がるミックス", ["気分が上がる", "feel good", "feel-good"]),
+                ("リラックスミックス", ["リラックス", "relax"]),
+                ("パーティーミックス", ["パーティー", "party"]),
+                ("睡眠ミックス", ["睡眠", "sleep"]),
+                ("ロマンスミックス", ["ロマンス", "romance"]),
+                ("ハッピーミックス", ["ハッピー", "happy"]),
+                ("悲しいミックス", ["悲し", "sad"]),
+                ("朝ミックス", ["朝", "morning"]),
+                ("夜ミックス", ["夜", "night"]),
+                ("勉強ミックス", ["勉強", "study"]),
+                ("ランニングミックス", ["ランニング", "running"]),
+                ("ヨガミックス", ["ヨガ", "yoga"]),
+                ("瞑想ミックス", ["瞑想", "meditation"]),
+                ("カフェミックス", ["カフェ", "cafe", "café"]),
+                ("雨の日ミックス", ["雨", "rainy"]),
+                ("夏ミックス", ["夏", "summer"]),
+                ("冬ミックス", ["冬", "winter"]),
+                ("春ミックス", ["春", "spring"]),
+                ("秋ミックス", ["秋", "autumn"]),
+                ("クリスマスミックス", ["クリスマス", "christmas"]),
+                ("ホリデーミックス", ["ホリデー", "holiday"]),
+                ("通勤ミックス", ["通勤", "commute"]),
+                ("仕事ミックス", ["仕事", "work mix"]),
                 ("ジャンルミックス", ["j-pop", "k-pop", "ポップ",
                                       "ロック", "rock",
                                       "ジャズ", "jazz",
