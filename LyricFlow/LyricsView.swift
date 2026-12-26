@@ -947,105 +947,273 @@ private func slicedSyllables(_ syllables: [LyricSyllable]?, text: String, range:
     return result.isEmpty ? nil : result
 }
 
-/// Further folds rows to a hard character cap: a row that already fits the
-/// cap is kept exactly as the ordinary wrapping chose
-/// it, and a longer row is rebalanced into the fewest
-/// rows the cap allows. Breaks prefer word boundaries
-/// and spaces, and avoid stranding a particle or a
-/// closing punctuation mark at a row start; a single
-/// word longer than the cap still folds inside it,
-/// since the cap itself is the requirement.
-private func characterCappedRows(_ rows: [String],
-                                 maxCharacters: Int) -> [String] {
-    guard maxCharacters > 0 else { return rows }
-    var result: [String] = []
-    for row in rows {
-        let trimmedRow = row.trimmingCharacters(in: .whitespaces)
-        guard trimmedRow.count > maxCharacters else {
-            result.append(row)
-            continue
+/// Folds a line under a hard character cap. The whole
+/// line is scored at once instead of first folding by
+/// width and then repairing long rows: a width-first
+/// fold can already strand a bad break in a row short
+/// enough to pass the cap, and no later pass revisits
+/// it. Every candidate row must fit both the cap and
+/// the available width. Breaks at word, phrase and
+/// particle boundaries are preferred; breaks inside a
+/// word, before an inflectional ending （難しい split
+/// before い, 笑い合えれば split before ば, わからない
+/// split before ない) or before a particle token cost
+/// far more than any gain in row balance. A content
+/// word that merely begins with a kana that can also
+/// be a particle （わからない, なんだかんだ) is not
+/// treated as a particle start.
+private func characterCappedLineRows(text: String,
+                                     syllables: [LyricSyllable]?,
+                                     maxWidth: CGFloat,
+                                     fontSize: Double,
+                                     weightName: String,
+                                     aiBreaks: [Int],
+                                     maxCharacters: Int) -> [String] {
+    let chars = Array(text)
+    let count = chars.count
+    guard maxCharacters > 0, count > 0 else { return [text] }
+    let effectiveWidth = max(maxWidth - 6, 1)
+    func trimmed(_ string: String) -> String {
+        string.trimmingCharacters(in: .whitespaces)
+    }
+    func width(of string: String) -> CGFloat {
+        mixedLyricAttributed(string, fontSize: fontSize,
+                             baseWeightName: weightName).size().width
+    }
+    let whole = trimmed(text)
+    if whole.count <= maxCharacters, width(of: whole) <= effectiveWidth {
+        return [text]
+    }
+
+    var wordBoundaries = Set<Int>()
+    var tokenAtBoundary: [Int: String] = [:]
+    var boundary = 0
+    for token in wordTokens(text) {
+        wordBoundaries.insert(boundary)
+        if tokenAtBoundary[boundary] == nil {
+            tokenAtBoundary[boundary] = trimmed(token)
         }
-        let chars = Array(row)
-        let count = chars.count
-        var wordBoundaries = Set<Int>()
-        var boundary = 0
-        for token in wordTokens(row) {
-            wordBoundaries.insert(boundary)
-            boundary += token.count
-            wordBoundaries.insert(boundary)
+        boundary += token.count
+        wordBoundaries.insert(boundary)
+    }
+
+    // Phrase segment edges arrive as UTF-16 offsets;
+    // map them back to character offsets.
+    var characterIndexByUTF16: [Int: Int] = [0: 0]
+    var utf16Offset = 0
+    for (index, character) in chars.enumerated() {
+        utf16Offset += String(character).utf16.count
+        characterIndexByUTF16[utf16Offset] = index + 1
+    }
+    let (segments, forcedBreaks) = phraseSegments(text: text,
+                                                  syllables: syllables)
+    var phraseBoundaries = Set<Int>()
+    for segment in segments {
+        if let index = characterIndexByUTF16[segment.location] {
+            phraseBoundaries.insert(index)
         }
-        let chunkCount = Int(ceil(Double(trimmedRow.count)
-                                  / Double(maxCharacters)))
-        let target = Double(trimmedRow.count) / Double(chunkCount)
-        // Dynamic programming over character offsets:
-        // the cheapest way to reach each offset, with
-        // the previous break remembered for rebuilding.
-        var bestCost = [Double](repeating: .infinity, count: count + 1)
-        var bestChunks = [Int](repeating: Int.max, count: count + 1)
-        var previous = [Int](repeating: -1, count: count + 1)
-        bestCost[0] = 0
-        bestChunks[0] = 0
-        for start in 0..<count where bestCost[start].isFinite {
-            var end = start + 1
-            while end <= count {
-                let chunk = String(chars[start..<end])
-                    .trimmingCharacters(in: .whitespaces)
-                if chunk.count > maxCharacters { break }
-                defer { end += 1 }
-                guard !chunk.isEmpty else { continue }
-                var cost = bestCost[start]
-                    + pow(Double(chunk.count) - target, 2)
-                if end < count {
-                    let rest = String(chars[end..<count])
-                        .trimmingCharacters(in: .whitespaces)
-                    if !rest.isEmpty {
-                        if !wordBoundaries.contains(end),
-                           chars[end - 1] != " ",
-                           chars[end] != " " {
-                            cost += 25
-                        }
-                        if startsWithParticle(rest) { cost += 40 }
-                        if let first = rest.first,
-                           "、。！？!?）」』".contains(first) {
-                            cost += 40
-                        }
-                        if let last = chunk.last,
-                           "（「『".contains(last) {
-                            cost += 40
-                        }
-                        if chars[end - 1] == " " { cost -= 5 }
-                    }
-                }
-                if chunk.count <= 2 { cost += 60 }
-                let chunks = bestChunks[start] + 1
-                if cost < bestCost[end]
-                    || (cost == bestCost[end]
-                        && chunks < bestChunks[end]) {
-                    bestCost[end] = cost
-                    bestChunks[end] = chunks
-                    previous[end] = start
+        if let index = characterIndexByUTF16[NSMaxRange(segment)] {
+            phraseBoundaries.insert(index)
+        }
+    }
+    var forcedBoundaries = Set<Int>()
+    for offset in forcedBreaks {
+        if let index = characterIndexByUTF16[offset] {
+            forcedBoundaries.insert(index)
+        }
+    }
+    let aiBoundaries = Set(aiBreaks.filter { $0 > 0 && $0 < count })
+
+    func isKanji(_ character: Character) -> Bool {
+        character.unicodeScalars.contains {
+            (0x3400...0x4DBF).contains($0.value)
+                || (0x4E00...0x9FFF).contains($0.value)
+        }
+    }
+    // The cost of breaking at `end`, where `chunk` is
+    // the row above the break and `rest` is everything
+    // below it. Zero or negative is a natural place to
+    // fold; large positive values are breaks that cut
+    // a word or an inflection in two.
+    func breakCost(end: Int, chunk: String, rest: String) -> Double {
+        guard let last = chunk.last, let first = rest.first else { return 0 }
+        var cost = 0.0
+        let atSpace = chars[end - 1].isWhitespace || chars[end].isWhitespace
+        if !wordBoundaries.contains(end), !atSpace {
+            cost += 110
+        }
+        if atSpace { cost -= 18 }
+        if phraseBoundaries.contains(end) { cost -= 18 }
+        if forcedBoundaries.contains(end) { cost -= 30 }
+        if aiBoundaries.contains(end) { cost -= 12 }
+
+        // A row ending on a particle or a conjunctive
+        // ending is a phrase edge.
+        let particleEndings = ["から", "まで", "より", "だけ", "しか",
+                               "でも", "けど", "のに", "ので", "ても",
+                               "には", "では", "とは", "ながら", "たら",
+                               "れば", "つつ"]
+        if particleEndings.contains(where: { chunk.hasSuffix($0) })
+            || "はがをにへとものかでやば".contains(last) {
+            cost -= 12
+        }
+
+        // A particle token stranded at the next row's
+        // start. Judged by the token that starts there,
+        // so a content word beginning with the same
+        // kana does not count.
+        let nextToken = tokenAtBoundary[end] ?? ""
+        let particleTokens: Set<String> = [
+            "は", "が", "を", "に", "へ", "と", "も", "の", "か",
+            "ね", "よ", "な", "わ", "や", "だ", "で", "て", "し",
+            "から", "まで", "より", "だけ", "しか", "でも", "けど",
+            "のに", "ので", "ても", "とも", "には", "では", "とは",
+        ]
+        if particleTokens.contains(nextToken) {
+            cost += 45
+        }
+
+        // Inflectional endings belong to the stem above
+        // them: auxiliaries, negative and desiderative
+        // endings, conditional ば after an e-row kana,
+        // the adjective ending い after its stem, and
+        // the nominalising さ・み after an adjective stem.
+        let auxiliaryStarts = ["じゃない", "ではない", "てしまう",
+                               "てしまっ", "ている", "ていた", "られる",
+                               "させる", "ければ", "かった", "くない",
+                               "くなく", "ました", "ません", "でしょう",
+                               "だろう", "ください", "ながら", "ない",
+                               "なく", "なかっ", "たい", "たく", "ます",
+                               "です", "した", "して", "する", "され",
+                               "せる", "れる", "れば", "たら", "たり",
+                               "ても", "でも", "いる", "いた", "ある",
+                               "あった", "ちゃう", "じゃう", "ちゃっ",
+                               "じゃっ", "つつ"]
+        if auxiliaryStarts.contains(where: { rest.hasPrefix($0) }) {
+            cost += 90
+        }
+        let eRow: Set<Character> = ["え", "け", "げ", "せ", "ぜ", "て",
+                                    "で", "ね", "へ", "べ", "ぺ", "め", "れ"]
+        let iRow: Set<Character> = ["い", "き", "ぎ", "し", "じ", "ち",
+                                    "ぢ", "に", "ひ", "び", "ぴ", "み", "り"]
+        if first == "ば", eRow.contains(last) {
+            cost += 90
+        }
+        if first == "い",
+           iRow.contains(last) || "さ".contains(last) {
+            cost += 90
+        }
+        if (rest.hasPrefix("く") || rest.hasPrefix("かっ")
+            || rest.hasPrefix("けれ")),
+           iRow.contains(last) || "さ".contains(last) || isKanji(last) {
+            cost += 90
+        }
+        if first == "る", eRow.contains(last) || iRow.contains(last) {
+            cost += 90
+        }
+        if first == "た" || first == "て",
+           last == "っ" || last == "ん" || eRow.contains(last)
+            || iRow.contains(last) {
+            cost += 90
+        }
+        if (first == "さ" || first == "み"),
+           iRow.contains(last) {
+            cost += 90
+        }
+        // Small kana, the long-vowel mark and iteration
+        // marks never start or end a row cleanly.
+        if "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー々".contains(first)
+            || "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ".contains(last) {
+            cost += 90
+        }
+        if "、。！？!?）」』".contains(first)
+            || "（「『".contains(last) {
+            cost += 70
+        }
+        // A break between two kanji with no particle
+        // between them usually cuts a compound; a
+        // genuine phrase edge there still wins when
+        // the balance is close.
+        if isKanji(last), isKanji(first), wordBoundaries.contains(end) {
+            cost += 20
+        }
+        return cost
+    }
+
+    let totalCharacters = whole.count
+    let estimatedRows = max(
+        Int(ceil(Double(totalCharacters) / Double(maxCharacters))),
+        Int(ceil(Double(width(of: whole)) / Double(effectiveWidth))),
+        1)
+    let target = Double(totalCharacters) / Double(estimatedRows)
+
+    // Dynamic programming over character offsets: the
+    // cheapest way to reach each offset, with the
+    // previous break remembered for rebuilding.
+    var bestCost = [Double](repeating: .infinity, count: count + 1)
+    var bestChunks = [Int](repeating: Int.max, count: count + 1)
+    var previous = [Int](repeating: -1, count: count + 1)
+    bestCost[0] = 0
+    bestChunks[0] = 0
+    for start in 0..<count where bestCost[start].isFinite {
+        var end = start + 1
+        while end <= count {
+            let chunk = trimmed(String(chars[start..<end]))
+            if chunk.count > maxCharacters { break }
+            defer { end += 1 }
+            guard !chunk.isEmpty else { continue }
+            if width(of: chunk) > effectiveWidth { break }
+            var cost = bestCost[start] + 140
+                + 2 * pow(Double(chunk.count) - target, 2)
+            if chunk.count == 1, totalCharacters > 1 {
+                cost += 70
+            } else if chunk.count == 2, totalCharacters > 2 {
+                cost += 18
+            }
+            if end < count {
+                let rest = trimmed(String(chars[end..<count]))
+                if !rest.isEmpty {
+                    cost += breakCost(end: end, chunk: chunk, rest: rest)
                 }
             }
+            let chunks = bestChunks[start] + 1
+            if cost < bestCost[end]
+                || (cost == bestCost[end] && chunks < bestChunks[end]) {
+                bestCost[end] = cost
+                bestChunks[end] = chunks
+                previous[end] = start
+            }
         }
-        guard previous[count] >= 0 else {
-            // Unreachable in practice (single characters
-            // always fit a positive cap); keep the row
-            // rather than dropping any of it.
-            result.append(row)
-            continue
-        }
-        var pieces: [String] = []
-        var end = count
-        while end > 0 {
-            let start = previous[end]
-            let piece = String(chars[start..<end])
-                .trimmingCharacters(in: .whitespaces)
-            if !piece.isEmpty { pieces.append(piece) }
-            end = start
-        }
-        result.append(contentsOf: pieces.reversed())
     }
-    return result.isEmpty ? rows : result
+    guard previous[count] >= 0 else {
+        // No row fits both limits (a single glyph wider
+        // than the row, for instance); fall back to the
+        // ordinary width wrapping, then enforce the cap
+        // by plain character count so nothing is lost.
+        let rows = wrappedRowsUncapped(
+            text: text, syllables: syllables,
+            maxWidth: maxWidth, fontSize: fontSize,
+            weightName: weightName, aiBreaks: aiBreaks)
+        var result: [String] = []
+        for row in rows {
+            var rest = trimmed(row)
+            while rest.count > maxCharacters {
+                result.append(String(rest.prefix(maxCharacters)))
+                rest = trimmed(String(rest.dropFirst(maxCharacters)))
+            }
+            if !rest.isEmpty { result.append(rest) }
+        }
+        return result.isEmpty ? [text] : result
+    }
+    var pieces: [String] = []
+    var end = count
+    while end > 0 {
+        let start = previous[end]
+        let piece = trimmed(String(chars[start..<end]))
+        if !piece.isEmpty { pieces.append(piece) }
+        end = start
+    }
+    return pieces.isEmpty ? [text] : pieces.reversed()
 }
 
 /// A lyric line's wrapped rows. With syllable data the
@@ -1053,21 +1221,17 @@ private func characterCappedRows(_ rows: [String],
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = [], maxCharacters: Int? = nil) -> [String] {
-    // A character cap (nine, on every line) first
-    // narrows the width the ordinary wrapping sees --
-    // nine full-width glyphs at the line's font size --
-    // so its phrase, orphan and particle rules choose
-    // the breaks, then the cap is enforced exactly on
-    // whatever rows come back, for narrower Latin text
-    // the width alone would let run longer.
+    // A character cap (nine, on every line) folds the
+    // whole line under both limits at once, scoring
+    // every break for word and phrase boundaries, so
+    // a short row cannot keep a break that cuts a
+    // word or an inflection in two.
     if let maxCharacters, maxCharacters > 0 {
-        let cappedWidth = min(maxWidth,
-                              CGFloat(maxCharacters) * CGFloat(fontSize) + 6)
-        let rows = wrappedRowsUncapped(
+        return characterCappedLineRows(
             text: text, syllables: syllables,
-            maxWidth: cappedWidth, fontSize: fontSize,
-            weightName: weightName, aiBreaks: aiBreaks)
-        return characterCappedRows(rows, maxCharacters: maxCharacters)
+            maxWidth: maxWidth, fontSize: fontSize,
+            weightName: weightName, aiBreaks: aiBreaks,
+            maxCharacters: maxCharacters)
     }
     return wrappedRowsUncapped(
         text: text, syllables: syllables, maxWidth: maxWidth,

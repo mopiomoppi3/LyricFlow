@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.19.3
+
+- 歌詞の改行が単語や活用の途中で切れる問題を直した。1行最大9文字はそのままに、行全体で改行位置を評価する形に変え、単語・フレーズ・助詞の切れ目を優先し、「難しい」を「難し／い」、「笑い合えれば」を「笑い合えれ／ば」、「わからない」を「わ／からない」のように切る改行は、行のバランスより強く避ける。助詞と同じ仮名で始まる言葉（「わからない」「なんだかんだ」等）は助詞が次の行に残ったものとして扱わない。浮き1.3pt、通った文字の太さ、カスケード、ハイライト、左右振り分け、翻訳は変えていない。
+- Lyric line breaks no longer cut through words or inflections. The nine-character cap is unchanged, but break positions are now scored across the whole line: word, phrase and particle boundaries win, and breaks such as 難し／い, 笑い合えれ／ば or わ／からない cost far more than any gain in row balance. A content word that merely begins with a kana that can also be a particle （わからない, なんだかんだ) is not treated as a stranded particle. The 1.3pt glyph lift, sung-glyph weight, cascade, highlight, left/right part split and translation are unchanged.
+
 ## v17.19.2
 
 - 設定に「アップデート」の欄を追加した。開くと新しいバージョンが公開されているかを確認し、「アップデートを確認」で今すぐ確認し直せる。新しいバージョンがあるときはインストール方法を選べる。SideStoreでインストール／TrollStoreでインストールでは、それぞれのアプリが開いてそのIPAのインストールが始まる。IPAをダウンロードでは、アプリ内でそのままダウンロードして（進み具合も出る）、完了後に保存先や共有先を選べる。更新ポップアップのボタンも「インストール」になり、押すとこの設定画面が開いてインストール方法を選べる形にした。更新通知、スキップ、あとでの仕組みは変えていない。
