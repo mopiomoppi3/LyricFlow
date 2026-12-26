@@ -5265,7 +5265,7 @@ struct MotionArtworkView: View {
                 // (the
                 // top edge is a little hard to see,
                 // but mirror it like this). The band
-                // is therefore at least 30pt -- the
+                // is therefore at least 31.5pt -- the
                 // seam's place in that crop -- and
                 // the image sits that far down; the
                 // frame's bottom edge and the fade
@@ -5277,7 +5277,7 @@ struct MotionArtworkView: View {
                                     geo.size.height / max(tallStill.size.height, 1))
                     let fittedWidth = tallStill.size.width * scale
                     let fittedHeight = tallStill.size.height * scale
-                    let bandHeight = max(30, geo.size.height - fittedHeight)
+                    let bandHeight = max(31.5, geo.size.height - fittedHeight + 1.5)
                     ZStack {
                         if bandHeight > 0 {
                             // The mirrored strip is drawn

@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.9
+
+- 拡張アートワーク上端の鏡面帯を1.5pt増やした。最小の帯は30ptから31.5ptになり、余り高さがそれより大きい場合も帯は今までより1.5pt高くなる。ぼかし半径2.5ptと表示位置の形は変えていない。
+- The mirrored band above the extended artwork is 1.5pt taller. Its minimum goes from 30pt to 31.5pt, and where the leftover height is larger the band is likewise 1.5pt taller than before. The 2.5pt blur radius and the placement shape are unchanged.
+
 ## v17.24.8
 
 - Singのボーカル音量が1%から5%のとき、バーが空に見える形を直した。今までは数%の塗りが数ポイントしかなく、カプセルの丸い下端とマイクのアイコンに隠れて見えなかった。今は0より大きい音量では下端に必ず見える高さの塗りが出る。音量操作とレイアウトは変えていない。
