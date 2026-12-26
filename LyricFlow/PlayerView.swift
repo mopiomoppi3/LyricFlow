@@ -1619,6 +1619,15 @@ struct PlayerView: View {
 
     private var singControl: some View {
         let capsuleHeight: CGFloat = showSingSlider ? 88 : 40
+        // A few percent of level is only a few points of
+        // fill, and the capsule's round bottom clip plus
+        // the mic glyph ate it whole, so the bar looked
+        // empty. Any level above zero keeps a visible
+        // nub at the bottom; the dark half of the icon
+        // is masked to the same height.
+        let fillHeight: CGFloat = sing.vocalLevel > 0
+            ? max(capsuleHeight * CGFloat(sing.vocalLevel), 12)
+            : 0
         return HStack(alignment: .bottom, spacing: 8) {
             if showSingSlider, let statusText = sing.statusText {
                 Text(statusText)
@@ -1637,7 +1646,7 @@ struct PlayerView: View {
                 if showSingSlider {
                     Rectangle()
                         .fill(Color.white.opacity(0.95))
-                        .frame(height: capsuleHeight * CGFloat(sing.vocalLevel))
+                        .frame(height: fillHeight)
                 }
                 // Two-tone icon: white over the glass,
                 // dark where the white level fill covers
@@ -1654,8 +1663,7 @@ struct PlayerView: View {
                             .mask(alignment: .bottom) {
                                 Rectangle()
                                     .frame(width: 40,
-                                           height: min(40, capsuleHeight
-                                               * CGFloat(sing.vocalLevel)))
+                                           height: min(40, fillHeight))
                             }
                     } else if sing.isEnabled {
                         singIconImage(color: .black.opacity(0.7))

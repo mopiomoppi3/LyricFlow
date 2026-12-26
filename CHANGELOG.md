@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.24.8
+
+- Singのボーカル音量が1%から5%のとき、バーが空に見える形を直した。今までは数%の塗りが数ポイントしかなく、カプセルの丸い下端とマイクのアイコンに隠れて見えなかった。今は0より大きい音量では下端に必ず見える高さの塗りが出る。音量操作とレイアウトは変えていない。
+- The Sing vocal level bar no longer looks empty at one to five percent. A few percent of fill was only a few points tall and disappeared into the capsule's round bottom clip and the mic glyph; any level above zero now keeps a visible nub of fill at the bottom. The level control and layout are unchanged.
+
 ## v17.24.7
 
 - 歌詞長押しの選択画面から、歌詞カードを純正の共有シートで共有する形にした。今まではAirDrop・メッセージ・その他のタイルを押すとカードのプレビュー画面が開き、そこからもう一度共有シートを開いていた。今は「歌詞カードを共有」を押すと、選んだ行（最大12行）を今まで通りの背景とカードで画像にして、ジャケ写と曲名のプレビュー付きでシステムの共有シートが直接開く。曲を共有、問題を報告、行の選択は変えていない。
