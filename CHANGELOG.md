@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.21.6
+
+- 歌詞の1行9文字制限を、日本語だけの行だけに適用する形にした。英語が入っている行は文字数で制限せず、画面幅に収まるところまで1行に入れてから折る。日本語だけの行の9文字制限、10文字以下を1行にする形、言葉の途中で切らない改行、浮き、カスケード、太さは変えていない。
+- The nine-character lyric row cap now applies only to Japanese-only lines. A line containing English is no longer capped by character count and fills the available width before folding. The nine-character cap and ten-character single-row allowance on Japanese-only lines, word-whole breaks, glyph lift, cascade and sung-glyph weight are unchanged.
+
 ## v17.21.5
 
 - 歌詞ハイライトで歌った文字が太くなる量を、英語と日本語で分けた。今まではどちらも同じ+0.10だったのを、英語は+0.05に下げ、日本語などは+0.15に上げた。英語はもともと一段太い太さで出ているので、ハイライトでさらに太くなる量は小さくて済み、日本語ははっきり太くなったのが分かる量にした。浮き1.3pt、カスケード、改行は変えていない。

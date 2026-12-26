@@ -1225,9 +1225,10 @@ private func characterCappedLineRows(text: String,
 /// a phrase longer than a row on its own is folded with
 /// TextKit.
 private func wrappedRows(text: String, syllables: [LyricSyllable]?, maxWidth: CGFloat, fontSize: Double, weightName: String, aiBreaks: [Int] = [], maxCharacters: Int? = nil) -> [String] {
-    // A character cap (nine, on every line) folds the
-    // whole line under both limits at once, scoring
-    // every break for word and phrase boundaries, so
+    // A character cap (nine, on Japanese-only lines)
+    // folds the whole line under both limits at once,
+    // scoring every break for word and phrase
+    // boundaries, so
     // a short row cannot keep a break that cuts a
     // word or an inflection in two.
     if let maxCharacters, maxCharacters > 0 {
@@ -2886,12 +2887,24 @@ struct SyncedLyricsScroller: View, Equatable {
         return sides[line.index] == .trailing ? .trailing : .leading
     }
 
-    /// Every lyric line folds at nine characters a
-    /// row, part-split or not. The cap goes through
-    /// the ordinary wrapping, so its phrase, orphan
-    /// and particle rules still choose the breaks.
+    /// Japanese-only lyric lines fold at nine
+    /// characters a row, part-split or not. A line
+    /// containing Latin letters folds by the available
+    /// width instead, so a mixed line can fill the row
+    /// past nine characters. The cap goes through the
+    /// ordinary wrapping, so its phrase, orphan and
+    /// particle rules still choose the breaks.
     private func rowCharacterCap(for line: LyricLine) -> Int? {
-        9
+        let hasLatinLetter = line.text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F,
+                 0xFF21...0xFF3A, 0xFF41...0xFF5A:
+                return true
+            default:
+                return false
+            }
+        }
+        return hasLatinLetter ? nil : 9
     }
 
     private func lineView(line: LyricLine, contentWidth: CGFloat) -> some View {
@@ -3237,7 +3250,7 @@ private struct ActiveSweepLine: View {
     /// pre-mounts before the line starts, so mounting
     /// alone does not say when the line became visible.
     var isCurrent: Bool = false
-    /// The row cap (nine characters), so
+    /// The row cap when one applies, so
     /// the sweep folds exactly where the plain rows do.
     var maxCharacters: Int? = nil
 
