@@ -3639,9 +3639,14 @@ private struct ActiveSweepLine: View {
         // Cap every anchor at the next anchor's
         // time (a segment ends where the next one
         // begins at the latest), then spread any
-        // remaining zero-length sung interval over
-        // a minimum span so the front can never
-        // teleport across characters in one frame.
+        // remaining compressed sung interval over
+        // a minimum span -- at most about thirty
+        // characters a second -- so the front can
+        // never race across a stretch of characters
+        // in a frame or two. The old floor (0.015s
+        // a character) still let a capped segment
+        // cross several characters almost at once,
+        // which read as the highlight jumping.
         // Ordinary monotonic anchors are untouched.
         if anchors.count > 1 {
             for i in stride(from: anchors.count - 2, through: 0, by: -1) {
@@ -3651,7 +3656,7 @@ private struct ActiveSweepLine: View {
                 let sungDelta = anchors[i].sung - anchors[i - 1].sung
                 if sungDelta > 0 {
                     let earliest = anchors[i - 1].time
-                        + max(0.03, sungDelta * 0.015)
+                        + max(0.06, sungDelta * 0.03)
                     if anchors[i].time < earliest {
                         anchors[i].time = earliest
                     }
@@ -3663,62 +3668,84 @@ private struct ActiveSweepLine: View {
         return (anchors, total)
     }
 
+    /// Sung count at a moment, interpolated through the
+    /// anchors with a monotone cubic (Fritsch-Carlson)
+    /// instead of straight lines between them. Piecewise
+    /// linear travel changes speed in one frame at every
+    /// segment boundary -- racing into a silence gap,
+    /// halting dead, then bursting into the next phrase
+    /// -- and each of those steps read as the highlight
+    /// position jumping. The cubic passes through every
+    /// anchor at its own time, never overshoots or runs
+    /// backwards, and its speed is continuous: it eases
+    /// into a stop before a gap (the tangent at a flat
+    /// interval's ends is zero) and out of it again, and
+    /// a fast phrase is entered and left gradually
+    /// instead of at full speed from the first frame.
     private func sungCount(at adjusted: Double, anchors: [(time: Double, sung: Double)], total: Double) -> Double {
         guard total > 0, let first = anchors.first, let last = anchors.last else { return 0 }
         if adjusted <= first.time { return 0 }
         if adjusted >= last.time { return total }
-        for i in 1..<anchors.count {
+        let n = anchors.count
+        guard n > 2 else {
+            guard n == 2 else { return total }
+            let a = anchors[0]
+            let b = anchors[1]
+            let dt = b.time - a.time
+            guard dt > 0.0001 else { return b.sung }
+            return a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt
+        }
+        // Interval speeds, then a tangent at every anchor:
+        // the weighted harmonic mean of the neighbouring
+        // speeds, or zero where either side is flat.
+        var delta = [Double](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) {
+            let dt = anchors[i + 1].time - anchors[i].time
+            delta[i] = dt > 0.0001
+                ? (anchors[i + 1].sung - anchors[i].sung) / dt : 0
+        }
+        var tangent = [Double](repeating: 0, count: n)
+        tangent[0] = delta[0]
+        tangent[n - 1] = delta[n - 2]
+        for i in 1..<(n - 1) {
+            if delta[i - 1] > 0, delta[i] > 0 {
+                let h0 = anchors[i].time - anchors[i - 1].time
+                let h1 = anchors[i + 1].time - anchors[i].time
+                let w1 = 2 * h1 + h0
+                let w2 = h1 + 2 * h0
+                tangent[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i])
+            }
+        }
+        // Fritsch-Carlson limiting, so no interval can
+        // overshoot its end anchors.
+        for i in 0..<(n - 1) {
+            if delta[i] <= 0 {
+                tangent[i] = 0
+                tangent[i + 1] = 0
+            } else {
+                let alpha = tangent[i] / delta[i]
+                let beta = tangent[i + 1] / delta[i]
+                let sum = alpha * alpha + beta * beta
+                if sum > 9 {
+                    let scale = 3 / sum.squareRoot()
+                    tangent[i] = scale * alpha * delta[i]
+                    tangent[i + 1] = scale * beta * delta[i]
+                }
+            }
+        }
+        for i in 1..<n {
             let a = anchors[i - 1]
             let b = anchors[i]
             if adjusted <= b.time {
                 let dt = b.time - a.time
                 guard dt > 0.0001 else { return b.sung }
-                var pos = a.sung + (b.sung - a.sung) * (adjusted - a.time) / dt
-                // When the front is about to STOP mid-line
-                // (the interval after this anchor is much
-                // slower than this one — a silence gap, or
-                // a held note's own slow segment), ease
-                // into the stop over the approach's last
-                // stretch instead of halting at constant
-                // speed (the request:
-                // 止まる時に緩急をつけて). The easing
-                // curve enters at full speed (derivative
-                // 1) and leaves at zero speed exactly at
-                // the anchor, so the front settles into
-                // the pause.
-                if i + 1 < anchors.count {
-                    let c = anchors[i + 1]
-                    let nextDt = c.time - b.time
-                    if nextDt > 0.0001 {
-                        let vBefore = (b.sung - a.sung) / dt
-                        let vAfter = (c.sung - b.sung) / nextDt
-                        if vBefore > 0.5, vAfter <= 0.3 * vBefore {
-                            // Reshaped per the feel
-                            // (, the repeated-word
-                            // case: each word stopping on
-                            // its own): the front starts
-                            // FASTER than linear — peak
-                            // 1.6x, deliberately capped,
-                            // too fast is no good — and
-                            // the speed falls fastest right
-                            // before the anchor, dropping
-                            // suddenly into the stop.
-                            // h(u) = -0.4u^3 - 0.2u^2 +
-                            // 1.6u: h(0)=0, h(1)=1, slope
-                            // 1.6 at the start, 0 at the
-                            // anchor, monotonic on [0,1].
-                            let window = min(0.25, 0.6 * dt)
-                            let windowStart = b.time - window
-                            if adjusted > windowStart {
-                                let u = (adjusted - windowStart) / window
-                                let h = u * (1.6 - 0.2 * u - 0.4 * u * u)
-                                let basePos = a.sung + (b.sung - a.sung) * (windowStart - a.time) / dt
-                                pos = basePos + (pos - basePos) * (h / max(u, 0.0001))
-                            }
-                        }
-                    }
-                }
-                return pos
+                let u = (adjusted - a.time) / dt
+                let u2 = u * u
+                let u3 = u2 * u
+                return (2 * u3 - 3 * u2 + 1) * a.sung
+                    + (u3 - 2 * u2 + u) * dt * tangent[i - 1]
+                    + (-2 * u3 + 3 * u2) * b.sung
+                    + (u3 - u2) * dt * tangent[i]
             }
         }
         return total
@@ -3748,18 +3775,25 @@ private struct ActiveSweepLine: View {
     /// exactly like the dots' pulse time, and the lift
     /// and the highlight read the same interpolated
     /// time, so they still cannot drift apart. The
-    /// lead over the raw clock is capped, so a stall
-    /// (buffering with isPlaying still true) cannot
-    /// run the front far ahead of the singing before
-    /// the drift check re-anchors; a seek snaps through
-    /// that same check. Paused, the raw clock is used
-    /// exactly as before.
+    /// offset from the raw clock is capped on BOTH
+    /// sides, so a stall (buffering with isPlaying
+    /// still true) cannot run the front far ahead of
+    /// the singing, and a clock that steps ahead
+    /// cannot leave it far behind either. The cap is
+    /// a clamp, never a snap back to the raw clock:
+    /// returning the raw value once the drift passed
+    /// a threshold moved the drawn time by that whole
+    /// drift in one frame, which read as the
+    /// highlight jumping. Clamped, the drawn time
+    /// follows the raw clock at a fixed offset until
+    /// the drift check re-anchors, with no step.
+    /// Paused, the raw clock is used exactly as
+    /// before.
     private func displayAdjusted(live: Double, wall: Date) -> Double {
         guard player.isPlaying,
               let anchorPlayback, let anchorWall else { return live }
         let predicted = anchorPlayback + wall.timeIntervalSince(anchorWall)
-        if abs(predicted - live) > 0.3 { return live }
-        return min(predicted, live + 0.15)
+        return min(max(predicted, live - 0.15), live + 0.15)
     }
 
     /// The sweep's progress right now, computed in a plain

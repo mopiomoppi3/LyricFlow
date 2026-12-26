@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.22.9
+
+- 歌詞のハイライト位置が飛ぶ形を直した。今まではフレーズの区切りごとにハイライトの進む速さが一瞬で変わっていたので、間奏の手前で急に止まったり、次のフレーズに勢いよく入ったりして、位置が飛んだように見えていた。区切りの時刻と文字数はそのままに、速さがなめらかにつながる曲線で進む形にしたので、止まる前は緩やかに減速し、動き出しも徐々に速くなる。あわせて、タイミングが重なって圧縮された区間を今までより広く広げて、数文字を一瞬で横切らない形にし、再生時計とのずれが大きくなった時に描画時刻が一気に跳ぶ形も、ずれを一定の範囲に収める形に変えた。浮き1.3pt、カスケード、改行、太さ、ドットは変えていない。
+- The lyric highlight no longer jumps. Its speed used to change in a single frame at every phrase boundary -- halting dead before a gap, then bursting into the next phrase -- so the front's position read as leaping. It now travels on a monotone curve through the same anchor times and character counts, with continuous speed: it eases into a stop and accelerates out of one gradually. Compressed intervals from overlapping timings are also spread wider than before, so several characters are never crossed almost at once, and the drawn sweep time is clamped to a fixed offset from the raw clock instead of snapping back to it once drift passed a threshold. The 1.3pt lift, the cascade, line wrapping, glyph weight and the dots are unchanged.
+
 ## v17.22.8
 
 - 歌詞を長押しした時の画面を、ジャケ写と「○行選択済み」「○ / 149 文字」が上に並び、右上に閉じるボタン、歌詞行が丸いカードで並んで選択した行だけ色が付く形にした。下にはAirDrop、メッセージ、その他の共有先と、「曲を共有」「問題を報告」の丸いボタンが並ぶ。共有先を選ぶと今まで通り歌詞カードの画面に進み、最大12行の選択とカードの背景は変えていない。
