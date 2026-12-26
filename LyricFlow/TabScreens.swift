@@ -6225,7 +6225,7 @@ struct AlbumPageView: View {
         let text = editorialText.isEmpty ? page.description : editorialText
         return VStack(alignment: .leading, spacing: 6) {
             Text(text)
-                .font(.system(size: 16))
+                .font(.system(size: 14))
                 .foregroundStyle(isLight ? Color.black.opacity(0.75) : Color.white.opacity(0.78))
                 .lineLimit(showFullDescription ? nil : 3)
             if text.count > 90 {
