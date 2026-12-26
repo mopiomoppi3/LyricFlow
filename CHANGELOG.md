@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.5
+
+- 拡張アートワーク上端の鏡面部分のぼかしを弱くし、ぼかしの始まりがきっぱり見えない形にした。ぼかしの半径は4ptから2.5ptになり、鏡面バンドは下に鮮明な鏡面、上にぼかした鏡面を重ねて、ぼかした方は継ぎ目から18ptの間で段階的に消える。継ぎ目のところでは鮮明な鏡面と鮮明なジャケットがそのままつながり、ぼかしは上に行くほど少しずつ効いてくる。鏡面バンドの高さ（最低30pt）、画像の位置、下端、タイトル周りのぼかし開始位置、モーションアートワーク、生成背景、アルバムページのスクロール時の引っかかりとぼかしは変えていない。
+- The blur on the extended artwork's mirrored top strip is weaker and no longer starts along a crisp line. Its radius goes from 4pt to 2.5pt, and the band is now drawn sharp underneath with the blurred copy over it, fading out over the last 18pt above the seam. At the seam the sharp reflection meets the sharp artwork directly, and the blur eases in as the strip rises. The band height (at least 30pt), the image position, its bottom edge, where the title-area dissolve starts, motion artwork, the generated background and the album page's scroll catch and blur are unchanged.
+
 ## v17.18.4
 
 - キューボタン右上の再生モードバッジを小さくした。円は23ptから18pt、中のシャッフル／リピートのアイコンは11ptから8.5ptになり、両方オンの時のピルも同じ割合で細くなった。位置は変えていない。シャッフル／リピートの時だけ出て通常再生では出ず、キューの画面を開いている間も出ない。

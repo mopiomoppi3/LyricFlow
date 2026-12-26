@@ -5120,19 +5120,49 @@ struct MotionArtworkView: View {
                     let bandHeight = max(30, geo.size.height - fittedHeight)
                     ZStack {
                         if bandHeight > 0 {
-                            Image(uiImage: tallStill)
-                                .resizable()
-                                .frame(width: fittedWidth, height: fittedHeight)
-                                .scaleEffect(y: -1)
-                                // A slight blur softens the
-                                // mirrored strip without
-                                // touching the artwork below
-                                // the seam. Opaque keeps the
-                                // strip covering the frame
-                                // edges instead of fading out.
-                                .blur(radius: 4, opaque: true)
-                                .position(x: geo.size.width / 2,
-                                          y: bandHeight - fittedHeight / 2)
+                            // The mirrored strip is drawn
+                            // twice: sharp underneath, and
+                            // lightly blurred over it. The
+                            // blurred copy fades out over
+                            // the last 18pt above the seam,
+                            // so the blur eases in going up
+                            // instead of starting along a
+                            // crisp line at the seam, where
+                            // the sharp reflection meets the
+                            // sharp artwork. Opaque keeps
+                            // the blurred copy covering the
+                            // frame edges instead of fading
+                            // out there.
+                            ZStack {
+                                Image(uiImage: tallStill)
+                                    .resizable()
+                                    .frame(width: fittedWidth, height: fittedHeight)
+                                    .scaleEffect(y: -1)
+                                    .position(x: geo.size.width / 2,
+                                              y: bandHeight - fittedHeight / 2)
+                                Image(uiImage: tallStill)
+                                    .resizable()
+                                    .frame(width: fittedWidth, height: fittedHeight)
+                                    .scaleEffect(y: -1)
+                                    .blur(radius: 2.5, opaque: true)
+                                    .position(x: geo.size.width / 2,
+                                              y: bandHeight - fittedHeight / 2)
+                                    .mask(
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: .black, location: 0),
+                                                .init(color: .black, location: max(0, (bandHeight - 18) / bandHeight)),
+                                                .init(color: .clear, location: 1)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                            }
+                            .frame(width: geo.size.width, height: bandHeight)
+                            .clipped()
+                            .position(x: geo.size.width / 2,
+                                      y: bandHeight / 2)
                         }
                         Image(uiImage: tallStill)
                             .resizable()
