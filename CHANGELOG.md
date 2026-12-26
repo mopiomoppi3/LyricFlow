@@ -1,5 +1,10 @@
 # Changelog
 
+## v17.18.3
+
+- ハイライトが通った歌詞の文字が、浮くのと同時に少し太くなるのが見える形にした。通った文字の太さは今まで+0.04（半段階未満）で、変わっているように見えなかった。今は+0.10（semiboldからboldへの1段階分）太く描くので、浮き上がるのと一緒に少し太くなったのが分かる。浮き量1.7pt、浮きの斜面、英語は1単語単位で上がる形、カスケード、ハイライトの境界、1行最大9文字の改行は変えていない。
+- Sung lyric glyphs now visibly grow a little bolder as they lift. The sung rendering was only +0.04 heavier, under half a weight step, which did not read as any change at all; it is now +0.10, the full semibold-to-bold step, so the stretch the highlight has passed clearly thickens a little while it rises. The 1.7pt lift, its slope, Latin words rising as one word, the cascade, the highlight boundary and the nine-character line cap are unchanged.
+
 ## v17.18.2
 
 - featuring曲でも、featの人の名前をアーティスト名に出さない形にした。アーティスト名の表示（プレイヤー、ミニプレイヤー、曲リスト、アルバムページ、キュー、歌詞カード、ロック画面など）では「A feat. B」「A (featuring B)」のfeat以降を切ってメインのアーティストだけを出す。曲名側の（feat. ...）は今までどおり。保存しているアーティスト名と、検索・解決・照合・歌詞取得などの内部処理で使う名前は変えていない。
